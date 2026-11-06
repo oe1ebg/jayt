@@ -29,7 +29,7 @@ jobs:
           mkdir -p release
           # populated by the build steps of each component (binaries, wheels, npm tarball, bundles)
           ls -la release || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.os }}
           path: release/

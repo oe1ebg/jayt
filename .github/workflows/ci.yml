@@ -1,0 +1,41 @@
+# Unit tier on every push and PR (SPEC R19, R22). Third-party actions must be SHA-pinned; tools/check_action_pins.py enforces it.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install uv
+        run: python -m pip install --upgrade uv
+      - run: uv sync
+      - name: deny list
+        env:
+          JAYT_DENY_LIST: ${{ secrets.JAYT_DENY_LIST }}
+        run: |
+          if [ -n "$JAYT_DENY_LIST" ]; then uv run tools/check_deny_list.py; else echo "JAYT_DENY_LIST secret not set"; fi
+      - run: tools/ci.sh
+  build:
+    # Rust / Python / JS steps are no-ops until those workspaces exist; the matrix is in place from the first commit.
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade uv
+      - run: uv sync
+      - run: bash tools/ci.sh

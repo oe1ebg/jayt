@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Runs what CI runs. Unit tier by default; --integration adds the integration tier; --coverage adds coverage.
+# Every step is skipped with a note while the component it tests does not exist yet (bootstrap phase).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+INTEGRATION=0; COVERAGE=0
+for a in "$@"; do
+  case "$a" in
+    --integration) INTEGRATION=1 ;;
+    --coverage) COVERAGE=1 ;;
+    *) echo "usage: tools/ci.sh [--integration] [--coverage]" >&2; exit 2 ;;
+  esac
+done
+
+step() { printf '\n== %s\n' "$*"; }
+skip() { printf '   (skipped: %s)\n' "$*"; }
+
+step "action pins"
+uv run tools/check_action_pins.py
+
+step "ADR index"
+uv run tools/check_adr_index.py
+
+step "spec"
+if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run tools/spec_check.py; else skip "no dictionary files yet"; fi
+
+step "fixtures"
+if [ -f conformance/MANIFEST.json ]; then uv run tools/make_fixtures.py --check; else skip "no fixtures yet"; fi
+
+step "docs"
+if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run tools/spec_docs.py -o site/ --check-links; else skip "no spec to render yet"; fi
+
+step "rust"
+if [ -f Cargo.toml ]; then
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets -- -D warnings
+  if [ "$COVERAGE" = 1 ]; then cargo llvm-cov --workspace --lcov --output-path coverage/rust.lcov; else cargo test --workspace; fi
+  if [ "$INTEGRATION" = 1 ]; then cargo test --workspace --features integration; fi
+else skip "no Cargo workspace yet"; fi
+
+step "python"
+if [ -d crates/jayt-py ]; then
+  uv run --project crates/jayt-py maturin develop --release
+  uv run --project crates/jayt-py pytest crates/jayt-py/tests -m "not integration"
+  if [ "$INTEGRATION" = 1 ]; then uv run --project crates/jayt-py pytest crates/jayt-py/tests -m integration; fi
+else skip "no Python binding yet"; fi
+
+step "javascript"
+if [ -f pnpm-workspace.yaml ]; then
+  pnpm install --frozen-lockfile
+  pnpm -r lint
+  pnpm -r build
+  pnpm -r test
+  if [ "$INTEGRATION" = 1 ]; then pnpm -r test:integration; fi
+else skip "no pnpm workspace yet"; fi
+
+step "deny list"
+if [ -n "${JAYT_DENY_LIST:-}" ]; then uv run tools/check_deny_list.py; else skip "JAYT_DENY_LIST not set (CI secret / .local brief)"; fi
+
+printf '\nall steps done\n'

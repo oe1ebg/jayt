@@ -1,0 +1,33 @@
+# Build the generated format documentation (SPEC R7) and publish it to the repository's (private) GitHub Pages.
+name: docs
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade uv
+      - run: uv sync
+      - name: build site
+        run: |
+          if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run tools/spec_docs.py -o site/ --check-links; else mkdir -p site && echo '<!doctype html><title>jayt</title><p>No spec rendered yet.' > site/index.html; fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4

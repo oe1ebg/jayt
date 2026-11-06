@@ -1,0 +1,104 @@
+# AGENTS.md
+
+Guidance for AI coding agents (Claude Code and others) working in this repository.
+
+## What this is
+
+`jayt` (just a Yaesu tool): a machine-readable specification of the Yaesu FTX-1 and FT-3185 codeplug
+file formats and radio protocols, and the software built on it: a Rust core library, Python and
+JavaScript libraries, the `jayt` command-line tool (which is also a local MCP server), a Tauri
+desktop application (Linux, macOS, Windows), and a web viewer that later grows into a web tool
+over WebSerial.
+
+`SPEC.md` is the authority for scope, requirements (R1-R22), milestones and what the builder may
+decide alone. Read it before starting work. `SPEC.notes.md` is the decision log; append to it,
+never rewrite history.
+
+**Status:** the repository is being bootstrapped. Milestone M0 (the spec) comes first; nothing in
+`crates/`, `packages/` or `apps/` may be started before the part of the spec it depends on exists.
+
+## Repository layout
+
+```
+spec/            machine-readable spec: ksy/ (Kaitai Struct byte layouts), dictionary/ (JSON facts),
+                 schema/ (JSON Schema), docs/ (generator for the HTML format documentation), README.md
+conformance/     synthetic fixtures and expected results shared by every implementation
+crates/          Rust workspace: jayt-core, jayt-serial, jayt-cli (jayt), jayt-py, jayt-wasm
+packages/        pnpm workspace: jayt-js (npm library), ui (shared front end)
+apps/            web (viewer / web tool), desktop (Tauri)
+tools/           repo-internal scripts (fixture generation, spec validation, doc build)
+docs/            human-written docs: ARCHITECTURE.md, SAFETY.md, RELEASING.md, adr/ (decision records)
+```
+
+## Commands
+
+- Rust: stable toolchain, `cargo build --workspace`, `cargo test --workspace`, `cargo clippy --workspace -- -D warnings`, `cargo fmt --check`.
+- Python binding: `uv run --project crates/jayt-py maturin develop` then `uv run pytest crates/jayt-py/tests`. Python tooling is **uv only**; never `pip install` into the system Python.
+- JavaScript: `pnpm install`, `pnpm -r build`, `pnpm -r test` (vitest), `pnpm -r lint`.
+- wasm: `pnpm -F jayt build` (wraps `wasm-pack`).
+- Desktop: `pnpm -F desktop tauri dev` / `tauri build`.
+- Spec: `uv run tools/spec_check.py` validates every dictionary file against its schema, compiles the `.ksy` files (if `kaitai-struct-compiler` is on the path; skipped otherwise), checks that every field key is defined exactly once and that all cross-references resolve. `uv run tools/spec_docs.py -o site/` builds the HTML documentation. `uv run tools/make_fixtures.py` regenerates `conformance/` deterministically (`SOURCE_DATE_EPOCH` is set by the script).
+- CLI: `jayt detect|check|info|dump|diff|export|import|read|write|capture|mcp` (see `SPEC.md` R9-R12).
+- Tests: `tools/ci.sh` runs the **unit tier** (what CI runs on every push; fast, data-free); `tools/ci.sh --integration` runs the **integration tier** on top (conformance replay, fake radios with error injection, CLI and MCP end to end, UI flows; CI runs it on PRs to `main`, nightly and on demand). Coverage: `tools/ci.sh --coverage`.
+
+## Working rules
+
+### Spec first, code second
+
+- Every byte layout, enum, unit, menu item, protocol command and sequence is defined **once**, in `spec/`. Code loads or embeds the spec (`include_str!`, generated TypeScript types, PyO3 re-export); it never carries a second copy of a table.
+- Evidence marks on every spec statement: **[C]** confirmed (byte-exact check or vendor-program behaviour reproduced), **[E]** empirical (seen in files or on the radio, not proven complete), **[?]** guess. Promote only with evidence. The `source` of a mark is one of the generic kinds listed in `spec/README.md` (`cat-manual`, `vendor-file`, `vendor-program`, `radio`, `capture`); it is never a path, a file name, a batch or probe identifier, or the name of another repository.
+- Every byte is accounted for: a file is a gap-free tiling of regions of kind `structure`, `decoded`, `unused`, `zero` or `unknown`. Unknown ranges are listed in `spec/dictionary/undecoded.json` and preserved as `unknown_hex` in exports. Never drop bytes when adding a decoder.
+- Lossless: `parse -> build` and `export(lossless) -> import -> build` are byte-identical for every fixture and every real file the owner tests with.
+
+### The oracle
+
+- The owner has a separate, private, reference implementation and a set of real files. It is the **oracle**: when the spec or the code disagrees with it, the oracle is right until the owner says otherwise. The owner tells an agent where it is in a local, uncommitted brief (`.local/` is git-ignored for this purpose).
+- The oracle is consulted, never copied: **no file in this repository may reference it** — not its name, its paths, its document titles, its test or probe identifiers, nor any text copied from it. Facts learnt from it are written down here in this repository's own words with a generic `source`. Code is written from the spec in `spec/`, not transcribed from the oracle.
+- A review step before every commit greps the diff for the words and paths named in the local brief's deny list. A hit blocks the commit.
+
+### Radio safety (hard rules, enforced in code and tests)
+
+- The **read** path sends only the commands in `spec/dictionary/protocol_*.json` `read_allowlist`. A data-free test proves that any other command, and every set form, is refused before it reaches a transport.
+- The **write** path may send only the commands and address ranges in `write_set`: for the FTX-1 the image block writes, the power/save command the vendor program sends after a write, the menu set items the vendor program sends; for the FT-3185 the clone transfer. Rules: dry run by default; a live write needs an explicit flag **and** a backup directory outside any repository; a full backup read immediately before every write; refuse on model, image size or firmware mismatch; read back and compare after the write.
+- Neither allowlist may be widened by code, configuration, an MCP client or an environment variable at run time. Widening them is a spec change that needs the owner's explicit approval in the session that makes it.
+- Every live session against a real radio (read or write) needs the owner's go in that session. CI never talks to a radio: it uses the fake radios in `conformance/`.
+- Until the Rust write path has been shown to produce the same frames as the oracle for the same input (conformance) **and** a live write of an unchanged backup has read back byte-identical with the owner present, every change to a real radio goes through the owner's existing tools.
+
+### Data policy
+
+Never commit:
+
+- real codeplug files (`*.FTX1`, `*.FTX-1`, `*.FT3185`), radio images, vendor debug dumps, CSV exports, captures (`*.pcap`, `*.pcapng`), or YAML/JSON/HTML derived from real data;
+- vendor installers, binaries, libraries, manuals, or anything extracted or decompiled from them;
+- anything from the oracle (see above).
+
+`conformance/` holds only **synthetic** data produced by `tools/make_fixtures.py` with made-up callsigns, names and frequencies; a test regenerates and compares, so a real file cannot slip in. Example values in docs and the UI are made up, too. `.gitignore` enforces the policy by extension; a pre-commit check enforces the `MANIFEST.json` of `conformance/`.
+
+### Conventions
+
+- Rust 2021, `clippy -D warnings`, `rustfmt` defaults; errors via `thiserror`, every parse error carries an offset and region name. No `unsafe` outside `jayt-py`/`jayt-wasm` glue. The core crate is sans-IO: no `std::net`, no serial port, no `async`.
+- TypeScript strict, ESM only, types generated from `spec/schema/` (never hand-written duplicates).
+- Python 3.9+ API surface, type hints, `abi3` wheels.
+- Tests (SPEC R22): two tiers everywhere. **Unit** tests sit next to the code (Rust `#[cfg(test)]`, Python `tests/unit`, JS `*.test.ts`) and must stay fast and data-free. **Integration** tests live in `tests/integration` of each crate/package, are marked (`#[cfg(feature = "integration")]`, `@pytest.mark.integration`, vitest project `integration`) and run the shared conformance harness: for each fixture compare the radio JSON, rebuild and compare bytes, replay the protocol fixtures against the fake radios (including the error-injection cases), reproduce the expected `check` findings, and drive the CLI, the MCP server and the UI end to end.
+- **No file read/write path and no radio-handling path is merged without tests in both tiers.** That means every parser, builder, exporter, importer, converter, check rule, template merge, state machine, transport, gate, backup/read-back step, MCP radio tool, Tauri command and WebSerial path. The PR template has this as a checklist item; the coverage floors of R22 are enforced in CI.
+- GitHub Actions: third-party actions are pinned to a full commit SHA (`uses: owner/repo@<sha> # vX.Y.Z`); a CI job rejects any other form. GitHub-owned actions (`actions/*`, `github/*`) are pinned at least to a major tag. Dependabot updates the pins.
+- Format detection by content, never by extension.
+- Commits: Conventional Commits (`feat(core): …`, `spec(ftx1): …`, `docs: …`). Ask before committing or pushing. Feature work on branches with a PR; the owner merges. The repository is private and stays so until the owner decides otherwise; nothing is published to crates.io, PyPI or npmjs without the owner's explicit go — releases go to GitHub Releases and GitHub Packages (npm) only.
+- Where things go: current understanding → `spec/` (facts) and `docs/ARCHITECTURE.md` (how the code is built on it); decisions → `docs/adr/` (below) and `SPEC.notes.md` (requirement-level decisions only); safety rules → `docs/SAFETY.md` (mirrors this file and the spec; the spec data is authoritative).
+
+### Architecture Decision Records
+
+- Every decision that is hard to reverse or that a later reader would otherwise have to rediscover gets an ADR in `docs/adr/NNNN-short-title.md` (MADR format: Context, Decision drivers, Considered options, Decision, Consequences, plus `Status: proposed | accepted | superseded by NNNN` and the date). Examples: one Rust core with bindings instead of per-language implementations; Kaitai + JSON dictionary as the spec; sans-IO protocol core; safety tiers and the MCP gating; partial block writes for channel updates; Tauri; Svelte vs React; private release targets.
+- An ADR is written **before** the work that depends on it and is `proposed` until the owner accepts it; the owner's "go" in a session accepts it (note the date). Never edit an accepted ADR's decision; supersede it with a new one.
+- `docs/adr/README.md` is the index (number, title, status, date), kept in order. `tools/ci.sh` checks that every ADR file is listed and every `superseded by` points at an existing ADR.
+- Live radio sessions (date, what was sent, outcome) are not ADRs; they go to `docs/SAFETY.md` under "Live sessions".
+
+## Subagents
+
+Work is done by subagents; prefer the cheaper model where it is good enough:
+
+- **haiku**: listings, grepping, running test suites and reporting results, extracting tables into JSON given an exact schema, checking links in the generated docs, the oracle deny-list grep.
+- **sonnet**: the default for real work: writing `.ksy` and dictionary entries from a described layout, Rust modules against a written spec section, bindings, TypeScript, UI components, tests, docs pages, fixture generators.
+- **opus** (the coordinator): planning, splitting work, cross-checking a subagent's spec entries against the oracle, resolving contradictions between formats, safety-relevant code (allowlists, write gates, MCP tool gating), and every decision that goes back to the owner.
+
+Give each subagent: the requirement ID it serves, the exact spec section or file it implements, absolute paths, the evidence standard, and the rule that its findings are claims until checked. A subagent never receives the location of the oracle unless the coordinator decides the task needs it, and then with the deny list.

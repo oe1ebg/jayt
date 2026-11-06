@@ -1,0 +1,17 @@
+# Architecture Decision Records
+
+MADR format, one file per decision, numbered, never edited after acceptance (supersede instead).
+`tools/check_adr_index.py` checks this index. Template: `0000-template.md`.
+
+| No. | Title | Status | Date |
+|---|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions as ADRs | accepted | 2026-11-06 |
+| [0002](0002-one-rust-core-with-bindings.md) | One Rust core with generated bindings | accepted | 2026-11-06 |
+| [0003](0003-two-layer-machine-readable-spec.md) | Two-layer machine-readable spec: Kaitai Struct + JSON dictionaries | accepted | 2026-11-06 |
+| [0004](0004-sans-io-protocol-core.md) | Sans-IO protocol core | accepted | 2026-11-06 |
+| [0005](0005-safety-tiers-and-mcp-gating.md) | Safety tiers as spec data; MCP write tools gated | accepted | 2026-11-06 |
+| [0006](0006-channel-updates-by-partial-block-writes.md) | Channel updates on the radio by partial image block writes | proposed | 2026-11-06 |
+| [0007](0007-tauri-desktop-shared-web-frontend.md) | Tauri desktop app with a front end shared with the web viewer | accepted | 2026-11-06 |
+| [0008](0008-private-release-targets.md) | Private release targets until the owner decides otherwise | accepted | 2026-11-06 |
+| [0009](0009-name-jayt.md) | Name: jayt | accepted | 2026-11-06 |
+| [0010](0010-oracle-never-referenced.md) | The oracle is consulted, never referenced | accepted | 2026-11-06 |

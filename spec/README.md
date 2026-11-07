@@ -26,7 +26,7 @@ Promote an item only with evidence. A statement without a mark fails `tools/spec
 ## Files
 
 ```
-ksy/        ftx_dash1.ksy  ftx1_image.ksy  ftx1_rt.ksy  ft3185_image.ksy  ft3185_rt.ksy  ft3185_wire.ksy  cat_block_frame.ksy
+ksy/        ftx1_adms.ksy  ftx1_image.ksy  ftx1_rt.ksy  ft3185_image.ksy  ft3185_rt.ksy  ft3185_wire.ksy  cat_block_frame.ksy
 dictionary/ fields.json  enums.json  menu_ftx1.json  menu_ft3185.json  protocol_ftx1.json  protocol_ft3185.json
             undecoded.json  normalisation.json
 schema/     radio.schema.json  fields.schema.json  enums.schema.json  menu.schema.json  protocol.schema.json

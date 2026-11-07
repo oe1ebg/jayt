@@ -3,10 +3,10 @@
 
 First slice: ADMS-19 `.FTX-1` files, six cases. For every case the tool writes under conformance/files/
 
-    synthetic_ftx_dash1_<case>.FTX-1           the bytes
-    synthetic_ftx_dash1_<case>.json            expected radio document (plain)
-    synthetic_ftx_dash1_<case>.lossless.json   expected radio document (lossless: adds vendor.adms19.rebuild)
-    synthetic_ftx_dash1_<case>.info.json       expected `info` facts
+    synthetic_ftx1_adms_<case>.FTX-1           the bytes
+    synthetic_ftx1_adms_<case>.json            expected radio document (plain)
+    synthetic_ftx1_adms_<case>.lossless.json   expected radio document (lossless: adds vendor.adms19.rebuild)
+    synthetic_ftx1_adms_<case>.info.json       expected `info` facts
 
 and conformance/MANIFEST.json = {"generator", "spec_version", "files": {relative path: sha256}} (sorted).
 
@@ -18,7 +18,7 @@ undecoded-range list are all taken from spec/dictionary/fields.json and enums.js
 encoder walks the dictionary). The only hand-written byte knowledge is
 
   * the MS-NRBF container writer (record type bytes, class names, fixed ids: facts of the container rules,
-    restated in spec/ksy/ftx_dash1.ksy), whose constants live in the section "NRBF container" below;
+    restated in spec/ksy/ftx1_adms.ksy), whose constants live in the section "NRBF container" below;
 
 Usage:
     uv run tools/make_fixtures.py                 write conformance/
@@ -47,7 +47,7 @@ from referencing.jsonschema import DRAFT202012
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 GENERATOR = 'tools/make_fixtures.py'
-FORMAT = 'ftx_dash1'
+FORMAT = 'ftx1_adms'
 IMAGE_FORMAT = 'ftx1_image'
 LAYOUT = 'new'
 SEED = 20261107
@@ -483,8 +483,8 @@ CASES = [case_empty, case_basic, case_categories, case_values, case_unknown_bits
 
 # --------------------------------------------------------------------------------------------- NRBF container
 # Constants of the MS-NRBF writer below: record type bytes, class and library names, fixed object ids.
-# They restate the container rules documented in spec/ksy/ftx_dash1.ksy and the dictionary regions
-# ftx_dash1.*; they are not byte offsets of the radio image.
+# They restate the container rules documented in spec/ksy/ftx1_adms.ksy and the dictionary regions
+# ftx1_adms.*; they are not byte offsets of the radio image.
 
 MODEL_CODE = 'AH084M'
 LIBRARY = 'ADMS19, Version=1.0.1.0, Culture=neutral, PublicKeyToken=null'

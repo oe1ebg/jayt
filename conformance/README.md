@@ -17,7 +17,7 @@ check/      <case>.<ext> + <case>.findings.json  mutants of valid fixtures with 
 MANIFEST.json
 ```
 
-ADMS-19 `.FTX-1` cases (`synthetic_ftx_dash1_<case>`): `empty`, `basic`, `categories`, `values`, `unknown_bits`, `comments`.
+ADMS-19 `.FTX-1` cases (`synthetic_ftx1_adms_<case>`): `empty`, `basic`, `categories`, `values`, `unknown_bits`, `comments`.
 
 Every implementation (Rust, Python, JavaScript, and the Kaitai-generated parser) runs the same harness over
 this directory. Agreement with the owner's reference is recorded below as counts only.

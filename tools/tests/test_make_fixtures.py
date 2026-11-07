@@ -53,12 +53,12 @@ def test_check_passes_fresh(corpus):
 
 def test_check_fails_after_flip_and_stray(tmp_path):
     mf.generate(tmp_path)
-    target = tmp_path / 'files' / 'synthetic_ftx_dash1_basic.FTX-1'
+    target = tmp_path / 'files' / 'synthetic_ftx1_adms_basic.FTX-1'
     raw = bytearray(target.read_bytes())
     raw[1000] ^= 0x01
     target.write_bytes(bytes(raw))
     problems = mf.check(tmp_path)
-    assert problems == ['differs: files/synthetic_ftx_dash1_basic.FTX-1']
+    assert problems == ['differs: files/synthetic_ftx1_adms_basic.FTX-1']
     assert mf.main(['--check', '--out', str(tmp_path)]) == 1
     raw[1000] ^= 0x01
     target.write_bytes(bytes(raw))
@@ -79,7 +79,7 @@ def test_expected_documents_validate(corpus):
     validator = mf.schema_validator(mf.Dictionary())
     for name in CASE_NAMES:
         for suffix in ('.json', '.lossless.json'):
-            doc = json.loads((d / 'files' / ('synthetic_ftx_dash1_%s%s' % (name, suffix))).read_text(encoding='utf-8'))
+            doc = json.loads((d / 'files' / ('synthetic_ftx1_adms_%s%s' % (name, suffix))).read_text(encoding='utf-8'))
             errs = list(validator.iter_errors(doc))
             assert not errs, (name, suffix, errs[0].message[:200])
 
@@ -87,7 +87,7 @@ def test_expected_documents_validate(corpus):
 def test_plain_equals_lossless_minus_rebuild(corpus):
     d, _ = corpus
     for name in CASE_NAMES:
-        base = d / 'files' / ('synthetic_ftx_dash1_' + name)
+        base = d / 'files' / ('synthetic_ftx1_adms_' + name)
         plain = json.loads(base.with_suffix('.json').read_text(encoding='utf-8'))
         lossless = json.loads(pathlib.Path(str(base) + '.lossless.json').read_text(encoding='utf-8'))
         rebuild = lossless['vendor']['adms19'].pop('rebuild')
@@ -105,14 +105,14 @@ def test_plain_equals_lossless_minus_rebuild(corpus):
 
 def test_container_fixed_values(corpus):
     d, _ = corpus
-    data = (d / 'files' / 'synthetic_ftx_dash1_empty.FTX-1').read_bytes()
+    data = (d / 'files' / 'synthetic_ftx1_adms_empty.FTX-1').read_bytes()
     assert len(data) == 136969
     assert data[:17] == bytes([0]) + struct.pack('<iiii', 1, -1, 1, 0)
     assert struct.unpack('<I', data[522:526])[0] == 129011          # memoryUsage
     assert data[531] == 15 and struct.unpack('<i', data[536:540])[0] == 129011 and data[540] == 2
     assert b'AH084M' in data[505:531]
     # comments grow the trailer
-    c = (d / 'files' / 'synthetic_ftx_dash1_comments.FTX-1').read_bytes()
+    c = (d / 'files' / 'synthetic_ftx1_adms_comments.FTX-1').read_bytes()
     assert len(c) > len(data)
 
 
@@ -182,7 +182,7 @@ def test_encoder_roundtrip(corpus, make):
     d, _ = corpus
     case = make()
     fields, enums = load_dict()
-    data = (d / 'files' / ('synthetic_ftx_dash1_%s.FTX-1' % case.name)).read_bytes()
+    data = (d / 'files' / ('synthetic_ftx1_adms_%s.FTX-1' % case.name)).read_bytes()
     img = data[541:541 + 129011]
     regions = {r['key']: r for r in fields['regions']}
     cats = []
@@ -224,7 +224,7 @@ def test_encoder_roundtrip(corpus, make):
 
 def test_unknown_bits_case_has_residuals(corpus):
     d, _ = corpus
-    doc = json.loads((d / 'files' / 'synthetic_ftx_dash1_unknown_bits.json').read_text(encoding='utf-8'))
+    doc = json.loads((d / 'files' / 'synthetic_ftx1_adms_unknown_bits.json').read_text(encoding='utf-8'))
     with_res = [c['slot'] for c in doc['channels'] if 'unknown_hex' in c]
     assert with_res == [0, 1]
     runs = doc['vendor']['adms19']['unused_slot_records']
@@ -234,19 +234,19 @@ def test_unknown_bits_case_has_residuals(corpus):
 
 def test_comments_case(corpus):
     d, _ = corpus
-    doc = json.loads((d / 'files' / 'synthetic_ftx_dash1_comments.json').read_text(encoding='utf-8'))
+    doc = json.loads((d / 'files' / 'synthetic_ftx1_adms_comments.json').read_text(encoding='utf-8'))
     c = doc['vendor']['adms19']['comments']
     assert c['MEM-CH']['null_runs'] == [[1099, 26]] and c['MEM-CH']['length'] == 1125
     assert c['MEM-CH']['text']['2'] == 'äöü€' and len(c['MEM-CH']['text']['1']) == 100
     assert len(c['MEM-CH']['text']['3'].encode('utf-8')) > 128
     assert c['HOME']['text'] == {'2': 'HOME NOTE'} and doc['vendor']['adms19']['container']['comments_dictionary']['version'] == 5
-    info = json.loads((d / 'files' / 'synthetic_ftx_dash1_comments.info.json').read_text(encoding='utf-8'))
+    info = json.loads((d / 'files' / 'synthetic_ftx1_adms_comments.info.json').read_text(encoding='utf-8'))
     assert info['comments_non_empty'] == 7 and info['slots_used'] == {'normal': 6, 'pms': 1, 'five_mhz': 0, 'emg': 0, 'wx': 0}
 
 
 def test_info_files(corpus):
     d, _ = corpus
-    info = json.loads((d / 'files' / 'synthetic_ftx_dash1_basic.info.json').read_text(encoding='utf-8'))
+    info = json.loads((d / 'files' / 'synthetic_ftx1_adms_basic.info.json').read_text(encoding='utf-8'))
     assert list(info) == ['format', 'radio', 'layout', 'model_code', 'file_size', 'image_offset', 'image_length',
                           'slots_used', 'home_count', 'comments_non_empty', 'spec_version']
     assert info['slots_used'] == {'normal': 3, 'pms': 2, 'five_mhz': 0, 'emg': 1, 'wx': 10}
@@ -255,7 +255,7 @@ def test_info_files(corpus):
 
 def test_unknown_hex_regions(corpus):
     d, _ = corpus
-    doc = json.loads((d / 'files' / 'synthetic_ftx_dash1_empty.json').read_text(encoding='utf-8'))
+    doc = json.loads((d / 'files' / 'synthetic_ftx1_adms_empty.json').read_text(encoding='utf-8'))
     unk = doc['unknown_hex']
     assert [u['offset'] for u in unk] == sorted(u['offset'] for u in unk)
     assert unk[0]['name'] == 'mgmt' and unk[-1]['name'] == 'status' and all(u['zero'] for u in unk)

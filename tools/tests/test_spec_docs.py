@@ -27,7 +27,7 @@ def test_check_links_passes(site):
 
 def test_expected_files(site):
     out, _ = site
-    for rel in ['index.html', 'enums.html', 'formats/ftx1_image.html', 'formats/ftx_dash1.html',
+    for rel in ['index.html', 'enums.html', 'formats/ftx1_image.html', 'formats/ftx1_adms.html',
                 'assets/style.css', 'assets/site.js']:
         assert (out / rel).is_file(), rel
 

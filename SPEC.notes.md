@@ -20,3 +20,9 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 - Conformance: six synthetic ADMS-19 fixtures; agreement with the owner's reference 12 / 12 (counts in `conformance/README.md`).
 - Open for the owner: SPEC Context says the ADMS-19 image is "129,011 bytes (old layout)"; the spec records 129,011 bytes as the **new** layout (firmware 1.10 and later) and 117,248 bytes as the old one.
 - Owner decisions (2026-11-07): the first format page is accepted as the style for the others. The docs build may use the network: Mermaid is a pinned build-time dependency (version + sha256 in `tools/build_deps.json`, fetched into `.cache/`), never vendored (R7 amended; ADR 0012 revised, proposed). `kaitai-struct-compiler` is a documented build/CI dependency; `tools/spec_check.py --kaitai` decodes every fixture with the generated parser (R1). ADR 0011 (uv, pre-commit, just) accepted.
+
+## 2026-11-07 — owner decisions after the first-slice review
+
+- The ADMS-19 container format key and file are renamed `ftx_dash1` -> `ftx1_adms` (`spec/ksy/ftx1_adms.ksy`, fixtures `synthetic_ftx1_adms_<case>`), in line with `ftx1_rt`; fixture bytes unchanged, R1 and the file list updated.
+- R7 and ADR 0012: an offline build is not a requirement; offline reading of the generated docs and reports is preferred, not a knock-out criterion. ADR 0012 accepted by the owner (2026-11-07).
+- The owner's callsign is not to appear in the repository for now: the organisation name was replaced by "the owner's GitHub organisation" in SPEC.md, in the bootstrap entry of this log and in ADR 0009. This is a redaction directed by the owner, not a change of either decision.

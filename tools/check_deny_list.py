@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grep the tracked files (and, with --diff, the staged diff) for the deny list of AGENTS.md.
+"""Grep the tracked files (and, with --diff, the lines the staged diff adds) for the deny list of AGENTS.md.
 
 The list itself is never stored in the repository: it comes from the environment variable
 JAYT_DENY_LIST (newline- or |-separated regular expressions), set from the CI secret or from the
@@ -18,6 +18,11 @@ def patterns():
     return [re.compile(p, re.I) for p in pats]
 
 
+def added_lines(diff):
+    """Only the lines a diff adds: removing denied text must never be blocked."""
+    return '\n'.join(l[1:] for l in diff.splitlines() if l.startswith('+') and not l.startswith('+++'))
+
+
 def tracked_files():
     out = subprocess.run(['git', 'ls-files', '-z'], check=True, capture_output=True).stdout
     return [f for f in out.decode().split('\0') if f]
@@ -30,7 +35,7 @@ def main():
         return 2
     if '--diff' in sys.argv:
         text = subprocess.run(['git', 'diff', '--cached', '-U0'], check=True, capture_output=True).stdout.decode(errors='replace')
-        sources = [('<staged diff>', text)]
+        sources = [('<staged diff>', added_lines(text))]
     else:
         sources = []
         for f in tracked_files():

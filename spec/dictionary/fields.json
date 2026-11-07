@@ -27,10 +27,10 @@
       "doc": "Radio memory image shared by the ADMS-19 container and the RT Systems document."
     },
     {
-      "key": "ftx_dash1",
+      "key": "ftx1_adms",
       "name": "ADMS-19 .FTX-1 container",
       "radio": "FTX-1",
-      "ksy": "ftx_dash1::ftx_dash1",
+      "ksy": "ftx1_adms::ftx1_adms",
       "embeds": "ftx1_image",
       "layouts": [
         {
@@ -822,8 +822,8 @@
       "ksy": "ftx1_image::mem_ch.wx"
     },
     {
-      "key": "ftx_dash1.prefix",
-      "format": "ftx_dash1",
+      "key": "ftx1_adms.prefix",
+      "format": "ftx1_adms",
       "layouts": [
         "adms19"
       ],
@@ -831,19 +831,19 @@
       "size": 541,
       "kind": "structure",
       "name": "NRBF prefix",
-      "ksy": "ftx_dash1::ftx_dash1.prefix",
+      "ksy": "ftx1_adms::ftx1_adms.prefix",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Stream header, library, FObject class description, member values and byte-array header (541 bytes in every known file).",
-      "record": "ftx_dash1.prefix",
+      "record": "ftx1_adms.prefix",
       "vendor_name": "ADMS19.FObject (stream head)"
     },
     {
-      "key": "ftx_dash1.image",
-      "format": "ftx_dash1",
+      "key": "ftx1_adms.image",
+      "format": "ftx1_adms",
       "layouts": [
         "adms19"
       ],
@@ -851,7 +851,7 @@
       "size": 129011,
       "kind": "decoded",
       "name": "Radio image",
-      "ksy": "ftx_dash1::ftx_dash1.image",
+      "ksy": "ftx1_adms::ftx1_adms.image",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -861,8 +861,8 @@
       "vendor_name": "FObject.buffer"
     },
     {
-      "key": "ftx_dash1.trailer",
-      "format": "ftx_dash1",
+      "key": "ftx1_adms.trailer",
+      "format": "ftx1_adms",
       "layouts": [
         "adms19"
       ],
@@ -870,14 +870,14 @@
       "size": 0,
       "kind": "structure",
       "name": "Comments trailer",
-      "ksy": "ftx_dash1::ftx_dash1.trailer",
+      "ksy": "ftx1_adms::ftx1_adms.trailer",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Comments dictionary graph and MessageEnd; variable size.",
-      "record": "ftx_dash1.trailer",
+      "record": "ftx1_adms.trailer",
       "size_rule": "Runs from the end of the image to the end of the file; 7,417 bytes when every comment is empty. Each non-empty comment replaces a 5-byte member reference with a string record of 6 + text-length bytes (7+ for texts of 128 bytes or more); runs of null items are encoded as null-run records.",
       "vendor_name": "FObject.comments"
     }
@@ -988,11 +988,11 @@
       "doc": "Two channel-number words followed by fifteen 141-byte slot bitmaps."
     },
     {
-      "key": "ftx_dash1.varint7",
+      "key": "ftx1_adms.varint7",
       "name": "NRBF varint length",
       "size": 1,
       "byte_order": "le",
-      "ksy": "ftx_dash1::varint7",
+      "ksy": "ftx1_adms::varint7",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1001,11 +1001,11 @@
       "doc": "NRBF length prefix, 7 bits per byte, least significant group first, high bit set on all but the last byte."
     },
     {
-      "key": "ftx_dash1.nrbf_string",
+      "key": "ftx1_adms.nrbf_string",
       "name": "NRBF length-prefixed string",
       "size": 1,
       "byte_order": "le",
-      "ksy": "ftx_dash1::nrbf_string",
+      "ksy": "ftx1_adms::nrbf_string",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1015,11 +1015,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.prefix",
+      "key": "ftx1_adms.prefix",
       "name": "Container prefix",
       "size": 541,
       "byte_order": "le",
-      "ksy": "ftx_dash1::prefix_t",
+      "ksy": "ftx1_adms::prefix_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1028,11 +1028,11 @@
       "doc": "The 541 bytes before the radio image. Fixed template except for the model code, the memory usage and the byte-array length."
     },
     {
-      "key": "ftx_dash1.stream_header",
+      "key": "ftx1_adms.stream_header",
       "name": "Serialized stream header",
       "size": 17,
       "byte_order": "le",
-      "ksy": "ftx_dash1::stream_header_t",
+      "ksy": "ftx1_adms::stream_header_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1041,11 +1041,11 @@
       "doc": "Serialized stream header record (17 bytes)."
     },
     {
-      "key": "ftx_dash1.library_record",
+      "key": "ftx1_adms.library_record",
       "name": "Library record",
       "size": 67,
       "byte_order": "le",
-      "ksy": "ftx_dash1::library_record_t",
+      "ksy": "ftx1_adms::library_record_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1054,11 +1054,11 @@
       "doc": "Binary library record."
     },
     {
-      "key": "ftx_dash1.additional_info",
+      "key": "ftx1_adms.additional_info",
       "name": "Member type details",
       "size": 1,
       "byte_order": "le",
-      "ksy": "ftx_dash1::additional_info_t",
+      "ksy": "ftx1_adms::additional_info_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1068,11 +1068,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.class_header",
+      "key": "ftx1_adms.class_header",
       "name": "Class description head",
       "size": 9,
       "byte_order": "le",
-      "ksy": "ftx_dash1::class_header_t",
+      "ksy": "ftx1_adms::class_header_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1082,11 +1082,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.fobject_class",
+      "key": "ftx1_adms.fobject_class",
       "name": "FObject class record",
       "size": 421,
       "byte_order": "le",
-      "ksy": "ftx_dash1::fobject_class_t",
+      "ksy": "ftx1_adms::fobject_class_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1095,11 +1095,11 @@
       "doc": "Class-with-members-and-types record of ADMS19.FObject."
     },
     {
-      "key": "ftx_dash1.member_reference",
+      "key": "ftx1_adms.member_reference",
       "name": "Member reference (with type byte)",
       "size": 5,
       "byte_order": "le",
-      "ksy": "ftx_dash1::member_reference_t",
+      "ksy": "ftx1_adms::member_reference_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1108,11 +1108,11 @@
       "doc": "Member reference record with its leading record type byte (5 bytes)."
     },
     {
-      "key": "ftx_dash1.string_record",
+      "key": "ftx1_adms.string_record",
       "name": "Object string (with type byte)",
       "size": 12,
       "byte_order": "le",
-      "ksy": "ftx_dash1::string_record_t",
+      "ksy": "ftx1_adms::string_record_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1121,11 +1121,11 @@
       "doc": "Binary object string record with its leading record type byte."
     },
     {
-      "key": "ftx_dash1.fobject_values",
+      "key": "ftx1_adms.fobject_values",
       "name": "FObject member values",
       "size": 26,
       "byte_order": "le",
-      "ksy": "ftx_dash1::fobject_values_t",
+      "ksy": "ftx1_adms::fobject_values_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1134,11 +1134,11 @@
       "doc": "Member values of the FObject, in member order. Primitive members have no record header."
     },
     {
-      "key": "ftx_dash1.array_header",
+      "key": "ftx1_adms.array_header",
       "name": "Byte array header",
       "size": 10,
       "byte_order": "le",
-      "ksy": "ftx_dash1::array_header_t",
+      "ksy": "ftx1_adms::array_header_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1147,11 +1147,11 @@
       "doc": "Array-of-primitives record header (10 bytes); the elements follow directly."
     },
     {
-      "key": "ftx_dash1.trailer",
+      "key": "ftx1_adms.trailer",
       "name": "Container trailer",
       "size": 1,
       "byte_order": "le",
-      "ksy": "ftx_dash1::trailer_t",
+      "ksy": "ftx1_adms::trailer_t",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1161,11 +1161,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.nrbf_record",
+      "key": "ftx1_adms.nrbf_record",
       "name": "Generic NRBF record",
       "size": 1,
       "byte_order": "le",
-      "ksy": "ftx_dash1::record",
+      "ksy": "ftx1_adms::record",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1175,11 +1175,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.class_with_id_body",
+      "key": "ftx1_adms.class_with_id_body",
       "name": "Class with id body",
       "size": 8,
       "byte_order": "le",
-      "ksy": "ftx_dash1::class_with_id_body",
+      "ksy": "ftx1_adms::class_with_id_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1188,11 +1188,11 @@
       "doc": "Class instance that reuses the member description of an earlier class; its member values follow as separate records."
     },
     {
-      "key": "ftx_dash1.class_members_body",
+      "key": "ftx1_adms.class_members_body",
       "name": "Class with members body",
       "size": 9,
       "byte_order": "le",
-      "ksy": "ftx_dash1::class_members_body",
+      "ksy": "ftx1_adms::class_members_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1202,11 +1202,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.member_value",
+      "key": "ftx1_adms.member_value",
       "name": "Class member value",
       "size": 1,
       "byte_order": "le",
-      "ksy": "ftx_dash1::member_value",
+      "ksy": "ftx1_adms::member_value",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1216,11 +1216,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.string_body",
+      "key": "ftx1_adms.string_body",
       "name": "Object string body",
       "size": 5,
       "byte_order": "le",
-      "ksy": "ftx_dash1::string_body",
+      "ksy": "ftx1_adms::string_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1230,11 +1230,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.binary_array_body",
+      "key": "ftx1_adms.binary_array_body",
       "name": "General array body",
       "size": 15,
       "byte_order": "le",
-      "ksy": "ftx_dash1::binary_array_body",
+      "ksy": "ftx1_adms::binary_array_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1244,11 +1244,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.member_reference_body",
+      "key": "ftx1_adms.member_reference_body",
       "name": "Member reference body",
       "size": 4,
       "byte_order": "le",
-      "ksy": "ftx_dash1::member_reference_body",
+      "ksy": "ftx1_adms::member_reference_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1257,11 +1257,11 @@
       "doc": "Body of a member reference record."
     },
     {
-      "key": "ftx_dash1.library_body",
+      "key": "ftx1_adms.library_body",
       "name": "Library body",
       "size": 5,
       "byte_order": "le",
-      "ksy": "ftx_dash1::library_body",
+      "ksy": "ftx1_adms::library_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1271,11 +1271,11 @@
       "variable": true
     },
     {
-      "key": "ftx_dash1.null_multiple_256_body",
+      "key": "ftx1_adms.null_multiple_256_body",
       "name": "Null run (8-bit count) body",
       "size": 1,
       "byte_order": "le",
-      "ksy": "ftx_dash1::null_multiple_256_body",
+      "ksy": "ftx1_adms::null_multiple_256_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1284,11 +1284,11 @@
       "doc": "Run of 1 to 255 null array items."
     },
     {
-      "key": "ftx_dash1.null_multiple_body",
+      "key": "ftx1_adms.null_multiple_body",
       "name": "Null run (32-bit count) body",
       "size": 4,
       "byte_order": "le",
-      "ksy": "ftx_dash1::null_multiple_body",
+      "ksy": "ftx1_adms::null_multiple_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1297,11 +1297,11 @@
       "doc": "Run of null array items with a 32-bit count."
     },
     {
-      "key": "ftx_dash1.array_header_body",
+      "key": "ftx1_adms.array_header_body",
       "name": "Primitive array header body",
       "size": 9,
       "byte_order": "le",
-      "ksy": "ftx_dash1::array_header_body",
+      "ksy": "ftx1_adms::array_header_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -1310,11 +1310,11 @@
       "doc": "Body of a primitive array record (not used inside the trailer in known files)."
     },
     {
-      "key": "ftx_dash1.array_single_string_body",
+      "key": "ftx1_adms.array_single_string_body",
       "name": "String array header body",
       "size": 8,
       "byte_order": "le",
-      "ksy": "ftx_dash1::array_single_string_body",
+      "ksy": "ftx1_adms::array_single_string_body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -3878,8 +3878,8 @@
       "bit_order": "lsb0"
     },
     {
-      "key": "ftx_dash1.varint7.groups",
-      "record": "ftx_dash1.varint7",
+      "key": "ftx1_adms.varint7.groups",
+      "record": "ftx1_adms.varint7",
       "offset": 0,
       "size": 1,
       "type": "bytes",
@@ -3887,7 +3887,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::varint7.groups",
+      "ksy": "ftx1_adms::varint7.groups",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -3896,8 +3896,8 @@
       "doc": "Bytes of the varint (1 to 5); strings in this format use 1 or 2."
     },
     {
-      "key": "ftx_dash1.varint7.value",
-      "record": "ftx_dash1.varint7",
+      "key": "ftx1_adms.varint7.value",
+      "record": "ftx1_adms.varint7",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -3905,7 +3905,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::varint7.value",
+      "ksy": "ftx1_adms::varint7.value",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -3915,8 +3915,8 @@
       "derived": true
     },
     {
-      "key": "ftx_dash1.nrbf_string.length",
-      "record": "ftx_dash1.nrbf_string",
+      "key": "ftx1_adms.nrbf_string.length",
+      "record": "ftx1_adms.nrbf_string",
       "offset": 0,
       "size": 1,
       "type": "record",
@@ -3924,18 +3924,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::nrbf_string.length",
+      "ksy": "ftx1_adms::nrbf_string.length",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Length of the text in bytes.",
-      "element": "ftx_dash1.varint7"
+      "element": "ftx1_adms.varint7"
     },
     {
-      "key": "ftx_dash1.nrbf_string.text",
-      "record": "ftx_dash1.nrbf_string",
+      "key": "ftx1_adms.nrbf_string.text",
+      "record": "ftx1_adms.nrbf_string",
       "offset": 1,
       "size": 61,
       "type": "utf8",
@@ -3943,7 +3943,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::nrbf_string.text",
+      "ksy": "ftx1_adms::nrbf_string.text",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -3952,8 +3952,8 @@
       "doc": "The text, UTF-8, no terminator."
     },
     {
-      "key": "ftx_dash1.prefix.stream_header",
-      "record": "ftx_dash1.prefix",
+      "key": "ftx1_adms.prefix.stream_header",
+      "record": "ftx1_adms.prefix",
       "offset": 0,
       "size": 17,
       "type": "record",
@@ -3961,18 +3961,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::prefix_t.stream_header",
+      "ksy": "ftx1_adms::prefix_t.stream_header",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Serialized stream header record.",
-      "element": "ftx_dash1.stream_header"
+      "element": "ftx1_adms.stream_header"
     },
     {
-      "key": "ftx_dash1.prefix.library",
-      "record": "ftx_dash1.prefix",
+      "key": "ftx1_adms.prefix.library",
+      "record": "ftx1_adms.prefix",
       "offset": 17,
       "size": 67,
       "type": "record",
@@ -3980,18 +3980,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::prefix_t.library",
+      "ksy": "ftx1_adms::prefix_t.library",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Library record naming the ADMS19 assembly.",
-      "element": "ftx_dash1.library_record"
+      "element": "ftx1_adms.library_record"
     },
     {
-      "key": "ftx_dash1.prefix.root_class",
-      "record": "ftx_dash1.prefix",
+      "key": "ftx1_adms.prefix.root_class",
+      "record": "ftx1_adms.prefix",
       "offset": 84,
       "size": 421,
       "type": "record",
@@ -3999,18 +3999,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::prefix_t.root_class",
+      "ksy": "ftx1_adms::prefix_t.root_class",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Class description of ADMS19.FObject with its four members.",
-      "element": "ftx_dash1.fobject_class"
+      "element": "ftx1_adms.fobject_class"
     },
     {
-      "key": "ftx_dash1.prefix.member_values",
-      "record": "ftx_dash1.prefix",
+      "key": "ftx1_adms.prefix.member_values",
+      "record": "ftx1_adms.prefix",
       "offset": 505,
       "size": 26,
       "type": "record",
@@ -4018,18 +4018,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::prefix_t.member_values",
+      "ksy": "ftx1_adms::prefix_t.member_values",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Values of the four members (two references, the model code, the memory usage).",
-      "element": "ftx_dash1.fobject_values"
+      "element": "ftx1_adms.fobject_values"
     },
     {
-      "key": "ftx_dash1.prefix.array_header",
-      "record": "ftx_dash1.prefix",
+      "key": "ftx1_adms.prefix.array_header",
+      "record": "ftx1_adms.prefix",
       "offset": 531,
       "size": 10,
       "type": "record",
@@ -4037,18 +4037,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::prefix_t.array_header",
+      "ksy": "ftx1_adms::prefix_t.array_header",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Header of the byte array whose elements are the radio image.",
-      "element": "ftx_dash1.array_header"
+      "element": "ftx1_adms.array_header"
     },
     {
-      "key": "ftx_dash1.prefix.model_code",
-      "record": "ftx_dash1.prefix",
+      "key": "ftx1_adms.prefix.model_code",
+      "record": "ftx1_adms.prefix",
       "offset": 516,
       "size": 6,
       "type": "utf8",
@@ -4056,7 +4056,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::prefix_t.model_code",
+      "ksy": "ftx1_adms::prefix_t.model_code",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4066,8 +4066,8 @@
       "derived": true
     },
     {
-      "key": "ftx_dash1.prefix.memory_usage",
-      "record": "ftx_dash1.prefix",
+      "key": "ftx1_adms.prefix.memory_usage",
+      "record": "ftx1_adms.prefix",
       "offset": 522,
       "size": 4,
       "type": "u32le",
@@ -4075,7 +4075,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::prefix_t.memory_usage",
+      "ksy": "ftx1_adms::prefix_t.memory_usage",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4085,8 +4085,8 @@
       "derived": true
     },
     {
-      "key": "ftx_dash1.stream_header.record_type",
-      "record": "ftx_dash1.stream_header",
+      "key": "ftx1_adms.stream_header.record_type",
+      "record": "ftx1_adms.stream_header",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -4094,7 +4094,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::stream_header_t.record_type",
+      "ksy": "ftx1_adms::stream_header_t.record_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4103,8 +4103,8 @@
       "doc": "Record type, always 0 (serialized stream header)."
     },
     {
-      "key": "ftx_dash1.stream_header.root_id",
-      "record": "ftx_dash1.stream_header",
+      "key": "ftx1_adms.stream_header.root_id",
+      "record": "ftx1_adms.stream_header",
       "offset": 1,
       "size": 4,
       "type": "s32le",
@@ -4112,7 +4112,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::stream_header_t.root_id",
+      "ksy": "ftx1_adms::stream_header_t.root_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4121,8 +4121,8 @@
       "doc": "Object id of the root object (1, the FObject)."
     },
     {
-      "key": "ftx_dash1.stream_header.header_id",
-      "record": "ftx_dash1.stream_header",
+      "key": "ftx1_adms.stream_header.header_id",
+      "record": "ftx1_adms.stream_header",
       "offset": 5,
       "size": 4,
       "type": "s32le",
@@ -4130,7 +4130,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::stream_header_t.header_id",
+      "ksy": "ftx1_adms::stream_header_t.header_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4139,8 +4139,8 @@
       "doc": "Header object id, always -1 (none)."
     },
     {
-      "key": "ftx_dash1.stream_header.major_version",
-      "record": "ftx_dash1.stream_header",
+      "key": "ftx1_adms.stream_header.major_version",
+      "record": "ftx1_adms.stream_header",
       "offset": 9,
       "size": 4,
       "type": "s32le",
@@ -4148,7 +4148,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::stream_header_t.major_version",
+      "ksy": "ftx1_adms::stream_header_t.major_version",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4157,8 +4157,8 @@
       "doc": "Format major version, always 1."
     },
     {
-      "key": "ftx_dash1.stream_header.minor_version",
-      "record": "ftx_dash1.stream_header",
+      "key": "ftx1_adms.stream_header.minor_version",
+      "record": "ftx1_adms.stream_header",
       "offset": 13,
       "size": 4,
       "type": "s32le",
@@ -4166,7 +4166,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::stream_header_t.minor_version",
+      "ksy": "ftx1_adms::stream_header_t.minor_version",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4175,8 +4175,8 @@
       "doc": "Format minor version, always 0."
     },
     {
-      "key": "ftx_dash1.library_record.record_type",
-      "record": "ftx_dash1.library_record",
+      "key": "ftx1_adms.library_record.record_type",
+      "record": "ftx1_adms.library_record",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -4184,7 +4184,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::library_record_t.record_type",
+      "ksy": "ftx1_adms::library_record_t.record_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4193,8 +4193,8 @@
       "doc": "Record type, always 12 (binary library)."
     },
     {
-      "key": "ftx_dash1.library_record.library_id",
-      "record": "ftx_dash1.library_record",
+      "key": "ftx1_adms.library_record.library_id",
+      "record": "ftx1_adms.library_record",
       "offset": 1,
       "size": 4,
       "type": "s32le",
@@ -4202,7 +4202,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::library_record_t.library_id",
+      "ksy": "ftx1_adms::library_record_t.library_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4211,8 +4211,8 @@
       "doc": "Library id referenced by class records (2)."
     },
     {
-      "key": "ftx_dash1.library_record.library_name",
-      "record": "ftx_dash1.library_record",
+      "key": "ftx1_adms.library_record.library_name",
+      "record": "ftx1_adms.library_record",
       "offset": 5,
       "size": 62,
       "type": "record",
@@ -4220,18 +4220,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::library_record_t.library_name",
+      "ksy": "ftx1_adms::library_record_t.library_name",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Assembly name, ADMS19 with version 1.0.1.0, neutral culture, no public key token.",
-      "element": "ftx_dash1.nrbf_string"
+      "element": "ftx1_adms.nrbf_string"
     },
     {
-      "key": "ftx_dash1.additional_info.primitive_type",
-      "record": "ftx_dash1.additional_info",
+      "key": "ftx1_adms.additional_info.primitive_type",
+      "record": "ftx1_adms.additional_info",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -4239,7 +4239,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::additional_info_t.primitive_type",
+      "ksy": "ftx1_adms::additional_info_t.primitive_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4248,8 +4248,8 @@
       "doc": "Primitive type of the member (binary type primitive) or of the array elements (primitive array)."
     },
     {
-      "key": "ftx_dash1.additional_info.class_name",
-      "record": "ftx_dash1.additional_info",
+      "key": "ftx1_adms.additional_info.class_name",
+      "record": "ftx1_adms.additional_info",
       "offset": 0,
       "size": 349,
       "type": "record",
@@ -4257,18 +4257,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::additional_info_t.class_name",
+      "ksy": "ftx1_adms::additional_info_t.class_name",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Type name of a system class (3) or class (4) member.",
-      "element": "ftx_dash1.nrbf_string"
+      "element": "ftx1_adms.nrbf_string"
     },
     {
-      "key": "ftx_dash1.additional_info.class_library_id",
-      "record": "ftx_dash1.additional_info",
+      "key": "ftx1_adms.additional_info.class_library_id",
+      "record": "ftx1_adms.additional_info",
       "offset": 1,
       "size": 4,
       "type": "s32le",
@@ -4276,7 +4276,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::additional_info_t.class_library_id",
+      "ksy": "ftx1_adms::additional_info_t.class_library_id",
       "evidence": "?",
       "source": [
         "vendor-program"
@@ -4284,8 +4284,8 @@
       "doc": "Library id for a class member (not present in known files)."
     },
     {
-      "key": "ftx_dash1.class_header.object_id",
-      "record": "ftx_dash1.class_header",
+      "key": "ftx1_adms.class_header.object_id",
+      "record": "ftx1_adms.class_header",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -4293,7 +4293,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_header_t.object_id",
+      "ksy": "ftx1_adms::class_header_t.object_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4302,8 +4302,8 @@
       "doc": "Object id of the class instance."
     },
     {
-      "key": "ftx_dash1.class_header.class_name",
-      "record": "ftx_dash1.class_header",
+      "key": "ftx1_adms.class_header.class_name",
+      "record": "ftx1_adms.class_header",
       "offset": 4,
       "size": 15,
       "type": "record",
@@ -4311,18 +4311,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_header_t.class_name",
+      "ksy": "ftx1_adms::class_header_t.class_name",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Full class name.",
-      "element": "ftx_dash1.nrbf_string"
+      "element": "ftx1_adms.nrbf_string"
     },
     {
-      "key": "ftx_dash1.class_header.member_count",
-      "record": "ftx_dash1.class_header",
+      "key": "ftx1_adms.class_header.member_count",
+      "record": "ftx1_adms.class_header",
       "offset": 19,
       "size": 4,
       "type": "s32le",
@@ -4330,7 +4330,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_header_t.member_count",
+      "ksy": "ftx1_adms::class_header_t.member_count",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4339,8 +4339,8 @@
       "doc": "Number of members."
     },
     {
-      "key": "ftx_dash1.class_header.member_names",
-      "record": "ftx_dash1.class_header",
+      "key": "ftx1_adms.class_header.member_names",
+      "record": "ftx1_adms.class_header",
       "offset": 23,
       "size": 38,
       "type": "record",
@@ -4348,19 +4348,19 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_header_t.member_names",
+      "ksy": "ftx1_adms::class_header_t.member_names",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Member names in declaration order.",
-      "element": "ftx_dash1.nrbf_string",
+      "element": "ftx1_adms.nrbf_string",
       "count": 4
     },
     {
-      "key": "ftx_dash1.class_header.member_types",
-      "record": "ftx_dash1.class_header",
+      "key": "ftx1_adms.class_header.member_types",
+      "record": "ftx1_adms.class_header",
       "offset": 61,
       "size": 4,
       "type": "u8",
@@ -4368,7 +4368,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_header_t.member_types",
+      "ksy": "ftx1_adms::class_header_t.member_types",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4378,8 +4378,8 @@
       "count": 4
     },
     {
-      "key": "ftx_dash1.class_header.member_infos",
-      "record": "ftx_dash1.class_header",
+      "key": "ftx1_adms.class_header.member_infos",
+      "record": "ftx1_adms.class_header",
       "offset": 65,
       "size": 351,
       "type": "record",
@@ -4387,19 +4387,19 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_header_t.member_infos",
+      "ksy": "ftx1_adms::class_header_t.member_infos",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Additional type information of each member, present only for the binary types that need it.",
-      "element": "ftx_dash1.additional_info",
+      "element": "ftx1_adms.additional_info",
       "count": 4
     },
     {
-      "key": "ftx_dash1.fobject_class.record_type",
-      "record": "ftx_dash1.fobject_class",
+      "key": "ftx1_adms.fobject_class.record_type",
+      "record": "ftx1_adms.fobject_class",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -4407,7 +4407,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::fobject_class_t.record_type",
+      "ksy": "ftx1_adms::fobject_class_t.record_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4416,8 +4416,8 @@
       "doc": "Record type, always 5 (class with members and types)."
     },
     {
-      "key": "ftx_dash1.fobject_class.header",
-      "record": "ftx_dash1.fobject_class",
+      "key": "ftx1_adms.fobject_class.header",
+      "record": "ftx1_adms.fobject_class",
       "offset": 1,
       "size": 416,
       "type": "record",
@@ -4425,18 +4425,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::fobject_class_t.header",
+      "ksy": "ftx1_adms::fobject_class_t.header",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Object id 1, class name ADMS19.FObject, members buffer, modelCode, memoryUsage and comments.",
-      "element": "ftx_dash1.class_header"
+      "element": "ftx1_adms.class_header"
     },
     {
-      "key": "ftx_dash1.fobject_class.library_id",
-      "record": "ftx_dash1.fobject_class",
+      "key": "ftx1_adms.fobject_class.library_id",
+      "record": "ftx1_adms.fobject_class",
       "offset": 417,
       "size": 4,
       "type": "s32le",
@@ -4444,7 +4444,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::fobject_class_t.library_id",
+      "ksy": "ftx1_adms::fobject_class_t.library_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4453,8 +4453,8 @@
       "doc": "Library id of the class (2)."
     },
     {
-      "key": "ftx_dash1.member_reference.record_type",
-      "record": "ftx_dash1.member_reference",
+      "key": "ftx1_adms.member_reference.record_type",
+      "record": "ftx1_adms.member_reference",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -4462,7 +4462,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::member_reference_t.record_type",
+      "ksy": "ftx1_adms::member_reference_t.record_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4471,8 +4471,8 @@
       "doc": "Record type, always 9 (member reference)."
     },
     {
-      "key": "ftx_dash1.member_reference.id_ref",
-      "record": "ftx_dash1.member_reference",
+      "key": "ftx1_adms.member_reference.id_ref",
+      "record": "ftx1_adms.member_reference",
       "offset": 1,
       "size": 4,
       "type": "s32le",
@@ -4480,7 +4480,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::member_reference_t.id_ref",
+      "ksy": "ftx1_adms::member_reference_t.id_ref",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4489,8 +4489,8 @@
       "doc": "Object id that is referenced."
     },
     {
-      "key": "ftx_dash1.string_record.record_type",
-      "record": "ftx_dash1.string_record",
+      "key": "ftx1_adms.string_record.record_type",
+      "record": "ftx1_adms.string_record",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -4498,7 +4498,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::string_record_t.record_type",
+      "ksy": "ftx1_adms::string_record_t.record_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4507,8 +4507,8 @@
       "doc": "Record type, always 6 (binary object string)."
     },
     {
-      "key": "ftx_dash1.string_record.object_id",
-      "record": "ftx_dash1.string_record",
+      "key": "ftx1_adms.string_record.object_id",
+      "record": "ftx1_adms.string_record",
       "offset": 1,
       "size": 4,
       "type": "s32le",
@@ -4516,7 +4516,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::string_record_t.object_id",
+      "ksy": "ftx1_adms::string_record_t.object_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4525,8 +4525,8 @@
       "doc": "Object id of the string."
     },
     {
-      "key": "ftx_dash1.string_record.value",
-      "record": "ftx_dash1.string_record",
+      "key": "ftx1_adms.string_record.value",
+      "record": "ftx1_adms.string_record",
       "offset": 5,
       "size": 7,
       "type": "record",
@@ -4534,18 +4534,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::string_record_t.value",
+      "ksy": "ftx1_adms::string_record_t.value",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "The string.",
-      "element": "ftx_dash1.nrbf_string"
+      "element": "ftx1_adms.nrbf_string"
     },
     {
-      "key": "ftx_dash1.fobject_values.buffer_ref",
-      "record": "ftx_dash1.fobject_values",
+      "key": "ftx1_adms.fobject_values.buffer_ref",
+      "record": "ftx1_adms.fobject_values",
       "offset": 0,
       "size": 5,
       "type": "record",
@@ -4553,18 +4553,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::fobject_values_t.buffer_ref",
+      "ksy": "ftx1_adms::fobject_values_t.buffer_ref",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Reference to the byte array (object id 3) that follows these values.",
-      "element": "ftx_dash1.member_reference"
+      "element": "ftx1_adms.member_reference"
     },
     {
-      "key": "ftx_dash1.fobject_values.model_code",
-      "record": "ftx_dash1.fobject_values",
+      "key": "ftx1_adms.fobject_values.model_code",
+      "record": "ftx1_adms.fobject_values",
       "offset": 5,
       "size": 12,
       "type": "record",
@@ -4572,18 +4572,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::fobject_values_t.model_code",
+      "ksy": "ftx1_adms::fobject_values_t.model_code",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "The model code string (object id 4).",
-      "element": "ftx_dash1.string_record"
+      "element": "ftx1_adms.string_record"
     },
     {
-      "key": "ftx_dash1.fobject_values.memory_usage",
-      "record": "ftx_dash1.fobject_values",
+      "key": "ftx1_adms.fobject_values.memory_usage",
+      "record": "ftx1_adms.fobject_values",
       "offset": 17,
       "size": 4,
       "type": "u32le",
@@ -4591,7 +4591,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::fobject_values_t.memory_usage",
+      "ksy": "ftx1_adms::fobject_values_t.memory_usage",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4600,8 +4600,8 @@
       "doc": "Memory usage, unsigned 32-bit, raw value without record header."
     },
     {
-      "key": "ftx_dash1.fobject_values.comments_ref",
-      "record": "ftx_dash1.fobject_values",
+      "key": "ftx1_adms.fobject_values.comments_ref",
+      "record": "ftx1_adms.fobject_values",
       "offset": 21,
       "size": 5,
       "type": "record",
@@ -4609,18 +4609,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::fobject_values_t.comments_ref",
+      "ksy": "ftx1_adms::fobject_values_t.comments_ref",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Reference to the comments dictionary (object id 5) in the trailer.",
-      "element": "ftx_dash1.member_reference"
+      "element": "ftx1_adms.member_reference"
     },
     {
-      "key": "ftx_dash1.array_header.record_type",
-      "record": "ftx_dash1.array_header",
+      "key": "ftx1_adms.array_header.record_type",
+      "record": "ftx1_adms.array_header",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -4628,7 +4628,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_header_t.record_type",
+      "ksy": "ftx1_adms::array_header_t.record_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4637,8 +4637,8 @@
       "doc": "Record type, always 15 (single-dimension primitive array)."
     },
     {
-      "key": "ftx_dash1.array_header.object_id",
-      "record": "ftx_dash1.array_header",
+      "key": "ftx1_adms.array_header.object_id",
+      "record": "ftx1_adms.array_header",
       "offset": 1,
       "size": 4,
       "type": "s32le",
@@ -4646,7 +4646,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_header_t.object_id",
+      "ksy": "ftx1_adms::array_header_t.object_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4655,8 +4655,8 @@
       "doc": "Object id of the array (3)."
     },
     {
-      "key": "ftx_dash1.array_header.length",
-      "record": "ftx_dash1.array_header",
+      "key": "ftx1_adms.array_header.length",
+      "record": "ftx1_adms.array_header",
       "offset": 5,
       "size": 4,
       "type": "s32le",
@@ -4664,7 +4664,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_header_t.length",
+      "ksy": "ftx1_adms::array_header_t.length",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4673,8 +4673,8 @@
       "doc": "Number of elements; equals the image size in bytes."
     },
     {
-      "key": "ftx_dash1.array_header.element_type",
-      "record": "ftx_dash1.array_header",
+      "key": "ftx1_adms.array_header.element_type",
+      "record": "ftx1_adms.array_header",
       "offset": 9,
       "size": 1,
       "type": "u8",
@@ -4682,7 +4682,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_header_t.element_type",
+      "ksy": "ftx1_adms::array_header_t.element_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4691,8 +4691,8 @@
       "doc": "Element type, always 2 (byte)."
     },
     {
-      "key": "ftx_dash1.trailer.records",
-      "record": "ftx_dash1.trailer",
+      "key": "ftx1_adms.trailer.records",
+      "record": "ftx1_adms.trailer",
       "offset": 0,
       "size": 4883,
       "type": "record",
@@ -4700,18 +4700,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::trailer_t.records",
+      "ksy": "ftx1_adms::trailer_t.records",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Records of the comments dictionary graph; the last one is MessageEnd.",
-      "element": "ftx_dash1.nrbf_record"
+      "element": "ftx1_adms.nrbf_record"
     },
     {
-      "key": "ftx_dash1.trailer.dictionary_class",
-      "record": "ftx_dash1.trailer",
+      "key": "ftx1_adms.trailer.dictionary_class",
+      "record": "ftx1_adms.trailer",
       "offset": 1,
       "size": 922,
       "type": "record",
@@ -4719,7 +4719,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::trailer_t.dictionary_class",
+      "ksy": "ftx1_adms::trailer_t.dictionary_class",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4729,8 +4729,8 @@
       "derived": true
     },
     {
-      "key": "ftx_dash1.trailer.dictionary_version",
-      "record": "ftx_dash1.trailer",
+      "key": "ftx1_adms.trailer.dictionary_version",
+      "record": "ftx1_adms.trailer",
       "offset": 905,
       "size": 4,
       "type": "s32le",
@@ -4738,7 +4738,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::trailer_t.dictionary_version",
+      "ksy": "ftx1_adms::trailer_t.dictionary_version",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4748,8 +4748,8 @@
       "derived": true
     },
     {
-      "key": "ftx_dash1.trailer.hash_size",
-      "record": "ftx_dash1.trailer",
+      "key": "ftx1_adms.trailer.hash_size",
+      "record": "ftx1_adms.trailer",
       "offset": 914,
       "size": 4,
       "type": "s32le",
@@ -4757,7 +4757,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::trailer_t.hash_size",
+      "ksy": "ftx1_adms::trailer_t.hash_size",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4767,8 +4767,8 @@
       "derived": true
     },
     {
-      "key": "ftx_dash1.nrbf_record.record_type",
-      "record": "ftx_dash1.nrbf_record",
+      "key": "ftx1_adms.nrbf_record.record_type",
+      "record": "ftx1_adms.nrbf_record",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -4776,7 +4776,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::record.record_type",
+      "ksy": "ftx1_adms::record.record_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4785,8 +4785,8 @@
       "doc": "Record type byte."
     },
     {
-      "key": "ftx_dash1.nrbf_record.body",
-      "record": "ftx_dash1.nrbf_record",
+      "key": "ftx1_adms.nrbf_record.body",
+      "record": "ftx1_adms.nrbf_record",
       "offset": 1,
       "size": 922,
       "type": "record",
@@ -4794,7 +4794,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::record.body",
+      "ksy": "ftx1_adms::record.body",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4803,8 +4803,8 @@
       "doc": "Body of the record; absent for object_null and message_end."
     },
     {
-      "key": "ftx_dash1.class_with_id_body.object_id",
-      "record": "ftx_dash1.class_with_id_body",
+      "key": "ftx1_adms.class_with_id_body.object_id",
+      "record": "ftx1_adms.class_with_id_body",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -4812,7 +4812,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_with_id_body.object_id",
+      "ksy": "ftx1_adms::class_with_id_body.object_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4821,8 +4821,8 @@
       "doc": "Object id of the instance (negative in known files)."
     },
     {
-      "key": "ftx_dash1.class_with_id_body.metadata_id",
-      "record": "ftx_dash1.class_with_id_body",
+      "key": "ftx1_adms.class_with_id_body.metadata_id",
+      "record": "ftx1_adms.class_with_id_body",
       "offset": 4,
       "size": 4,
       "type": "s32le",
@@ -4830,7 +4830,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_with_id_body.metadata_id",
+      "ksy": "ftx1_adms::class_with_id_body.metadata_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4839,8 +4839,8 @@
       "doc": "Object id of the class record that holds the member description."
     },
     {
-      "key": "ftx_dash1.class_members_body.header",
-      "record": "ftx_dash1.class_members_body",
+      "key": "ftx1_adms.class_members_body.header",
+      "record": "ftx1_adms.class_members_body",
       "offset": 0,
       "size": 904,
       "type": "record",
@@ -4848,18 +4848,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_members_body.header",
+      "ksy": "ftx1_adms::class_members_body.header",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Object id, class name, member names, types and type details.",
-      "element": "ftx_dash1.class_header"
+      "element": "ftx1_adms.class_header"
     },
     {
-      "key": "ftx_dash1.class_members_body.library_id",
-      "record": "ftx_dash1.class_members_body",
+      "key": "ftx1_adms.class_members_body.library_id",
+      "record": "ftx1_adms.class_members_body",
       "offset": 904,
       "size": 4,
       "type": "s32le",
@@ -4867,7 +4867,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_members_body.library_id",
+      "ksy": "ftx1_adms::class_members_body.library_id",
       "evidence": "?",
       "source": [
         "vendor-program"
@@ -4875,8 +4875,8 @@
       "doc": "Library id; present only for the non-system class record."
     },
     {
-      "key": "ftx_dash1.class_members_body.values",
-      "record": "ftx_dash1.class_members_body",
+      "key": "ftx1_adms.class_members_body.values",
+      "record": "ftx1_adms.class_members_body",
       "offset": 904,
       "size": 18,
       "type": "record",
@@ -4884,18 +4884,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::class_members_body.values",
+      "ksy": "ftx1_adms::class_members_body.values",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Member values in member order; a primitive member is raw, any other member is a record.",
-      "element": "ftx_dash1.member_value"
+      "element": "ftx1_adms.member_value"
     },
     {
-      "key": "ftx_dash1.member_value.primitive",
-      "record": "ftx_dash1.member_value",
+      "key": "ftx1_adms.member_value.primitive",
+      "record": "ftx1_adms.member_value",
       "offset": 0,
       "size": 4,
       "type": "record",
@@ -4903,7 +4903,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::member_value.primitive",
+      "ksy": "ftx1_adms::member_value.primitive",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4912,8 +4912,8 @@
       "doc": "Raw primitive value (dictionary version and hash size are int32)."
     },
     {
-      "key": "ftx_dash1.member_value.reference",
-      "record": "ftx_dash1.member_value",
+      "key": "ftx1_adms.member_value.reference",
+      "record": "ftx1_adms.member_value",
       "offset": 0,
       "size": 5,
       "type": "record",
@@ -4921,18 +4921,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::member_value.reference",
+      "ksy": "ftx1_adms::member_value.reference",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Member stored as a record (reference, string or class).",
-      "element": "ftx_dash1.nrbf_record"
+      "element": "ftx1_adms.nrbf_record"
     },
     {
-      "key": "ftx_dash1.string_body.object_id",
-      "record": "ftx_dash1.string_body",
+      "key": "ftx1_adms.string_body.object_id",
+      "record": "ftx1_adms.string_body",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -4940,7 +4940,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::string_body.object_id",
+      "ksy": "ftx1_adms::string_body.object_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4949,8 +4949,8 @@
       "doc": "Object id of the string; later records can refer to it."
     },
     {
-      "key": "ftx_dash1.string_body.value",
-      "record": "ftx_dash1.string_body",
+      "key": "ftx1_adms.string_body.value",
+      "record": "ftx1_adms.string_body",
       "offset": 4,
       "size": 7,
       "type": "record",
@@ -4958,18 +4958,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::string_body.value",
+      "ksy": "ftx1_adms::string_body.value",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "The string (a key, or a comment text; may be empty).",
-      "element": "ftx_dash1.nrbf_string"
+      "element": "ftx1_adms.nrbf_string"
     },
     {
-      "key": "ftx_dash1.binary_array_body.object_id",
-      "record": "ftx_dash1.binary_array_body",
+      "key": "ftx1_adms.binary_array_body.object_id",
+      "record": "ftx1_adms.binary_array_body",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -4977,7 +4977,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::binary_array_body.object_id",
+      "ksy": "ftx1_adms::binary_array_body.object_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -4986,8 +4986,8 @@
       "doc": "Object id of the array (7)."
     },
     {
-      "key": "ftx_dash1.binary_array_body.array_type",
-      "record": "ftx_dash1.binary_array_body",
+      "key": "ftx1_adms.binary_array_body.array_type",
+      "record": "ftx1_adms.binary_array_body",
       "offset": 4,
       "size": 1,
       "type": "u8",
@@ -4995,7 +4995,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::binary_array_body.array_type",
+      "ksy": "ftx1_adms::binary_array_body.array_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -5004,8 +5004,8 @@
       "doc": "Array kind, 0 for a single-dimension array."
     },
     {
-      "key": "ftx_dash1.binary_array_body.rank",
-      "record": "ftx_dash1.binary_array_body",
+      "key": "ftx1_adms.binary_array_body.rank",
+      "record": "ftx1_adms.binary_array_body",
       "offset": 5,
       "size": 4,
       "type": "s32le",
@@ -5013,7 +5013,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::binary_array_body.rank",
+      "ksy": "ftx1_adms::binary_array_body.rank",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -5022,8 +5022,8 @@
       "doc": "Number of dimensions (1)."
     },
     {
-      "key": "ftx_dash1.binary_array_body.lengths",
-      "record": "ftx_dash1.binary_array_body",
+      "key": "ftx1_adms.binary_array_body.lengths",
+      "record": "ftx1_adms.binary_array_body",
       "offset": 9,
       "size": 4,
       "type": "s32le",
@@ -5031,7 +5031,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::binary_array_body.lengths",
+      "ksy": "ftx1_adms::binary_array_body.lengths",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -5040,8 +5040,8 @@
       "doc": "Length of each dimension (2 pairs)."
     },
     {
-      "key": "ftx_dash1.binary_array_body.lower_bounds",
-      "record": "ftx_dash1.binary_array_body",
+      "key": "ftx1_adms.binary_array_body.lower_bounds",
+      "record": "ftx1_adms.binary_array_body",
       "offset": 13,
       "size": 4,
       "type": "s32le",
@@ -5049,7 +5049,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::binary_array_body.lower_bounds",
+      "ksy": "ftx1_adms::binary_array_body.lower_bounds",
       "evidence": "?",
       "source": [
         "vendor-program"
@@ -5057,8 +5057,8 @@
       "doc": "Lower bounds; present only for offset array kinds, none in known files."
     },
     {
-      "key": "ftx_dash1.binary_array_body.element_type",
-      "record": "ftx_dash1.binary_array_body",
+      "key": "ftx1_adms.binary_array_body.element_type",
+      "record": "ftx1_adms.binary_array_body",
       "offset": 13,
       "size": 1,
       "type": "u8",
@@ -5066,7 +5066,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::binary_array_body.element_type",
+      "ksy": "ftx1_adms::binary_array_body.element_type",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -5075,8 +5075,8 @@
       "doc": "Binary type of the elements (3, system class)."
     },
     {
-      "key": "ftx_dash1.binary_array_body.element_info",
-      "record": "ftx_dash1.binary_array_body",
+      "key": "ftx1_adms.binary_array_body.element_info",
+      "record": "ftx1_adms.binary_array_body",
       "offset": 14,
       "size": 351,
       "type": "record",
@@ -5084,18 +5084,18 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::binary_array_body.element_info",
+      "ksy": "ftx1_adms::binary_array_body.element_info",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Type details of the elements (the key/value pair type name).",
-      "element": "ftx_dash1.additional_info"
+      "element": "ftx1_adms.additional_info"
     },
     {
-      "key": "ftx_dash1.member_reference_body.id_ref",
-      "record": "ftx_dash1.member_reference_body",
+      "key": "ftx1_adms.member_reference_body.id_ref",
+      "record": "ftx1_adms.member_reference_body",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -5103,7 +5103,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::member_reference_body.id_ref",
+      "ksy": "ftx1_adms::member_reference_body.id_ref",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -5112,8 +5112,8 @@
       "doc": "Object id that is referenced; the shared empty comment string is referenced this way."
     },
     {
-      "key": "ftx_dash1.library_body.library_id",
-      "record": "ftx_dash1.library_body",
+      "key": "ftx1_adms.library_body.library_id",
+      "record": "ftx1_adms.library_body",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -5121,7 +5121,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::library_body.library_id",
+      "ksy": "ftx1_adms::library_body.library_id",
       "evidence": "?",
       "source": [
         "vendor-program"
@@ -5129,8 +5129,8 @@
       "doc": "Library id."
     },
     {
-      "key": "ftx_dash1.library_body.library_name",
-      "record": "ftx_dash1.library_body",
+      "key": "ftx1_adms.library_body.library_name",
+      "record": "ftx1_adms.library_body",
       "offset": 4,
       "size": 62,
       "type": "record",
@@ -5138,17 +5138,17 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::library_body.library_name",
+      "ksy": "ftx1_adms::library_body.library_name",
       "evidence": "?",
       "source": [
         "vendor-program"
       ],
       "doc": "Assembly name.",
-      "element": "ftx_dash1.nrbf_string"
+      "element": "ftx1_adms.nrbf_string"
     },
     {
-      "key": "ftx_dash1.null_multiple_256_body.null_count",
-      "record": "ftx_dash1.null_multiple_256_body",
+      "key": "ftx1_adms.null_multiple_256_body.null_count",
+      "record": "ftx1_adms.null_multiple_256_body",
       "offset": 0,
       "size": 1,
       "type": "u8",
@@ -5156,7 +5156,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::null_multiple_256_body.null_count",
+      "ksy": "ftx1_adms::null_multiple_256_body.null_count",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -5165,8 +5165,8 @@
       "doc": "Number of null items."
     },
     {
-      "key": "ftx_dash1.null_multiple_body.null_count",
-      "record": "ftx_dash1.null_multiple_body",
+      "key": "ftx1_adms.null_multiple_body.null_count",
+      "record": "ftx1_adms.null_multiple_body",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -5174,7 +5174,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::null_multiple_body.null_count",
+      "ksy": "ftx1_adms::null_multiple_body.null_count",
       "evidence": "?",
       "source": [
         "vendor-program"
@@ -5182,8 +5182,8 @@
       "doc": "Number of null items."
     },
     {
-      "key": "ftx_dash1.array_header_body.object_id",
-      "record": "ftx_dash1.array_header_body",
+      "key": "ftx1_adms.array_header_body.object_id",
+      "record": "ftx1_adms.array_header_body",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -5191,7 +5191,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_header_body.object_id",
+      "ksy": "ftx1_adms::array_header_body.object_id",
       "evidence": "C",
       "source": [
         "vendor-program"
@@ -5199,8 +5199,8 @@
       "doc": "Object id of the array."
     },
     {
-      "key": "ftx_dash1.array_header_body.length",
-      "record": "ftx_dash1.array_header_body",
+      "key": "ftx1_adms.array_header_body.length",
+      "record": "ftx1_adms.array_header_body",
       "offset": 4,
       "size": 4,
       "type": "s32le",
@@ -5208,7 +5208,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_header_body.length",
+      "ksy": "ftx1_adms::array_header_body.length",
       "evidence": "C",
       "source": [
         "vendor-program"
@@ -5216,8 +5216,8 @@
       "doc": "Number of elements."
     },
     {
-      "key": "ftx_dash1.array_header_body.element_type",
-      "record": "ftx_dash1.array_header_body",
+      "key": "ftx1_adms.array_header_body.element_type",
+      "record": "ftx1_adms.array_header_body",
       "offset": 8,
       "size": 1,
       "type": "u8",
@@ -5225,7 +5225,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_header_body.element_type",
+      "ksy": "ftx1_adms::array_header_body.element_type",
       "evidence": "C",
       "source": [
         "vendor-program"
@@ -5233,8 +5233,8 @@
       "doc": "Element type."
     },
     {
-      "key": "ftx_dash1.array_single_string_body.object_id",
-      "record": "ftx_dash1.array_single_string_body",
+      "key": "ftx1_adms.array_single_string_body.object_id",
+      "record": "ftx1_adms.array_single_string_body",
       "offset": 0,
       "size": 4,
       "type": "s32le",
@@ -5242,7 +5242,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_single_string_body.object_id",
+      "ksy": "ftx1_adms::array_single_string_body.object_id",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -5251,8 +5251,8 @@
       "doc": "Object id of the array (10 and 13 in known files)."
     },
     {
-      "key": "ftx_dash1.array_single_string_body.length",
-      "record": "ftx_dash1.array_single_string_body",
+      "key": "ftx1_adms.array_single_string_body.length",
+      "record": "ftx1_adms.array_single_string_body",
       "offset": 4,
       "size": 4,
       "type": "s32le",
@@ -5260,7 +5260,7 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx_dash1::array_single_string_body.length",
+      "ksy": "ftx1_adms::array_single_string_body.length",
       "evidence": "C",
       "source": [
         "vendor-program",

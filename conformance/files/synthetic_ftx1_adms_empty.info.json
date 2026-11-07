@@ -1,5 +1,5 @@
 {
-  "format": "ftx_dash1",
+  "format": "ftx1_adms",
   "radio": "FTX-1",
   "layout": "new",
   "model_code": "AH084M",
@@ -7,7 +7,7 @@
   "image_offset": 541,
   "image_length": 129011,
   "slots_used": {
-    "normal": 65,
+    "normal": 0,
     "pms": 0,
     "five_mhz": 0,
     "emg": 0,

@@ -3,7 +3,7 @@
   "model_code": "AH084M",
   "layout": "new",
   "source": {
-    "format": "ftx_dash1",
+    "format": "ftx1_adms",
     "file": {
       "size": 136969,
       "sha256": "695c36946724896b888d4ea556d89b88f35e44bff7f9cfa4a27e9ac7d213b7ab"

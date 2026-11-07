@@ -144,7 +144,7 @@ def decode_record(fields, enums, rk, raw):
             if f['type'] == 'record':
                 walk(f['element'], off)
                 continue
-            if f['kind'] != 'decoded':
+            if f['kind'] != 'decoded' or f.get('derived'):
                 continue
             t = f['type']
             if t == 'utf16be':

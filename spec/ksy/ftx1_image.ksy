@@ -22,13 +22,15 @@ seq:
       -evidence: C
       -source: [vendor-program]
     - id: model_select
+      type: model_select
       size: 8
-      doc: "Model and specification select bytes, including the C4FM radio ID."
+      doc: "Model and specification select bytes followed by the five-character C4FM radio ID."
       -evidence: C
       -source: [vendor-program]
     - id: band_stack
+      type: band_stack
       size: 8040
-      doc: "Two band stacks of 45 channel records each."
+      doc: "Two band stacks of 45 channel records each, then 30 unknown bytes."
       -evidence: C
       -source: [vendor-program]
     - id: mem_ch_info
@@ -45,18 +47,21 @@ seq:
       -evidence: C
       -source: [vendor-program]
     - id: pmg
+      type: pmg
       size: 448
-      doc: "Programmable memory group counts and five channel records."
+      doc: "Programmable memory group header bytes and five channel records."
       -evidence: C
       -source: [vendor-program]
     - id: qmb
+      type: qmb
       size: 892
-      doc: "Quick memory bank flag and ten channel records."
+      doc: "Quick memory bank header bytes and ten channel records."
       -evidence: C
       -source: [vendor-program]
     - id: text
+      type: text_messages
       size: 1015
-      doc: "CW keyer text messages and reserved bytes."
+      doc: "CW keyer text messages: 760 reserved bytes, five lengths and five 50-byte texts."
       -evidence: C
       -source: [vendor-program]
     - id: tuner
@@ -105,8 +110,9 @@ seq:
       -evidence: C
       -source: [vendor-program]
     - id: preset
+      type: preset
       size: 146
-      doc: "Five presets of 29 bytes each plus trailing bytes."
+      doc: "Five presets of 29 bytes each plus one trailing byte."
       -evidence: C
       -source: [vendor-program]
     - id: function
@@ -125,8 +131,9 @@ seq:
       -evidence: C
       -source: [vendor-program]
     - id: top
+      type: top
       size: 10
-      doc: "Top screen settings."
+      doc: "Top screen settings: ten bytes, one of them named."
       -evidence: C
       -source: [vendor-program]
     - id: key
@@ -135,18 +142,21 @@ seq:
       -evidence: C
       -source: [vendor-program]
     - id: scope
+      type: scope
       size: 144
-      doc: "Scope settings and tables."
+      doc: "Scope frequency tables: two tables of 18 frequencies."
       -evidence: C
       -source: [vendor-program]
     - id: vfo
+      type: vfo
       size: 181
       doc: "Two VFO work channel records plus three bytes."
       -evidence: C
       -source: [vendor-program]
     - id: status
+      type: status
       size: "_io.size == 129011 ? 13030 : 1267"
-      doc: "Radio status block; the new layout inserts 11,763 extra bytes whose meaning is unknown."
+      doc: "Radio status block; the first 1,267 bytes are the same in both layouts, the new layout appends 11,763 bytes whose meaning is unknown."
       -evidence: C
       -source: [vendor-program]
     - id: mem_ch
@@ -156,6 +166,348 @@ seq:
       -evidence: C
       -source: [vendor-program, vendor-file]
 types:
+  model_select:
+    doc: "Three model and specification select bytes followed by the five-character C4FM radio ID."
+    seq:
+    - id: unknown_0
+      size: 3
+      doc: "Model and specification select bytes; the value 31 5b 00 is in every file that carries radio data and ADMS-19 reads only the third byte."
+      -evidence: E
+      -source: [vendor-file]
+    - id: digital_radio_id
+      size: 5
+      doc: "C4FM radio ID of five alphanumeric characters, set per radio; ADMS-19 reads its first character as RadioId."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+  band_stack:
+    doc: "Two band stacks of 45 channel records (VFO A, VFO B) followed by 30 unknown bytes; record index is level * 15 + band."
+    seq:
+    - id: vfo_a
+      type: channel_record
+      repeat: expr
+      repeat-expr: 45
+      doc: "Band stack of VFO A: 3 levels of 15 bands, record index = level * 15 + band (enum ftx1.band_stack_band)."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: vfo_b
+      type: channel_record
+      repeat: expr
+      repeat-expr: 45
+      doc: "Band stack of VFO B, laid out like the one of VFO A."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: tail
+      size: 30
+      doc: "Thirty bytes after the stacks; zero in factory-template files, bytes 26 and 28 are 2 and 1 in radio reads, meaning unknown."
+      -evidence: E
+      -source: [vendor-file]
+  pmg:
+    doc: "Programmable memory group header (three bytes) followed by five channel records."
+    seq:
+    - id: unknown_0
+      type: u1
+      doc: "Header byte that is zero in every file seen."
+      -evidence: E
+      -source: [vendor-file]
+    - id: count
+      type: u1
+      doc: "Number of groups in use, at most 5; the vendor program increments it when a group is added."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: data
+      type: u1
+      doc: "Header byte of unknown meaning: 3 in radio reads and 0 in factory-template files."
+      -evidence: "?"
+      -source: [vendor-file]
+    - id: channels
+      type: channel_record
+      repeat: expr
+      repeat-expr: 5
+      doc: "Five group records in the channel layout; an unused record is all zero."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+  qmb:
+    doc: "Quick memory bank header (two bytes) followed by ten channel records."
+    seq:
+    - id: unknown_0
+      type: u1
+      doc: "Header byte that is zero in every file seen."
+      -evidence: E
+      -source: [vendor-file]
+    - id: active
+      type: u1
+      doc: "Probably the active bank: 1 in radio reads and 0 in factory-template files."
+      -evidence: "?"
+      -source: [vendor-file]
+    - id: channels
+      type: channel_record
+      repeat: expr
+      repeat-expr: 10
+      doc: "Ten bank records in the channel layout; the number in use follows the QMB CHANNELS menu item (5 or 10)."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+  text_messages:
+    doc: "Reserved bytes, five keyer message lengths and five 50-byte keyer messages."
+    seq:
+    - id: reserved
+      size: 760
+      doc: "Zero in every file seen; purpose unknown."
+      -evidence: E
+      -source: [vendor-file]
+    - id: keyer_text_length
+      type: u1
+      repeat: expr
+      repeat-expr: 5
+      doc: "Length in characters of each of the five keyer messages."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: keyer_text
+      size: 50
+      repeat: expr
+      repeat-expr: 5
+      doc: "Five keyer messages of 50 ASCII characters, padded with spaces or zero bytes."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+  preset:
+    doc: "Five presets of 29 bytes (12-byte name, 15 setting bytes, 2 spare bytes) and one trailing byte."
+    seq:
+    - id: preset0_name
+      size: 12
+      doc: "Name of preset 1 as text; shown with the menu settings in a later slice."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset0_data
+      size: 15
+      doc: "Fifteen setting bytes of preset 1 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset0_spare
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two bytes after the settings of preset 1; zero in all but one radio read."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset1_name
+      size: 12
+      doc: "Name of preset 2 as text; shown with the menu settings in a later slice."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset1_data
+      size: 15
+      doc: "Fifteen setting bytes of preset 2 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset1_spare
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two bytes after the settings of preset 2; zero in all but one radio read."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset2_name
+      size: 12
+      doc: "Name of preset 3 as text; shown with the menu settings in a later slice."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset2_data
+      size: 15
+      doc: "Fifteen setting bytes of preset 3 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset2_spare
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two bytes after the settings of preset 3; zero in all but one radio read."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset3_name
+      size: 12
+      doc: "Name of preset 4 as text; shown with the menu settings in a later slice."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset3_data
+      size: 15
+      doc: "Fifteen setting bytes of preset 4 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset3_spare
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two bytes after the settings of preset 4; zero in all but one radio read."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset4_name
+      size: 12
+      doc: "Name of preset 5 as text; shown with the menu settings in a later slice."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset4_data
+      size: 15
+      doc: "Fifteen setting bytes of preset 5 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: preset4_spare
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two bytes after the settings of preset 5; zero in all but one radio read."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: end_byte
+      type: u1
+      doc: "Single byte after the five presets; zero in every file seen."
+      -evidence: E
+      -source: [vendor-file]
+  top:
+    doc: "Ten bytes of top screen settings, one of them named."
+    seq:
+    - id: unknown_0
+      size: 2
+      doc: "Two bytes; byte 1 is 2 in factory-template files and 0 in radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: display_style
+      type: u1
+      doc: "Display style, probably the start-up screen; 2 in factory-template files and 0 in radio reads."
+      -evidence: "?"
+      -source: [vendor-file]
+    - id: unknown_3
+      size: 7
+      doc: "Seven bytes; byte 5 of the block is 0 in factory-template files and 1 in radio reads."
+      -evidence: E
+      -source: [vendor-file]
+  scope:
+    doc: "Two tables of 18 big-endian frequencies, stored as one list of 36."
+    seq:
+    - id: freq_tables
+      type: u4
+      repeat: expr
+      repeat-expr: 36
+      doc: "First 18: last-used frequency per band zone; last 18: constant default tuning frequency per band zone (30 kHz to 430 MHz)."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+  vfo:
+    doc: "Two VFO work channel records followed by three bytes."
+    seq:
+    - id: work_channels
+      type: channel_record
+      repeat: expr
+      repeat-expr: 2
+      doc: "Operating state of the two VFOs in the channel layout; differs from read to read."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: unknown_tail
+      size: 3
+      doc: "Three bytes with the value 01 01 01 in every file that carries radio data."
+      -evidence: E
+      -source: [vendor-file]
+  status:
+    doc: "STATUS: the 1,267-byte head, then the bytes the new layout inserts."
+    seq:
+    - id: head
+      type: status_head
+      size: 1267
+      doc: "The head of STATUS that both layouts share."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: extra
+      size-eos: true
+      doc: "The 11,763 bytes that the new layout inserts after the head; empty in the old layout."
+      -evidence: "?"
+      -source: [vendor-program]
+  status_head:
+    doc: "The first 1,267 bytes of STATUS, the whole block in the old layout; the new layout appends 11,763 bytes."
+    seq:
+    - id: memory_mode
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Probably a (MAIN, SUB) pair of memory-mode flags."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_2
+      size: 2
+      doc: "Two bytes, 32 32 in every file that carries radio data."
+      -evidence: E
+      -source: [vendor-file]
+    - id: vfo_band
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Probably a (MAIN, SUB) pair of band numbers."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_6
+      size: 4
+      doc: "Four bytes, 00 00 01 01 in every file that carries radio data."
+      -evidence: E
+      -source: [vendor-file]
+    - id: page_item_selected
+      type: u1
+      doc: "Selected item of a display page; 0x80 in factory-template files and 0 in radio reads."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: zero_11
+      size: 1
+      doc: "One byte, 0 in every file seen."
+      -evidence: E
+      -source: [vendor-file]
+    - id: rf_squelch
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Probably a (MAIN, SUB) pair of RF squelch levels; ff ff in every file seen."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: squelch
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Probably a (MAIN, SUB) pair of squelch levels."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: volume
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Probably a (MAIN, SUB) pair of volume levels."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_18
+      size: 24
+      doc: "Twenty-four bytes that are non-zero in every file that carries radio data."
+      -evidence: E
+      -source: [vendor-file]
+    - id: band_memory
+      type: channel_record
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two channel records, probably the stacked VFO states of previously used bands; zero in factory-template files."
+      -evidence: "?"
+      -source: [vendor-file]
+    - id: unknown_220
+      size: 26
+      doc: "Twenty-six bytes that are zero in factory-template files; bytes 20 and 21 hold 01 04 or 01 05 in radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: zero_246
+      size: 360
+      doc: "Zero in every file seen."
+      -evidence: E
+      -source: [vendor-file]
+    - id: last_uhf_copy
+      size: 4
+      doc: "Four bytes that repeat the last-used UHF frequency as a big-endian word; zero in factory-template files."
+      -evidence: E
+      -source: [vendor-file]
+    - id: zero_610
+      size: 657
+      doc: "Zero in every file seen."
+      -evidence: E
+      -source: [vendor-file]
   mem_ch:
     doc: "1,125 channel records of 89 bytes in five consecutive slot categories."
     seq:
@@ -360,11 +712,9 @@ types:
       doc: "Receive or operating frequency in Hz."
       -evidence: C
       -source: [vendor-program, vendor-file]
-    - id: name
-      type: str
+    - id: name_raw
       size: 24
-      encoding: UTF-16BE
-      doc: "Channel name, 12 UTF-16BE characters padded with spaces."
+      doc: "Channel name, 12 UTF-16BE code units padded with spaces; kept as bytes so stale or invalid content never stops the parse."
       -evidence: C
       -source: [vendor-program, vendor-file]
     - id: freq_tx
@@ -382,6 +732,12 @@ types:
       doc: "DG-ID for transmit, 0 to 99."
       -evidence: C
       -source: [vendor-program, vendor-file]
+    instances:
+      name:
+        value: name_raw.to_s("UTF-16BE")
+        doc: "The name as text (raises on invalid UTF-16; read name_raw then)."
+        -evidence: C
+        -source: [vendor-program, vendor-file]
   mode_group_ssb:
     doc: "Nine-byte filter group of the SSB mode family."
     seq:

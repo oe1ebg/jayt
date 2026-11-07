@@ -19,7 +19,8 @@ Whatever Kaitai cannot express (layout-dependent offsets, derived addresses, con
 Every `seq`/`instances` entry in a `.ksy`, and every object in a dictionary file, carries:
 
 - `evidence`: **C** (confirmed: byte-exact check or vendor-program behaviour reproduced), **E** (empirical: seen in files or on the radio, not proven complete), **?** (guess).
-- `source`: one of `cat-manual`, `operating-manual`, `vendor-file`, `vendor-program`, `radio`, `capture`. Nothing else: no paths, file names, batch or probe identifiers, repository names.
+- `source`: one of `cat-manual`, `operating-manual`, `firmware`, `vendor-file`, `vendor-program`, `radio`, `capture`. Nothing else: no paths, file names, batch or probe identifiers, repository names.
+  `firmware` means read from the radio's own firmware by static analysis; nothing was sent to a radio.
 
 Promote an item only with evidence. A statement without a mark fails `tools/spec_check.py`.
 

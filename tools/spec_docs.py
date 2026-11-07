@@ -40,6 +40,7 @@ EVIDENCE_DOC = {
 SOURCE_DOC = {
     'cat-manual': 'CAT manual',
     'operating-manual': 'operating manual',
+    'firmware': 'radio firmware (static analysis)',
     'vendor-file': 'vendor file',
     'vendor-program': 'vendor program',
     'radio': 'radio',
@@ -829,6 +830,9 @@ class Site:
                 '<a href="#" class="tree-btn" data-act="expand">expand all</a> &middot; '
                 '<a href="#" class="tree-btn" data-act="collapse">collapse all</a>. '
                 'The filter box also filters these rows by key and name.</p>']
+        if doc.get('radio_menu'):
+            body.append('<p class="muted"><b>The radio\'s own menu table.</b> %s Value address offset <code>%s</code> %s</p>'
+                        % (esc(doc['radio_menu']['doc']), esc(doc['radio_menu']['value_address_offset']), evidence_badge(doc['radio_menu'])))
         if doc.get('bases'):
             rows = []
             for bk, b in sorted(doc['bases'].items()):
@@ -888,14 +892,14 @@ class Site:
             cols.append('no')
         cols += ['key', 'name', 'value']
         for c, k in (('default', 'default'), ('digits', 'digits'), ('doc_key', 'doc_key'), ('programs', 'programs'),
-                     ('numbering', 'numbering'), ('storage', 'storage')):
+                     ('numbering', 'numbering'), ('radio', 'radio'), ('storage', 'storage')):
             if has(k):
                 cols.append(c)
         cols.append('evidence')
         return cols
 
     MENU_HEAD = {'no': 'No.', 'key': 'Key', 'name': 'Name', 'value': 'Value', 'default': 'Default', 'digits': 'Digits',
-                 'doc_key': 'Document key', 'programs': 'Programs', 'numbering': 'Program numbering',
+                 'doc_key': 'Document key', 'programs': 'Programs', 'numbering': 'Program numbering', 'radio': 'In the radio',
                  'storage': 'Storage (image / RT copy)', 'evidence': 'Evidence'}
 
     def menu_table(self, slug, items, cols, page, doc):
@@ -941,6 +945,20 @@ class Site:
                 cells.append('<td>%s</td>' % ('<code>%s</code> <small class="muted" title="which key the radio accepts">radio: %s</small> %s'
                                               % (esc(n['program_key']), esc(n['radio'].replace('_', ' ')),
                                                  evidence_badge({'evidence': n['radio_evidence']})) if n else ''))
+            elif c == 'radio':
+                rd = it.get('radio')
+                x = []
+                if rd:
+                    if rd.get('key'):
+                        x.append('key <code>%s</code>' % esc(rd['key']))
+                    if rd.get('present'):
+                        x.append('present: %s' % esc(rd['present']))
+                    if 'cat_width' in rd:
+                        x.append('width %d' % rd['cat_width'])
+                    if rd.get('form'):
+                        x.append(esc(rd['form']))
+                    x.append(evidence_badge(rd))
+                cells.append('<td><small>%s</small></td>' % '<br>'.join(x))
             elif c == 'storage':
                 cells.append('<td>%s</td>' % self.menu_storage(slug, it, page))
             elif c == 'evidence':

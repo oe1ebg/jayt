@@ -610,6 +610,7 @@ def check_menu(docs, schemas, rep):
     for fn, d in sorted(mds.items()):
         bases = d.get('bases') or {}
         seen_keys = {}
+        radio_keys = {}                  # key the radio itself uses -> where it is declared
         for arr in MENU_ARRAYS:
             for i, it in enumerate(d.get(arr) or []):
                 where = '%s $.%s[%d] (%s)' % (fn, arr, i, it.get('key'))
@@ -633,6 +634,17 @@ def check_menu(docs, schemas, rep):
                 num = it.get('numbering')
                 if num and num['program_key'] == k:
                     rep.error(where + '.numbering', 'program_key equals the item key')
+                rk = (it.get('radio') or {}).get('key')
+                if num and num.get('radio') == 'program_key' and rk != num['program_key']:
+                    rep.error(where + '.radio', 'numbering.radio is program_key, so radio.key must equal the program key %s (found %r)' % (num['program_key'], rk))
+                if num and rk and num.get('radio') == 'open':
+                    rep.error(where + '.numbering', 'the item has a radio key, so numbering.radio cannot be open')
+                if rk:
+                    if rk == k:
+                        rep.error(where + '.radio', 'radio.key equals the item key; leave it out')
+                    if rk in radio_keys:
+                        rep.error(where + '.radio', 'radio key %r already used by %s' % (rk, radio_keys[rk]))
+                    radio_keys.setdefault(rk, where)
                 st = it.get('storage') or {}
                 for part in ('image', 'rt_copy'):
                     s = st.get(part)
@@ -697,6 +709,11 @@ def check_menu(docs, schemas, rep):
                     rep.error(fn, 'manual_rows (the number of rows of the manual) is missing')
                 elif n != len(d['items']):
                     rep.error(fn, 'items has %d rows, the manual has %d' % (len(d['items']), n))
+        item_by_key = {it.get('key'): it for arr in MENU_ARRAYS for it in d.get(arr) or []}
+        for rk, where in radio_keys.items():
+            other = item_by_key.get(rk)
+            if other is not None and (other.get('radio') or {}).get('key') in (None, rk):
+                rep.error(where + '.radio', 'radio key %r is also the key of item %r, which has no different radio key' % (rk, other.get('name')))
         if d.get('radio') == 'FT-3185':
             nums = sorted(it.get('number', 0) for it in d.get('items') or [])
             if nums != list(range(1, len(nums) + 1)):

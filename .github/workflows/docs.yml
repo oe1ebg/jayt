@@ -1,4 +1,7 @@
-# Build the generated format documentation (SPEC R7) and publish it to the repository's (private) GitHub Pages.
+# Build the generated format documentation (SPEC R7, ADR 0012). The site is always uploaded as the workflow
+# artifact `docs-site` (download the zip, open index.html; it reads offline). Deploying to the repository's
+# private GitHub Pages runs only when the repository variable PAGES_ENABLED is 'true' (needs a plan with
+# Pages for private repositories and Settings -> Pages -> Source: GitHub Actions).
 name: docs
 on:
   push:
@@ -6,8 +9,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,12 +22,22 @@ jobs:
       - name: build site
         run: |
           if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run tools/spec_docs.py -o site/ --check-links --mermaid "$(uv run -q tools/fetch_build_deps.py --path mermaid)"; else mkdir -p site && echo '<!doctype html><title>jayt</title><p>No spec rendered yet.' > site/index.html; fi
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs-site
+          path: site/
+          retention-days: 30
+      - if: vars.PAGES_ENABLED == 'true'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site/
   deploy:
     needs: build
+    if: vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
     steps:

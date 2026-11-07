@@ -127,3 +127,10 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 - The TX and RX clarifier bits of the FTX-1 channel record (+1 0x08 and 0x10) are set by the radio when it stores a channel with the clarifier on. Their undecoded ranges change from kind `zero` to kind `unknown`: `check` now reports such a channel as a warning (`unknown_range_nonzero`) instead of an error. The bits stay undecoded and are kept in the channel's `unknown_hex`, so exported documents do not change.
 - New check mutant `ftx1_rt_channel_clarifier_bit` covers the case.
 - `spec_version` 0.7.1.
+
+## 2026-11-07 — Lean CI to save minutes (R19)
+
+- Owner decision: CI minutes on the private repository are scarce (macOS bills 10x, Windows 2x) and every PR ran the unit tier six times. Now each PR runs the full unit tier once on Ubuntu and the same script on Windows in parallel; a push to `main` runs Ubuntu only; macOS and the integration tier run nightly, on demand, or on a PR labelled `full-ci`. Superseded runs of a PR are cancelled. R19 is reworded accordingly; the three-OS requirement of R22 is met by the nightly run.
+- uv is installed by a SHA-pinned `astral-sh/setup-uv` with its cache; the pinned build-time downloads (`.cache/build-deps`) are cached by the hash of `tools/build_deps.json`.
+- `pytest-xdist` (dev group, owner's go) runs the tool tests in parallel.
+- No merge queue: not offered for private repositories on the organisation's plan (nor branch protection or rulesets). Stacked PRs: base a child on its parent branch, merge stacks with merge commits (so the child's signed commits stay valid), and let GitHub retarget the child when the parent's branch is deleted on merge.

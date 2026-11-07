@@ -1,15 +1,21 @@
-# Integration tier (SPEC R22): PRs to main, nightly, and on demand.
+# Integration tier and the full OS matrix (SPEC R19, R22): nightly, on demand, and on PRs labelled `full-ci`.
+# Kept off ordinary PRs to save CI minutes while the integration tier adds nothing over the unit tier; once the
+# Rust core brings integration tests (M1), PRs to main get the Ubuntu leg back.
 name: integration
 on:
-  pull_request:
-    branches: [main]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+concurrency:
+  group: integration-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   integration:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     strategy:
       fail-fast: false
       matrix:
@@ -17,11 +23,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade uv
-      - run: uv sync
+          enable-cache: true
+      - uses: actions/cache@v4
+        with:
+          path: .cache/build-deps
+          key: build-deps-${{ hashFiles('tools/build_deps.json') }}
+      - run: uv sync --group dev
       - run: bash tools/ci.sh --integration --coverage
       - uses: actions/upload-artifact@v4
         if: always()

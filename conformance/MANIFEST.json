@@ -21,6 +21,8 @@
     "check/ftx1_adms_zero_region_nonzero.findings.json": "e71ff89f05919b564ed05d82ff540d39ebddcd858d352ed6c59c72527b4ecfc3",
     "check/ftx1_rt_bitmap_padding.FTX1": "8d4ce7fb3a2f98d900721adcaf96fc9f11dbc235bbf0b66c05a241817ca8d8ff",
     "check/ftx1_rt_bitmap_padding.findings.json": "fc7981c7435d0ade01dfb8fa1c755668c2ea3d81bed238e534ad07668ff9415d",
+    "check/ftx1_rt_channel_clarifier_bit.FTX1": "f40ef4e2dda10d137fde9e92efce8584b5ec8795d26a03cf66d6d350e4222cf6",
+    "check/ftx1_rt_channel_clarifier_bit.findings.json": "4a72da31123b7aac0cd1389b8f93bdd0089e7df5c2284670a7ec33fbdbe9d608",
     "check/ftx1_rt_country_missing.findings.json": "19a986d5268a20ac66521e94f9bb6861de8fdb2b2b59ee938f6e941c3c8a4588",
     "check/ftx1_rt_country_missing.json": "2d9e86e0851b13e1856fb3734bdc6131e96643f06399521e452b877d4ca11e9b",
     "check/ftx1_rt_enum_out_of_range.FTX1": "ce167d90eb316aca99c53115346147709a36c31117e040d37c142a542be622f7",

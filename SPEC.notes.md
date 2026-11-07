@@ -121,3 +121,9 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 - Meanings added to `fields.json` and `undecoded.json` only (no offset, size, type, kind or key changes): channel-record antenna and clarifier bits, current channel numbers of MAIN and SUB, menu cursor memory, last menu screen, TX power sets, accessory flags, Smart Beaconing profiles 2 and 3, and others. The exported documents and the conformance fixtures do not change.
 - Screens (layouts, display graphics, screenshots of the radio) are a non-goal for now (SPEC Non-goals). The FTX-1 comes as Field and Optima; the file formats are the same.
 - `spec_version` 0.7.0.
+
+## 2026-11-07 — Channel clarifier bits are content, not zero; spec 0.7.1
+
+- The TX and RX clarifier bits of the FTX-1 channel record (+1 0x08 and 0x10) are set by the radio when it stores a channel with the clarifier on. Their undecoded ranges change from kind `zero` to kind `unknown`: `check` now reports such a channel as a warning (`unknown_range_nonzero`) instead of an error. The bits stay undecoded and are kept in the channel's `unknown_hex`, so exported documents do not change.
+- New check mutant `ftx1_rt_channel_clarifier_bit` covers the case.
+- `spec_version` 0.7.1.

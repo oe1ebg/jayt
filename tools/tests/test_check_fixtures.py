@@ -34,7 +34,7 @@ def env():
 
 def test_case_list(env):
     _, cases, _ = env
-    assert len(cases) == 19 + 17
+    assert len(cases) == 20 + 17
     assert {c['findings']['format'] for c in cases.values()} == {'ftx1_adms', 'ftx1_rt', 'ftx1_sd'}
     assert sum(1 for c in cases.values() if c['findings']['format'] == 'ftx1_sd') == 17
     assert sum(1 for c in cases.values() if c['ext'] == 'json') == 1
@@ -147,6 +147,19 @@ def test_zero_mutations_start_from_zero_and_unknown_ones_from_the_listed_range(e
         want = 'zero' if 'zero_region' in name else 'unknown'
         assert undecoded[f['region']]['kind'] == want
         assert f['code'] == ('unknown-bytes' if want == 'zero' else 'known-undecoded')
+
+
+def test_channel_clarifier_bit_is_a_warning(env):
+    _, cases, bases = env
+    undecoded = {r['key']: r for r in json.load(open(REAL / 'spec' / 'dictionary' / 'undecoded.json', encoding='utf-8'))['ranges']}
+    for bit in ('0x08', '0x10'):
+        assert undecoded['ftx1_image.channel_record_unnamed_1_' + bit]['kind'] == 'unknown'
+    c = cases['ftx1_rt_channel_clarifier_bit']
+    f = c['findings']['findings']
+    assert [(x['code'], x['severity']) for x in f] == [('known-undecoded', 'warning')]
+    base = bases[c['findings']['base']]
+    off = f[0]['offset']
+    assert base[off] ^ c['data'][off] == 0x08
 
 
 def test_valid_extensions_have_no_findings(env):

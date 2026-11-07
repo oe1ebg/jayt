@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_rt_channel_clarifier_bit",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the TX clarifier bit of image channel 1 (slot 0) is set, as the radio stores it (kind unknown: a warning)",
+  "findings": [
+    {
+      "code": "known-undecoded",
+      "severity": "warning",
+      "rule": "unknown_range_nonzero",
+      "offset": 459323,
+      "region": "ftx1_image.mem_ch_new.normal",
+      "message": "non-zero byte 0x08 in an undecoded range whose content is not known"
+    }
+  ]
+}

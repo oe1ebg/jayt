@@ -128,6 +128,13 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 - New check mutant `ftx1_rt_channel_clarifier_bit` covers the case.
 - `spec_version` 0.7.1.
 
+## 2026-11-07 — Lean CI to save minutes (R19)
+
+- Owner decision: CI minutes on the private repository are scarce (macOS bills 10x, Windows 2x) and every PR ran the unit tier six times. Now each PR runs the full unit tier once on Ubuntu and the same script on Windows in parallel; a push to `main` runs Ubuntu only; macOS and the integration tier run nightly, on demand, or on a PR labelled `full-ci`. Superseded runs of a PR are cancelled. R19 is reworded accordingly; the three-OS requirement of R22 is met by the nightly run.
+- uv is installed by a SHA-pinned `astral-sh/setup-uv` with its cache; the pinned build-time downloads (`.cache/build-deps`) are cached by the hash of `tools/build_deps.json`.
+- `pytest-xdist` (dev group, owner's go) runs the tool tests in parallel.
+- No merge queue: not offered for private repositories on the organisation's plan (nor branch protection or rulesets). Stacked PRs: base a child on its parent branch, merge stacks with merge commits (so the child's signed commits stay valid), and let GitHub retarget the child when the parent's branch is deleted on merge.
+
 ## 2026-11-07 — FT-3185: document schema, fixtures, decode check, cross-radio rules; spec 0.8.0
 
 - `radio.schema.json` is selected by `radio`: `$defs.ftx1_document` is the previous body unchanged (the FT-3185 additions of the earlier slices, the flat FT-3185 settings, `pmg` as an object and `other.header|backup_data|extra_info`, moved out of it) and `$defs.ft3185_document` describes the FT-3185 document (images, RT documents, clone streams; plain and lossless). `spec_check` follows `then`/`else` when it resolves a `doc_key` and walks both settings trees.

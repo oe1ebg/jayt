@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_trailing_bytes",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "four bytes follow the end frame",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_trailing",
+      "offset": 7326,
+      "region": "ft3185_wire.frames",
+      "message": "4 bytes after the end frame"
+    }
+  ]
+}

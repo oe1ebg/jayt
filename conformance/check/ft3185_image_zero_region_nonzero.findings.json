@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_image_zero_region_nonzero",
+  "format": "ft3185_image",
+  "base": "synthetic_ft3185_image_basic",
+  "input": "file",
+  "mutation": "byte 5 of the reserved range at 0x1085 (kind zero) is 0x5a",
+  "findings": [
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "zero_range_nonzero",
+      "offset": 4234,
+      "region": "ft3185_image.reserved_1085",
+      "message": "non-zero byte 0x5a in a range that is zero in every file seen"
+    }
+  ]
+}

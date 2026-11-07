@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_never_sent",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "a frame with 32 zero bytes at address 0x10 (never sent by the radio) is added before the end frame",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_never_sent",
+      "offset": 7323,
+      "region": "ft3185_wire.frames",
+      "message": "the frame at address 16 covers image bytes 0x10-0x2F that the radio never sends"
+    }
+  ]
+}

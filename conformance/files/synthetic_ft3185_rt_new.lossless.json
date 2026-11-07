@@ -4,7 +4,7 @@
     "format": "ft3185_rt",
     "file": {
       "size": 74113,
-      "sha256": "790471775c512412cfb0d439a90a1cf270795b16c2c7b0ef67e7f16cc75648e5"
+      "sha256": "e8f5b3c95b79ccd16fd487241e4d53625f8e6fdda0a1ae2c78d06b2ebef03e77"
     },
     "image_state": "NEWIMAGE-"
   },
@@ -476,7 +476,7 @@
           "day": 7,
           "hour": 12,
           "minute": 30,
-          "version": "6.1.37"
+          "version": "6.1.19"
         },
         "read_from": {
           "year_low": 0,

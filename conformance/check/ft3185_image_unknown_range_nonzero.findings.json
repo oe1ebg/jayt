@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_image_unknown_range_nonzero",
+  "format": "ft3185_image",
+  "base": "synthetic_ft3185_image_basic",
+  "input": "file",
+  "mutation": "byte 3 of the BackupData block 60..175 (kind unknown, working state) is 0x21",
+  "findings": [
+    {
+      "code": "known-undecoded",
+      "severity": "warning",
+      "rule": "unknown_range_nonzero",
+      "offset": 63,
+      "region": "ft3185_image.backup_b",
+      "message": "non-zero byte 0x21 in an undecoded range whose content is not known"
+    }
+  ]
+}

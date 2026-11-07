@@ -1,0 +1,18 @@
+{
+  "case": "ft3185_wire_enum_out_of_range",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the tone mode of channel 1 (slot 0) is the code 15 (checksum recomputed)",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "error",
+      "rule": "enum_member",
+      "offset": 793,
+      "region": "ft3185_image.mem_chan",
+      "message": "tone mode code 15 is not in enum ft3185.tone_mode",
+      "path": "$.channels[0].tone"
+    }
+  ]
+}

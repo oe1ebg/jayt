@@ -15,6 +15,8 @@ Nothing is read from a real file: every base fixture is synthetic.
 import copy
 import json
 
+import ft3185_fixtures as ff
+import ft3185_rt_fixtures as fr
 import make_fixtures as mf
 import rt_fixtures as rf
 import sd_fixtures as sf
@@ -66,10 +68,12 @@ def contained(regions, offset, key):
     return r['offset'] <= offset < r['offset'] + max(r['size'], 1)
 
 
-def case_doc(name, fmt, base, ext, mutant, mutation, findings, kind='file'):
+def case_doc(name, fmt, base, ext, mutant, mutation, findings, kind='file', touched=None):
+    """`touched` (not written to the corpus; the unit tests use it): the offsets that differ from the base in a mutant of the
+    same length."""
     findings = sorted(findings, key=lambda f: (f['offset'] is None, f['offset'] if f['offset'] is not None else 0, f['code']))
     doc = {'case': name, 'format': fmt, 'base': base, 'input': kind, 'mutation': mutation, 'findings': findings}
-    return {'name': name, 'ext': ext, 'data': mutant, 'findings': doc}
+    return {'name': name, 'ext': ext, 'data': mutant, 'findings': doc, 'touched': touched}
 
 
 # ------------------------------------------------------------------------------------------------- ADMS-19
@@ -414,6 +418,400 @@ def sd_cases(dd):
     return out
 
 
+# ------------------------------------------------------------------------------------------------- FT-3185
+_UND = json.loads((mf.ROOT / 'spec' / 'dictionary' / 'undecoded.json').read_text(encoding='utf-8'))['ranges']
+IMG_RANGES = [r for r in _UND if r['format'] == 'ft3185_image' and r.get('regions')]       # the ranges with an absolute place
+IMG_FIELD_RANGES = [r for r in _UND if r['format'] == 'ft3185_image' and not r.get('regions')]
+RT_FIELD_RANGES = [r for r in _UND if r['format'] == 'ft3185_rt' and not r.get('regions')]
+IMG_SIZE = ff.IMAGE_SIZE
+ALL_FIELDS = {f['key']: f for f in json.loads((mf.ROOT / 'spec' / 'dictionary' / 'fields.json').read_text(encoding='utf-8'))['fields']}
+IMG_ADDR = {k: ff.img_off(k) for k in ('mem_chan', 'pmg', 'backup_b', 'reserved_1085', 'header', 'vfo', 'home', 'limit_chan')}
+RT_PRE = fr.O_IMG
+RT_OFF = fr.O
+HDR = fr.HDR
+NEVER = (16, 48)                                       # image bytes the radio never sends
+UNKNOWN_MSG = 'non-zero byte 0x%02x in an undecoded range whose content is not known'
+ZERO_MSG = 'non-zero byte 0x%02x in a range that is zero in every file seen'
+
+
+def bitfield_clear(data, base, size, mask):
+    return all(data[base + i] & (mask if i == 0 else 0xFF) == 0 for i in range(size))
+
+
+def assert_field_ranges_clear(img, pre=0, rt_records=None):
+    """The base fixtures hold nothing in the field-placed undecoded ranges (the unnamed bits of the records): the expected findings of a
+    base come from the absolute ranges alone. A fixture that sets such a bit would need its own expected finding."""
+    if img is not None:
+        recs = [ff.img_off('mem_chan') + 16 * i for i in range(200)] + [ff.img_off('limit_chan') + 16 * i for i in range(20)]
+        recs += [ff.img_off('vfo'), ff.img_off('home')] + [ff.img_off('pmg') + 16 * i for i in range(5)]
+        infos = list(range(ff.img_off('mem_info'), ff.img_off('mem_info') + 220)) + [ff.img_off('home_info')] + \
+            list(range(ff.img_off('extra_info'), ff.img_off('extra_info') + 9))
+        for r in IMG_FIELD_RANGES:
+            f = ALL_FIELDS[r['field']]
+            mask = int(f.get('mask', '0xFF'), 16)
+            if r['field'].startswith('ft3185.channel_record'):
+                places = [pre + o + f['offset'] for o in recs]
+            elif r['field'].startswith('ft3185.mem_info'):
+                places = [pre + o + f['offset'] for o in infos]
+            else:                                       # ft3185.backup_byte_59
+                places = [pre + ff.img_off('backup_arts')]
+            for at in places:
+                if img[at] & mask:
+                    raise GeneratorError('base fixture has a bit in the undecoded range %s at %d' % (r['key'], at))
+    if rt_records is not None:
+        data, starts = rt_records
+        for r in RT_FIELD_RANGES:
+            f = ALL_FIELDS[r['field']]
+            mask = int(f['mask'], 16) if f.get('mask') else 0xFF
+            for st in starts:
+                if any(data[st + f['offset'] + i] & (mask if i == 0 else 0xFF) for i in range(f.get('size', 1))):
+                    raise GeneratorError('base fixture has content in the undecoded range %s at %d' % (r['key'], st))
+
+
+def image_range_findings(img, to_file):
+    """The findings of the absolute undecoded ranges of an image: a non-zero byte in a `zero` range is an error, in an `unknown` range
+    a warning, once per range at its first non-zero byte. `to_file` maps an image offset to the offset in the file."""
+    out = []
+    for r in IMG_RANGES:
+        seg = img[r['offset']:r['offset'] + r['size']]
+        if bytes(seg).hex() in r.get('values_seen', ()):
+            continue
+        nz = next((i for i, b in enumerate(seg) if b), None)
+        if nz is None:
+            continue
+        off, rule, msg = to_file(r['offset'] + nz), ('unknown_range_nonzero', UNKNOWN_MSG) if r['kind'] == 'unknown' else ('zero_range_nonzero', ZERO_MSG), None
+        out.append(finding(rule[0], off, r['regions'][0], rule[1] % seg[nz]))
+    return out
+
+
+def base_findings(img, to_file):
+    """What a valid base fixture reports: nothing for the constant unknown ranges (their content is in values_seen); a base that
+    still has warnings or breaks a zero range is a fixture error is not assumed: warnings stay in the expected list."""
+    got = image_range_findings(img, to_file)
+    bad = [f for f in got if f['severity'] == 'error']
+    if bad:
+        raise GeneratorError('base fixture breaks a zero range: %s' % bad[0])
+    return got
+
+
+def drop(findings, region):
+    return [f for f in findings if f['region'] != region]
+
+
+def wire_frames(data):
+    """[(offset of the frame, address, data length)] of the data frames of a stream the generator made."""
+    out, pos = [], 4
+    while pos < len(data) and data[pos] == 0x54:
+        n = data[pos + 1] - 3
+        out.append((pos, data[pos + 2] << 8 | data[pos + 3], n))
+        pos += n + 5
+    return out
+
+
+def frame_bytes(addr, payload):
+    f = bytes([0x54, len(payload) + 3, addr >> 8, addr & 255]) + bytes(payload)
+    return f + bytes([sum(f) & 255])
+
+
+def make_wire(img, plan):
+    out = bytearray(bytes.fromhex('53030056'))
+    for a, n in plan:
+        out += frame_bytes(a, img[a:a + n])
+    return bytes(out + bytes.fromhex('450146'))
+
+
+def mixed_plan():
+    """A different valid frame plan: one 16-byte frame at 0, then frames of 32, 16, 5, 7 and 24 data bytes in turn."""
+    plan, a, i, sizes = [(0, 16)], 48, 0, [32, 16, 5, 7, 24, 32]
+    while a < IMG_SIZE:
+        n = min(sizes[i % len(sizes)], IMG_SIZE - a)
+        plan.append((a, n))
+        a += n
+        i += 1
+    return plan
+
+
+class Wire:
+    """A clone stream and the map from image offsets to file offsets; a changed image byte is made through `set_image` (the
+    checksum of its frame is recomputed, so that the checksum is not a second finding)."""
+
+    def __init__(self, data):
+        self.base = bytes(data)
+        self.frames = wire_frames(self.base)
+
+    def file_offset(self, addr):
+        for pos, a, n in self.frames:
+            if a <= addr < a + n:
+                return pos + 4 + addr - a
+        raise GeneratorError('image offset %d is not in any frame' % addr)
+
+    def to_file(self, addr):
+        return self.file_offset(addr)
+
+    def frame_of(self, addr):
+        return next(f for f in self.frames if f[1] <= addr < f[1] + f[2])
+
+    def set_image(self, addr, value):
+        m = Mutant(self.base)
+        m.set(self.file_offset(addr), value)
+        pos, _, n = self.frame_of(addr)
+        m.data[pos + n + 4] = sum(m.data[pos:pos + n + 4]) & 255
+        return m, [self.file_offset(addr), pos + n + 4]
+
+
+def ft3185_cases(dd):
+    out = []
+    # ---- the bare image
+    image_name = 'synthetic_ft3185_image_basic'
+    img, _, _, _ = ff.build_case(ff.case_image_basic())
+    assert_field_ranges_clear(img)
+    ident = lambda a: a
+    base_i = base_findings(img, ident)
+    H = 'ft3185_image.header'
+    off_tone = ff.img_off('mem_chan') + ff.FBY['ft3185.channel_record.tone_mode']['offset']
+    assert 15 not in ff.ENUM_VAL['ft3185.tone_mode']
+    off_count = ff.img_off('pmg') + ff.FBY['ft3185.pmg.count']['offset']
+    z_off, u_off = ff.img_off('reserved_1085') + 5, ff.img_off('backup_b') + 3
+    assert img[z_off] == 0 and img[u_off] == 0 and img[off_count] == 0
+
+    def i_case(name, mutant, text, extra, touched=None, fatal=False):
+        out.append(case_doc(name, 'ft3185_image', image_name, 'bin', bytes(mutant.data), text, extra if fatal else extra + base_i, touched=touched))
+
+    m = Mutant(img)
+    m.cut(len(img) - 100)
+    i_case('ft3185_image_truncated', m, 'the file is 100 bytes shorter than 6,356', [
+        finding('ft3185_image_size', 0, 'ft3185_image', 'the file has %d bytes, an image has %d' % (len(img) - 100, len(img)))], fatal=True)
+    m = Mutant(img)
+    m.append(b'\x00\x01\x02\x03')
+    i_case('ft3185_image_trailing_bytes', m, 'four bytes follow the image', [
+        finding('ft3185_image_size', 0, 'ft3185_image', 'the file has %d bytes, an image has %d' % (len(img) + 4, len(img)))], fatal=True)
+    m = Mutant(img)
+    m.set(3, ord('9'))
+    i_case('ft3185_image_model_code', m, 'the model code is AH097N instead of AH087N', [
+        finding('ft3185_image_model_code', 0, H, 'model code "AH097N" is not AH087N')], touched=[3])
+    m = Mutant(img)
+    m.set(z_off, 0x5A)
+    i_case('ft3185_image_zero_region_nonzero', m, 'byte 5 of the reserved range at 0x1085 (kind zero) is 0x5a', [
+        finding('zero_range_nonzero', z_off, 'ft3185_image.reserved_1085', ZERO_MSG % 0x5A)], touched=[z_off])
+    m = Mutant(img)
+    m.set(u_off, 0x21)
+    i_case('ft3185_image_unknown_range_nonzero', m, 'byte 3 of the BackupData block 60..175 (kind unknown, working state) is 0x21', [
+        finding('unknown_range_nonzero', u_off, 'ft3185_image.backup_b', UNKNOWN_MSG % 0x21)], touched=[u_off])
+    m = Mutant(img)
+    m.set(off_tone, (img[off_tone] & 0xF0) | 15)
+    i_case('ft3185_image_enum_out_of_range', m, 'the tone mode of channel 1 (slot 0) is the code 15, which ft3185.tone_mode does not define', [
+        finding('enum_member', off_tone, 'ft3185_image.mem_chan', 'tone mode code 15 is not in enum ft3185.tone_mode', '$.channels[0].tone')],
+           touched=[off_tone])
+    m = Mutant(img)
+    m.set(off_count, 6)
+    i_case('ft3185_image_field_range', m, 'the PMG count is 6 (0 to 5)', [
+        finding('field_range', off_count, 'ft3185_image.pmg', 'PMG count 6 is outside 0 to 5', '$.pmg.count')], touched=[off_count])
+    for key, at, val in (('header_reserved', 1, ord('X')), ('reserved_1124', 3, 0x00), ('reserved_180c', 0, 0xFE), ('reserved_1874', 12, 0x00)):
+        off = ff.img_off(key) + at
+        m = Mutant(img)
+        m.set(off, val)
+        got = image_range_findings(bytes(m.data), ident)
+        assert len(got) == 1 and got[0]['region'] == 'ft3185_image.' + key
+        i_case('ft3185_image_%s_other_content' % key, m, 'byte %d of the range %s is 0x%02x, a content no file has shown' % (at, key, val), got, touched=[off])
+    m = Mutant(img)
+    m.set(6, 0x10)
+    i_case('ft3185_image_region_template', m, 'the region byte is 0x10 as in the factory template: a valid image', [], touched=[6])
+
+    # ---- the RT document
+    rt_name = 'synthetic_ft3185_rt_basic'
+    rt, _, _, _ = fr.build_rt_case(fr.case_rt_basic())
+    assert len(rt) == fr.TOTAL
+    rt_img = rt[RT_PRE:]
+    assert_field_ranges_clear(rt_img, 0, (rt, [RT_OFF['memory'] + 295 * i for i in range(200)] + [RT_OFF['limit'] + 295 * i for i in range(20)] +
+                                               [RT_OFF['vfo'], RT_OFF['home']] + [fr.RS_PMG + 295 * i for i in range(5)]))
+    to_rt = lambda a: RT_PRE + a
+    base_r = base_findings(rt_img, to_rt)
+    common, hdr = RT_OFF['common'], RT_OFF['header']
+    state = RT_OFF['image_state']
+    assert rt[state:state + 9] == b'READIMAGE' and rt[common + 25:common + 27] == (19).to_bytes(2, 'little')
+
+    def r_case(name, mutant, text, extra, touched=None, fatal=False):
+        out.append(case_doc(name, 'ft3185_rt', rt_name, 'FT3185', bytes(mutant.data), text, extra if fatal else extra + base_r, touched=touched))
+
+    m = Mutant(rt)
+    m.cut(70000)
+    r_case('ft3185_rt_truncated', m, 'the file ends inside the RadioSpecific structure', [
+        finding('ft3185_rt_layout', 0, 'ft3185_rt', 'the file has 70000 bytes, an RT document has 74113')], fatal=True)
+    m = Mutant(rt)
+    m.append(b'\x00\x01\x02\x03')
+    r_case('ft3185_rt_trailing_bytes', m, 'four bytes follow the embedded image', [
+        finding('ft3185_rt_layout', 0, 'ft3185_rt', 'the file has 74117 bytes, an RT document has 74113')], fatal=True)
+    m = Mutant(rt)
+    m.set(93, rt[93] ^ 1)
+    r_case('ft3185_rt_header_checksum', m, 'the header checksum byte is wrong', [
+        finding('ft3185_rt_header_checksum', 93, 'ft3185_rt.header', 'the header checksum is not the sum of bytes 0 to 92')], touched=[93])
+    rn = ff.FBY['ft3185_rt.header.radio_number']['offset'] + 5
+    m = Mutant(rt)
+    m.set(rn, ord('M'))
+    m.data[93] = sum(m.data[:93]) & 255
+    r_case('ft3185_rt_header_constants', m, 'the radio number in the header is AH087M (the checksum is recomputed)', [
+        finding('ft3185_rt_header_constants', ff.FBY['ft3185_rt.header.radio_number']['offset'], 'ft3185_rt.header',
+                'radio number "AH087M" is not AH087N')], touched=[rn, 93])
+    sv = common + ff.FBY['ft3185_rt.common.save_version_build']['offset']
+    f_ver = finding('ft3185_rt_program_versions', common + ff.FBY['ft3185_rt.common.save_version_major']['offset'], 'ft3185_rt.common',
+                    'the program version 6.1.20 that saved the file is not a known one', '$.vendor.rtsystems.common.save.version')
+    m_ver = Mutant(rt)
+    m_ver.set(sv, 20)
+    r_case('ft3185_rt_version_bumped', m_ver, 'the version of the program that saved the file is 6.1.20 instead of 6.1.19', [f_ver], touched=[sv])
+    st = common + ff.FBY['ft3185_rt.common.struct_version']['offset']
+    m = Mutant(rt)
+    m.set(st, 7)
+    r_case('ft3185_rt_struct_version', m, 'the structure version of the common data is 7 instead of 6', [
+        finding('ft3185_rt_struct_version', st, 'ft3185_rt.common', 'structure version 7 is not a known one', '$.vendor.rtsystems.common.struct_version')],
+           touched=[st])
+    m = Mutant(rt)
+    m.replace(state, b'READIMAGE', b'WRITIMAGE')
+    r_case('ft3185_rt_image_marker', m, 'the image-state marker is WRITIMAGE', [
+        finding('ft3185_rt_image_marker', state, 'ft3185_rt.image_state', 'image-state marker "WRITIMAGE" is not a known one')],
+           touched=[state, state + 1, state + 2, state + 3])
+    for tag, marker in (('newimage', b'NEWIMAGE-'), ('oldimage', b'OLDIMAGE-')):
+        m = Mutant(rt)
+        m.replace(state, b'READIMAGE', marker)
+        r_case('ft3185_rt_marker_' + tag, m, 'the image-state marker is %s: a valid document' % marker.decode('ascii'), [],
+               touched=[i for i in range(state, state + 9) if rt[i] != marker[i - state]])
+    m = Mutant(rt)
+    m.set(RT_PRE + 3, ord('9'))
+    r_case('ft3185_rt_image_model_code', m, 'the model code of the embedded image is AH097N', [
+        finding('ft3185_image_model_code', RT_PRE, H, 'model code "AH097N" is not AH087N')], touched=[RT_PRE + 3])
+    off = RT_PRE + z_off
+    m = Mutant(rt)
+    m.set(off, 0x5A)
+    f_zero = finding('zero_range_nonzero', off, 'ft3185_image.reserved_1085', ZERO_MSG % 0x5A)
+    r_case('ft3185_rt_zero_region_nonzero', m, 'byte 5 of the reserved range at 0x1085 of the embedded image (kind zero) is 0x5a', [f_zero], touched=[off])
+    off = RT_PRE + u_off
+    m = Mutant(rt)
+    m.set(off, 0x21)
+    r_case('ft3185_rt_unknown_range_nonzero', m, 'byte 3 of the BackupData block 60..175 of the embedded image (kind unknown) is 0x21', [
+        finding('unknown_range_nonzero', off, 'ft3185_image.backup_b', UNKNOWN_MSG % 0x21)], touched=[off])
+    off = RT_PRE + off_tone
+    m = Mutant(rt)
+    m.set(off, (rt[off] & 0xF0) | 15)
+    r_case('ft3185_rt_enum_out_of_range', m, 'the tone mode of channel 1 (slot 0) of the embedded image is the code 15, which ft3185.tone_mode does not define', [
+        finding('enum_member', off, 'ft3185_image.mem_chan', 'tone mode code 15 is not in enum ft3185.tone_mode',
+                '$.vendor.rtsystems.image.channels[0].tone')], touched=[off])
+    off = RT_PRE + ff.img_off('header_reserved') + 1
+    m = Mutant(rt)
+    m.set(off, ord('X'))
+    r_case('ft3185_rt_header_reserved_other_content', m, 'byte 1 of the image header bytes 7 to 15 is X, a content no file has shown',
+           image_range_findings(bytes(m.data[RT_PRE:]), to_rt), touched=[off])
+    m = Mutant(m_ver.data)
+    m.set(RT_PRE + z_off, 0x5A)
+    r_case('ft3185_rt_newer_version', m, 'a hypothetical newer program: the saving version is bumped and one byte of a zero range is new',
+           [f_ver, f_zero], touched=[sv, RT_PRE + z_off])
+
+    # ---- the clone stream
+    wire_name = 'synthetic_ft3185_wire_basic'
+    wdata, _, _, _ = ff.build_case(ff.case_wire_basic())
+    w = Wire(wdata)
+    wimg, _ = ff.stream_image(wdata)
+    assert_field_ranges_clear(wimg)
+    base_w = base_findings(wimg, w.to_file)
+    F = 'ft3185_wire.frames'
+    end_pos = len(wdata) - 3
+    assert wdata[end_pos:] == bytes.fromhex('450146') and len(w.frames) == len(ff.frame_plan())
+
+    def w_case(name, mutant, text, extra, touched=None, fatal=False, base=None):
+        out.append(case_doc(name, 'ft3185_wire', wire_name, 'bin', bytes(mutant.data if hasattr(mutant, 'data') else mutant), text,
+                            extra if fatal else extra + (base_w if base is None else base), touched=touched))
+
+    m = Mutant(wdata)
+    m.set(0, 0x52)
+    w_case('ft3185_wire_start_bad', m, 'the first byte of the start frame is 0x52 instead of 0x53', [
+        finding('ft3185_wire_start', 0, 'ft3185_wire.start', 'the stream does not begin with the start frame 53 03 00 56')], touched=[0], fatal=True)
+    m = Mutant(wdata)
+    m.set(len(wdata) - 1, 0x47)
+    w_case('ft3185_wire_end_bad', m, 'the last byte of the end frame is 0x47 instead of 0x46', [
+        finding('ft3185_wire_end', end_pos, F, 'the end frame is 45 01 47, not 45 01 46')], touched=[len(wdata) - 1])
+    m = Mutant(wdata)
+    m.cut(len(wdata) - 3)
+    w_case('ft3185_wire_no_end', m, 'the stream stops after the last data frame, without the end frame', [
+        finding('ft3185_wire_end', end_pos, F, 'the stream has no end frame')])
+    m = Mutant(wdata)
+    m.append(b'\x00\x01\x02\x03')
+    w_case('ft3185_wire_trailing_bytes', m, 'four bytes follow the end frame', [
+        finding('ft3185_wire_trailing', len(wdata), F, '4 bytes after the end frame')])
+    pos, a, n = w.frames[10]
+    m = Mutant(wdata)
+    m.set(pos + n + 4, wdata[pos + n + 4] ^ 1)
+    w_case('ft3185_wire_checksum_bad', m, 'the checksum byte of the 11th data frame is wrong', [
+        finding('ft3185_wire_frame_checksum', pos + n + 4, F, 'the frame checksum is not the sum of the earlier bytes')], touched=[pos + n + 4])
+    ins = lambda frame: bytes(wdata[:end_pos]) + frame + bytes(wdata[end_pos:])
+    lpos, la, ln = w.frames[-1]
+    assert la + ln == IMG_SIZE
+    beyond = bytes(wdata[:lpos]) + frame_bytes(la, bytes(wimg[la:la + ln]) + b'\x00') + bytes(wdata[end_pos:])
+    w_case('ft3185_wire_frame_beyond_image', beyond,
+           'the last data frame (4 bytes at address 6352) carries one data byte more, so that it reaches one byte beyond the image '
+           '(the frame is not placed, so its bytes are missing)', [
+        finding('ft3185_wire_frame_range', lpos, F, 'the frame at address %d reaches beyond the image (%d > 6356)' % (la, la + ln + 1)),
+        finding('ft3185_wire_coverage', len(beyond) - 3, F, 'image bytes %d to %d were not received' % (la, la + ln - 1))])
+    pos5, a5, n5 = w.frames[5]
+    w_case('ft3185_wire_overlap', ins(bytes(wdata[pos5:pos5 + n5 + 5])),
+           'a copy of the 6th data frame (same address, same data) is added before the end frame', [
+        finding('ft3185_wire_overlap', end_pos, F, 'the frame at address %d repeats image bytes already received' % a5)])
+    w_case('ft3185_wire_never_sent', ins(frame_bytes(16, bytes(32))),
+           'a frame with 32 zero bytes at address 0x10 (never sent by the radio) is added before the end frame', [
+        finding('ft3185_wire_never_sent', end_pos, F, 'the frame at address 16 covers image bytes 0x10-0x2F that the radio never sends')])
+    pos10, a10, n10 = w.frames[10]
+    cut = bytes(wdata[:pos10]) + bytes(wdata[pos10 + n10 + 5:])
+    w_case('ft3185_wire_coverage', cut, 'the 11th data frame is missing', [
+        finding('ft3185_wire_coverage', len(cut) - 3, F, 'image bytes %d to %d were not received' % (a10, a10 + n10 - 1))], base=drop_range(base_w, w, cut, a10, n10))
+    bad_kind = Mutant(wdata)
+    pos20 = w.frames[20][0]
+    bad_kind.set(pos20, 0x55)
+    w_case('ft3185_wire_parse_kind', bad_kind, 'the first byte of the 21st frame is 0x55, no frame kind', [
+        finding('ft3185_wire_parse', pos20, F, 'byte 0x55 is not a frame kind')], touched=[pos20], fatal=True)
+    pos100 = w.frames[100][0]
+    m = Mutant(wdata)
+    m.cut(pos100 + 20)
+    w_case('ft3185_wire_truncated', m, 'the stream ends in the middle of the 101st data frame', [
+        finding('ft3185_wire_parse', pos100, F, 'the frame at %d runs beyond the end of the file' % pos100)], fatal=True)
+    # the generic rules inside the frames (the checksum of the frame is recomputed)
+    mc, t = w.set_image(3, ord('9'))
+    w_case('ft3185_wire_model_code', mc, 'the model code in the first data frame is AH097N (checksum recomputed)', [
+        finding('ft3185_image_model_code', w.file_offset(0), H, 'model code "AH097N" is not AH087N')], touched=t)
+    mz, t = w.set_image(z_off, 0x5A)
+    w_case('ft3185_wire_zero_region_nonzero', mz, 'byte 5 of the reserved range at 0x1085 (kind zero) is 0x5a (checksum recomputed)', [
+        finding('zero_range_nonzero', w.file_offset(z_off), 'ft3185_image.reserved_1085', ZERO_MSG % 0x5A)], touched=t)
+    mu, t = w.set_image(u_off, 0x21)
+    w_case('ft3185_wire_unknown_range_nonzero', mu, 'byte 3 of the BackupData block 60..175 (kind unknown) is 0x21 (checksum recomputed)', [
+        finding('unknown_range_nonzero', w.file_offset(u_off), 'ft3185_image.backup_b', UNKNOWN_MSG % 0x21)], touched=t)
+    me, t = w.set_image(off_tone, (img_byte(wimg, off_tone) & 0xF0) | 15)
+    w_case('ft3185_wire_enum_out_of_range', me, 'the tone mode of channel 1 (slot 0) is the code 15 (checksum recomputed)', [
+        finding('enum_member', w.file_offset(off_tone), 'ft3185_image.mem_chan', 'tone mode code 15 is not in enum ft3185.tone_mode', '$.channels[0].tone')],
+           touched=t)
+    mh, t = w.set_image(ff.img_off('header_reserved') + 1, ord('X'))
+    w_case('ft3185_wire_header_reserved_other_content', mh, 'byte 1 of the image header bytes 7 to 15 is X (checksum recomputed)', [
+        finding('unknown_range_nonzero', w.file_offset(ff.img_off('header_reserved')), 'ft3185_image.header_reserved', UNKNOWN_MSG % ord('F'))],
+           touched=t)
+    plan = mixed_plan()
+    wm = Wire(make_wire(wimg, plan))
+    w_case('ft3185_wire_plan_mixed', wm.base, 'the same image sent with frames of 32, 16, 5, 7 and 24 data bytes in turn: a valid stream', [],
+           base=base_findings(wimg, wm.to_file))
+    return out
+
+
+def img_byte(img, off):
+    return img[off]
+
+
+def drop_range(findings, w, cut, a, n):
+    """The base warnings of a stream with one frame missing: file offsets after the missing frame move up by its size."""
+    frame_size = n + 5
+    pos = w.frame_of(a)[0]
+    out = []
+    for f in findings:
+        g = dict(f)
+        if g['offset'] >= pos + frame_size:
+            g['offset'] -= frame_size
+        out.append(g)
+    return out
+
+
 def verify(case, dd, base_bytes):
     """Sanity of one case against the spec: the findings name regions that exist and offsets inside them."""
     regions = {r['key']: r for r in dd.fields_doc['regions']}
@@ -423,7 +821,7 @@ def verify(case, dd, base_bytes):
 
 
 def all_cases(dd):
-    cases = adms_cases(dd) + rt_cases(dd) + sd_cases(dd)
+    cases = adms_cases(dd) + rt_cases(dd) + sd_cases(dd) + ft3185_cases(dd)
     names = [c['name'] for c in cases]
     if len(set(names)) != len(names):
         raise GeneratorError('duplicate check case names')

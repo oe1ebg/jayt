@@ -4,7 +4,7 @@
     "format": "ft3185_rt",
     "file": {
       "size": 74113,
-      "sha256": "0210431003f12d32275ba571054e73798f40ff8690c50dfe32b3124baf34a66a"
+      "sha256": "f610f780facf4ea7390f73992edc0a66dcc1756c971e2f4f564793d8c6cc2b3a"
     },
     "image_state": "READIMAGE"
   },
@@ -1812,23 +1812,23 @@
           "day": 7,
           "hour": 12,
           "minute": 30,
-          "version": "6.1.37"
+          "version": "6.1.19"
         },
         "read_from": {
-          "year_low": 0,
-          "month": 0,
-          "day": 0,
-          "hour": 0,
-          "minute": 0,
-          "version": "0.0.0"
+          "year_low": 234,
+          "month": 10,
+          "day": 7,
+          "hour": 12,
+          "minute": 31,
+          "version": "6.1.19"
         },
         "save": {
-          "year_low": 0,
-          "month": 0,
-          "day": 0,
-          "hour": 0,
-          "minute": 0,
-          "version": "0.0.0"
+          "year_low": 234,
+          "month": 10,
+          "day": 7,
+          "hour": 12,
+          "minute": 32,
+          "version": "6.1.19"
         },
         "send_to": {
           "year_low": 0,

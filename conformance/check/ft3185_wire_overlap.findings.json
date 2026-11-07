@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_overlap",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "a copy of the 6th data frame (same address, same data) is added before the end frame",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_overlap",
+      "offset": 7323,
+      "region": "ft3185_wire.frames",
+      "message": "the frame at address 176 repeats image bytes already received"
+    }
+  ]
+}

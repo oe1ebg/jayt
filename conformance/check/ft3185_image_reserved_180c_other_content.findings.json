@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_image_reserved_180c_other_content",
+  "format": "ft3185_image",
+  "base": "synthetic_ft3185_image_basic",
+  "input": "file",
+  "mutation": "byte 0 of the range reserved_180c is 0xfe, a content no file has shown",
+  "findings": [
+    {
+      "code": "known-undecoded",
+      "severity": "warning",
+      "rule": "unknown_range_nonzero",
+      "offset": 6156,
+      "region": "ft3185_image.reserved_180c",
+      "message": "non-zero byte 0xfe in an undecoded range whose content is not known"
+    }
+  ]
+}

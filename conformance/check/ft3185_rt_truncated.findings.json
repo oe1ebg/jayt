@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_rt_truncated",
+  "format": "ft3185_rt",
+  "base": "synthetic_ft3185_rt_basic",
+  "input": "file",
+  "mutation": "the file ends inside the RadioSpecific structure",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_rt_layout",
+      "offset": 0,
+      "region": "ft3185_rt",
+      "message": "the file has 70000 bytes, an RT document has 74113"
+    }
+  ]
+}

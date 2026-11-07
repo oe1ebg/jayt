@@ -84,7 +84,7 @@ radio's encoding (SPEC R4); the rules are in `spec/dictionary/normalisation.json
 `RadioCountry` setting is not stored in the file: the user names it and the document records it in `vendor.rtsystems.conversion.radio_country`
 (the corpus uses a made-up 4 except in `country_us`).
 
-Check fixtures (`check/`, SPEC R8, R10): mutants of `synthetic_ftx1_adms_basic`, `synthetic_ftx1_rt_basic_new`, `synthetic_ftx1_sd_memlist_basic` and `synthetic_ftx1_sd_menu_settings`, each with the findings that
+Check fixtures (`check/`, SPEC R8, R10): mutants of `synthetic_ftx1_adms_basic`, `synthetic_ftx1_rt_basic_new`, `synthetic_ftx1_sd_memlist_basic`, `synthetic_ftx1_sd_menu_settings`, `synthetic_ft3185_image_basic`, `synthetic_ft3185_rt_basic` and `synthetic_ft3185_wire_basic`, each with the findings that
 `check` must report (`spec/schema/findings.schema.json`; code, severity, rule, offset, region and path are compared, not the message).
 
 | Case (`ftx1_adms_*` / `ftx1_rt_*`) | Mutation | Findings |
@@ -120,6 +120,33 @@ SD mutants (`ftx1_sd_*`; a change inside the body is made in the plain body and 
 | `memlist_enum_out_of_range` | the operating mode of channel 1 is code 15 | `value` (error) |
 | `memlist_bitmap_padding` | padding bit 1125 of the used bitmap is set | `value` (warning) |
 | `memlist_newer_version` | body version bumped and one pad byte new | `unknown-version` and `unknown-bytes`, both named |
+
+FT-3185 mutants (`ft3185_image_*`, `ft3185_rt_*`, `ft3185_wire_*`, 44 cases). The constant unknown ranges of the image (header bytes 7 to 15, the `ff` ranges at 0x1124, 0x180C and 0x1874) list their content in `values_seen` (`undecoded.json`), so a valid image, document or stream has no findings. Offsets are those of the format: image offsets, RT file offsets = image offset + 67,757, wire file offsets of the byte inside its frame. A fatal finding ends the check and is alone. In a clone stream a change inside a frame also changes the checksum byte of that frame, which is recomputed unless the case is about the checksum.
+
+| Case | Mutation | Findings |
+|---|---|---|
+| `image_truncated` / `image_trailing_bytes`, `rt_truncated` / `rt_trailing_bytes` | 100 bytes fewer / four more than 6,356 (image) or 74,113 (RT) | `structure` (error) `ft3185_image_size` / `ft3185_rt_layout`, offset 0, ends the check |
+| `image_model_code`, `rt_image_model_code`, `wire_model_code` | model code `AH097N` (image, embedded image, first data frame) | `unknown-version` (error) `ft3185_image_model_code` |
+| `*_zero_region_nonzero` | byte 5 of the reserved range at 0x1085 is 0x5a (all three formats) | `unknown-bytes` (error) |
+| `*_unknown_range_nonzero` | byte 3 of the BackupData block 60..175 is 0x21 (all three formats) | `known-undecoded` (warning) |
+| `*_enum_out_of_range` | tone mode of channel 1 is the code 15 | `value` (error) |
+| `image_field_range` | the PMG count is 6 | `value` (error) `field_range` |
+| `image_header_reserved_other_content`, `image_reserved_1124_other_content`, `image_reserved_180c_other_content`, `image_reserved_1874_other_content`, `rt_header_reserved_other_content`, `wire_header_reserved_other_content` | one byte of a constant unknown range differs from every value in `values_seen` | `known-undecoded` (warning) `unknown_range_nonzero`, at the first non-zero byte of the range |
+| `image_region_template` | the region byte is 0x10 (factory template) | none: a valid image |
+| `rt_header_checksum` | header checksum byte wrong | `structure` (error) |
+| `rt_header_constants` | radio number `AH087M` (checksum recomputed) | `unknown-version` (error) |
+| `rt_version_bumped` / `rt_newer_version` | saving program 6.1.20 / and one byte of a zero range new | `unknown-version` (error) `ft3185_rt_program_versions` / and `unknown-bytes` |
+| `rt_struct_version` | StructVersion 7 | `unknown-version` (error) |
+| `rt_image_marker` | marker `WRITIMAGE` | `unknown-version` (error) |
+| `rt_marker_newimage` / `rt_marker_oldimage` | marker `NEWIMAGE-` / `OLDIMAGE-` | none: valid documents |
+| `wire_start_bad` | first byte 0x52 | `structure` (error) `ft3185_wire_start`, ends the check |
+| `wire_parse_kind` / `wire_truncated` | a frame kind 0x55 / the stream ends inside a data frame | `structure` (error) `ft3185_wire_parse`, ends the check |
+| `wire_end_bad` / `wire_no_end` / `wire_trailing_bytes` | end frame `45 01 47` / no end frame / four bytes after it | `structure` (error) `ft3185_wire_end` / `ft3185_wire_end` (offset = file size) / `ft3185_wire_trailing` |
+| `wire_checksum_bad` | checksum byte of the 11th data frame | `structure` (error) `ft3185_wire_frame_checksum` |
+| `wire_frame_beyond_image` | the last frame carries one data byte more (address 6352 + 5 > 6356) | `structure` (error) `ft3185_wire_frame_range` and `ft3185_wire_coverage` (the frame is not placed) |
+| `wire_overlap` / `wire_never_sent` | a copy of the 6th frame / a frame at 0x10 added before the end frame | `structure` (error) `ft3185_wire_overlap` / `ft3185_wire_never_sent` |
+| `wire_coverage` | the 11th data frame (0x150-0x16F) is missing | `structure` (error) `ft3185_wire_coverage`, at the end frame |
+| `wire_plan_mixed` | the same image in frames of 32, 16, 5, 7 and 24 data bytes | none: a valid stream |
 
 Normalisation cases (`normalisation/`, SPEC R6): `rt_contour_below`, `rt_contour_above`, `rt_notch_above`, `rt_zero_stays`, `rt_in_range`,
 `rt_counted` apply the rule `rt_filter_limits` (values the RT program cannot show become its nearest value, with a note).

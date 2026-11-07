@@ -8,6 +8,8 @@ from jsonschema import Draft202012Validator
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import check_fixtures as cf  # noqa: E402
+import ft3185_fixtures as ff  # noqa: E402
+import ft3185_rt_fixtures as fr  # noqa: E402
 import make_fixtures as mf  # noqa: E402
 import rt_fixtures as rf  # noqa: E402
 import sd_fixtures as sf  # noqa: E402
@@ -28,15 +30,19 @@ def env():
     sd = sf.Sd(dd)
     bases = {'synthetic_ftx1_adms_basic': adms, 'synthetic_ftx1_rt_basic_new': rt,
              'synthetic_ftx1_sd_memlist_basic': sd.build_case(sf.case_memlist_basic())[0],
-             'synthetic_ftx1_sd_menu_settings': sd.build_case(sf.case_menu_settings())[0]}
+             'synthetic_ftx1_sd_menu_settings': sd.build_case(sf.case_menu_settings())[0],
+             'synthetic_ft3185_image_basic': ff.build_case(ff.case_image_basic())[0],
+             'synthetic_ft3185_rt_basic': ff.build_case(fr.case_rt_basic())[0],
+             'synthetic_ft3185_wire_basic': ff.build_case(ff.case_wire_basic())[0]}
     return dd, {c['name']: c for c in cases}, bases
 
 
 def test_case_list(env):
     _, cases, _ = env
-    assert len(cases) == 20 + 17
-    assert {c['findings']['format'] for c in cases.values()} == {'ftx1_adms', 'ftx1_rt', 'ftx1_sd'}
+    assert len(cases) == 20 + 17 + 44
+    assert {c['findings']['format'] for c in cases.values()} == {'ftx1_adms', 'ftx1_rt', 'ftx1_sd', 'ft3185_image', 'ft3185_rt', 'ft3185_wire'}
     assert sum(1 for c in cases.values() if c['findings']['format'] == 'ftx1_sd') == 17
+    assert [sum(1 for c in cases.values() if c['findings']['format'] == f) for f in ('ft3185_image', 'ft3185_rt', 'ft3185_wire')] == [12, 15, 17]
     assert sum(1 for c in cases.values() if c['ext'] == 'json') == 1
 
 
@@ -51,7 +57,7 @@ def test_findings_validate_and_agree_with_check_json(env):
             r = RULES[f['rule']]
             assert (f['code'], f['severity']) == (r['code'], r['severity'])
             assert f['severity'] in CODES[f['code']]['severities']
-            assert doc['format'] in r['formats'] or 'ftx1_image' in r['formats']
+            assert doc['format'] in r['formats'] or {'ftx1_image', 'ft3185_image'} & set(r['formats'])
         keys = [(f['offset'] is None, f['offset'] or 0, f['code']) for f in doc['findings']]
         assert keys == sorted(keys)
 
@@ -60,8 +66,8 @@ def test_mutants_differ_from_the_base_exactly_at_the_findings(env):
     dd, cases, bases = env
     for name, c in cases.items():
         doc = c['findings']
-        if doc['input'] != 'file':
-            continue
+        if doc['input'] != 'file' or doc['format'].startswith('ft3185'):
+            continue                                                  # the FT-3185 mutants have their own tests below
         base, data = bases[doc['base']], c['data']
         offsets = {f['offset'] for f in doc['findings']}
         if doc['format'] == 'ftx1_sd':
@@ -122,6 +128,15 @@ def test_findings_lie_in_the_regions_they_name(env):
             if f['offset'] is None or f['region'] == doc['format']:       # a finding about the whole file or document
                 continue
             r = regions[f['region']]
+            if doc['format'].startswith('ft3185'):
+                if doc['format'] == 'ft3185_wire' and r['format'] == 'ft3185_image':
+                    addr = next(a + f['offset'] - pos - 4 for pos, a, n in cf.wire_frames(c['data']) if pos + 4 <= f['offset'] < pos + 4 + n)
+                    assert r['offset'] <= addr < r['offset'] + r['size'], (name, f)
+                    continue
+                lo = r['offset'] + (fr.O_IMG if doc['format'] == 'ft3185_rt' and r['format'] == 'ft3185_image' else 0)
+                end = lo + r['size'] if r['size'] else 10 ** 9
+                assert lo <= f['offset'] < end or f['offset'] == len(c['data']), (name, f)
+                continue
             lo = r['offset'] + (pre if r['format'] == 'ftx1_image' else 576 if r['format'] == 'ftx1_sd_body' else 0)
             end = lo + r['size'] if r['size'] else 10 ** 9              # variable region: open ended
             assert lo <= f['offset'] < end, (name, f)
@@ -212,3 +227,192 @@ def test_banner_spacing_is_a_warning_the_file_still_reads(env):
     parsed = codec.parse_file(c['data'])
     assert parsed['canonical'] is False and parsed['body'] == codec.parse_file(bases['synthetic_ftx1_sd_memlist_basic'])['body']
     assert codec.build_file(parsed['kind'], parsed['body'], parsed['version']) == bases['synthetic_ftx1_sd_memlist_basic']
+
+
+# ------------------------------------------------------------------------------------------------- FT-3185
+FT_NAMES = lambda cases: [n for n in cases if n.startswith('ft3185_')]
+WIRE_RULES = ('ft3185_wire_start', 'ft3185_wire_parse', 'ft3185_wire_end', 'ft3185_wire_trailing', 'ft3185_wire_frame_checksum',
+              'ft3185_wire_frame_range', 'ft3185_wire_overlap', 'ft3185_wire_never_sent', 'ft3185_wire_coverage')
+RT_RULES = ('ft3185_rt_layout', 'ft3185_rt_header_checksum', 'ft3185_rt_header_constants', 'ft3185_rt_program_versions',
+            'ft3185_rt_struct_version', 'ft3185_rt_image_marker')
+
+
+def ref_wire(data):
+    """The wire rules evaluated a second time, from check.json and the frame description alone: [(rule, offset)]."""
+    if data[:4] != bytes.fromhex('53030056'):
+        return [('ft3185_wire_start', 0)]
+    size, out, pos = 6356, [], 4
+    got = [False] * size
+    while True:
+        if pos >= len(data):
+            out.append(('ft3185_wire_end', pos))
+            end = pos
+            break
+        if data[pos] == 0x54:
+            if pos + 2 > len(data) or data[pos + 1] < 3 or pos + data[pos + 1] + 2 > len(data):
+                return [('ft3185_wire_parse', pos)]
+            n, a, total = data[pos + 1] - 3, data[pos + 2] << 8 | data[pos + 3], data[pos + 1] + 2
+            if sum(data[pos:pos + total - 1]) & 255 != data[pos + total - 1]:
+                out.append(('ft3185_wire_frame_checksum', pos + total - 1))
+            if a + n > size:
+                out.append(('ft3185_wire_frame_range', pos))
+            else:
+                span = range(a, a + n)
+                if any(got[i] for i in span):
+                    out.append(('ft3185_wire_overlap', pos))
+                if any(16 <= i < 48 for i in span):
+                    out.append(('ft3185_wire_never_sent', pos))
+                for i in span:
+                    got[i] = True
+            pos += total
+        elif data[pos] == 0x45:
+            if pos + 3 > len(data):
+                return [('ft3185_wire_parse', pos)]
+            end = pos
+            if data[pos:pos + 3] != bytes.fromhex('450146'):
+                out.append(('ft3185_wire_end', pos))
+            pos += 3
+            if pos < len(data):
+                out.append(('ft3185_wire_trailing', pos))
+            break
+        else:
+            return [('ft3185_wire_parse', pos)]
+    if not all(got[i] for i in range(size) if not 16 <= i < 48):
+        out.append(('ft3185_wire_coverage', end))
+    return out
+
+
+def ref_rt(data):
+    if len(data) != 74113:
+        return [('ft3185_rt_layout', 0)]
+    p = json.loads((REAL / 'spec' / 'dictionary' / 'normalisation.json').read_text(encoding='utf-8'))
+    hp = next(r for r in p['rules'] if r['key'] == 'ft3185_rt_header')['params']
+    out = []
+    if data[93] != sum(data[:93]) & 255:
+        out.append(('ft3185_rt_header_checksum', 93))
+    want = {0: bytes([94]), 1: hp['radio_name'].encode().ljust(20, b'\0'), 37: bytes([hp['file_version']]), 38: hp['radio_number'].encode().ljust(10, b'\0')}
+    at = {'memory': 48, 'limit': 57, 'home': 66, 'vfo': 75}
+    for sec, o in at.items():
+        want[o] = hp['offsets'][sec].to_bytes(4, 'little')
+        want[o + 4] = hp['counts'][sec].to_bytes(4, 'little')
+        want[o + 8] = bytes([hp['groups'][sec]])
+    want[84], want[88], want[89] = hp['offsets']['dtmf'].to_bytes(4, 'little'), bytes([hp['groups']['dtmf']]), hp['offsets']['radio_specific'].to_bytes(4, 'little')
+    out += [('ft3185_rt_header_constants', o) for o, v in want.items() if data[o:o + len(v)] != v]
+    vp = RULES['ft3185_rt_program_versions']['params']
+    c = fr.O['common']
+    for i, step in enumerate(('new', 'read_from', 'save', 'send_to')):
+        v = '%d.%d.%d' % (data[c + 9 * i + 5], data[c + 9 * i + 6], int.from_bytes(data[c + 9 * i + 7:c + 9 * i + 9], 'little'))
+        if v not in vp['known'] and not (step in vp['zero_allowed'] and v == '0.0.0'):
+            out.append(('ft3185_rt_program_versions', c + 9 * i + 5))
+    if data[c + 81] not in RULES['ft3185_rt_struct_version']['params']['known']:
+        out.append(('ft3185_rt_struct_version', c + 81))
+    m = fr.O['image_state']
+    if data[m:m + 9].decode('latin-1') not in p['rules'][[r['key'] for r in p['rules']].index('ft3185_rt_layout_detection')]['params']['markers']:
+        out.append(('ft3185_rt_image_marker', m))
+    return sorted(out, key=lambda t: t[1])
+
+
+def test_ft3185_structure_rules_agree_with_a_second_evaluation(env):
+    _, cases, _ = env
+    for name in FT_NAMES(cases):
+        c = cases[name]
+        got = sorted((f['rule'], f['offset']) for f in c['findings']['findings'])
+        fmt = c['findings']['format']
+        if fmt == 'ft3185_wire':
+            assert sorted(t for t in got if t[0] in WIRE_RULES) == sorted(ref_wire(c['data'])), name
+        elif fmt == 'ft3185_rt':
+            assert sorted(t for t in got if t[0] in RT_RULES) == sorted(ref_rt(c['data'])), name
+        else:
+            assert [t for t in got if t[0] == 'ft3185_image_size'] == ([('ft3185_image_size', 0)] if len(c['data']) != 6356 else []), name
+
+
+def test_every_ft3185_rule_and_the_generic_ones_have_a_mutant(env):
+    _, cases, _ = env
+    used = {f['rule'] for n in FT_NAMES(cases) for f in cases[n]['findings']['findings']}
+    mine = {k for k, r in RULES.items() if k.startswith('ft3185_')}
+    assert mine <= used, mine - used
+    assert {'zero_range_nonzero', 'unknown_range_nonzero', 'enum_member', 'field_range'} <= used
+    # no rule of a format fires in another format's case
+    for n in FT_NAMES(cases):
+        fmt = cases[n]['findings']['format']
+        for f in cases[n]['findings']['findings']:
+            assert fmt in RULES[f['rule']]['formats'] or 'ft3185_image' in RULES[f['rule']]['formats'], (n, f['rule'])
+
+
+def test_ft3185_mutants_differ_from_their_base_exactly_where_the_case_says(env):
+    _, cases, bases = env
+    for name in FT_NAMES(cases):
+        c = cases[name]
+        base, data = bases[c['findings']['base']], c['data']
+        if c['touched'] is not None:
+            assert len(data) == len(base), name
+            assert [i for i in range(len(base)) if base[i] != data[i]] == sorted(c['touched']), name
+        elif name.endswith('truncated') or name.endswith('no_end'):
+            assert data == base[:len(data)] and len(data) < len(base), name
+        elif name.endswith('trailing_bytes'):
+            assert data[:len(base)] == base and len(data) > len(base), name
+        else:                                                     # frames added, replaced or removed before the end frame
+            assert name in ('ft3185_wire_frame_beyond_image', 'ft3185_wire_overlap', 'ft3185_wire_never_sent', 'ft3185_wire_coverage',
+                            'ft3185_wire_plan_mixed'), name
+            assert data[:4] == base[:4] and data[-3:] == base[-3:] and data[:cf.wire_frames(base)[1][0]] == base[:cf.wire_frames(base)[1][0]]
+
+
+def test_wire_checksum_finding_names_the_only_wrong_frame(env):
+    _, cases, bases = env
+    base = bases['synthetic_ft3185_wire_basic']
+    assert all(sum(base[p:p + n + 4]) & 255 == base[p + n + 4] for p, a, n in cf.wire_frames(base))
+    c = cases['ft3185_wire_checksum_bad']
+    wrong = [p + n + 4 for p, a, n in cf.wire_frames(c['data']) if sum(c['data'][p:p + n + 4]) & 255 != c['data'][p + n + 4]]
+    (f,) = [f for f in c['findings']['findings'] if f['rule'] == 'ft3185_wire_frame_checksum']
+    assert wrong == [f['offset']]
+    # the generic cases recompute the checksum of the frame they change, so that no checksum finding is expected there
+    for n in ('ft3185_wire_model_code', 'ft3185_wire_zero_region_nonzero', 'ft3185_wire_unknown_range_nonzero', 'ft3185_wire_enum_out_of_range'):
+        d = cases[n]['data']
+        assert all(sum(d[p:p + k + 4]) & 255 == d[p + k + 4] for p, a, k in cf.wire_frames(d)), n
+        assert not [x for x in cases[n]['findings']['findings'] if x['rule'] == 'ft3185_wire_frame_checksum']
+
+
+def test_wire_coverage_finding_names_the_missing_frame_and_valid_plans_cover_everything(env):
+    _, cases, bases = env
+    def covered(d):
+        got = set()
+        for p, a, n in cf.wire_frames(d):
+            got |= set(range(a, a + n))
+        return got
+    full = set(range(0, 16)) | set(range(48, 6356))
+    assert covered(bases['synthetic_ft3185_wire_basic']) == full
+    assert covered(cases['ft3185_wire_plan_mixed']['data']) == full
+    assert cases['ft3185_wire_plan_mixed']['data'] != bases['synthetic_ft3185_wire_basic']
+    sizes = {n for p, a, n in cf.wire_frames(cases['ft3185_wire_plan_mixed']['data'])}
+    assert {32, 16, 5, 7, 24} <= sizes
+    miss = full - covered(cases['ft3185_wire_coverage']['data'])
+    assert miss == set(range(336, 368))                           # the 11th data frame: 0x30 + 9 * 32 .. + 31
+    (f,) = [f for f in cases['ft3185_wire_coverage']['findings']['findings'] if f['rule'] == 'ft3185_wire_coverage']
+    assert f['offset'] == len(cases['ft3185_wire_coverage']['data']) - 3 and '336' in f['message']
+
+
+def test_ft3185_valid_variants_report_nothing_and_other_content_is_a_warning(env):
+    _, cases, _ = env
+    for name in ('ft3185_image_region_template', 'ft3185_rt_marker_newimage', 'ft3185_rt_marker_oldimage', 'ft3185_wire_plan_mixed'):
+        assert cases[name]['findings']['findings'] == [], name
+    # the template form of the header bytes is a listed value; content that is none of the listed values is a warning
+    seen = {r['key']: r['values_seen'] for r in json.loads((REAL / 'spec' / 'dictionary' / 'undecoded.json').read_text(encoding='utf-8'))['ranges']
+            if r.get('values_seen')}
+    assert set(seen) == {'ft3185_image.header_reserved', 'ft3185_image.reserved_1124', 'ft3185_image.reserved_180c', 'ft3185_image.reserved_1874'}
+    assert 'ff01ffffffffffffff' in seen['ft3185_image.header_reserved']
+    for n, c in cases.items():
+        if n.endswith('_other_content'):
+            assert [(f['code'], f['severity'], f['rule']) for f in c['findings']['findings']] == [('known-undecoded', 'warning', 'unknown_range_nonzero')], n
+            region = c['findings']['findings'][0]['region']
+            base = json.loads((REAL / 'conformance' / 'check' / (n + '.findings.json')).read_text(encoding='utf-8'))
+            assert region in seen and base['findings'][0]['region'] == region
+
+
+def test_fatal_ft3185_findings_end_the_check(env):
+    _, cases, _ = env
+    fatal = {k for k, r in RULES.items() if r['fatal']}
+    for n in FT_NAMES(cases):
+        fs = cases[n]['findings']['findings']
+        if any(f['rule'] in fatal for f in fs):
+            assert len(fs) == 1, n
+    assert {'ft3185_image_size', 'ft3185_rt_layout', 'ft3185_wire_start', 'ft3185_wire_parse'} <= fatal

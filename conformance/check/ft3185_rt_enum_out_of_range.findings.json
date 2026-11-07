@@ -1,0 +1,18 @@
+{
+  "case": "ft3185_rt_enum_out_of_range",
+  "format": "ft3185_rt",
+  "base": "synthetic_ft3185_rt_basic",
+  "input": "file",
+  "mutation": "the tone mode of channel 1 (slot 0) of the embedded image is the code 15, which ft3185.tone_mode does not define",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "error",
+      "rule": "enum_member",
+      "offset": 68469,
+      "region": "ft3185_image.mem_chan",
+      "message": "tone mode code 15 is not in enum ft3185.tone_mode",
+      "path": "$.vendor.rtsystems.image.channels[0].tone"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_rt_header_constants",
+  "format": "ft3185_rt",
+  "base": "synthetic_ft3185_rt_basic",
+  "input": "file",
+  "mutation": "the radio number in the header is AH087M (the checksum is recomputed)",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "ft3185_rt_header_constants",
+      "offset": 38,
+      "region": "ft3185_rt.header",
+      "message": "radio number \"AH087M\" is not AH087N"
+    }
+  ]
+}

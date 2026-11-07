@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_rt_header_reserved_other_content",
+  "format": "ft3185_rt",
+  "base": "synthetic_ft3185_rt_basic",
+  "input": "file",
+  "mutation": "byte 1 of the image header bytes 7 to 15 is X, a content no file has shown",
+  "findings": [
+    {
+      "code": "known-undecoded",
+      "severity": "warning",
+      "rule": "unknown_range_nonzero",
+      "offset": 67764,
+      "region": "ft3185_image.header_reserved",
+      "message": "non-zero byte 0x46 in an undecoded range whose content is not known"
+    }
+  ]
+}

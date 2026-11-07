@@ -414,6 +414,8 @@ def check_undecoded(docs, rep):
         if fmt is None:
             rep.error(where, 'dangling format %r' % e.get('format'))
             continue
+        if e.get('values_seen') and (e.get('kind') != 'unknown' or any(len(v) != 2 * e.get('size', 0) for v in e['values_seen'])):
+            rep.error(where, 'values_seen is only for kind unknown and every value has `size` bytes')
         if not str(e.get('key', '')).startswith(e['format'] + '.'):
             rep.error(where, 'key must start with the format key %r' % (e['format'] + '.'))
         names = {l['name'] for l in fmt.get('layouts', [])}
@@ -943,7 +945,7 @@ def check_conformance(root, docs, schemas, registry, rep):
                 else:
                     if f.get('code') != r['code'] or f.get('severity') != r['severity']:
                         rep.error(where, 'code/severity disagree with rule %s' % r['key'])
-                    if doc.get('format') not in r['formats'] and doc.get('input') == 'file' and 'ftx1_image' not in r['formats']:
+                    if doc.get('format') not in r['formats'] and doc.get('input') == 'file' and not {'ftx1_image', 'ft3185_image'} & set(r['formats']):
                         rep.error(where, 'rule %s does not apply to format %s' % (r['key'], doc.get('format')))
                     if (r['input'] == 'document') != (doc.get('input') == 'document'):
                         rep.error(where, 'rule %s checks a %s, the case is a %s' % (r['key'], r['input'], doc.get('input')))
@@ -951,7 +953,7 @@ def check_conformance(root, docs, schemas, registry, rep):
                     rep.error(where, 'unknown region %r' % f.get('region'))
                 off = f.get('offset')
                 if doc.get('input') == 'file':
-                    if off is None or off > size or (off == size and r and r['key'] != 'adms_declared_length'):
+                    if off is None or off > size or (off == size and r and r['key'] not in ('adms_declared_length', 'ft3185_wire_end')):
                         rep.error(where, 'offset %r is not inside the %d-byte file' % (off, size))
                 elif off is not None:
                     rep.error(where, 'a finding about a document has no offset')

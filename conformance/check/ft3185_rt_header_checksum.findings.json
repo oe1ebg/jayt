@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_rt_header_checksum",
+  "format": "ft3185_rt",
+  "base": "synthetic_ft3185_rt_basic",
+  "input": "file",
+  "mutation": "the header checksum byte is wrong",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_rt_header_checksum",
+      "offset": 93,
+      "region": "ft3185_rt.header",
+      "message": "the header checksum is not the sum of bytes 0 to 92"
+    }
+  ]
+}

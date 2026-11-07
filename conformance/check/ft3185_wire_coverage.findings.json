@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_coverage",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the 11th data frame is missing",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_coverage",
+      "offset": 7286,
+      "region": "ft3185_wire.frames",
+      "message": "image bytes 336 to 367 were not received"
+    }
+  ]
+}

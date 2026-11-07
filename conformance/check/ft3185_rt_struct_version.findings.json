@@ -1,0 +1,18 @@
+{
+  "case": "ft3185_rt_struct_version",
+  "format": "ft3185_rt",
+  "base": "synthetic_ft3185_rt_basic",
+  "input": "file",
+  "mutation": "the structure version of the common data is 7 instead of 6",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "ft3185_rt_struct_version",
+      "offset": 65665,
+      "region": "ft3185_rt.common",
+      "message": "structure version 7 is not a known one",
+      "path": "$.vendor.rtsystems.common.struct_version"
+    }
+  ]
+}

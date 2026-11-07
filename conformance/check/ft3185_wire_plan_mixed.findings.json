@@ -1,0 +1,8 @@
+{
+  "case": "ft3185_wire_plan_mixed",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the same image sent with frames of 32, 16, 5, 7 and 24 data bytes in turn: a valid stream",
+  "findings": []
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/undecoded.schema.json",
-  "spec_version": "0.8.0",
+  "spec_version": "0.8.1",
   "ranges": [
     {
       "key": "ftx1_image.mgmt",
@@ -2084,6 +2084,10 @@
       ],
       "offset": 7,
       "size": 9,
+      "values_seen": [
+        "46542d333138350000",
+        "ff01ffffffffffffff"
+      ],
       "evidence": "E",
       "source": [
         "vendor-program",
@@ -2260,6 +2264,9 @@
       ],
       "offset": 4389,
       "size": 7,
+      "values_seen": [
+        "ffffffffffffff"
+      ],
       "evidence": "E",
       "source": [
         "vendor-program",
@@ -2279,6 +2286,9 @@
       ],
       "offset": 6156,
       "size": 24,
+      "values_seen": [
+        "ffffffffffffffffffffffffffffffffffffffffffffffff"
+      ],
       "evidence": "E",
       "source": [
         "vendor-program",
@@ -2298,6 +2308,9 @@
       ],
       "offset": 6260,
       "size": 16,
+      "values_seen": [
+        "00000000000000000000ffffffffffff"
+      ],
       "evidence": "E",
       "source": [
         "vendor-program",

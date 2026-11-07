@@ -1,9 +1,17 @@
-# Unit tier on every push and PR (SPEC R19, R22). Third-party actions must be SHA-pinned; tools/check_action_pins.py enforces it.
+# Unit tier (SPEC R19, R22). Lean by default to save CI minutes (macOS bills 10x, Windows 2x on private repos):
+# - every PR: the full unit tier on Ubuntu, and the same script on Windows in parallel (catches encoding/path bugs);
+# - push to main: Ubuntu only (the PR already ran on its merge ref; the nightly integration run covers all OSes);
+# - macOS and the integration tier: integration.yml (nightly, on demand, or a PR labelled `full-ci`).
+# Third-party actions must be SHA-pinned; tools/check_action_pins.py enforces it.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -11,11 +19,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           python-version: "3.12"
-      - name: install uv
-        run: python -m pip install --upgrade uv
+          enable-cache: true
+      - uses: actions/cache@v4
+        with:
+          path: .cache/build-deps
+          key: build-deps-${{ hashFiles('tools/build_deps.json') }}
       - run: uv sync --group dev
       - name: install kaitai-struct-compiler (pinned in tools/build_deps.json)
         run: |
@@ -28,19 +39,19 @@ jobs:
         run: |
           if [ -n "$JAYT_DENY_LIST" ]; then uv run tools/check_deny_list.py; else echo "JAYT_DENY_LIST secret not set"; fi
       - run: tools/ci.sh
-  build:
-    # Rust / Python / JS steps are no-ops until those workspaces exist; the matrix is in place from the first commit.
-    needs: checks
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  windows:
+    # Runs next to `checks`, not after it. The Kaitai steps skip themselves (no compiler on this runner).
+    if: github.event_name != 'push'
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade uv
-      - run: uv sync
+          enable-cache: true
+      - uses: actions/cache@v4
+        with:
+          path: .cache/build-deps
+          key: build-deps-${{ hashFiles('tools/build_deps.json') }}
+      - run: uv sync --group dev
       - run: bash tools/ci.sh

@@ -17,4 +17,4 @@ markers = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "kaitaistruct>=0.10"]
+dev = ["pytest>=8", "pytest-xdist>=3.5", "kaitaistruct>=0.10"]

@@ -1,0 +1,26 @@
+{
+  "case": "ftx1_rt_newer_version",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "a hypothetical newer program: the saving version is bumped and one byte of a zero range is new",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "rt_program_versions",
+      "offset": 352347,
+      "region": "ftx1_rt.common",
+      "message": "the program version 6.1.71 that saved the file is not a known one",
+      "path": "$.vendor.rtsystems.common.save.version"
+    },
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "zero_range_nonzero",
+      "offset": 352416,
+      "region": "ftx1_rt.dtmf",
+      "message": "non-zero byte 0x5a in a range that is zero in every file seen"
+    }
+  ]
+}

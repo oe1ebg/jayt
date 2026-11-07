@@ -27,7 +27,7 @@ def test_check_links_passes(site):
 
 def test_expected_files(site):
     out, _ = site
-    for rel in ['index.html', 'enums.html', 'formats/ftx1_image.html', 'formats/ftx1_adms.html', 'formats/ftx1_rt.html', 'normalisation.html',
+    for rel in ['index.html', 'enums.html', 'formats/ftx1_image.html', 'formats/ftx1_adms.html', 'formats/ftx1_rt.html', 'normalisation.html', 'check.html',
                 'assets/style.css', 'assets/site.js']:
         assert (out / rel).is_file(), rel
 
@@ -133,3 +133,18 @@ def test_normalisation_page_lists_every_country_and_rule(site):
     for r in nd['rules']:
         assert 'id="rule-%s"' % r['key'] in page
     assert '438,200,000' in page
+
+
+def test_check_page_lists_every_code_and_rule_with_links(site):
+    out, _ = site
+    page = (out / 'check.html').read_text(encoding='utf-8')
+    cj = json.loads((REAL / 'spec' / 'dictionary' / 'check.json').read_text(encoding='utf-8'))
+    for c in cj['codes']:
+        assert 'id="code-%s"' % c['key'] in page
+    for r in cj['rules']:
+        assert 'id="rule-%s"' % r['key'] in page
+    assert 'href="formats/ftx1_rt.html#region-ftx1_rt.common"' in page
+    assert 'href="normalisation.html#rule-rt_country"' in page
+    assert 'missing-country' in page and 'ends the check' in page
+    nav = (out / 'index.html').read_text(encoding='utf-8')
+    assert 'href="check.html"' in nav

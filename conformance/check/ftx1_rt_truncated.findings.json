@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_rt_truncated",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the file ends inside the radio image: the marker of the new layout is there but the file is shorter than the layout",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "rt_layout",
+      "offset": 0,
+      "region": "ftx1_rt",
+      "message": "no layout matches: the file has 500000 bytes, the layout of its marker needs 559460"
+    }
+  ]
+}

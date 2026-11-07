@@ -1,0 +1,40 @@
+{
+  "rule": "rt_filter_limits",
+  "target": "rtsystems",
+  "description": "Values on and inside the limits are not changed and give no note.",
+  "document": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "SSB": {
+            "cont_hz": 50,
+            "notch_hz": 10
+          },
+          "CW": {
+            "cont_hz": 3200,
+            "notch_hz": 3200
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "SSB": {
+            "cont_hz": 50,
+            "notch_hz": 10
+          },
+          "CW": {
+            "cont_hz": 3200,
+            "notch_hz": 3200
+          }
+        }
+      }
+    ]
+  },
+  "notes": []
+}

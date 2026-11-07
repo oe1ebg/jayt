@@ -1,0 +1,53 @@
+{
+  "rule": "rt_filter_limits",
+  "target": "rtsystems",
+  "description": "Contour positions below the RT list (ADMS-19 accepts 10 Hz and up) become the lowest RT position.",
+  "document": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "SSB": {
+            "cont_hz": 10,
+            "notch_hz": 1500
+          }
+        }
+      },
+      {
+        "slot": 1,
+        "modes": {
+          "CW": {
+            "cont_hz": 40,
+            "notch_hz": 1500
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "SSB": {
+            "cont_hz": 50,
+            "notch_hz": 1500
+          }
+        }
+      },
+      {
+        "slot": 1,
+        "modes": {
+          "CW": {
+            "cont_hz": 50,
+            "notch_hz": 1500
+          }
+        }
+      }
+    ]
+  },
+  "notes": [
+    "CW cont_hz 40 Hz is outside the list of RT, written as 50 Hz (1 entry)",
+    "SSB cont_hz 10 Hz is outside the list of RT, written as 50 Hz (1 entry)"
+  ]
+}

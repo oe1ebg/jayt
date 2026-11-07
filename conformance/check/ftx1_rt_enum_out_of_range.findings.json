@@ -1,0 +1,18 @@
+{
+  "case": "ftx1_rt_enum_out_of_range",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the operating mode of image channel 1 (slot 0) is the code 15, which ftx1.mode does not define",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "error",
+      "rule": "enum_member",
+      "offset": 459322,
+      "region": "ftx1_image.mem_ch_new.normal",
+      "message": "operating mode code 15 is not in enum ftx1.mode",
+      "path": "$.vendor.rtsystems.image.channels[0].mode"
+    }
+  ]
+}

@@ -478,13 +478,15 @@ def test_normalisation_cross_references(tmp_path):
     def f(d):
         rule(d, 'rt_mode_map')['params']['rt_enum'] = 'nope.enum'
         rule(d, 'rt_clarifier')['params']['pairs'][0]['rt_field'] = 'nope'
-        rule(d, 'rt_country')['params']['assumed'] = 99
+        rule(d, 'rt_country')['params']['fallback'] = 99
+        rule(d, 'tx_derivation')['params']['country_sources']['without_record'] = 98
+        rule(d, 'rt_filter_limits')['params']['values'][0]['min'] = 5000
         d['countries'][0]['ars'][0]['low_hz'] = 10 ** 9
         rule(d, 'rt_band_shifts')['params']['bands'][0]['menu_item'] = '01-01-01'
         rule(d, 'rt_direction')['params']['to_radio']['plus']['direction'] = 'UP'
         rule(d, 'rt_vendor_only_keys')['params']['ints'].append('missing_field')
     rep = norm_tree(tmp_path, f)
-    for text in ("dangling enum 'nope.enum'", 'ftx1_rt.document_record.nope does not exist', 'assumed country 99 has no table',
+    for text in ("dangling enum 'nope.enum'", 'ftx1_rt.document_record.nope does not exist', 'fallback country 99 has no table', 'without_record country 98 has no table', 'min is not below max',
                  'is reversed', 'does not have the document key', "'UP' of plus is not in enum", 'missing_field does not exist'):
         assert any(text in e for e in rep.errors), (text, rep.errors[:5])
 
@@ -496,3 +498,102 @@ def test_normalisation_unique_countries_and_schema(tmp_path):
     rep = norm_tree(tmp_path, f)
     assert any('country numbers are not unique' in e for e in rep.errors)
     assert any('is not one of' in e for e in rep.errors)
+
+
+# ------------------------------------------------------------------------------------------------ check.json and conformance
+
+def real_tree(tmp_path, mutate_check=None, conformance=None):
+    """The real spec tree (and, when `conformance` is given, a conformance dir built by the callback) with a mutated check.json."""
+    shutil.copytree(REAL / 'spec', tmp_path / 'spec')
+    path = tmp_path / 'spec' / 'dictionary' / 'check.json'
+    doc = json.loads(path.read_text(encoding='utf-8'))
+    if mutate_check:
+        mutate_check(doc)
+    path.write_text(json.dumps(doc), encoding='utf-8')
+    if conformance:
+        conformance(tmp_path / 'conformance')
+    return spec_check.check(tmp_path, quiet=True, compile=False)
+
+
+def test_check_json_real_passes(tmp_path):
+    rep = real_tree(tmp_path)
+    assert rep.errors == [], rep.errors[:5]
+
+
+def test_check_json_cross_references(tmp_path):
+    def f(d):
+        d['rules'][0]['code'] = 'no-such-code'
+        d['rules'][1]['severity'] = 'warning'                       # not allowed for unknown-version
+        d['rules'][2]['formats'] = ['nope']
+        d['rules'][3]['uses'].append({'file': 'fields.json', 'kind': 'region', 'key': 'nope.region'})
+        d['rules'][4]['uses'].append({'file': 'enums.json', 'kind': 'record', 'key': 'x'})
+        d['codes'].append(dict(d['codes'][0], key='unused-code'))
+    rep = real_tree(tmp_path, f)
+    for text in ("unknown code 'no-such-code'", "severity 'warning' is not allowed for code 'unknown-version'", "dangling format 'nope'",
+                 "dangling region 'nope.region'", "cannot use kind 'record' of enums.json", 'no rule produces it'):
+        assert any(text in e for e in rep.errors), (text, rep.errors[:6])
+
+
+def test_country_rule_must_name_a_known_warning_code(tmp_path):
+    def f(d):
+        d['rules'] = [r for r in d['rules'] if r['code'] != 'missing-country']
+        d['codes'] = [c for c in d['codes'] if c['key'] != 'missing-country']
+    assert any("missing code 'missing-country' is not a code" in e for e in real_tree(tmp_path, f).errors)
+
+
+def write_check_case(cdir, mutate=None, extra_file=None, mutant=b'abc'):
+    cdir.mkdir(parents=True)
+    (cdir.parent / 'files').mkdir()
+    (cdir.parent / 'files' / 'synthetic_ftx1_adms_basic.FTX-1').write_bytes(b'x')
+    doc = {'case': 'c1', 'format': 'ftx1_adms', 'base': 'synthetic_ftx1_adms_basic', 'input': 'file', 'mutation': 'm',
+           'findings': [{'code': 'unknown-bytes', 'severity': 'error', 'rule': 'zero_range_nonzero', 'offset': 1,
+                         'region': 'ftx1_image.tuner', 'message': 'm'}]}
+    if mutate:
+        mutate(doc)
+    (cdir / 'c1.findings.json').write_text(json.dumps(doc))
+    if mutant is not None:
+        (cdir / 'c1.FTX-1').write_bytes(mutant)
+    if extra_file:
+        (cdir / extra_file).write_bytes(b'z')
+
+
+def test_check_conformance_passes_for_a_consistent_case(tmp_path):
+    rep = real_tree(tmp_path, conformance=lambda c: write_check_case(c / 'check'))
+    assert rep.errors == [], rep.errors
+
+
+@pytest.mark.parametrize('mutate, text', [
+    (lambda d: d['findings'][0].update(rule='nope'), "unknown rule 'nope'"),
+    (lambda d: d['findings'][0].update(severity='warning'), 'disagree with rule zero_range_nonzero'),
+    (lambda d: d['findings'][0].update(region='nowhere'), "unknown region 'nowhere'"),
+    (lambda d: d['findings'][0].update(offset=99), 'is not inside the 3-byte file'),
+    (lambda d: d['findings'][0].update(offset=None), 'is not inside the 3-byte file'),
+    (lambda d: d.update(base='gone'), "base fixture 'gone' does not exist"),
+    (lambda d: d.update(case='other'), 'differs from the file name'),
+    (lambda d: d['findings'].append(dict(d['findings'][0], offset=0)), 'not in the order'),
+    (lambda d: d.update(input='document'), 'checks a file, the case is a document'),
+    (lambda d: d.pop('mutation'), "'mutation' is a required property"),
+])
+def test_check_conformance_rejects(tmp_path, mutate, text):
+    rep = real_tree(tmp_path, conformance=lambda c: write_check_case(c / 'check', mutate))
+    assert any(text in e for e in rep.errors), (text, rep.errors[:4])
+
+
+def test_check_conformance_needs_mutant_and_findings_together(tmp_path):
+    rep = real_tree(tmp_path / 'a', conformance=lambda c: write_check_case(c / 'check', mutant=None))
+    assert any('needs exactly one mutant file' in e for e in rep.errors)
+    rep = real_tree(tmp_path / 'b', conformance=lambda c: write_check_case(c / 'check', extra_file='lonely.FTX-1'))
+    assert any('mutant without findings file' in e for e in rep.errors)
+
+
+def test_normalisation_case_files_are_validated(tmp_path):
+    def conf(c):
+        (c / 'normalisation').mkdir(parents=True)
+        good = {'rule': 'rt_filter_limits', 'target': 'rtsystems', 'description': 'd', 'document': {}, 'expected': {}, 'notes': []}
+        (c / 'normalisation' / 'good.json').write_text(json.dumps(good))
+        (c / 'normalisation' / 'badrule.json').write_text(json.dumps(dict(good, rule='rt_band_shifts')))
+        (c / 'normalisation' / 'bad.json').write_text(json.dumps({'rule': 'rt_filter_limits'}))
+    rep = real_tree(tmp_path, conformance=conf)
+    assert any('badrule.json' in e and 'not a nearest_value rule' in e for e in rep.errors)
+    assert any('bad.json' in e and 'required property' in e for e in rep.errors)
+    assert not any('good.json' in e for e in rep.errors)

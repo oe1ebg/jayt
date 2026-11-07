@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_adms_zero_region_nonzero",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "byte 5 of the TUNER block of the image (kind zero in undecoded.json) is 0x5a",
+  "findings": [
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "zero_range_nonzero",
+      "offset": 13778,
+      "region": "ftx1_image.tuner",
+      "message": "non-zero byte 0x5a in a range that is zero in every file seen"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_rt_unknown_range_nonzero",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "byte 2 of the BAND SELECT bytes of the settings copy (kind unknown) is 0x21",
+  "findings": [
+    {
+      "code": "known-undecoded",
+      "severity": "warning",
+      "rule": "unknown_range_nonzero",
+      "offset": 416919,
+      "region": "ftx1_rt.rs_band_select",
+      "message": "non-zero byte 0x21 in an undecoded range whose content is not known"
+    }
+  ]
+}

@@ -1,0 +1,659 @@
+{
+  "$schema": "../schema/check.schema.json",
+  "spec_version": "0.5.0",
+  "conventions": {
+    "offset": "A finding's offset is the absolute offset in the checked file, counted from byte 0, of the first byte it is about (each rule says which); null for a finding about a document. An embedded radio image is not rebased: its bytes are reported at their offset in the file.",
+    "region": "The key of the smallest region of fields.json that contains the offset, descending into the regions of an embedded format (ftx1_image) for bytes inside the radio image. A finding about the end of a truncated file names the top-level region of the checked format in which the file ends; a finding about a whole file or document names the format key.",
+    "order": "Findings are listed by offset (null last), then by code.",
+    "severity": "Error or warning as the rule says. `jayt check --strict` treats warnings as errors; the exit code is 0 only without errors.",
+    "message": "Human text. Conformance compares code, severity, rule, offset, region and path, not the message.",
+    "fatal": "A rule with fatal: true reports a problem after which the rest of the file cannot be read; the check ends with that finding."
+  },
+  "codes": [
+    {
+      "key": "unknown-version",
+      "severities": [
+        "error"
+      ],
+      "summary": "A container fact, version string, id or size that is not one of the known values.",
+      "doc": "The file is well formed but states something no known program version writes: the library name of an ADMS-19 container, the constants of its stream, the program version numbers and structure version of an RT document, the constants of the RT header, an image size that no layout has. A file from a newer program version is expected to produce this code first; `check` refuses it (error) so that nobody writes a file the spec does not cover.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "structure",
+      "severities": [
+        "error"
+      ],
+      "summary": "The file does not tile into the regions of its format: missing or surplus bytes, an unparsable structure.",
+      "doc": "The regions of the format (fields.json) must tile the file: a file that ends before its declared end, bytes after the end of an ADMS-19 stream, a layout that cannot be recognised, a header whose checksum or section table disagrees with the regions. A finding that says data is missing ends the check of the file (nothing after it can be read); surplus bytes do not.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "unknown-bytes",
+      "severities": [
+        "error"
+      ],
+      "summary": "A non-zero byte where the spec says zero, or outside every decoded field and listed undecoded range.",
+      "doc": "Bytes of a region or range of kind zero (undecoded.json, or a region of kind zero in fields.json) must be 0; a non-zero byte there, or in a byte that no decoded field, no region of kind unused and no listed range covers, is an error. One finding per range, at its first non-zero byte.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "known-undecoded",
+      "severities": [
+        "warning"
+      ],
+      "summary": "A non-zero byte in a listed undecoded range of kind unknown.",
+      "doc": "The range is known to hold content that the spec does not decode (undecoded.json, kind unknown). The bytes are kept losslessly (`unknown_hex`), so this is a warning only. One finding per range, at its first non-zero byte.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "value",
+      "severities": [
+        "error",
+        "warning"
+      ],
+      "summary": "A decoded value outside what the spec allows: enum member, range, padding, bitmap consistency.",
+      "doc": "The value decodes (nothing is lost) but is not one the spec lists. The rule decides the severity: an enum code that is not in its enum and a number outside its range are errors; bits in padding positions and bitmap bits that contradict the channel records are warnings.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "round-trip",
+      "severities": [
+        "error"
+      ],
+      "summary": "Rebuilding the parsed file does not give the input.",
+      "doc": "The message says that this points at a gap in the spec, not at a damaged file. No conformance mutant produces it: a mutant of a valid fixture either changes a decoded value (and rebuilds) or is caught by a rule above.",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "missing-country",
+      "severities": [
+        "warning"
+      ],
+      "summary": "An RT radio document does not record the RadioCountry used for its conversion.",
+      "doc": "The check applies to a radio document (JSON or YAML), not to a file: no RT file stores the country. See the rule rt_country in normalisation.json. An import of such a document must be refused until the user names the country.",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "key": "adms_library",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms"
+      ],
+      "input": "file",
+      "fatal": false,
+      "params": {
+        "known": [
+          "ADMS19, Version=1.0.1.0, Culture=neutral, PublicKeyToken=null"
+        ],
+        "document_key": "vendor.adms19.container.library"
+      },
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_adms.prefix"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ftx1_adms.library_record"
+        }
+      ],
+      "offset": "first byte of the library name string",
+      "doc": "The library name of the container (the text of the library record of the NRBF prefix, document key `vendor.adms19.container.library`) must be one of `known`. The name carries the ADMS-19 assembly version; a different version of the program may write a container the spec does not cover.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "adms_container_constants",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms"
+      ],
+      "input": "file",
+      "fatal": false,
+      "params": {
+        "stream": {
+          "root_id": 1,
+          "header_id": -1,
+          "major": 1,
+          "minor": 0
+        },
+        "root_class": [
+          "ADMS19.FObject"
+        ],
+        "model_code": [
+          "AH084M"
+        ]
+      },
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ftx1_adms.stream_header"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ftx1_adms.fobject_class"
+        }
+      ],
+      "offset": "first byte of the field",
+      "doc": "The stream header values (root id, header id, major and minor version), the root class name and the model code must be the known ones; the model code is the text of the string member (`model_code` of the document).",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "adms_memory_usage",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ftx1_image"
+        }
+      ],
+      "offset": "first byte of the memory-usage member",
+      "doc": "The declared memory usage must equal the length of the byte array and that length must be the size of a layout of ftx1_image (formats[].layouts[].size).",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "rt_program_versions",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "params": {
+        "known": [
+          "6.1.70"
+        ],
+        "zero_allowed": [
+          "send_to"
+        ]
+      },
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_rt.common"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ftx1_rt.common"
+        }
+      ],
+      "offset": "first byte of the version (its major number field)",
+      "doc": "Each of the program versions of the common data (`new`, `read_from`, `save`, `send_to`, document keys `vendor.rtsystems.common.<name>.version`, \"major.minor.build\") must be one of `known`; a `send_to` version of `0.0.0` (never sent to a radio) is also accepted. The numbers are the RT program that wrote the step, so a newer program shows up here.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "rt_struct_version",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "params": {
+        "known": [
+          6
+        ]
+      },
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_rt.common"
+        }
+      ],
+      "offset": "the structure-version byte",
+      "doc": "The structure version byte of the common data (`vendor.rtsystems.common.struct_version`) must be one of `known`.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "rt_header_constants",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "normalisation.json",
+          "kind": "rule",
+          "key": "rt_header"
+        },
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_rt.header"
+        }
+      ],
+      "offset": "first byte of the field",
+      "doc": "The header fields that the rule rt_header of normalisation.json lists as constant (radio name, radio number, file version, the groups of each section) must have those values. A checksum that differs is a `structure` finding instead (rt_header_checksum).",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "adms_parse",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_adms.prefix"
+        },
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_adms.trailer"
+        }
+      ],
+      "offset": "the first byte the grammar of ftx1_adms.ksy does not accept",
+      "doc": "The NRBF prefix and trailer must parse with the grammar of ftx1_adms.ksy; the trailer is a flat sequence of records that ends with MessageEnd. The finding is at the first byte that no record accepts. The check of the file ends there.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "adms_declared_length",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_adms.image"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ftx1_adms.array_header"
+        }
+      ],
+      "offset": "the end of the file",
+      "doc": "The byte array of the prefix declares the length of the radio image (`array_header.length`); a file with fewer bytes after the prefix is truncated. The region named is the top-level region the file ends in. The check of the file ends there.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "adms_end",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_adms.trailer"
+        }
+      ],
+      "offset": "the first byte after the MessageEnd record",
+      "doc": "Nothing may follow the MessageEnd record that ends the trailer. One finding for all surplus bytes; the check goes on.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "rt_layout",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_rt"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "normalisation.json",
+          "kind": "rule",
+          "key": "rt_layout_detection"
+        }
+      ],
+      "offset": "0",
+      "doc": "The layout is found by the rule rt_layout_detection of normalisation.json; a file that matches neither layout is not an RT document (offset 0, region `ftx1_rt`). This includes a truncated file: the marker of a layout counts only in a file at least as long as that layout, so a file cut short has no layout. The check of the file ends there.",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "rt_header_checksum",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "normalisation.json",
+          "kind": "rule",
+          "key": "rt_header"
+        },
+        {
+          "file": "fields.json",
+          "kind": "field",
+          "key": "ftx1_rt.header.checksum"
+        }
+      ],
+      "offset": "the checksum byte (offset 93)",
+      "doc": "The checksum byte is the sum of bytes 0 to 92 modulo 256 (rule rt_header). The section offsets and counts of the header must equal those of the regions of the detected layout; a difference is reported at the first header byte that differs.",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "zero_range_nonzero",
+      "code": "unknown-bytes",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms",
+        "ftx1_rt",
+        "ftx1_image"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "undecoded.json",
+          "kind": "undecoded",
+          "key": "*"
+        },
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "*"
+        }
+      ],
+      "offset": "the first non-zero byte of the range",
+      "doc": "A range of kind `zero` in undecoded.json (and a region of kind `zero` in fields.json, including the tail behind the last region of an RT layout, which may be of any length) must hold only zero bytes. One finding per range. Ranges that repeat in every record (a `field` without regions) are checked in every record; the finding names the region that holds the record.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "outside_listed_nonzero",
+      "code": "unknown-bytes",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms",
+        "ftx1_rt",
+        "ftx1_image"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "undecoded.json",
+          "kind": "undecoded",
+          "key": "*"
+        },
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "*"
+        }
+      ],
+      "offset": "the first non-zero byte",
+      "doc": "A non-zero byte that no decoded field covers, that is not inside a region of kind `unused` and that no range of undecoded.json lists is an error: it points at a gap of the byte-accounting of the spec. The check does not stop.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "unknown_range_nonzero",
+      "code": "known-undecoded",
+      "severity": "warning",
+      "formats": [
+        "ftx1_adms",
+        "ftx1_rt",
+        "ftx1_image"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "undecoded.json",
+          "kind": "undecoded",
+          "key": "*"
+        }
+      ],
+      "offset": "the first non-zero byte of the range",
+      "doc": "A range of kind `unknown` in undecoded.json that holds a non-zero byte is reported once, at its first non-zero byte. The bytes are preserved in `unknown_hex` and the file round-trips.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "enum_member",
+      "code": "value",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms",
+        "ftx1_rt",
+        "ftx1_image"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "field",
+          "key": "*"
+        },
+        {
+          "file": "enums.json",
+          "kind": "enum",
+          "key": "*"
+        }
+      ],
+      "offset": "the byte that holds the field",
+      "doc": "A field with an `enum` in fields.json whose stored code is not one of the members of that enum. The document shows the raw number (the file stays lossless); `check` reports it at the byte of the field. Fields of the ftx1_image channel record are checked in every record of the radio image, in an ADMS-19 file and in the image of an RT file alike.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "field_range",
+      "code": "value",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms",
+        "ftx1_rt",
+        "ftx1_image"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "field",
+          "key": "*"
+        }
+      ],
+      "offset": "the first byte of the field",
+      "doc": "A field with a `range` in fields.json whose stored value lies outside that range.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "bitmap_padding",
+      "code": "value",
+      "severity": "warning",
+      "formats": [
+        "ftx1_adms",
+        "ftx1_rt",
+        "ftx1_image"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ftx1.mem_ch_info"
+        }
+      ],
+      "offset": "the byte that holds the first padding bit set in the bitmap",
+      "doc": "The 15 bitmaps of the MEM-CH INFO block (141 bytes each) hold 1,128 bits for 1,125 slots; bits 1125 to 1127 are padding and have never been seen set. One finding per bitmap that has such a bit set. Such bits are kept (document: `mem_ch_info.extra_bits`).",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "bitmap_mag_unused",
+      "code": "value",
+      "severity": "warning",
+      "formats": [
+        "ftx1_adms",
+        "ftx1_rt",
+        "ftx1_image"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ftx1.mem_ch_info"
+        }
+      ],
+      "offset": "the byte that holds the first such bit of the bitmap",
+      "doc": "A bit of a derived bitmap (mag_all, mag_hf, mag_50, mag_air, mag_vhf, mag_uhf, mag_mgrp; recomputed by the vendor program on every save) for a slot whose used bit is clear. The converse (a used slot missing from a derived bitmap) is not reported: the vendor program disagrees with itself there. One finding per bitmap.",
+      "evidence": "?",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "rebuild_equals",
+      "code": "round-trip",
+      "severity": "error",
+      "formats": [
+        "ftx1_adms",
+        "ftx1_rt",
+        "ftx1_image"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [],
+      "offset": "the first byte that differs",
+      "doc": "Building the parsed document must give the input byte for byte. A difference is a spec gap; the message says so.",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "rt_country_recorded",
+      "code": "missing-country",
+      "severity": "warning",
+      "formats": [
+        "ftx1_rt"
+      ],
+      "input": "document",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "normalisation.json",
+          "kind": "rule",
+          "key": "rt_country"
+        }
+      ],
+      "offset": "none (null); the finding has a `path`",
+      "doc": "A radio document with a `vendor.rtsystems` section must have `vendor.rtsystems.conversion.radio_country` (the recorded_in key of the rule rt_country in normalisation.json). The check on a file never reports this; it applies to a document that is checked or imported.",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ]
+    }
+  ]
+}

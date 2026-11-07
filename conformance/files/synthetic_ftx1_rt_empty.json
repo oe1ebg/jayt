@@ -10496,7 +10496,9 @@
       "auto_beacon": {
         "interval_time": "30sec /",
         "proportional": "OFF",
-        "decay": "OFF"
+        "decay": "OFF",
+        "auto_low_speed": 1,
+        "beacon_delay": 5
       },
       "smartbeac": {
         "smart_low_speed": 2,
@@ -13626,9 +13628,7 @@
         "03-07-08": 0,
         "03-07-09": 0,
         "03-07-10": 0,
-        "03-07-11": 0,
-        "07-02-04": 0,
-        "07-02-05": 0
+        "03-07-11": 0
       },
       "function_raw": {
         "tx.amc_output_level": 0,

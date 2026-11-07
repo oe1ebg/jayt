@@ -1,0 +1,32 @@
+{
+  "rule": "rt_filter_limits",
+  "target": "rtsystems",
+  "description": "Zero is not a position (RT shows an empty cell) and is left alone.",
+  "document": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "SSB": {
+            "cont_hz": 0,
+            "notch_hz": 0
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "SSB": {
+            "cont_hz": 0,
+            "notch_hz": 0
+          }
+        }
+      }
+    ]
+  },
+  "notes": []
+}

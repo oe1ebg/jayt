@@ -1,0 +1,26 @@
+{
+  "case": "ftx1_adms_newer_version",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "a hypothetical newer program: the version in the library name is bumped and one byte of a zero range is new",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "adms_library",
+      "offset": 23,
+      "region": "ftx1_adms.prefix",
+      "message": "library name \"ADMS19, Version=1.0.2.0, Culture=neutral, PublicKeyToken=null\" is not a known program version",
+      "path": "$.vendor.adms19.container.library"
+    },
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "zero_range_nonzero",
+      "offset": 13778,
+      "region": "ftx1_image.tuner",
+      "message": "non-zero byte 0x5a in a range that is zero in every file seen"
+    }
+  ]
+}

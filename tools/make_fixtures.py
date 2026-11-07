@@ -8,7 +8,7 @@ First slice: ADMS-19 `.FTX-1` files, six cases. For every case the tool writes u
     synthetic_ftx1_adms_<case>.lossless.json   expected radio document (lossless: adds vendor.adms19.rebuild)
     synthetic_ftx1_adms_<case>.info.json       expected `info` facts
 
-and conformance/MANIFEST.json = {"generator", "spec_version", "files": {relative path: sha256}} (sorted).
+and conformance/MANIFEST.json = {"generator", "files": {relative path: sha256}} (sorted).
 
 Everything here is made up: names, frequencies and comments are synthetic; the only pseudo-random data
 come from a fixed-seed PRNG. Nothing is read from a real file, nothing touches the network.
@@ -26,7 +26,7 @@ Usage:
     uv run tools/make_fixtures.py --check [--out DIR]
         regenerate into a temporary directory and compare byte for byte with conformance/ (or DIR);
         every file in the manifest must be identical, and any file under files/, protocol/ or check/
-        that the generator does not produce is an error (a real file cannot slip in). Exit 1 on a difference.
+        that the generator does not produce is an error (also under normalisation/) (a real file cannot slip in). Exit 1 on a difference.
 """
 import argparse
 import base64
@@ -41,6 +41,7 @@ import struct
 import sys
 import tempfile
 
+import rt_convert as cv
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
@@ -73,6 +74,7 @@ class Dictionary:
         self.fields_doc = json.loads((d / 'fields.json').read_text(encoding='utf-8'))
         self.enums_doc = json.loads((d / 'enums.json').read_text(encoding='utf-8'))
         self.spec_version = json.loads((d / 'version.json').read_text(encoding='utf-8'))['spec_version']
+        self.menu_doc = json.loads((d / 'menu_ftx1.json').read_text(encoding='utf-8'))
         self.schema_dir = root / 'spec' / 'schema'
         self.records = {r['key']: r for r in self.fields_doc['records']}
         self.regions = {r['key']: r for r in self.fields_doc['regions']}
@@ -281,6 +283,20 @@ def encode_mem_ch_info(dd, doc):
     return bytes(buf)
 
 
+def image_band_shifts(dd, image):
+    """The four stored RPT SHIFT settings of a radio image in Hz (28, 50, 144, 430 MHz), in the order of the bands of the
+    rule rt_band_shifts: the cells of the menu items, stored value times the item's `mul` (or `unit_scale`) kHz."""
+    items = {it['key']: it for it in dd.menu_doc['items']}
+    out = []
+    for band in cv.RULES['rt_band_shifts']['bands']:
+        it = items[band['menu_item']]
+        st = it['storage']['image']
+        raw = int.from_bytes(b''.join(bytes(image[c['offset']:c['offset'] + c['size']]) for c in st['cells']), 'big')
+        kilohertz = raw * (st.get('transform', {}).get('mul') or it['value'].get('unit_scale', 1))
+        out.append(kilohertz * 1000)
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- case data
 
 def default_record():
@@ -344,6 +360,9 @@ class Case:
                               'unknown_hex': None})
         self.memory_info = {'vfo_l_ch_no': 0, 'vfo_r_ch_no': 0}
         self.comments = {'MEM-CH': {}, 'HOME': {}}
+        self.extra_bits = {}     # 'used' / 'scan_skip' / 'mgrp' -> slots no listed channel owns (unlisted slots, padding bits 1125-1127)
+        self.patches = []        # (image offset, bytes) written last: bytes of an undecoded block
+        self.country = cv.TX_COUNTRY_WITHOUT_RECORD   # RadioCountry named on export; only the ARS tags of tx_derived_by show it
 
     def ch(self, slot, name, freq, scan_skip=False, mgrp=False, unknown_hex=None, **overrides):
         if slot in self.slots:
@@ -461,6 +480,41 @@ def case_unknown_bits():
     return c
 
 
+def case_extra_bits():
+    """Bits of the used, scan-skip and mgrp bitmaps that no listed channel carries (the document's mem_ch_info.extra_bits)."""
+    c = Case('extra_bits')
+    c.ch(0, 'LISTED', 145500000, scan_skip=True, mgrp=True)
+    c.ch(1, 'PLAIN', 7100000, mode='LSB')
+    c.stale[7] = apply_overrides(default_record(), {'name': 'STALE', 'freq_hz': 145600000})
+    c.extra_bits = {'scan_skip': [7, 30, 1127], 'mgrp': [31, 1125], 'used': [1125, 1126]}
+    return c
+
+
+def case_country_uk():
+    """Exported with RadioCountry 3 (UK): the ARS tag and offset follow that table; the document does not record the country."""
+    c = Case('country_uk')
+    c.country = 3
+    c.ch(0, 'ARS UK', 433100000, rpt='ARS')
+    c.ch(1, 'ARS UK UP', 434700000, rpt='ARS')
+    c.ch(2, 'ARS EU ONLY', 145700000, rpt='ARS')
+    c.ch(3, 'MINUS', 145500000, rpt='-')
+    return c
+
+
+def case_band_shifts():
+    """RPT SHIFT settings present in the image (an undecoded block of an ADMS-19 file): tx_hz uses them, not the factory shifts."""
+    c = Case('band_shifts')
+    c.ch(0, 'DOWN 2M', 145500000, rpt='-', tone='ENC', ctcss_hz='100.0')
+    c.ch(1, 'UP 70CM', 433500000, rpt='+')
+    c.ch(2, 'DOWN 10M', 29650000, rpt='-')
+    c.ch(3, 'UP 6M', 51000000, rpt='+')
+    c.ch(4, 'OUT OF BAND', 20000000, rpt='-')
+    c.ch(5, 'SPLIT', 145500000, split=True, tx_freq_hz=147500000)
+    # 28 MHz: 5 x 10 kHz (u8), 50 MHz: 40 x 10 kHz, 144 MHz: 16 x 50 kHz, 430 MHz: 100 x 50 kHz (u16 big endian)
+    c.patches.append((13684, bytes([5, 0, 40, 0, 16, 0, 100])))
+    return c
+
+
 def case_comments():
     c = Case('comments', dict_version=5)
     c.ch(0, 'ALPHA', 145500000)
@@ -482,7 +536,8 @@ def case_comments():
     return c
 
 
-CASES = [case_empty, case_basic, case_categories, case_values, case_unknown_bits, case_comments]
+CASES = [case_empty, case_basic, case_categories, case_values, case_unknown_bits, case_comments, case_extra_bits,
+         case_band_shifts, case_country_uk]
 
 
 # --------------------------------------------------------------------------------------------- NRBF container
@@ -614,6 +669,7 @@ def slot_label(cat, idx):
 
 MAG_CLASSES = (('mag_hf', 100000, 29999999), ('mag_50', 50000000, 54000000), ('mag_air', 108000000, 137000000),
                ('mag_vhf', 144000000, 148000000), ('mag_uhf', 430000000, 450000000))
+BITMAP_BITS = 1128
 MAG_ALL_RANGE = (100000, 470000000)   # "valid frequency": inside the receive coverage
 
 
@@ -660,15 +716,23 @@ def build_image(dd, case):
         o = home['offset'] + i * rec_size
         image[o:o + rec_size] = encode_record(dd, 'ftx1.channel_record', h['rec'], h['unknown_hex'])
     used_freqs = {s: v['rec']['freq_hz'] for s, v in case.slots.items()}
+    for key, extra in case.extra_bits.items():
+        for s in extra:
+            if not (s >= total if key == 'used' else s not in case.slots):
+                raise GeneratorError('extra_bits %s: slot %d is owned by a listed channel' % (key, s))
+            if s >= BITMAP_BITS:
+                raise GeneratorError('extra_bits %s: slot %d is beyond the bitmap' % (key, s))
     info_doc = {
         'memory_info': case.memory_info,
-        'used': sorted(case.slots),
-        'scan_skip': sorted(s for s, v in case.slots.items() if v['scan_skip']),
-        'mgrp': sorted(s for s, v in case.slots.items() if v['mgrp']),
+        'used': sorted(list(case.slots) + case.extra_bits.get('used', [])),
+        'scan_skip': sorted([s for s, v in case.slots.items() if v['scan_skip']] + case.extra_bits.get('scan_skip', [])),
+        'mgrp': sorted([s for s, v in case.slots.items() if v['mgrp']] + case.extra_bits.get('mgrp', [])),
         'vendor': {'adms19': {'mem_ch_info': {'derived_bits': derived_bits(used_freqs)}}},
     }
     mi = dd.region('ftx1_image.mem_ch_info')
     image[mi['offset']:mi['offset'] + mi['size']] = encode_mem_ch_info(dd, info_doc)
+    for off, chunk in case.patches:
+        image[off:off + len(chunk)] = chunk
     return bytes(image), info_doc['vendor']['adms19']['mem_ch_info']['derived_bits'], cats, total
 
 
@@ -678,6 +742,35 @@ def comment_items(case, total, null_from):
         mem.append(None if i >= null_from else case.comments['MEM-CH'].get(i, ''))
     home = [case.comments['HOME'].get(i, '') for i in range(HOME_ITEMS)]
     return {'MEM-CH': mem, 'HOME': home}
+
+
+def segment(buf, start, end, min_zero=cv.RULES['rt_undecoded_listing']['min_zero_run']):
+    """Split buf[start:end] into (offset, length, is_zero) pieces by the rule rt_undecoded_listing: zero runs of at least
+    min_zero bytes are zero pieces, a range that is zero all through is one zero piece."""
+    if end <= start:
+        return []
+    if not any(buf[start:end]):
+        return [(start, end - start, True)]
+    runs, i = [], start
+    while i < end:
+        if buf[i] == 0:
+            j = i
+            while j < end and buf[j] == 0:
+                j += 1
+            if j - i >= min_zero:
+                runs.append((i, j))
+            i = j
+        else:
+            i += 1
+    out, pos = [], start
+    for a, b in runs:
+        if a > pos:
+            out.append((pos, a - pos, False))
+        out.append((a, b - a, True))
+        pos = b
+    if pos < end:
+        out.append((pos, end - pos, False))
+    return out
 
 
 def sha256(b):
@@ -748,14 +841,29 @@ def build_case(dd, case):
     }
     unknown = []
     for r in dd.undecoded_regions():
-        chunk = image[r['offset']:r['offset'] + r['size']]
         name = r['key'].split('.', 1)[1]
         if name.endswith('_' + LAYOUT):
             name = name[:-len(LAYOUT) - 1]
-        unknown.append({'name': name.replace('_', '-'), 'offset': r['offset'], 'length': r['size'],
-                        'zero': not any(chunk), 'sha256': sha256(chunk)})
-        if any(chunk):
-            unknown[-1]['unknown_hex'] = chunk.hex()
+        for off, length, is_zero in segment(image, r['offset'], r['offset'] + r['size']):
+            chunk = image[off:off + length]
+            e = {'name': name.replace('_', '-'), 'offset': off, 'length': length}
+            if is_zero:
+                e['zero'] = True
+                e['sha256'] = sha256(chunk)
+            else:
+                e['unknown_hex'] = chunk.hex()
+            unknown.append(e)
+
+    mem_ch_info = {'derived_bits': bits}
+    extra = {k: sorted(case.extra_bits[k]) for k in ('used', 'scan_skip', 'mgrp') if case.extra_bits.get(k)}
+    if extra:
+        mem_ch_info['extra_bits'] = extra
+    # tx_hz / tx_derived_by (rule tx_derivation): the shifts stored in the image, the factory shifts when all four are 0
+    stored = image_band_shifts(dd, image)
+    shifts = tuple(stored) if any(stored) else None
+    for name in ('normal', 'pms', 'five_mhz', 'emg'):
+        sections[name] = [cv.add_tx(e, shifts, case.country) for e in sections[name]]
+    home = [cv.add_tx(e, shifts, case.country) for e in home]
 
     plain = {
         'radio': 'FTX-1', 'model_code': MODEL_CODE, 'layout': LAYOUT,
@@ -772,7 +880,7 @@ def build_case(dd, case):
                 'comments_dictionary': {'version': case.dict_version, 'hash_size': HASH_SIZE},
                 'image_offset': len(prefix), 'image_length': len(image)},
             'comments': comments,
-            'mem_ch_info': {'derived_bits': bits},
+            'mem_ch_info': mem_ch_info,
             'unused_slot_records': runs,
         }},
         'unknown_hex': unknown,
@@ -788,7 +896,7 @@ def build_case(dd, case):
         'format': FORMAT, 'radio': 'FTX-1', 'layout': LAYOUT, 'model_code': MODEL_CODE,
         'file_size': len(data), 'image_offset': len(prefix), 'image_length': len(image),
         'slots_used': {k: len(v) for k, v in sections.items()},
-        'home_count': len(home), 'comments_non_empty': n_comments, 'spec_version': dd.spec_version,
+        'home_count': len(home), 'comments_non_empty': n_comments,
     }
     return data, plain, lossless, info
 
@@ -845,7 +953,7 @@ def generate(out_dir):
     import rt_fixtures
     for make in rt_fixtures.CASES:
         case = make()
-        data, plain, lossless, info = rt_fixtures.build_case(case, dd.spec_version)
+        data, plain, lossless, info = rt_fixtures.build_case(case)
         for label, doc in (('plain', plain), ('lossless', lossless)):
             errs = sorted(validator.iter_errors(doc), key=lambda e: list(e.absolute_path))
             if errs:
@@ -856,7 +964,22 @@ def generate(out_dir):
         write(base + '.json', dump_json(plain))
         write(base + '.lossless.json', dump_json(lossless))
         write(base + '.info.json', dump_json(info))
-    full = {'generator': GENERATOR, 'spec_version': dd.spec_version, 'files': dict(sorted(manifest.items()))}
+    import check_fixtures
+    findings_validator = Draft202012Validator(json.loads((dd.schema_dir / 'findings.schema.json').read_text(encoding='utf-8')))
+    for c in check_fixtures.all_cases(dd):
+        errs = sorted(findings_validator.iter_errors(c['findings']), key=lambda e: list(e.absolute_path))
+        if errs:
+            raise GeneratorError('check case %s does not validate: %s' % (c['name'], errs[0].message[:200]))
+        write('check/%s.%s' % (c['name'], c['ext']), c['data'])
+        write('check/%s.findings.json' % c['name'], dump_json(c['findings']))
+    import normalise
+    case_validator = Draft202012Validator(json.loads((dd.schema_dir / 'normalisation_case.schema.json').read_text(encoding='utf-8')))
+    for name, case in normalise.cases().items():
+        errs = sorted(case_validator.iter_errors(case), key=lambda e: list(e.absolute_path))
+        if errs:
+            raise GeneratorError('normalisation case %s does not validate: %s' % (name, errs[0].message[:200]))
+        write('normalisation/%s.json' % name, dump_json(case))
+    full = {'generator': GENERATOR, 'files': dict(sorted(manifest.items()))}
     (out_dir / 'MANIFEST.json').write_bytes(dump_json(full))
     return full
 
@@ -875,7 +998,7 @@ def check(target):
             elif p.read_bytes() != (tmp / rel).read_bytes():
                 problems.append('differs: ' + rel)
     allowed = set(fresh['files'])
-    for sub in ('files', 'protocol', 'check'):
+    for sub in ('files', 'protocol', 'check', 'normalisation'):
         d = target / sub
         if d.is_dir():
             for p in sorted(d.rglob('*')):

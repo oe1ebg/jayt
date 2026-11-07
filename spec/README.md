@@ -28,9 +28,10 @@ Promote an item only with evidence. A statement without a mark fails `tools/spec
 ```
 ksy/        ftx1_adms.ksy  ftx1_image.ksy  ftx1_rt.ksy  ft3185_image.ksy  ft3185_rt.ksy  ft3185_wire.ksy  cat_block_frame.ksy
 dictionary/ fields.json  enums.json  menu_ftx1.json  menu_ft3185.json  protocol_ftx1.json  protocol_ft3185.json
-            undecoded.json  normalisation.json
+            undecoded.json  normalisation.json  check.json
 schema/     radio.schema.json  fields.schema.json  enums.schema.json  menu.schema.json  protocol.schema.json
-            undecoded.schema.json  normalisation.schema.json
+            undecoded.schema.json  normalisation.schema.json  check.schema.json  findings.schema.json
+            normalisation_case.schema.json
 ```
 
 `spec_version` (in `dictionary/version.json`) is bumped on every change that alters a parse result; the libraries report it.
@@ -50,10 +51,22 @@ new size is the old layout with a `tail` region.
   embedded image are named `image:` plus the block's vendor name.
 - The document channels (memory, limit, HOME, 5 MHz, EMG) are exported in the radio's encoding. The conversion is not byte
   layout; its rules are in `normalisation.json` (ARS tables, band shifts, direction rules, maps, crossings); `tools/rt_convert.py` evaluates them.
+- The RadioCountry the conversion used is not in the file: the user names it, the document records it in `vendor.rtsystems.conversion.radio_country`
+  (rule `rt_country`), and `check` warns when a document lacks it.
+
+## Derived values, nearest values and the check
+
+- `tx_hz` / `tx_derived_by` on the entries of the channel lists are derived on export and ignored on import (rule `tx_derivation` of `normalisation.json`).
+- A rule of kind `nearest_value` lists the values one program cannot represent and the nearest value it accepts, with the note text
+  (`tools/normalise.py` evaluates it; the cases are `conformance/normalisation/`).
+- `dictionary/check.json` lists the codes of strict check mode (SPEC R10) and, per rule, the severity and the spec data the rule reads;
+  `schema/findings.schema.json` is the shape of the expected findings of the mutants in `conformance/check/`. Conformance documents carry no
+  `spec_version` (the version is in `dictionary/version.json`), so a version bump does not rewrite them.
 
 ## Checks and generated output
 
 - `uv run tools/spec_check.py` — schema validation, uniqueness of keys and `ksy` ids, cross-reference resolution, evidence marks present, `.ksy` compilation (when `kaitai-struct-compiler` is installed) and decoding of the conformance fixtures with the generated parser (`--kaitai`).
 - The same check verifies `dictionary/undecoded.json` against the regions and fields (every unknown or zero byte range is listed exactly once, nothing overlaps) and that the `doc_key` of every field of a document-root record exists in `schema/radio.schema.json`.
+- The same check validates `check.json` (rules name existing codes, severities, formats and spec data) and the conformance findings and nearest-value cases against their schemas and the spec.
 - The same check validates the menu dictionaries (`dictionary/menu_<radio>.json`, schema `schema/menu.schema.json`): item and document keys are unique across both radios, the row count equals the manual's (`manual_rows`), value specs are well formed, every document key resolves in `schema/radio.schema.json` and every `settings` leaf of that schema has an item, and the storage cells of an item agree with `fields.json` (a field names its item in the `menu` attribute and the item lists the field).
 - `uv run tools/spec_docs.py -o site/` — the HTML documentation (SPEC R7): byte maps, packet diagrams, field tables, menu tree, sequence diagrams, relationship page.

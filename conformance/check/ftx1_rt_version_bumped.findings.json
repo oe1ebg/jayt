@@ -1,0 +1,18 @@
+{
+  "case": "ftx1_rt_version_bumped",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the version of the program that saved the file is 6.1.71 instead of 6.1.70",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "rt_program_versions",
+      "offset": 352347,
+      "region": "ftx1_rt.common",
+      "message": "the program version 6.1.71 that saved the file is not a known one",
+      "path": "$.vendor.rtsystems.common.save.version"
+    }
+  ]
+}

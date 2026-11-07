@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/normalisation_case.schema.json",
+  "title": "conformance/normalisation/<case>.json: one nearest-value case",
+  "description": "A fragment of a radio document, the fragment after the named nearest_value rule of spec/dictionary/normalisation.json has been applied for the target program, and the notes the rule yields (R6 acceptance). Implementations apply the rule to `document` and must produce `expected` and exactly `notes`, in this order.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rule", "target", "description", "document", "expected", "notes"],
+  "properties": {
+    "rule": {"type": "string", "description": "Key of a rule of kind nearest_value in normalisation.json."},
+    "target": {"enum": ["rtsystems"], "description": "The program whose limits apply (the rule's `target`)."},
+    "description": {"type": "string"},
+    "document": {"type": "object", "description": "Radio document fragment before the rule."},
+    "expected": {"type": "object", "description": "The same fragment after the rule."},
+    "notes": {"type": "array", "items": {"type": "string"}, "description": "The notes, in the order of the rule's `note_order`."}
+  }
+}

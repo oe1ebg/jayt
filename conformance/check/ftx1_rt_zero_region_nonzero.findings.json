@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_rt_zero_region_nonzero",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "byte 10 of the DTMF memories (kind zero) is 0x5a",
+  "findings": [
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "zero_range_nonzero",
+      "offset": 352416,
+      "region": "ftx1_rt.dtmf",
+      "message": "non-zero byte 0x5a in a range that is zero in every file seen"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_adms_bitmap_padding",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "bit 1125 of the USED bitmap (a padding bit after the last slot) is set",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "warning",
+      "rule": "bitmap_padding",
+      "offset": 8998,
+      "region": "ftx1_image.mem_ch_info",
+      "message": "padding bit 1125 of the used bitmap is set"
+    }
+  ]
+}

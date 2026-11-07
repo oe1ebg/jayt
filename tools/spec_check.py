@@ -27,6 +27,12 @@ Checks, all data-free:
     `radio_specific` region, which is the base of the rt_copy offsets;
  6e. normalisation.json: country numbers unique, ARS ranges ordered, and every enum, record, field, region and menu item
     that a rule names exists;
+ 6f. check.json: every rule names a code of the file and one of its severities, its formats exist, and everything it `uses`
+    exists (regions, records, fields, formats, enums, undecoded ranges, normalisation rules); every code has a rule; the
+    code the country rule names exists; the key the country rule records resolves in radio.schema.json;
+ 6g. conformance/check and conformance/normalisation: every findings file validates against findings.schema.json, has its
+    mutant next to it, names rules, codes, severities and regions that exist (and agree with check.json), has offsets inside
+    the mutant and is in the documented order; every normalisation case validates and names a nearest_value rule;
  7. kaitai-struct-compiler (or ksc), when on PATH, compiles every .ksy to python and javascript;
  8. --kaitai: decode conformance/files fixtures (ADMS-19, image and RT .FTX1) with the generated Python parser and compare channel
     freq_hz and name (needs the kaitaistruct runtime: `uv run --with kaitaistruct tools/spec_check.py --kaitai`).
@@ -671,7 +677,7 @@ def check_menu(docs, schemas, rep):
             if 'properties' not in (_deref(node, schemas) or {}):
                 rep.error('radio.schema.json %s' % path, 'settings leaf without a menu item')
 
-def check_normalisation(docs, rep):
+def check_normalisation(docs, rep, schemas=None):
     """normalisation.json: countries are well formed and numbered once, and every key a rule names exists (enums,
     records, fields, regions, menu items)."""
     nd = docs.get('normalisation.json')
@@ -707,9 +713,21 @@ def check_normalisation(docs, rep):
                 rep.error(where, 'dangling enum %r' % k)
         k = r['rule']
         if k == 'country':
-            for key in ('fallback', 'assumed'):
-                if p.get(key) not in numbers:
-                    rep.error(where, '%s country %r has no table' % (key, p.get(key)))
+            if p.get('fallback') not in numbers:
+                rep.error(where, 'fallback country %r has no table' % (p.get('fallback'),))
+            radio = (schemas or {}).get('radio.schema.json')
+            if radio and not resolves(radio, p['recorded_in'].split('.'), schemas):
+                rep.error(where, 'recorded_in %r does not resolve in radio.schema.json' % p['recorded_in'])
+            codes = {c['key'] for c in (docs.get('check.json') or {}).get('codes', [])}
+            if 'check.json' in docs and p['missing']['code'] not in codes:
+                rep.error(where, 'missing code %r is not a code of check.json' % p['missing']['code'])
+        elif k == 'tx_derivation':
+            if p['country_sources']['without_record'] not in numbers:
+                rep.error(where, 'without_record country %r has no table' % p['country_sources']['without_record'])
+        elif k == 'nearest_value':
+            for v in p['values']:
+                if v['min'] >= v['max']:
+                    rep.error(where, '%s: min is not below max' % v['key'])
         elif k == 'band_shifts':
             for b in p['bands']:
                 if b['low_hz'] >= b['high_hz']:
@@ -759,9 +777,122 @@ def check_normalisation(docs, rep):
         elif k == 'slots':
             if len(p['labels']) != 5:
                 rep.error(where, 'labels must name the five slot categories')
-    for k in ('country', 'band_shifts', 'direction'):
+    for k in ('country', 'band_shifts', 'direction', 'tx_derivation'):
         if len(kinds[k]) != 1:
             rep.error('normalisation.json', 'exactly one rule of kind %r is needed' % k)
+
+
+USES_POOL = {('fields.json', 'format'): ('fields.json', 'formats'), ('fields.json', 'region'): ('fields.json', 'regions'),
+             ('fields.json', 'record'): ('fields.json', 'records'), ('fields.json', 'field'): ('fields.json', 'fields'),
+             ('enums.json', 'enum'): ('enums.json', 'enums'), ('undecoded.json', 'undecoded'): ('undecoded.json', 'ranges'),
+             ('normalisation.json', 'rule'): ('normalisation.json', 'rules')}
+
+
+def check_check(docs, rep):
+    """check.json: rules name existing codes, severities, formats and spec data."""
+    cj = docs.get('check.json')
+    if not isinstance(cj, dict):
+        return
+    codes = {c['key']: c for c in cj.get('codes') or []}
+    formats = keyset(docs, 'fields.json', 'formats')
+    used_codes = set()
+    for r in cj.get('rules') or []:
+        where = 'check.json rule %s' % r['key']
+        c = codes.get(r['code'])
+        if c is None:
+            rep.error(where, 'unknown code %r' % r['code'])
+        else:
+            used_codes.add(r['code'])
+            if r['severity'] not in c['severities']:
+                rep.error(where, 'severity %r is not allowed for code %r' % (r['severity'], r['code']))
+        for f in r['formats']:
+            if f not in formats:
+                rep.error(where, 'dangling format %r' % f)
+        for u in r['uses']:
+            pool = USES_POOL.get((u['file'], u['kind']))
+            if pool is None:
+                rep.error(where, 'cannot use kind %r of %s' % (u['kind'], u['file']))
+            elif u['key'] != '*' and u['key'] not in keyset(docs, *pool):
+                rep.error(where, 'dangling %s %r in %s' % (u['kind'], u['key'], u['file']))
+    for k in codes:
+        if k not in used_codes:
+            rep.error('check.json code %s' % k, 'no rule produces it')
+
+
+def check_conformance(root, docs, schemas, registry, rep):
+    """conformance/check (findings next to their mutants) and conformance/normalisation (nearest-value cases)."""
+    conf = root / 'conformance'
+    fl = docs.get('fields.json') or {}
+    regions = keyset(docs, 'fields.json', 'regions') | keyset(docs, 'fields.json', 'formats')
+    rules = {r['key']: r for r in (docs.get('check.json') or {}).get('rules', [])}
+    nd = {r['key']: r for r in (docs.get('normalisation.json') or {}).get('rules', [])}
+    cdir, ndir = conf / 'check', conf / 'normalisation'
+
+    def validator(name):
+        return Draft202012Validator(schemas[name], registry=registry) if name in schemas else None
+
+    fv, nv = validator('findings.schema.json'), validator('normalisation_case.schema.json')
+    if cdir.is_dir() and fv:
+        names = set()
+        for p in sorted(cdir.glob('*.findings.json')):
+            doc = load_json(p, rep)
+            if doc is None:
+                continue
+            case = p.name[:-len('.findings.json')]
+            names.add(case)
+            for err in sorted(fv.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path))):
+                rep.error('%s %s' % (p.name, jpath(err)), err.message[:300])
+            if doc.get('case') != case:
+                rep.error(p.name, 'case %r differs from the file name' % doc.get('case'))
+            mutants = [q for q in cdir.glob(case + '.*') if not q.name.endswith('.findings.json')]
+            if len(mutants) != 1:
+                rep.error(p.name, 'needs exactly one mutant file next to it (found %d)' % len(mutants))
+                continue
+            size = mutants[0].stat().st_size
+            if doc.get('format') not in keyset(docs, 'fields.json', 'formats'):
+                rep.error(p.name, 'unknown format %r' % doc.get('format'))
+            if not list((conf / 'files').glob(doc.get('base', '?') + '.*')):
+                rep.error(p.name, 'base fixture %r does not exist' % doc.get('base'))
+            prev = None
+            for i, f in enumerate(doc.get('findings') or []):
+                where = '%s findings[%d]' % (p.name, i)
+                r = rules.get(f.get('rule'))
+                if r is None:
+                    rep.error(where, 'unknown rule %r' % f.get('rule'))
+                else:
+                    if f.get('code') != r['code'] or f.get('severity') != r['severity']:
+                        rep.error(where, 'code/severity disagree with rule %s' % r['key'])
+                    if doc.get('format') not in r['formats'] and doc.get('input') == 'file' and 'ftx1_image' not in r['formats']:
+                        rep.error(where, 'rule %s does not apply to format %s' % (r['key'], doc.get('format')))
+                    if (r['input'] == 'document') != (doc.get('input') == 'document'):
+                        rep.error(where, 'rule %s checks a %s, the case is a %s' % (r['key'], r['input'], doc.get('input')))
+                if f.get('region') not in regions:
+                    rep.error(where, 'unknown region %r' % f.get('region'))
+                off = f.get('offset')
+                if doc.get('input') == 'file':
+                    if off is None or off > size or (off == size and r and r['key'] != 'adms_declared_length'):
+                        rep.error(where, 'offset %r is not inside the %d-byte file' % (off, size))
+                elif off is not None:
+                    rep.error(where, 'a finding about a document has no offset')
+                key = (off is None, off or 0, f.get('code'))
+                if prev is not None and key < prev:
+                    rep.error(where, 'findings are not in the order offset (null last), code')
+                prev = key
+        for q in sorted(cdir.iterdir()):
+            if not q.name.endswith('.findings.json') and q.name.split('.')[0] not in names:
+                rep.error(q.name, 'mutant without findings file')
+    if ndir.is_dir() and nv:
+        for p in sorted(ndir.glob('*.json')):
+            doc = load_json(p, rep)
+            if doc is None:
+                continue
+            for err in sorted(nv.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path))):
+                rep.error('%s %s' % (p.name, jpath(err)), err.message[:300])
+            rule = nd.get(doc.get('rule'))
+            if rule is None or rule['rule'] != 'nearest_value':
+                rep.error(p.name, 'rule %r is not a nearest_value rule of normalisation.json' % doc.get('rule'))
+            elif rule['params']['target'] != doc.get('target'):
+                rep.error(p.name, 'target %r differs from the rule\'s target' % doc.get('target'))
 
 
 # ---------------------------------------------------------------- ksy
@@ -1005,6 +1136,8 @@ def _compare_kaitai(fx, exp, obj, fl, en, rep):
             if e.get(k) != v:
                 bad.append('home %d %s: expected %r, parser %r' % (e['index'], k, e.get(k), v))
     info = _kaitai_doc(img.mem_ch_info, 'ftx1.mem_ch_info', by_rec, enums, {})
+    for k in seen:                    # bits no listed entry carries are the document's extra_bits
+        seen[k] |= set(_get(exp, 'vendor.adms19.mem_ch_info.extra_bits.%s' % k, []))
     for k in seen:
         if set(info.get(k, [])) != seen[k]:
             bad.append('%s bitmap: expected slots %s, parser %s' % (k, sorted(seen[k])[:8], sorted(info.get(k, []))[:8]))
@@ -1209,7 +1342,9 @@ def check(root, kaitai=False, quiet=False, compile=True):
     check_doc_keys(docs, schemas, rep)
     check_undecoded(docs, rep)
     check_menu(docs, schemas, rep)
-    check_normalisation(docs, rep)
+    check_normalisation(docs, rep, schemas)
+    check_check(docs, rep)
+    check_conformance(root, docs, schemas, registry, rep)
     ksy = load_ksy(root, rep, allowed)
     check_ksy_refs(docs, ksy, rep)
     if compile:

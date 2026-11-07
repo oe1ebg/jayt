@@ -1,0 +1,34 @@
+{
+  "rule": "rt_filter_limits",
+  "target": "rtsystems",
+  "description": "A contour position above the RT list becomes the highest RT position.",
+  "document": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "AM": {
+            "cont_hz": 3250,
+            "notch_hz": 1500
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "AM": {
+            "cont_hz": 3200,
+            "notch_hz": 1500
+          }
+        }
+      }
+    ]
+  },
+  "notes": [
+    "AM cont_hz 3250 Hz is outside the list of RT, written as 3200 Hz (1 entry)"
+  ]
+}

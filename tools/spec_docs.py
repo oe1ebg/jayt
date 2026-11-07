@@ -649,6 +649,8 @@ class Site:
                    evidence_badge(f), code(f['ksy']),
                    ('<a href="%s">%s</a>' % (esc(link_to(page, 'formats/%s.html' % f['embeds'])), esc(f['embeds']))) if f.get('embeds') else '–')]
 
+        body.extend(self.container_sections(f, page, nav))
+
         # byte maps
         body.append('<h2 id="bytemap">Byte map</h2>')
         body.append('<p class="muted">Upper strip: strictly to scale (a 3-byte region is under a pixel wide). Lower strip: every region gets a minimum width '
@@ -694,6 +696,51 @@ class Site:
         for k in records:
             body.append(self.record_section(k, page))
         self.write(page, self.page(page, f['name'], ''.join(body), nav=''.join(nav)))
+
+    def container_sections(self, f, page, nav):
+        """Sections of a format page for the container rules a byte layout cannot state: the `codec` of a container with a
+        banner, key and checksum, and the `assembly` of a body built from a radio image with the table of its copies."""
+        m = self.m
+        out = []
+
+        def kv(rows):
+            return '<table class="kv">%s</table>' % ''.join('<tr><th>%s</th><td>%s</td></tr>' % (esc(k), v) for k, v in rows)
+        c = f.get('codec')
+        if c:
+            nav[0] = nav[0].replace('<details>', '<a href="#codec">Container codec</a><details>', 1)
+            b, o, k, ver = c['banner'], c['obfuscation'], c['checksum'], c['version']
+            key = bytes.fromhex(o['key_hex'])
+            out.append('<h2 id="codec">Container codec</h2><p class="muted">What the byte layout (.ksy) cannot state: the banner template, the key of the body '
+                       'and the checksum. An implementation takes these values from <code>formats[].codec</code> of fields.json.</p>')
+            out.append('<h3>Banner</h3><p>%s %s</p>%s' % (evidence_badge(b), esc(b['doc']), kv([
+                ('lines', '%d lines of %d characters, each ended by <code>%s</code> (%d bytes)' % (b['lines'], b['line_width'], esc(b['line_end_hex']), b['lines'] * (b['line_width'] + len(bytes.fromhex(b['line_end_hex']))))),
+                ('blank lines', '%d, filled with <code>%s</code>' % (b['blank_lines'], esc(b['fill_hex']))),
+                ('last line', code(b['template']) + ', padded with the fill byte to the line width'),
+                ('version', '%s %d: %s' % (evidence_badge(ver), ver['value'], esc(ver['doc'])))])))
+            out.append('<h3>Obfuscation</h3><p>%s %s</p>%s' % (evidence_badge(o), esc(o['doc']), kv([
+                ('kind', code(o['kind'])), ('covers', esc(o['covers'])), ('key (%d bytes)' % len(key), '<code>%s</code>' % ' '.join('%02x' % x for x in key))])))
+            out.append('<h3>Checksum</h3><p>%s %s</p>%s' % (evidence_badge(k), esc(k['doc']), kv([
+                ('kind', code(k['kind'])), ('polynomial', '%s (%s)' % (code(k['polynomial']), 'reflected' if k['reflected'] else 'not reflected')),
+                ('initial value / final xor', '%s / %s' % (code(k['init']), code(k['xorout']))), ('covers', esc(k['covers'])),
+                ('appended bytes', '<code>%s</code>' % ' '.join('%02x' % x for x in bytes.fromhex(k['appended_hex']))), ('stored in', esc(k['stored_in']))])))
+            rows = ''.join('<tr><td>%s</td><td>%s</td><td class="num">%d</td><td>%s</td><td>%s</td></tr>'
+                           % (code(x['layout']), code(x['banner_name']), x['body_type'], evidence_badge(x), esc(x.get('doc', ''))) for x in c['kinds'])
+            out.append('<h3>Kinds</h3><div class="tw"><table><thead><tr><th>Layout</th><th>Name in the banner</th><th>Body type word</th><th>Evidence</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div>' % rows)
+        a = f.get('assembly')
+        if a:
+            nav[0] = nav[0].replace('<details>', '<a href="#assembly">Assembly from an image</a><details>', 1)
+            out.append('<h2 id="assembly">Assembly from a radio image</h2><p>%s %s</p>' % (evidence_badge(a), esc(a['doc'])))
+            out.append(kv([(k, '<pre>%s</pre>' % esc(json.dumps(a[k], indent=2))) for k in ('header', 'memlist', 'menu') if k in a]))
+            for l in f['layouts']:
+                rows = []
+                for r in sorted((x for x in m.regions_by_format.get(f['key'], []) if l['name'] in x['layouts'] and x.get('copy_of')), key=lambda x: x['offset']):
+                    tgt = m.region_by_key[r['copy_of']]
+                    rows.append('<tr><td class="num">%s</td><td class="num">%s</td><td class="num">%s</td><td><a href="#region-%s">%s</a></td><td><a href="%s">%s</a></td></tr>'
+                                % (hx(r['offset']), hx(r['offset'] + r['size'] - 1), hx(tgt['offset']), esc(r['key']), esc(r['name']),
+                                   esc(link_to(page, m.page_of('region', r['copy_of']), 'region-' + r['copy_of'])), esc(r['copy_of'])))
+                out.append('<h3>Copies in layout <code>%s</code></h3><div class="tw"><table><thead><tr><th>Body offset</th><th>Last byte</th><th>Image offset</th><th>Region</th><th>Copy of</th></tr></thead><tbody>%s</tbody></table></div>'
+                           % (esc(l['name']), ''.join(rows)))
+        return out
 
     def record_section(self, key, page):
         m = self.m

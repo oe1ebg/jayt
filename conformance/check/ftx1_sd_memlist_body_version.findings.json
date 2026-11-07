@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_memlist_body_version",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_memlist_basic",
+  "input": "file",
+  "mutation": "the version word of the body header is 81 (the file is re-obfuscated, the checksum recomputed)",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "sd_body_version",
+      "offset": 580,
+      "region": "ftx1_sd_body.header",
+      "message": "the body version 81 is not a known one"
+    }
+  ]
+}

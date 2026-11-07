@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_menu_trailing_bytes",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_menu_settings",
+  "input": "file",
+  "mutation": "four bytes follow the end of the body",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "sd_size",
+      "offset": 0,
+      "region": "ftx1_sd",
+      "message": "the file has 101596 bytes, an SD file has 101592"
+    }
+  ]
+}

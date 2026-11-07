@@ -27,7 +27,7 @@ def test_check_links_passes(site):
 
 def test_expected_files(site):
     out, _ = site
-    for rel in ['index.html', 'enums.html', 'formats/ftx1_image.html', 'formats/ftx1_adms.html', 'formats/ftx1_rt.html', 'normalisation.html', 'check.html',
+    for rel in ['index.html', 'enums.html', 'formats/ftx1_image.html', 'formats/ftx1_adms.html', 'formats/ftx1_rt.html', 'formats/ftx1_sd.html', 'formats/ftx1_sd_body.html', 'normalisation.html', 'check.html',
                 'assets/style.css', 'assets/site.js']:
         assert (out / rel).is_file(), rel
 
@@ -55,7 +55,7 @@ def test_no_mermaid_script_without_mermaid_option(site):
 
 def test_mermaid_option_rejects_unpinned_file(tmp_path):
     fake = tmp_path / 'mermaid.min.js'
-    fake.write_text('not the pinned file')
+    fake.write_text('not the pinned file', encoding='utf-8')
     with pytest.raises(SystemExit):
         spec_docs.build(tmp_path / 'site', mermaid=fake)
 
@@ -148,3 +148,17 @@ def test_check_page_lists_every_code_and_rule_with_links(site):
     assert 'missing-country' in page and 'ends the check' in page
     nav = (out / 'index.html').read_text(encoding='utf-8')
     assert 'href="check.html"' in nav
+
+
+def test_sd_pages_show_the_codec_and_the_image_copies(site):
+    out, _ = site
+    fl = json.loads((REAL / 'spec/dictionary/fields.json').read_text(encoding='utf-8'))
+    codec = next(f for f in fl['formats'] if f['key'] == 'ftx1_sd')['codec']
+    page = (out / 'formats' / 'ftx1_sd.html').read_text(encoding='utf-8')
+    assert 'id="codec"' in page and 'href="#codec"' in page
+    assert ' '.join(codec['obfuscation']['key_hex'][i:i + 2] for i in range(0, len(codec['obfuscation']['key_hex']), 2)) in page
+    assert '8f 93 c6 35' in page and '{checksum}' in page and 'MemList' in page and 'Menu' in page
+    body = (out / 'formats' / 'ftx1_sd_body.html').read_text(encoding='utf-8')
+    assert 'id="assembly"' in body and 'Copies in layout <code>memlist</code>' in body and 'Copies in layout <code>menu</code>' in body
+    assert 'href="../formats/ftx1_image.html#region-ftx1_image.mem_ch_info"' in body and '0x70D6' in body and '0x2C3D' in body
+    assert 'id="codec"' not in (out / 'formats' / 'ftx1_image.html').read_text(encoding='utf-8')

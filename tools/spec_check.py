@@ -18,6 +18,8 @@ Checks, all data-free:
  6c. undecoded.json: every range lies inside its regions, inside regions of kind unknown/zero/unused or inside an
     unknown/zero field, matches that field's offset and size, does not overlap another range, and together the ranges
     cover every region of kind unknown/zero and every field of kind unknown/zero;
+ 6c2. codec and assembly: the banner template, key, checksum and kinds of a format with a `codec` agree with its regions and
+    layouts; the regions of a format with an `assembly` are exact copies (same size) of the regions they name;
  6d. menu_*.json (the menu dictionaries): item keys and document keys unique (across both radios), row count equals
     the manual's count stated in the file, value specs well formed, every document key resolves in radio.schema.json and
     every settings leaf of the schema has an item, every storage base exists, and the storage cells agree with
@@ -34,8 +36,8 @@ Checks, all data-free:
     mutant next to it, names rules, codes, severities and regions that exist (and agree with check.json), has offsets inside
     the mutant and is in the documented order; every normalisation case validates and names a nearest_value rule;
  7. kaitai-struct-compiler (or ksc), when on PATH, compiles every .ksy to python and javascript;
- 8. --kaitai: decode conformance/files fixtures (ADMS-19, image and RT .FTX1) with the generated Python parser and compare channel
-    freq_hz and name (needs the kaitaistruct runtime: `uv run --with kaitaistruct tools/spec_check.py --kaitai`).
+ 8. --kaitai: decode conformance/files fixtures (ADMS-19, image, RT .FTX1 and the FTX-1 microSD files: container, key and checksum
+    from the `codec` data of the format, then the body) with the generated Python parser and compare channel freq_hz and name (needs the kaitaistruct runtime: `uv run --with kaitaistruct tools/spec_check.py --kaitai`).
 
 Exit 0 when there are no errors. The last line is `spec check: N error(s), M warning(s)`.
 """
@@ -240,7 +242,8 @@ def check_tiling(docs, rep):
             for pi, p in applicable:
                 kids = [x for x in applicable if x[1].get('parent') == p.get('key')]
                 if kids:
-                    tile('region %s (layout %s)' % (p.get('key'), ln), kids, p['offset'], p['offset'] + p['size'], p['size'] == 0, rep, strict=False)
+                    tile('region %s (layout %s)' % (p.get('key'), ln), kids, p['offset'], p['offset'] + p['size'], p['size'] == 0, rep, strict=False,
+                     quiet=bool(p.get('copy_of')))
     for ri, rec in enumerate(fl.get('records') or []):
         if rec.get('variable'):
             continue  # canonical offsets, alternatives allowed: the .ksy is the layout authority
@@ -248,9 +251,10 @@ def check_tiling(docs, rep):
                            if f.get('record') == rec.get('key') and not f.get('derived')], rep)
 
 
-def tile(what, items, start, end, variable, rep, strict):
-    """items: [(index, region)]. Gaps are errors when strict, warnings otherwise; overlaps always errors."""
-    gap = rep.error if strict else rep.warn
+def tile(what, items, start, end, variable, rep, strict, quiet=False):
+    """items: [(index, region)]. Gaps are errors when strict, warnings otherwise (not reported when quiet: the children of a copy
+    name single bytes inside it); overlaps always errors."""
+    gap = rep.error if strict else (lambda *a: None) if quiet else rep.warn
     cur, ended = start, False
     for i, r in sorted(items, key=lambda x: (x[1]['offset'], x[1]['size'])):
         where = 'fields.json $.regions[%d]' % i
@@ -477,6 +481,58 @@ def check_undecoded(docs, rep):
         if f['kind'] in ('unknown', 'zero') and fk not in listed_fields:
             rep.error('undecoded.json', 'field %r (kind %s) has no range' % (fk, f['kind']))
 
+
+
+# ---------------------------------------------------------------- container codec and assembled bodies
+
+def check_codec(docs, rep):
+    """The `codec` of a format (banner template, key, checksum, kinds) agrees with the regions and layouts of the format, and the
+    regions of a format with an `assembly` are exact copies of the regions they name (copy_of): same size, target exists."""
+    fl = docs.get('fields.json')
+    if not isinstance(fl, dict):
+        return
+    regions = {r['key']: r for r in fl.get('regions') or []}
+    for i, f in enumerate(fl.get('formats') or []):
+        where = 'fields.json $.formats[%d] (%s)' % (i, f.get('key'))
+        c = f.get('codec')
+        if c:
+            layouts = {l['name']: l for l in f.get('layouts', [])}
+            seen_names, seen_types = set(), set()
+            for k in c['kinds']:
+                if k['layout'] not in layouts:
+                    rep.error(where, 'codec kind %r is not a layout of the format' % k['layout'])
+                if k['banner_name'] in seen_names or k['body_type'] in seen_types:
+                    rep.error(where, 'codec kinds: banner name or body type used twice')
+                seen_names.add(k['banner_name'])
+                seen_types.add(k['body_type'])
+            if set(layouts) != {k['layout'] for k in c['kinds']}:
+                rep.error(where, 'every layout needs exactly one codec kind')
+            b = c['banner']
+            banner = regions.get(f['key'] + '.banner')
+            body = regions.get(f['key'] + '.body')
+            if banner is None or body is None:
+                rep.error(where, 'a format with a codec needs the regions <key>.banner and <key>.body')
+            else:
+                if (b['line_width'] + len(bytes.fromhex(b['line_end_hex']))) * b['lines'] != banner['size']:
+                    rep.error(where, 'codec banner: lines x (width + line end) is not the size of the banner region')
+                for ln, l in layouts.items():
+                    if banner['size'] + body['size'] != l['size']:
+                        rep.error(where, 'banner and body regions do not add up to the size of layout %s' % ln)
+            if not all(p in b['template'] for p in ('{name}', '{version}', '{checksum}')):
+                rep.error(where, 'codec banner template needs {name}, {version} and {checksum}')
+            else:
+                longest = max(len(b['template'].format(name=k['banner_name'], version=c['version']['value'], checksum='%08X' % 0)) for k in c['kinds'])
+                if longest > b['line_width']:
+                    rep.error(where, 'codec banner line is longer than the line width')
+            if len(c['obfuscation']['key_hex']) < 2:
+                rep.error(where, 'codec key is empty')
+        if f.get('assembly'):
+            for r in fl.get('regions') or []:
+                if r.get('format') != f['key'] or not r.get('copy_of'):
+                    continue
+                tgt = regions.get(r['copy_of'])
+                if tgt is not None and tgt['size'] != r['size']:
+                    rep.error('fields.json region %s' % r['key'], 'copy of %s has size %d, the region %d' % (r['copy_of'], tgt['size'], r['size']))
 
 
 # ---------------------------------------------------------------- menu_*.json
@@ -999,7 +1055,7 @@ def compiler():
 def run_ksc(cc, target, outdir, ksy):
     # --outdir, not -d: the launcher script of some installs takes -d as its own debug flag
     return subprocess.run([cc, '-t', target, '--outdir', str(outdir), '--import-path', str(ksy.parent), str(ksy)],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
 
 
 def compile_ksy(root, rep):
@@ -1286,6 +1342,96 @@ def _compare_kaitai_rt(fx, exp, obj, fl, en, rep):
     return not bad
 
 
+def _compare_kaitai_sd(fx, exp, path, fl, en, rep, mods):
+    """Decode check of an FTX-1 microSD fixture: the container with the generated parser of ftx1_sd.ksy, the key and the
+    checksum from the `codec` of the format ftx1_sd (the .ksy cannot say them), then the decoded body with the generated
+    parser of ftx1_sd_body.ksy; compared with the expected document (the menu values are checked by the generator and the
+    reference, as for the RT document)."""
+    import zlib
+    by_rec = defaultdict(list)
+    for f in fl.get('fields', []):
+        by_rec[f['record']].append(f)
+    enums = {e['key']: {x['value']: x['name'] for x in e['values']} for e in en.get('enums', [])}
+    regions = {r['key']: r for r in fl.get('regions', [])}
+    codec = next(f for f in fl['formats'] if f['key'] == 'ftx1_sd')['codec']
+    key, salt = bytes.fromhex(codec['obfuscation']['key_hex']), bytes.fromhex(codec['checksum']['appended_hex'])
+    kinds = {k['banner_name']: k for k in codec['kinds']}
+    v = (exp.get('vendor') or {})
+    kind_key, vend = next(((k, x) for k, x in v.items() if k in ('sd_memlist', 'sd_menu')), (None, None))
+    bad = []
+    kd = lambda o, rk: _kaitai_doc(o, rk, by_rec, enums, {})
+    Container, Body = mods
+    cont = Container.from_file(str(path))
+    b = cont.banner
+    want_name = 'MemList' if kind_key == 'sd_memlist' else 'Menu'
+    if b.name != want_name or b.name not in kinds:
+        bad.append('banner name: expected %r, parser %r' % (want_name, b.name))
+    if int(b.version) != vend['container']['banner_version']:
+        bad.append('banner version: expected %r, parser %r' % (vend['container']['banner_version'], b.version))
+    if not set(b.blank_lines) <= {' ', '\r', '\n'}:
+        bad.append('banner lines 1 to 8 are not blank')
+    enc = bytes(cont.body)
+    if len(enc) != regions['ftx1_sd.body']['size']:
+        bad.append('body length %d' % len(enc))
+    crc = zlib.crc32(enc + salt) & 0xFFFFFFFF
+    if int(b.checksum, 16) != crc:
+        bad.append('checksum: banner %s, computed %08X' % (b.checksum, crc))
+    plain = bytes((x - key[i % len(key)]) & 0xFF for i, x in enumerate(enc))
+    body = Body.from_bytes(plain)
+    c = vend['container']
+    if (body.header.body_type, body.header.version, bytes(body.header.reserved).hex()) != (c['type'], c['version'], c['reserved_hex']):
+        bad.append('body header differs from the container facts of the document')
+    if body.header.body_type != kinds[want_name]['body_type']:
+        bad.append('body type word does not match the banner name')
+    pl = body.payload
+    if kind_key == 'sd_memlist':
+        info = kd(pl.mem_ch_info, 'ftx1.mem_ch_info')
+        extra = (vend['mem_ch_info'].get('extra_bits') or {})
+        flags = {'used': set(), 'scan_skip': set(), 'mgrp': set()}
+        for e in exp['channels'] + exp['pms']:
+            for k in flags:
+                if e.get(k):
+                    flags[k].add(e['slot'])
+            rec = pl.normal[e['slot']] if e['slot'] < 999 else pl.pms[e['slot'] - 999]
+            _same(e, kd(rec, 'ftx1.channel_record'), 'slot %d' % e['slot'], bad)
+        for k in flags:
+            if set(info.get(k, [])) != flags[k] | set(extra.get(k, [])):
+                bad.append('%s bitmap: expected %s, parser %s' % (k, sorted(flags[k] | set(extra.get(k, [])))[:8], sorted(info.get(k, []))[:8]))
+        if info.get('memory_info') != exp.get('memory_info'):
+            bad.append('memory_info: expected %r, parser %r' % (exp.get('memory_info'), info.get('memory_info')))
+        if _get(info, 'vendor.adms19.mem_ch_info.derived_bits') != vend['mem_ch_info']['derived_bits']:
+            bad.append('derived bitmaps differ')
+        for e in exp['home']:
+            _same(e, kd(pl.home[e['index']], 'ftx1.channel_record'), 'home %d' % e['index'], bad)
+        for e in exp['pmg']:
+            _same(e, kd(pl.pmg.channels[e['index']], 'ftx1.channel_record'), 'pmg %d' % e['index'], bad)
+        got = kd(pl.pmg, 'ftx1.pmg').get('other', {}).get('pmg', {})
+        if got != exp['other'].get('pmg', {}):
+            bad.append('other.pmg: expected %r, parser %r' % (exp['other'].get('pmg'), got))
+        if bool(any(pl.pad)) == bool(vend['pad'].get('zero')) or len(pl.pad) != regions['ftx1_sd_body.pad']['size']:
+            bad.append('pad differs')
+    else:
+        for e in exp['qmb']:
+            _same(e, kd(pl.qmb.channels[e['index']], 'ftx1.channel_record'), 'qmb %d' % e['index'], bad)
+        for r in regions.values():
+            if r['format'] != 'ftx1_sd_body' or 'menu' not in r['layouts'] or not r.get('copy_of') or not r.get('record') or r.get('count'):
+                continue
+            got = kd(getattr(pl, r['ksy'].rsplit('.', 1)[-1]), r['record']).get('other') or {}
+            for k, val in sorted(got.items()):
+                for name, x in sorted(val.items()):
+                    if _get(exp, 'other.%s.%s' % (k, name)) != x:
+                        bad.append('other.%s.%s: expected %r, parser %r' % (k, name, _get(exp, 'other.%s.%s' % (k, name)), x))
+        if pl.length_field != int(vend['length_field_hex'], 16):
+            bad.append('length field: expected %s, parser %08x' % (vend['length_field_hex'], pl.length_field))
+        if bytes(pl.prefix).hex() != vend['prefix_hex']:
+            bad.append('prefix differs')
+        if bool(any(pl.tail)) == bool(vend['tail'].get('zero')) or len(pl.tail) != vend['tail']['length']:
+            bad.append('left-over buffer differs')
+    for m in bad[:10]:
+        rep.error(fx, m)
+    return not bad
+
+
 def kaitai_decode(root, rep):
     cc = compiler()
     if not cc:
@@ -1311,6 +1457,14 @@ def kaitai_decode(root, rep):
                 exp = load_json(ep, rep)
                 fmt = ((exp or {}).get('source') or {}).get('format')
                 bins = [b for b in cdir.glob(ep.stem + '.*') if b.suffix != '.json']
+                if fmt == 'ftx1_sd' and len(bins) == 1:
+                    n += 1
+                    try:
+                        mods = (importlib.import_module('ftx1_sd').Ftx1Sd, importlib.import_module('ftx1_sd_body').Ftx1SdBody)
+                        ok += _compare_kaitai_sd(bins[0].name, exp, bins[0], fl, en, rep, mods)
+                    except Exception as e:  # a parser failure is a finding, not a crash
+                        rep.error(bins[0].name, 'generated parser failed: %s' % e)
+                    continue
                 if fmt not in ('ftx1_adms', 'ftx1_image', 'ftx1_rt') or len(bins) != 1:
                     continue
                 n += 1
@@ -1341,6 +1495,7 @@ def check(root, kaitai=False, quiet=False, compile=True):
     check_tiling(docs, rep)
     check_doc_keys(docs, schemas, rep)
     check_undecoded(docs, rep)
+    check_codec(docs, rep)
     check_menu(docs, schemas, rep)
     check_normalisation(docs, rep, schemas)
     check_check(docs, rep)

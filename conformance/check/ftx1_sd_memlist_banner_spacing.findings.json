@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_memlist_banner_spacing",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_memlist_basic",
+  "input": "file",
+  "mutation": "banner line 9 has one space between the words instead of two (it reads the same)",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "warning",
+      "rule": "sd_banner_spacing",
+      "offset": 512,
+      "region": "ftx1_sd.banner",
+      "message": "banner line 9 is not the canonical line"
+    }
+  ]
+}

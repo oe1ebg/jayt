@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_menu_banner_version",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_menu_settings",
+  "input": "file",
+  "mutation": "the version word on banner line 9 is 81",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "sd_banner_version",
+      "offset": 518,
+      "region": "ftx1_sd.banner",
+      "message": "the banner version 81 is not a known one"
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 {
   "$schema": "../schema/check.schema.json",
-  "spec_version": "0.5.0",
+  "spec_version": "0.6.0",
   "conventions": {
-    "offset": "A finding's offset is the absolute offset in the checked file, counted from byte 0, of the first byte it is about (each rule says which); null for a finding about a document. An embedded radio image is not rebased: its bytes are reported at their offset in the file.",
-    "region": "The key of the smallest region of fields.json that contains the offset, descending into the regions of an embedded format (ftx1_image) for bytes inside the radio image. A finding about the end of a truncated file names the top-level region of the checked format in which the file ends; a finding about a whole file or document names the format key.",
+    "offset": "A finding's offset is the absolute offset in the checked file, counted from byte 0, of the first byte it is about (each rule says which); null for a finding about a document. An embedded radio image is not rebased: its bytes are reported at their offset in the file. In an FTX-1 microSD file the body is obfuscated: the offset of a finding about it is the file offset (576 plus the offset in the decoded body).",
+    "region": "The key of the smallest region of fields.json that contains the offset, descending into the regions of an embedded format (ftx1_image) for bytes inside the radio image. A finding about the end of a truncated file names the top-level region of the checked format in which the file ends; a finding about a whole file or document names the format key. For bytes of the body of an FTX-1 microSD file: the smallest region of ftx1_sd_body (its offsets are body offsets; the finding's offset is the file offset).",
     "order": "Findings are listed by offset (null last), then by code.",
     "severity": "Error or warning as the rule says. `jayt check --strict` treats warnings as errors; the exit code is 0 only without errors.",
     "message": "Human text. Conformance compares code, severity, rule, offset, region and path, not the message.",
@@ -423,13 +423,296 @@
       ]
     },
     {
+      "key": "sd_size",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ftx1_sd"
+        }
+      ],
+      "offset": "0",
+      "doc": "An FTX-1 microSD file has exactly the size of its layout, 101,592 bytes (formats[].layouts[].size of ftx1_sd; both kinds). A shorter or longer file is not one of these files: the radio refuses it before it reads anything else. The finding is at offset 0 and names the format `ftx1_sd`. The check of the file ends there.",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_banner_shape",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_sd.banner"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ftx1_sd.banner"
+        }
+      ],
+      "offset": "the first byte of banner line 9",
+      "doc": "Banner line 9 must end with CR LF and split at white space into exactly three words: a name, a version in decimal digits and a checksum in hexadecimal digits. The radio reads it that way (any spacing), so a line that does not is one it refuses. The check of the file ends there. Spacing that differs from the canonical line is only a warning (sd_banner_spacing).",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_banner_spacing",
+      "code": "value",
+      "severity": "warning",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_sd.banner"
+        }
+      ],
+      "offset": "the first byte of banner line 9",
+      "doc": "Banner line 9 is read like the radio reads it (three words split at any white space), but writers emit only the canonical line of codec.banner.template: words separated by two spaces, the line padded with the fill byte to the line width, checksum as eight upper-case hexadecimal digits. A line that reads but is not byte-identical to the canonical one (other spacing, lower-case or short checksum) is reported as a warning; the file is still decoded. The Kaitai grammar of ftx1_sd.ksy accepts only the canonical line.",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_banner_blank",
+      "code": "unknown-bytes",
+      "severity": "error",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_sd.banner"
+        }
+      ],
+      "offset": "the first byte of banner lines 1 to 8 that is neither the fill byte nor part of a line end",
+      "doc": "Banner lines 1 to 8 are the fill byte (a space) up to the line width, then the line end (codec.banner). The radio does not examine them; every file seen has spaces only, so another byte is unexplained.",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_banner_name",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ftx1_sd"
+        }
+      ],
+      "offset": "the first byte of the name on banner line 9",
+      "doc": "The name on banner line 9 must be one of codec.kinds[].banner_name (MemList, Menu). Any other name is not a file this spec covers. The check of the file ends there.",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_banner_version",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ftx1_sd"
+        }
+      ],
+      "offset": "the first byte of the version word on banner line 9",
+      "doc": "The version word of banner line 9 must be codec.version.value (80). A different number is written by a radio firmware the spec does not know.",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_crc",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ftx1_sd"
+        },
+        {
+          "file": "fields.json",
+          "kind": "field",
+          "key": "ftx1_sd.banner.checksum"
+        }
+      ],
+      "offset": "the first byte of the checksum word on banner line 9",
+      "doc": "The checksum word of banner line 9 must equal the CRC-32 of the obfuscated body followed by codec.checksum.appended_hex (codec.checksum of the format ftx1_sd). The radio refuses a file whose checksum differs. The rest of the file is still read: the key does not depend on the checksum.",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_kind",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ftx1_sd"
+        },
+        {
+          "file": "fields.json",
+          "kind": "field",
+          "key": "ftx1_sd_body.header.body_type"
+        }
+      ],
+      "offset": "the first byte of the name on banner line 9",
+      "doc": "The banner name and the type word of the decoded body header must name the same kind (codec.kinds: MemList is 0, Menu is 1). The radio compares the type word with the list being loaded and does not examine the name, so the name is the part that disagrees with the checked body.",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_body_version",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ftx1_sd"
+        },
+        {
+          "file": "fields.json",
+          "kind": "field",
+          "key": "ftx1_sd_body.header.version"
+        }
+      ],
+      "offset": "the first byte of the version word of the body header (file offset 580)",
+      "doc": "The version word of the decoded body header must be codec.version.value (80); the radio compares it with its own state byte on loading and refuses a file that differs.",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_menu_length_field",
+      "code": "value",
+      "severity": "warning",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": false,
+      "params": {
+        "required_hex": "00001063",
+        "positions_in": "ftx1_sd_body.assembly.menu.length_field"
+      },
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_sd_body.length_field"
+        },
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ftx1_sd_body"
+        }
+      ],
+      "offset": "the first byte of the length field (file offset 576 + 4094)",
+      "doc": "In a Menu file the four bytes of the length field must be the required value 00 00 10 63 (assembly.menu.length_field). Any other value is unsafe to MENU LOAD: a zero field applies only part of the menu, and a file of an older firmware carries its own bytes there. The message says what the radio would apply and, when the required value stands at one of the older positions (assembly.menu.length_field.positions), names that generation. Parsing and re-encoding a file never repairs the field.",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "key": "sd_prefix_model_word",
+      "code": "value",
+      "severity": "warning",
+      "formats": [
+        "ftx1_sd"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ftx1_sd_body.prefix"
+        }
+      ],
+      "offset": "the first byte of the prefix (file offset 576 + 16)",
+      "doc": "Applies only when a radio image is given to the check (a file alone has no model word to compare with): the prefix of a Menu file must be the model word of that image, little-endian (assembly.menu.prefix). A different prefix makes the radio refuse the file on MENU LOAD. An image with no model word (both bytes 00 or ff) is not compared.",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
       "key": "zero_range_nonzero",
       "code": "unknown-bytes",
       "severity": "error",
       "formats": [
         "ftx1_adms",
         "ftx1_rt",
-        "ftx1_image"
+        "ftx1_image",
+        "ftx1_sd"
       ],
       "input": "file",
       "fatal": false,
@@ -446,7 +729,7 @@
         }
       ],
       "offset": "the first non-zero byte of the range",
-      "doc": "A range of kind `zero` in undecoded.json (and a region of kind `zero` in fields.json, including the tail behind the last region of an RT layout, which may be of any length) must hold only zero bytes. One finding per range. Ranges that repeat in every record (a `field` without regions) are checked in every record; the finding names the region that holds the record.",
+      "doc": "A range of kind `zero` in undecoded.json (and a region of kind `zero` in fields.json, including the tail behind the last region of an RT layout, which may be of any length) must hold only zero bytes. One finding per range. Ranges that repeat in every record (a `field` without regions) are checked in every record; the finding names the region that holds the record. In an FTX-1 microSD file the ranges of ftx1_sd_body apply to the decoded body (header reserved bytes, MemList pad, TUNER copy of a Menu file); the ranges of ftx1_image apply inside every region of ftx1_sd_body that has copy_of, shifted by the offset of the region minus the offset of the region it copies. The bytes of a child region of such a copy (the length field of a Menu file) are not part of the image ranges.",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -459,7 +742,8 @@
       "formats": [
         "ftx1_adms",
         "ftx1_rt",
-        "ftx1_image"
+        "ftx1_image",
+        "ftx1_sd"
       ],
       "input": "file",
       "fatal": false,
@@ -476,7 +760,7 @@
         }
       ],
       "offset": "the first non-zero byte",
-      "doc": "A non-zero byte that no decoded field covers, that is not inside a region of kind `unused` and that no range of undecoded.json lists is an error: it points at a gap of the byte-accounting of the spec. The check does not stop.",
+      "doc": "A non-zero byte that no decoded field covers, that is not inside a region of kind `unused` and that no range of undecoded.json lists is an error: it points at a gap of the byte-accounting of the spec. The check does not stop. The left-over buffer of a Menu file is a region of kind unused: arbitrary content is valid there.",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -489,7 +773,8 @@
       "formats": [
         "ftx1_adms",
         "ftx1_rt",
-        "ftx1_image"
+        "ftx1_image",
+        "ftx1_sd"
       ],
       "input": "file",
       "fatal": false,
@@ -501,7 +786,7 @@
         }
       ],
       "offset": "the first non-zero byte of the range",
-      "doc": "A range of kind `unknown` in undecoded.json that holds a non-zero byte is reported once, at its first non-zero byte. The bytes are preserved in `unknown_hex` and the file round-trips.",
+      "doc": "A range of kind `unknown` in undecoded.json that holds a non-zero byte is reported once, at its first non-zero byte. The bytes are preserved in `unknown_hex` and the file round-trips. A range of kind unused (the left-over buffer of a Menu file) is never reported.",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -514,7 +799,8 @@
       "formats": [
         "ftx1_adms",
         "ftx1_rt",
-        "ftx1_image"
+        "ftx1_image",
+        "ftx1_sd"
       ],
       "input": "file",
       "fatal": false,
@@ -545,7 +831,8 @@
       "formats": [
         "ftx1_adms",
         "ftx1_rt",
-        "ftx1_image"
+        "ftx1_image",
+        "ftx1_sd"
       ],
       "input": "file",
       "fatal": false,
@@ -570,7 +857,8 @@
       "formats": [
         "ftx1_adms",
         "ftx1_rt",
-        "ftx1_image"
+        "ftx1_image",
+        "ftx1_sd"
       ],
       "input": "file",
       "fatal": false,
@@ -595,7 +883,8 @@
       "formats": [
         "ftx1_adms",
         "ftx1_rt",
-        "ftx1_image"
+        "ftx1_image",
+        "ftx1_sd"
       ],
       "input": "file",
       "fatal": false,
@@ -620,7 +909,8 @@
       "formats": [
         "ftx1_adms",
         "ftx1_rt",
-        "ftx1_image"
+        "ftx1_image",
+        "ftx1_sd"
       ],
       "input": "file",
       "fatal": false,

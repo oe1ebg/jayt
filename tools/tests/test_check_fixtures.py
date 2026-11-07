@@ -10,6 +10,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import check_fixtures as cf  # noqa: E402
 import make_fixtures as mf  # noqa: E402
 import rt_fixtures as rf  # noqa: E402
+import sd_fixtures as sf  # noqa: E402
 
 REAL = pathlib.Path(__file__).resolve().parents[2]
 CHECK = json.loads((REAL / 'spec' / 'dictionary' / 'check.json').read_text(encoding='utf-8'))
@@ -24,13 +25,18 @@ def env():
     cases = cf.all_cases(dd)
     adms = mf.build_case(dd, mf.case_basic())[0]
     rt = rf.build_case(rf.case_basic_new())[0]
-    return dd, {c['name']: c for c in cases}, {'ftx1_adms': adms, 'ftx1_rt': rt}
+    sd = sf.Sd(dd)
+    bases = {'synthetic_ftx1_adms_basic': adms, 'synthetic_ftx1_rt_basic_new': rt,
+             'synthetic_ftx1_sd_memlist_basic': sd.build_case(sf.case_memlist_basic())[0],
+             'synthetic_ftx1_sd_menu_settings': sd.build_case(sf.case_menu_settings())[0]}
+    return dd, {c['name']: c for c in cases}, bases
 
 
 def test_case_list(env):
     _, cases, _ = env
-    assert len(cases) == 19
-    assert {c['findings']['format'] for c in cases.values()} == {'ftx1_adms', 'ftx1_rt'}
+    assert len(cases) == 19 + 17
+    assert {c['findings']['format'] for c in cases.values()} == {'ftx1_adms', 'ftx1_rt', 'ftx1_sd'}
+    assert sum(1 for c in cases.values() if c['findings']['format'] == 'ftx1_sd') == 17
     assert sum(1 for c in cases.values() if c['ext'] == 'json') == 1
 
 
@@ -56,8 +62,11 @@ def test_mutants_differ_from_the_base_exactly_at_the_findings(env):
         doc = c['findings']
         if doc['input'] != 'file':
             continue
-        base, data = bases[doc['format']], c['data']
+        base, data = bases[doc['base']], c['data']
         offsets = {f['offset'] for f in doc['findings']}
+        if doc['format'] == 'ftx1_sd':
+            check_sd_mutant(name, base, data, offsets)
+            continue
         if name.endswith('truncated'):
             assert data == base[:len(data)] and len(data) < len(base)
             assert offsets == ({len(data)} if doc['format'] == 'ftx1_adms' else {0})
@@ -77,6 +86,32 @@ def test_mutants_differ_from_the_base_exactly_at_the_findings(env):
             assert diff == offsets, name
 
 
+def check_sd_mutant(name, base, data, offsets):
+    """A mutant of an SD file differs from its base only where the finding says, plus the eight checksum digits when the
+    change is inside the body (the body is obfuscated again and the checksum recomputed, so that it is not a second finding)."""
+    banner, line9 = sf.Sd().codec.banner_size, 512
+    if name.endswith('truncated'):
+        assert data == base[:len(data)] and len(data) < len(base) and offsets == {0}
+        return
+    if name.endswith('trailing_bytes'):
+        assert data[:len(base)] == base and len(data) > len(base) and offsets == {0}
+        return
+    assert len(data) == len(base)
+    diff = {i for i in range(len(base)) if base[i] != data[i]}
+    if name.endswith(('banner_kind', 'banner_name', 'banner_version', 'banner_spacing')):
+        assert diff and max(diff) < banner and min(offsets) <= min(diff)             # banner only; the body and its checksum stay
+    elif name.endswith(('crc_bad', 'banner_text')):
+        assert diff == offsets and len(diff) == 1
+    elif 'length_field' in name:
+        body_diff = {i for i in diff if i >= banner}
+        assert len(offsets) == 1 and body_diff <= set(range(banner + 4084, banner + 4098)) and min(offsets) not in body_diff
+        assert 1 <= len(diff - body_diff) <= 8
+    else:
+        body_diff = {i for i in diff if i >= banner}
+        assert body_diff == offsets, name                                           # one obfuscated byte per changed body byte
+        assert 1 <= len(diff - body_diff) <= 8 and all(line9 <= i < line9 + 62 for i in diff - body_diff)
+
+
 def test_findings_lie_in_the_regions_they_name(env):
     dd, cases, _ = env
     regions = {r['key']: r for r in dd.fields_doc['regions']}
@@ -87,7 +122,7 @@ def test_findings_lie_in_the_regions_they_name(env):
             if f['offset'] is None or f['region'] == doc['format']:       # a finding about the whole file or document
                 continue
             r = regions[f['region']]
-            lo = r['offset'] + (pre if r['format'] == 'ftx1_image' else 0)
+            lo = r['offset'] + (pre if r['format'] == 'ftx1_image' else 576 if r['format'] == 'ftx1_sd_body' else 0)
             end = lo + r['size'] if r['size'] else 10 ** 9              # variable region: open ended
             assert lo <= f['offset'] < end, (name, f)
 
@@ -96,10 +131,18 @@ def test_zero_mutations_start_from_zero_and_unknown_ones_from_the_listed_range(e
     dd, cases, bases = env
     undecoded = {r['key']: r for r in json.load(open(REAL / 'spec' / 'dictionary' / 'undecoded.json', encoding='utf-8'))['ranges']}
     for name in ('ftx1_adms_zero_region_nonzero', 'ftx1_rt_zero_region_nonzero', 'ftx1_adms_unknown_range_nonzero',
-                 'ftx1_rt_unknown_range_nonzero'):
+                 'ftx1_rt_unknown_range_nonzero', 'ftx1_sd_memlist_zero_region_nonzero', 'ftx1_sd_menu_zero_region_nonzero',
+                 'ftx1_sd_menu_unknown_range_nonzero'):
         c = cases[name]
         f = c['findings']['findings'][0]
-        base = bases[c['findings']['format']]
+        base = bases[c['findings']['base']]
+        if c['findings']['format'] == 'ftx1_sd':                  # the base byte is the plain body byte
+            fc = sf.Sd().codec
+            base, mut = fc.parse_file(base)['body'], fc.parse_file(c['data'])['body']
+            off = f['offset'] - fc.banner_size
+            assert base[off] == 0 and mut[off] != 0
+            assert undecoded[f['region']]['kind'] == ('zero' if 'zero_region' in name else 'unknown')
+            continue
         assert base[f['offset']] == 0 and c['data'][f['offset']] != 0
         want = 'zero' if 'zero_region' in name else 'unknown'
         assert undecoded[f['region']]['kind'] == want
@@ -113,7 +156,7 @@ def test_valid_extensions_have_no_findings(env):
 
 def test_newer_version_names_both_findings(env):
     _, cases, _ = env
-    for name in ('ftx1_adms_newer_version', 'ftx1_rt_newer_version'):
+    for name in ('ftx1_adms_newer_version', 'ftx1_rt_newer_version', 'ftx1_sd_memlist_newer_version'):
         codes = [f['code'] for f in cases[name]['findings']['findings']]
         assert sorted(codes) == ['unknown-bytes', 'unknown-version']
 
@@ -145,3 +188,14 @@ def test_mutant_refuses_a_change_that_changes_nothing():
         m.set(1, 1)
     with pytest.raises(mf.GeneratorError):
         m.replace(0, b'\x05', b'\x06')
+
+
+def test_banner_spacing_is_a_warning_the_file_still_reads(env):
+    _, cases, bases = env
+    c = cases['ftx1_sd_memlist_banner_spacing']
+    f = c['findings']['findings']
+    assert [(x['code'], x['severity'], x['rule']) for x in f] == [('value', 'warning', 'sd_banner_spacing')]
+    codec = sf.Sd().codec
+    parsed = codec.parse_file(c['data'])
+    assert parsed['canonical'] is False and parsed['body'] == codec.parse_file(bases['synthetic_ftx1_sd_memlist_basic'])['body']
+    assert codec.build_file(parsed['kind'], parsed['body'], parsed['version']) == bases['synthetic_ftx1_sd_memlist_basic']

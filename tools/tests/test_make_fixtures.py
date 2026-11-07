@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import make_fixtures as mf  # noqa: E402
 import rt_fixtures  # noqa: E402
+import sd_fixtures  # noqa: E402
 
 REAL = pathlib.Path(__file__).resolve().parents[2]
 CASE_NAMES = ['empty', 'basic', 'categories', 'values', 'unknown_bits', 'comments', 'extra_bits', 'band_shifts', 'country_uk']
@@ -34,7 +35,7 @@ def test_manifest_shape(corpus):
     assert manifest['generator'] == 'tools/make_fixtures.py'
     assert list(manifest['files']) == sorted(manifest['files'])
     fixture_files = [f for f in manifest['files'] if f.startswith('files/')]
-    assert len(fixture_files) == 4 * (len(CASE_NAMES) + len(rt_fixtures.CASES))
+    assert len(fixture_files) == 4 * (len(CASE_NAMES) + len(rt_fixtures.CASES) + len(sd_fixtures.CASES))
     assert any(f.startswith('check/') for f in manifest['files']) and any(f.startswith('normalisation/') for f in manifest['files'])
     for rel, digest in manifest['files'].items():
         assert mf.sha256((d / rel).read_bytes()) == digest
@@ -68,7 +69,7 @@ def test_check_fails_after_flip_and_stray(tmp_path):
     assert mf.check(tmp_path) == ['not produced by the generator: files/real_looking.FTX-1']
     (tmp_path / 'files' / 'real_looking.FTX-1').unlink()
     (tmp_path / 'protocol').mkdir()
-    (tmp_path / 'protocol' / 'stray.json').write_text('{}')
+    (tmp_path / 'protocol' / 'stray.json').write_text('{}', encoding='utf-8')
     assert mf.check(tmp_path) == ['not produced by the generator: protocol/stray.json']
     (tmp_path / 'protocol' / 'stray.json').unlink()
     (tmp_path / 'MANIFEST.json').unlink()

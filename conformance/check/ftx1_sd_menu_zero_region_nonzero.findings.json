@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_menu_zero_region_nonzero",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_menu_settings",
+  "input": "file",
+  "mutation": "byte 7 of the TUNER block copied into a Menu file (kind zero) is 0x5a",
+  "findings": [
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "zero_range_nonzero",
+      "offset": 2508,
+      "region": "ftx1_sd_body.tuner",
+      "message": "non-zero byte 0x5a in a range that is zero in every file seen"
+    }
+  ]
+}

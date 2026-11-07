@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/enums.schema.json",
-  "spec_version": "0.5.0",
+  "spec_version": "0.6.0",
   "enums": [
     {
       "key": "ftx1.mode",
@@ -1977,6 +1977,38 @@
             "rtsystems": "P Scan"
           },
           "evidence": "E"
+        }
+      ]
+    },
+    {
+      "key": "ftx1_sd.body_type",
+      "name": "microSD file kind",
+      "radios": [
+        "FTX-1"
+      ],
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "The type word of the body header of a MEM LIST or MENU file.",
+      "values": [
+        {
+          "value": 0,
+          "name": "memlist",
+          "display": {
+            "radio": "MemList"
+          },
+          "evidence": "C",
+          "doc": "MEM LIST file."
+        },
+        {
+          "value": 1,
+          "name": "menu",
+          "display": {
+            "radio": "Menu"
+          },
+          "evidence": "C",
+          "doc": "MENU file."
         }
       ]
     }

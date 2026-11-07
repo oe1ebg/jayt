@@ -112,7 +112,13 @@
         },
         "evidence": true,
         "source": true,
-        "doc": true
+        "doc": true,
+        "codec": {
+          "$ref": "#/$defs/codec"
+        },
+        "assembly": {
+          "$ref": "#/$defs/assembly"
+        }
       }
     },
     "region": {
@@ -391,8 +397,19 @@
         "menu": {
           "description": "Key of the menu item (menu_<radio>.json items, vendor_items, function_items, other_items) whose value this field stores; an array when one field stores several items (the five keyer memories). The item lists the field in its storage cells.",
           "oneOf": [
-            {"type": "string", "minLength": 2},
-            {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 2}}
+            {
+              "type": "string",
+              "minLength": 2
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 2
+              }
+            }
           ]
         },
         "vendor_names": {
@@ -424,6 +441,234 @@
           "type": "string",
           "description": "With doc_part: the text that joins the decimal values of the parts in the document value (\".\" for 6.1.70)."
         }
+      }
+    },
+    "codec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "banner",
+        "version",
+        "obfuscation",
+        "checksum",
+        "kinds"
+      ],
+      "description": "Container rules a byte layout (Kaitai Struct) cannot state: the banner template, the additive key of the body, the checksum and the kinds of file. An implementation takes them from here; the .ksy stops at the obfuscated bytes.",
+      "properties": {
+        "banner": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/marked"
+            }
+          ],
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": [
+            "lines",
+            "line_width",
+            "line_end_hex",
+            "fill_hex",
+            "blank_lines",
+            "template"
+          ],
+          "description": "Banner of text lines at the start of the file.",
+          "properties": {
+            "lines": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "line_width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "line_end_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})+$"
+            },
+            "fill_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})+$"
+            },
+            "blank_lines": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "template": {
+              "type": "string",
+              "description": "Text of the last banner line with {name}, {version} and {checksum} placeholders."
+            },
+            "evidence": true,
+            "source": true,
+            "doc": true
+          }
+        },
+        "version": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/marked"
+            }
+          ],
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": [
+            "value"
+          ],
+          "description": "The file version the banner and the body header carry.",
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "evidence": true,
+            "source": true,
+            "doc": true
+          }
+        },
+        "obfuscation": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/marked"
+            }
+          ],
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": [
+            "kind",
+            "covers",
+            "key_hex"
+          ],
+          "description": "Byte-wise obfuscation of the body: encrypted[i] = (plain[i] + key[i mod len(key)]) mod 256.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "additive_repeating_key"
+              ]
+            },
+            "covers": {
+              "type": "string"
+            },
+            "key_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})+$"
+            },
+            "evidence": true,
+            "source": true,
+            "doc": true
+          }
+        },
+        "checksum": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/marked"
+            }
+          ],
+          "type": "object",
+          "unevaluatedProperties": false,
+          "required": [
+            "kind",
+            "polynomial",
+            "reflected",
+            "init",
+            "xorout",
+            "covers",
+            "appended_hex",
+            "stored_in"
+          ],
+          "description": "CRC-32 stored in the banner.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "crc32"
+              ]
+            },
+            "polynomial": {
+              "type": "string"
+            },
+            "reflected": {
+              "type": "boolean"
+            },
+            "init": {
+              "type": "string"
+            },
+            "xorout": {
+              "type": "string"
+            },
+            "covers": {
+              "type": "string"
+            },
+            "appended_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})+$"
+            },
+            "stored_in": {
+              "type": "string"
+            },
+            "evidence": true,
+            "source": true,
+            "doc": true
+          }
+        },
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "common.schema.json#/$defs/marked"
+              }
+            ],
+            "type": "object",
+            "unevaluatedProperties": false,
+            "required": [
+              "layout",
+              "banner_name",
+              "body_type"
+            ],
+            "description": "One kind of file: the layout of the format, the name in the banner and the type word of the body header.",
+            "properties": {
+              "layout": {
+                "type": "string"
+              },
+              "banner_name": {
+                "type": "string"
+              },
+              "body_type": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "evidence": true,
+              "source": true,
+              "doc": true
+            }
+          }
+        }
+      }
+    },
+    "assembly": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "header"
+      ],
+      "description": "How a body is assembled from a radio image: the values a builder needs that the image does not hold (header, pad, prefix, left-over buffer).",
+      "properties": {
+        "header": {
+          "type": "object"
+        },
+        "memlist": {
+          "type": "object"
+        },
+        "menu": {
+          "type": "object"
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
       }
     }
   }

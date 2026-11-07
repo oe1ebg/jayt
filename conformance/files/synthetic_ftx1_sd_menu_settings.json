@@ -1,0 +1,2011 @@
+{
+  "radio": "FTX-1",
+  "layout": "new",
+  "source": {
+    "format": "ftx1_sd",
+    "file": {
+      "size": 101592,
+      "sha256": "6d56f9ca680c6ac411d01c7ce7fc3f509c5622fd873ca45943a2479f1b6ebd5d"
+    }
+  },
+  "settings": {
+    "radio_setting": {
+      "mode_ssb": {
+        "af_middle_tone_gain": -19,
+        "af_bass_gain": 10,
+        "agc_mid_delay": 4000,
+        "agc_slow_delay": 40,
+        "lcut_freq": 1,
+        "lcut_slope": "18 dB/oct",
+        "hcut_freq": 1,
+        "hcut_slope": "18 dB/oct",
+        "usb_out_level": 100,
+        "tx_bpf_sel": "400 - 2600",
+        "mod_source": "USB",
+        "usb_mod_gain": 1,
+        "rptt_select": "RTS",
+        "nar_width": "4000",
+        "cw_auto_mode": "50MHz"
+      },
+      "mode_am": {
+        "af_treble_gain": -19,
+        "af_middle_tone_gain": 10,
+        "af_bass_gain": -19,
+        "agc_fast_delay": 4000,
+        "agc_mid_delay": 40,
+        "agc_slow_delay": 4000,
+        "lcut_freq": 19,
+        "lcut_slope": "18 dB/oct",
+        "hcut_freq": 67,
+        "hcut_slope": "18 dB/oct",
+        "usb_out_level": 1,
+        "tx_bpf_sel": "100 - 2900",
+        "mod_source": "AUTO",
+        "usb_mod_gain": 100,
+        "rptt_select": "DTR"
+      },
+      "mode_fm": {
+        "af_treble_gain": 10,
+        "af_middle_tone_gain": -19,
+        "af_bass_gain": 10,
+        "agc_fast_delay": 40,
+        "agc_mid_delay": 4000,
+        "agc_slow_delay": 40,
+        "lcut_freq": 1,
+        "lcut_slope": "18 dB/oct",
+        "hcut_freq": 1,
+        "hcut_slope": "18 dB/oct",
+        "usb_out_level": 100,
+        "mod_source": "AUTO",
+        "usb_mod_gain": 100,
+        "rptt_select": "DTR",
+        "rpt_shift_28mhz": 1000,
+        "rpt_shift_50mhz": 10,
+        "rpt_shift_144mhz": 65535,
+        "rpt_shift_430mhz": 1,
+        "dtmf_memory1": "TEXT 0",
+        "dtmf_memory2": "TEXT 0",
+        "dtmf_memory3": "TEXT 0",
+        "dtmf_memory4": "TEXT 0",
+        "dtmf_memory5": "TEXT 0",
+        "dtmf_memory6": "TEXT 0",
+        "dtmf_memory7": "TEXT 0",
+        "dtmf_memory8": "TEXT 0",
+        "dtmf_memory9": "TEXT 0"
+      },
+      "mode_data": {
+        "af_treble_gain": -19,
+        "af_middle_tone_gain": 10,
+        "af_bass_gain": -19,
+        "agc_fast_delay": 4000,
+        "agc_mid_delay": 40,
+        "agc_slow_delay": 4000,
+        "lcut_freq": 19,
+        "lcut_slope": "18 dB/oct",
+        "hcut_freq": 67,
+        "hcut_slope": "18 dB/oct",
+        "usb_out_level": 1,
+        "tx_bpf_sel": "100 - 2900",
+        "mod_source": "AUTO",
+        "usb_mod_gain": 100,
+        "rptt_select": "DTR",
+        "nar_width": "100",
+        "psk_tone": "2000Hz",
+        "data_shift_ssb": 3000
+      },
+      "mode_rtty": {
+        "af_treble_gain": -19,
+        "af_middle_tone_gain": 10,
+        "af_bass_gain": -19,
+        "agc_fast_delay": 4000,
+        "agc_mid_delay": 40,
+        "agc_slow_delay": 4000,
+        "lcut_freq": 19,
+        "lcut_slope": "18 dB/oct",
+        "hcut_freq": 67,
+        "hcut_slope": "18 dB/oct",
+        "usb_out_level": 1,
+        "rptt_select": "RTS",
+        "nar_width": "4000",
+        "mark_frequency": "2125 Hz",
+        "shift_frequency": "850 Hz",
+        "polarity_tx": "REV"
+      },
+      "digital": {
+        "digital_popup": 1,
+        "location_service": "ON",
+        "standby_beep": "ON"
+      }
+    },
+    "cw_setting": {
+      "mode_cw": {
+        "af_treble_gain": 10,
+        "af_middle_tone_gain": -19,
+        "af_bass_gain": 10,
+        "agc_fast_delay": 40,
+        "agc_mid_delay": 4000,
+        "agc_slow_delay": 40,
+        "lcut_freq": 1,
+        "lcut_slope": "18 dB/oct",
+        "hcut_freq": 1,
+        "hcut_slope": "18 dB/oct",
+        "usb_out_level": 100,
+        "rptt_select": "DTR",
+        "nar_width": "100",
+        "pc_keying": "DTR",
+        "cw_bk_in_type": "FULL",
+        "cw_freq_display": "PITCH OFFSET",
+        "qsk_delay_time": "20 msec",
+        "cw_indicator": "ON"
+      },
+      "keyer": {
+        "keyer_type": "BUG",
+        "keyer_dot_dash": "REV",
+        "number_style": "12NT",
+        "contest_number": 9999,
+        "cw_memory_1": "MESSAGE",
+        "cw_memory_2": "MESSAGE",
+        "cw_memory_3": "MESSAGE",
+        "cw_memory_4": "MESSAGE",
+        "cw_memory_5": "MESSAGE",
+        "repeat_interval": 60
+      }
+    },
+    "operation_setting": {
+      "general": {
+        "beep_level": 1,
+        "rf_sql_vr": "SQL",
+        "tun_lin_port_select": "GPO",
+        "tuner_select": "INT (FAST)",
+        "cat_1_rate": "115200 bps",
+        "cat_1_time_out_timer": "100 msec",
+        "cat_1_cat_3_stop_bit": "2 bit",
+        "cat_2_rate": "9600 bps",
+        "cat_2_time_out_timer": "3000 msec",
+        "cat_3_rate": "9600 bps",
+        "cat_3_time_out_timer": "3000 msec",
+        "tx_time_out_timer": 30,
+        "ref_freq_adj": -127,
+        "charge_control": "ON",
+        "sub_band_mute": "ON",
+        "speaker_select": "INT",
+        "dither": "ON"
+      },
+      "band_scan": {
+        "qmb_ch": "10ch",
+        "band_stack": "ON",
+        "band_edge": "ON",
+        "scan_resume": "5sec"
+      },
+      "rx_dsp": {
+        "if_notch_width": "WIDE",
+        "nb_rejection": "HIGH",
+        "nb_width": "MEDIUM",
+        "apf_width": "WIDE",
+        "contour_level": 127,
+        "contour_width": 2
+      },
+      "tx_audio": {
+        "amc_release_time": "MID",
+        "prmtrc_eq1_freq": 7,
+        "prmtrc_eq1_level": 10,
+        "prmtrc_eq1_bwth": 1,
+        "prmtrc_eq2_freq": 1,
+        "prmtrc_eq2_level": -19,
+        "prmtrc_eq2_bwth": 10,
+        "prmtrc_eq3_freq": 18,
+        "prmtrc_eq3_level": 10,
+        "prmtrc_eq3_bwth": 1,
+        "p_prmtrc_eq1_freq": 1,
+        "p_prmtrc_eq1_level": -19,
+        "p_prmtrc_eq1_bwth": 10,
+        "p_prmtrc_eq2_freq": 9,
+        "p_prmtrc_eq2_level": 10,
+        "p_prmtrc_eq2_bwth": 1,
+        "p_prmtrc_eq3_freq": 1,
+        "p_prmtrc_eq3_level": -19,
+        "p_prmtrc_eq3_bwth": 10
+      },
+      "tx_general": {
+        "max_power_bat": 6,
+        "qrp_mode": "ON",
+        "hf_max_power": 6,
+        "50m_max_power": 10,
+        "70m_max_power": 6,
+        "144m_max_power": 100,
+        "430m_max_power": 6,
+        "am_hf_50_max_power": 25,
+        "am_v_u_max_power": 6,
+        "vox_select": "USB",
+        "emergency_freq_tx": "ON",
+        "tx_inhibit": "ON",
+        "meter_detector": "PEAK"
+      },
+      "key_dial": {
+        "ssb_cw_dial_step": "10",
+        "rtty_psk_dial_step": "20",
+        "fm_dial_step": "6.25",
+        "ch_step": "10",
+        "am_ch_step": "5",
+        "fm_ch_step": "25",
+        "main_steps_per_rev": "100",
+        "mic_p1": 1,
+        "mic_p2": 255,
+        "mic_p3": 1,
+        "mic_p4": 255,
+        "mic_up": 1,
+        "mic_down": 255,
+        "mic_scan": "ON"
+      },
+      "option": {
+        "tuner_type_sel_ant1": "INT(FAST)",
+        "tuner_type_sel_ant2": "ATAS",
+        "ant2_operation": "TX-ANT1, RX-ANT2",
+        "hf_max_power": 6,
+        "50m_max_power": 100,
+        "70m_max_power": 6,
+        "144m_max_power": 50,
+        "430m_max_power": 6,
+        "am_max_power": 25,
+        "am_v_u_max_power": 6,
+        "gps": "ON",
+        "gps_pinning": "ON",
+        "gps_baudrate": "9600"
+      }
+    },
+    "display_setting": {
+      "display": {
+        "my_call": "TEXT 0",
+        "my_call_time": "1",
+        "pop_up_time": "SLOW",
+        "screen_saver": "1",
+        "screen_saver_bat": "60",
+        "saver_type": "DIMMER",
+        "auto_power_off": 1,
+        "led_dimmer": 20
+      },
+      "unit": {
+        "position_unit": "dd°mm’ss’’",
+        "distance_unit": "mile",
+        "speed_unit": "mph",
+        "altitude_unit": "ft",
+        "temp_unit": "°F",
+        "rain_unit": "INCH",
+        "wind_unit": "mph"
+      },
+      "scope": {
+        "rbw": "MID",
+        "scope_ctr": "CARRIER",
+        "2d_disp_sensitivity": "HI",
+        "3dss_disp_sensitivity": "HI",
+        "average": "2"
+      },
+      "vfo_ind_color": {
+        "vmi_color_vfo": "NONE",
+        "vmi_color_memory": "GREEN",
+        "vmi_color_clar": "NONE"
+      }
+    },
+    "extension_setting": {
+      "date_time_my_position": {
+        "time_zone": 1145,
+        "gps_time_set": "MANUAL",
+        "my_position": "MANUAL"
+      }
+    },
+    "aprs_setting": {
+      "general": {
+        "modem_select": "SUB",
+        "modem_type": "9600bps",
+        "aprs_af_mute": "ON",
+        "aprs_tx_delay": "200ms"
+      },
+      "msg_template": {
+        "message_text1": "TEXT 0",
+        "message_text2": "TEXT 0",
+        "message_text3": "TEXT 0",
+        "message_text4": "TEXT 0",
+        "message_text5": "TEXT 0",
+        "message_text6": "TEXT 0",
+        "message_text7": "TEXT 0",
+        "message_text8": "TEXT 0"
+      },
+      "my_symbol": {
+        "my_symbol": "USER",
+        "icon1": "AB",
+        "icon2": "AB",
+        "icon3": "AB",
+        "user": "AB"
+      },
+      "digi_path": {
+        "path_select": "WIDE1-1"
+      }
+    },
+    "aprs_beacon": {
+      "beacon_set": {
+        "beacon_type": "SMART",
+        "info_ambiguity": "1dig",
+        "info_speed_course": "ON",
+        "info_altitude": "ON",
+        "position_comment": "EMERGENCY!",
+        "emergency_beacon": "ON"
+      },
+      "auto_beacon": {
+        "interval_time": "60min",
+        "proportional": "ON",
+        "decay": "ON",
+        "auto_low_speed": 99,
+        "beacon_delay": 6
+      },
+      "smartbeac": {
+        "smart_low_speed": 30,
+        "smart_high_speed": 4,
+        "smart_slow_rate": 100,
+        "smart_fast_rate": 11,
+        "smart_turn_angle": 90,
+        "smart_turn_slope": 2,
+        "smart_turn_time": 180
+      },
+      "beacon_text": {
+        "status_text_select": "TEXT5",
+        "tx_rate": "1/2",
+        "beacon_frequency": "FREQ & SQL & SHIFT",
+        "status_text1": "TEXT 0",
+        "status_text2": "TEXT 0",
+        "status_text3": "TEXT 0",
+        "status_text4": "TEXT 0",
+        "status_text5": "TEXT 0"
+      }
+    },
+    "aprs_filter": {
+      "station_list": {
+        "mic_e": "ON",
+        "position": "ON",
+        "weather": "ON",
+        "object": "ON",
+        "item": "ON",
+        "status": "ON",
+        "other": "ON",
+        "altnet": "ON"
+      },
+      "popup": {
+        "beacon": "HOLD",
+        "message": "3sec",
+        "my_packet": "ON"
+      },
+      "ringer": {
+        "tx_beacon": "ON",
+        "rx_beacon": "ON",
+        "tx_message": "ON",
+        "rx_message": "ON",
+        "my_packet": "ON"
+      },
+      "msg_fil": {
+        "message_group1": "TEXT 0",
+        "message_group2": "TEXT 0",
+        "message_group3": "TEXT 0",
+        "message_group4": "TEXT 0",
+        "message_group5": "TEXT 0",
+        "message_group6": "TEXT 0",
+        "bulletin_1": "TEXT 0",
+        "bulletin_2": "TEXT 0",
+        "bulletin_3": "TEXT 0"
+      }
+    },
+    "preset": {
+      "preset1": {
+        "preset_name": "TEXT 0",
+        "cat_1_rate": "115200 bps",
+        "cat_1_time_out_timer": "100 msec",
+        "cat_1_cat_3_stop_bit": "2 bit",
+        "agc_fast_delay": 4000,
+        "agc_mid_delay": 40,
+        "agc_slow_delay": 4000,
+        "lcut_freq": 19,
+        "lcut_slope": "18dB/oct",
+        "hcut_freq": 67,
+        "hcut_slope": "18dB/oct",
+        "usb_out_level": 1,
+        "tx_bpf_sel": "100 - 2900",
+        "mod_source": "AUTO",
+        "usb_mod_gain": 100,
+        "rptt_select": "DAKY (RTTY/DATA Jack)"
+      },
+      "preset2": {
+        "preset_name": "TEXT 0",
+        "cat_1_rate": "115200 bps",
+        "cat_1_time_out_timer": "100 msec",
+        "cat_1_cat_3_stop_bit": "2 bit",
+        "agc_fast_delay": 4000,
+        "agc_mid_delay": 40,
+        "agc_slow_delay": 4000,
+        "lcut_freq": 19,
+        "lcut_slope": "18dB/oct",
+        "hcut_freq": 67,
+        "hcut_slope": "18dB/oct",
+        "usb_out_level": 1,
+        "tx_bpf_sel": "100 - 2900",
+        "mod_source": "AUTO",
+        "usb_mod_gain": 100,
+        "rptt_select": "DAKY (RTTY/DATA Jack)"
+      },
+      "preset3": {
+        "preset_name": "TEXT 0",
+        "cat_1_rate": "115200 bps",
+        "cat_1_time_out_timer": "100 msec",
+        "cat_1_cat_3_stop_bit": "2 bit",
+        "agc_fast_delay": 4000,
+        "agc_mid_delay": 40,
+        "agc_slow_delay": 4000,
+        "lcut_freq": 19,
+        "lcut_slope": "18dB/oct",
+        "hcut_freq": 67,
+        "hcut_slope": "18dB/oct",
+        "usb_out_level": 1,
+        "tx_bpf_sel": "100 - 2900",
+        "mod_source": "AUTO",
+        "usb_mod_gain": 100,
+        "rptt_select": "DAKY (RTTY/DATA Jack)"
+      },
+      "preset4": {
+        "preset_name": "TEXT 0",
+        "cat_1_rate": "115200 bps",
+        "cat_1_time_out_timer": "100 msec",
+        "cat_1_cat_3_stop_bit": "2 bit",
+        "agc_fast_delay": 4000,
+        "agc_mid_delay": 40,
+        "agc_slow_delay": 4000,
+        "lcut_freq": 19,
+        "lcut_slope": "18dB/oct",
+        "hcut_freq": 67,
+        "hcut_slope": "18dB/oct",
+        "usb_out_level": 1,
+        "tx_bpf_sel": "100 - 2900",
+        "mod_source": "AUTO",
+        "usb_mod_gain": 100,
+        "rptt_select": "DAKY (RTTY/DATA Jack)"
+      },
+      "preset5": {
+        "preset_name": "TEXT 0",
+        "cat_1_rate": "115200 bps",
+        "cat_1_time_out_timer": "100 msec",
+        "cat_1_cat_3_stop_bit": "2 bit",
+        "agc_fast_delay": 4000,
+        "agc_mid_delay": 40,
+        "agc_slow_delay": 4000,
+        "lcut_freq": 19,
+        "lcut_slope": "18dB/oct",
+        "hcut_freq": 67,
+        "hcut_slope": "18dB/oct",
+        "usb_out_level": 1,
+        "tx_bpf_sel": "100 - 2900",
+        "mod_source": "AUTO",
+        "usb_mod_gain": 100,
+        "rptt_select": "DAKY (RTTY/DATA Jack)"
+      }
+    },
+    "function": {
+      "display": {
+        "lcd_contrast": 20,
+        "lcd_dimmer": 1
+      },
+      "tx": {
+        "parametric_mic_eq": "ON",
+        "amc_output_level": 100,
+        "vox": "ON",
+        "vox_delay": 50
+      },
+      "cw": {
+        "keyer": "ON",
+        "key_speed": 60,
+        "key_pitch": 310,
+        "break_in_delay": 50
+      },
+      "scope": {
+        "speed": "STOP",
+        "peak": "LV2",
+        "marker": "ON",
+        "color": "COLOR-2",
+        "mode": "W/F FIX"
+      }
+    }
+  },
+  "qmb": [
+    {
+      "index": 0,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 1,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 2,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 3,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 4,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 5,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 6,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 7,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 8,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 9,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    }
+  ],
+  "other": {
+    "text_message": {
+      "keyertextlength": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "keyertext": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "menu_radio": {
+      "modessbcounters": [
+        0,
+        0
+      ],
+      "modeamcounters": [
+        0,
+        0
+      ],
+      "modefm2": [
+        0,
+        0,
+        0
+      ],
+      "dtmfdelay": 0,
+      "dtmfspeed": 0,
+      "fmdtmf_9": "",
+      "modefmcounters": [
+        0,
+        0
+      ],
+      "modedatacounters": [
+        0,
+        0
+      ],
+      "moderttycounters": [
+        0,
+        0
+      ],
+      "modedigitalcounter": [
+        0
+      ]
+    },
+    "menu_cw": {
+      "modecwcounters": [
+        0,
+        0
+      ],
+      "cwkeyercounters": [
+        0,
+        0
+      ]
+    },
+    "menu_operation": {
+      "generalcounters": [
+        0,
+        0
+      ],
+      "bandscancounter": [
+        0,
+        0
+      ],
+      "rxdspcounters": [
+        0,
+        0
+      ],
+      "txaudiocounters": [
+        0,
+        0
+      ],
+      "txgeneralcounters": [
+        0,
+        0
+      ],
+      "keydialcounters": [
+        0,
+        0
+      ],
+      "bluetoothdevicelist": 0,
+      "bluetooth": 0,
+      "bluetoothaudio": 0,
+      "optioncounters": [
+        0,
+        0
+      ]
+    },
+    "menu_display": {
+      "mycallsign_10_11": "",
+      "displaycounters": [
+        0,
+        0
+      ],
+      "unitcounters": [
+        0,
+        0
+      ],
+      "scopecounters": [
+        0,
+        0
+      ],
+      "vfocolorcounters": [
+        0,
+        0
+      ]
+    },
+    "menu_extention": {
+      "datetimecounters": [
+        0,
+        0
+      ],
+      "positionlatitudetext": "",
+      "positionlongitudetext": ""
+    },
+    "menu_aprs": {
+      "aprscallsign": "",
+      "aprsssid": 0,
+      "aprstextblank3750": "",
+      "aprsradioid": "",
+      "messagecounters": [
+        0,
+        0
+      ],
+      "digipeaterlist": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "menu_aprs_bcn": {
+      "beaconsettingcounters": [
+        0,
+        0
+      ],
+      "autobeaconcounters": [
+        0,
+        0
+      ],
+      "smartbeaconprofiles23": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "smartbeaconcounters": [
+        0,
+        0
+      ]
+    },
+    "menu_aprs_fil": {
+      "aprsfiltercalllist": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "preset": {
+      "presets_0_data_15_16": [
+        0,
+        0
+      ],
+      "presets_1_data_15_16": [
+        0,
+        0
+      ],
+      "presets_2_data_15_16": [
+        0,
+        0
+      ],
+      "presets_3_data_15_16": [
+        0,
+        0
+      ],
+      "presets_4_data_15_16": [
+        0,
+        0
+      ]
+    },
+    "function": {
+      "dlevel": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "dfrequencycolor": 0,
+      "scopedisplay": 0,
+      "multiscope": 0,
+      "scopespan": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "scopespanb": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "micgainssb": 0,
+      "micgaindata": 0,
+      "micgainam": 0,
+      "micgainvhfuhf": 0,
+      "txpowerhf": 0,
+      "txpower6m": 0,
+      "txpowervhf": 0,
+      "txpoweruhf": 0,
+      "txpoweramhf": 0,
+      "txpoweram": 0,
+      "txpowerhf_optima": 0,
+      "txpower6m_optima": 0,
+      "txpowervhf_optima": 0,
+      "txpoweruhf_optima": 0,
+      "txpoweramhf_optima": 0,
+      "txpoweram_optima": 0,
+      "monilevel": 0,
+      "vhfamp": 0,
+      "uhfamp": 0,
+      "pagessb": 0,
+      "pagepointer1": 0
+    }
+  },
+  "vendor": {
+    "sd_menu": {
+      "container": {
+        "banner_version": 80,
+        "type": 1,
+        "version": 80,
+        "reserved_hex": "0000000000000000"
+      },
+      "prefix_hex": "83a9",
+      "length_field_hex": "00001063",
+      "settings_raw": {
+        "01-01-01": 127,
+        "01-01-04": 255,
+        "02-02-03": 255
+      },
+      "function_raw": {
+        "tx.processor_level": 200,
+        "tx.vox_gain": 250
+      },
+      "tail": {
+        "length": 96805,
+        "sha256": "f457d956fc8a0caf345111ea0eee8258fe702a7ead5e4cd1eca822efa1c38c79",
+        "b64z": "eAH7PwpGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBVDAxuDAwMDCMI1hGmcCAwMHwzSGaYxfGBg4GKYxTGP8wsDAwTCNYRr3DgYGFoZpDNM4GICAh4GBgWOqCwNDAIMvQzCDAoMPgz9DOIMCgwKDAoMCgwIDGPwfBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjgDjAMNQAAHLFxM4="
+      }
+    }
+  },
+  "unknown_hex": [
+    {
+      "name": "qmb",
+      "offset": 11325,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "text",
+      "offset": 12217,
+      "length": 760,
+      "zero": true,
+      "sha256": "4f30fcacbfd63bac8e76d8a4e97e451d48353631dfa7064250df934b872232f5"
+    },
+    {
+      "name": "tuner",
+      "offset": 13232,
+      "length": 402,
+      "zero": true,
+      "sha256": "645c0f377debd8df3a455c47dd552bac806a6092e929b5580ff8ce25fcdd8e09"
+    },
+    {
+      "name": "menu-radio",
+      "offset": 13900,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-radio",
+      "offset": 13903,
+      "length": 10,
+      "zero": true,
+      "sha256": "01d448afd928065458cf670b60f5a594d735af0172c8d67f22a81680132681ca"
+    },
+    {
+      "name": "menu-operation",
+      "offset": 13969,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-operation",
+      "offset": 14010,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "menu-operation",
+      "offset": 14033,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "menu-operation",
+      "offset": 14045,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "menu-display",
+      "offset": 14093,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "menu-extention",
+      "offset": 14137,
+      "length": 10,
+      "zero": true,
+      "sha256": "01d448afd928065458cf670b60f5a594d735af0172c8d67f22a81680132681ca"
+    },
+    {
+      "name": "menu-aprs",
+      "offset": 14158,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-aprs",
+      "offset": 14224,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-aprs",
+      "offset": 14232,
+      "length": 3,
+      "zero": true,
+      "sha256": "709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"
+    },
+    {
+      "name": "menu-aprs",
+      "offset": 14374,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-aprs",
+      "offset": 14559,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-aprs-bcn",
+      "offset": 14901,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-aprs-fil",
+      "offset": 14903,
+      "length": 14,
+      "zero": true,
+      "sha256": "e7ecebbc590bc88b3761fa6cd03d749f87463dabb67021a5c6768c25ec68b3f2"
+    },
+    {
+      "name": "menu-aprs-fil",
+      "offset": 14925,
+      "length": 4,
+      "zero": true,
+      "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119"
+    },
+    {
+      "name": "menu-aprs-fil",
+      "offset": 14932,
+      "length": 12,
+      "zero": true,
+      "sha256": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b"
+    },
+    {
+      "name": "menu-aprs-fil",
+      "offset": 14948,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-aprs-fil",
+      "offset": 14951,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-aprs-fil",
+      "offset": 15009,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "menu-aprs-fil",
+      "offset": 15092,
+      "length": 10,
+      "zero": true,
+      "sha256": "01d448afd928065458cf670b60f5a594d735af0172c8d67f22a81680132681ca"
+    },
+    {
+      "name": "preset",
+      "offset": 15247,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "function",
+      "offset": 15292,
+      "length": 2,
+      "zero": true,
+      "sha256": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    },
+    {
+      "name": "function",
+      "offset": 15295,
+      "length": 5,
+      "zero": true,
+      "sha256": "8855508aade16ec573d21e6a485dfd0a7624085c1a14b5ecdd6485de0c6839a4"
+    },
+    {
+      "name": "function",
+      "offset": 15346,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "function",
+      "offset": 15349,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "function",
+      "offset": 15353,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "function",
+      "offset": 15357,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "function",
+      "offset": 15361,
+      "length": 1,
+      "zero": true,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "function",
+      "offset": 15364,
+      "length": 5,
+      "zero": true,
+      "sha256": "8855508aade16ec573d21e6a485dfd0a7624085c1a14b5ecdd6485de0c6839a4"
+    },
+    {
+      "name": "band-select",
+      "offset": 15377,
+      "length": 13,
+      "zero": true,
+      "sha256": "dd46c3eebb1884ff3b5258c0a2fc9398e560a29e0780d4b53869b6254aa46a96"
+    },
+    {
+      "name": "add",
+      "offset": 15391,
+      "length": 10,
+      "zero": true,
+      "sha256": "01d448afd928065458cf670b60f5a594d735af0172c8d67f22a81680132681ca"
+    },
+    {
+      "name": "add",
+      "offset": 15405,
+      "length": 113,
+      "zero": true,
+      "sha256": "951b1c95584b91fd8776e1d26b25d745ad5d508f6337686b9f7131d7c2f7096a"
+    }
+  ]
+}

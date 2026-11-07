@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_memlist_banner_text",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_memlist_basic",
+  "input": "file",
+  "mutation": "a letter in banner line 2 (lines 1 to 8 are spaces in every file seen)",
+  "findings": [
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "sd_banner_blank",
+      "offset": 100,
+      "region": "ftx1_sd.banner",
+      "message": "byte 0x58 in a blank banner line"
+    }
+  ]
+}

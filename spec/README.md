@@ -26,7 +26,7 @@ Promote an item only with evidence. A statement without a mark fails `tools/spec
 ## Files
 
 ```
-ksy/        ftx1_adms.ksy  ftx1_image.ksy  ftx1_rt.ksy  ft3185_image.ksy  ft3185_rt.ksy  ft3185_wire.ksy  cat_block_frame.ksy
+ksy/        ftx1_adms.ksy  ftx1_image.ksy  ftx1_rt.ksy  ftx1_sd.ksy  ftx1_sd_body.ksy  ft3185_image.ksy  ft3185_rt.ksy  ft3185_wire.ksy  cat_block_frame.ksy
 dictionary/ fields.json  enums.json  menu_ftx1.json  menu_ft3185.json  protocol_ftx1.json  protocol_ft3185.json
             undecoded.json  normalisation.json  check.json
 schema/     radio.schema.json  fields.schema.json  enums.schema.json  menu.schema.json  protocol.schema.json
@@ -54,6 +54,31 @@ new size is the old layout with a `tail` region.
 - The RadioCountry the conversion used is not in the file: the user names it, the document records it in `vendor.rtsystems.conversion.radio_country`
   (rule `rt_country`), and `check` warns when a document lacks it.
 
+## The FTX-1 microSD files (`ftx1_sd`, `ftx1_sd_body`)
+
+The files the radio writes itself with MEM LIST SAVE and MENU SAVE (`MemList/*.dat`, `Menu/*.dat`, both 101,592 bytes) and loads with the
+matching LOAD. Read and written by `jayt`; a file is a local file, writing one never touches the radio or the card. (The radio's firmware
+update files share the container and are out of scope.)
+
+- `ftx1_sd.ksy` is the container: a 576-byte ASCII banner (parsed into name, version and checksum) and the obfuscated body as bytes. Kaitai Struct
+  has neither an additive key nor a CRC, so the rules are data: the `codec` of the format `ftx1_sd` in `fields.json` (banner template and padding,
+  the 43-byte key, the CRC-32 definition with its four appended bytes, the kind names and body type words). The `.ksy` fields say
+  `doc: see dictionary ftx1_sd codec`.
+- `ftx1_sd_body.ksy` is the body after the key has been removed: a 16-byte header (type word, version word, eight reserved bytes) and a payload
+  that is a copy of regions of the radio image. The regions of `ftx1_sd_body` carry `copy_of` (the image region whose bytes they repeat byte for
+  byte, same size); the types of `ftx1_image` apply unchanged. MemList: MEM-CH INFO, HOME, PMG, the 999 Normal and 100 PMS slots and a 177-byte
+  zero pad (the 5 MHz, EMG and WX records are not in the file, only their bitmap bits). Menu: two bytes of unknown meaning, the blocks QMB to ADD
+  and a 96,805-byte left-over buffer (region kind `unused`, listed in `undecoded.json`).
+- A reader decodes in this order: check the size, parse the banner, apply the key to the body (`codec.obfuscation`), check the CRC
+  (`codec.checksum`: over the obfuscated bytes plus the appended bytes), parse the body with `ftx1_sd_body.ksy`. A writer builds the plain body
+  from an image by the `assembly` rule of the format `ftx1_sd_body` (header values, copies in body order, pad, Menu prefix, left-over
+  buffer; the Menu prefix is the image's model word and the length field is always `00 00 10 63`), obfuscates it, computes the CRC and writes the banner. `tools/sd_fixtures.py` implements both directions from this data and
+  `uv run tools/spec_check.py --kaitai` decodes every SD fixture with the generated parsers, taking the key and the CRC from the spec data.
+- The radio document of a file has no section of its own for the container: `vendor.sd_memlist` / `vendor.sd_menu` (`container`, the derived
+  MEM-CH INFO bitmaps and bits of slots the file has no record for, unused slot records, the pad / the Menu prefix and left-over buffer,
+  the length field for information, stored values the menu cannot show); the rest is the common document (`channels`, `pms`, `home`, `memory_info`, `pmg`, `settings`, `qmb`,
+  `other`, `unknown_hex` with image offsets).
+
 ## Derived values, nearest values and the check
 
 - `tx_hz` / `tx_derived_by` on the entries of the channel lists are derived on export and ignored on import (rule `tx_derivation` of `normalisation.json`).
@@ -67,6 +92,6 @@ new size is the old layout with a `tail` region.
 
 - `uv run tools/spec_check.py` — schema validation, uniqueness of keys and `ksy` ids, cross-reference resolution, evidence marks present, `.ksy` compilation (when `kaitai-struct-compiler` is installed) and decoding of the conformance fixtures with the generated parser (`--kaitai`).
 - The same check verifies `dictionary/undecoded.json` against the regions and fields (every unknown or zero byte range is listed exactly once, nothing overlaps) and that the `doc_key` of every field of a document-root record exists in `schema/radio.schema.json`.
-- The same check validates `check.json` (rules name existing codes, severities, formats and spec data) and the conformance findings and nearest-value cases against their schemas and the spec.
+- The same check validates the container rules of a format (`codec`: banner size from lines x width, key, kinds and layouts; `assembly`: the regions of a body built from an image are exact copies of the regions they name) and `check.json` (rules name existing codes, severities, formats and spec data) and the conformance findings and nearest-value cases against their schemas and the spec.
 - The same check validates the menu dictionaries (`dictionary/menu_<radio>.json`, schema `schema/menu.schema.json`): item and document keys are unique across both radios, the row count equals the manual's (`manual_rows`), value specs are well formed, every document key resolves in `schema/radio.schema.json` and every `settings` leaf of that schema has an item, and the storage cells of an item agree with `fields.json` (a field names its item in the `menu` attribute and the item lists the field).
 - `uv run tools/spec_docs.py -o site/` — the HTML documentation (SPEC R7): byte maps, packet diagrams, field tables, menu tree, sequence diagrams, relationship page.

@@ -70,41 +70,49 @@ seq:
       -evidence: C
       -source: [vendor-program]
     - id: menu_radio
+      type: menu_radio
       size: 279
       doc: "Menu group RADIO values."
       -evidence: C
       -source: [vendor-program]
     - id: menu_cw
+      type: menu_cw
       size: 34
       doc: "Menu group CW values."
       -evidence: C
       -source: [vendor-program]
     - id: menu_operation
+      type: menu_operation
       size: 108
       doc: "Menu group OPERATION values."
       -evidence: C
       -source: [vendor-program]
     - id: menu_display
+      type: menu_display
       size: 43
       doc: "Menu group DISPLAY values."
       -evidence: C
       -source: [vendor-program]
     - id: menu_extention
+      type: menu_extention
       size: 49
       doc: "Menu group EXTENTION values."
       -evidence: C
       -source: [vendor-program]
     - id: menu_aprs
+      type: menu_aprs
       size: 414
       doc: "Menu group APRS values."
       -evidence: C
       -source: [vendor-program]
     - id: menu_aprs_bcn
+      type: menu_aprs_bcn
       size: 342
       doc: "Menu group APRS beacon values."
       -evidence: C
       -source: [vendor-program]
     - id: menu_aprs_fil
+      type: menu_aprs_fil
       size: 199
       doc: "Menu group APRS filter values."
       -evidence: C
@@ -116,6 +124,7 @@ seq:
       -evidence: C
       -source: [vendor-program]
     - id: function
+      type: function
       size: 129
       doc: "Function, scope, mic, VOX and CW settings."
       -evidence: C
@@ -126,6 +135,7 @@ seq:
       -evidence: C
       -source: [vendor-program]
     - id: add
+      type: add
       size: 128
       doc: "Additional settings, including the APRS emergency beacon flag."
       -evidence: C
@@ -268,18 +278,2003 @@ types:
       doc: "Five keyer messages of 50 ASCII characters, padded with spaces or zero bytes."
       -evidence: E
       -source: [vendor-program, vendor-file]
+  menu_radio:
+    doc: "Menu groups 01 (RADIO SETTING): mode SSB, AM, FM, DATA, RTTY and DIGITAL items with the per-group counters."
+    seq:
+    - id: mode_ssb_af_treble_gain
+      type: s1
+      doc: "Value of menu item 01-01-01 AF TREBLE GAIN of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_af_middle_tone_gain
+      type: s1
+      doc: "Value of menu item 01-01-02 AF MIDDLE TONE GAIN of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_af_bass_gain
+      type: s1
+      doc: "Value of menu item 01-01-03 AF BASS GAIN of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 01-01-04 AGC FAST DELAY of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 01-01-05 AGC MID DELAY of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 01-01-06 AGC SLOW DELAY of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_lcut_freq
+      type: u1
+      doc: "Value of menu item 01-01-07 LCUT FREQ of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_lcut_slope
+      type: u1
+      doc: "Value of menu item 01-01-08 LCUT SLOPE of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_hcut_freq
+      type: u1
+      doc: "Value of menu item 01-01-09 HCUT FREQ of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_hcut_slope
+      type: u1
+      doc: "Value of menu item 01-01-10 HCUT SLOPE of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_usb_out_level
+      type: u1
+      doc: "Value of menu item 01-01-11 USB OUT LEVEL of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_tx_bpf_sel
+      type: u1
+      doc: "Value of menu item 01-01-12 TX BPF SEL of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_mod_source
+      type: u1
+      doc: "Value of menu item 01-01-13 MOD SOURCE of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 01-01-14 USB MOD GAIN of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_rptt_select
+      type: u1
+      doc: "Value of menu item 01-01-15 RPTT SELECT of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_nar_width
+      type: u1
+      doc: "Value of menu item 01-01-16 NAR WIDTH of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_cw_auto_mode
+      type: u1
+      doc: "Value of menu item 01-01-17 CW AUTO MODE of MODE SSB."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_ssb_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the MODE SSB menu group; the radio keeps it, the vendor program never reads it."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_af_treble_gain
+      type: s1
+      doc: "Value of menu item 01-02-01 AF TREBLE GAIN of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_af_middle_tone_gain
+      type: s1
+      doc: "Value of menu item 01-02-02 AF MIDDLE TONE GAIN of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_af_bass_gain
+      type: s1
+      doc: "Value of menu item 01-02-03 AF BASS GAIN of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 01-02-04 AGC FAST DELAY of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 01-02-05 AGC MID DELAY of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 01-02-06 AGC SLOW DELAY of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_lcut_freq
+      type: u1
+      doc: "Value of menu item 01-02-07 LCUT FREQ of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_lcut_slope
+      type: u1
+      doc: "Value of menu item 01-02-08 LCUT SLOPE of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_hcut_freq
+      type: u1
+      doc: "Value of menu item 01-02-09 HCUT FREQ of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_hcut_slope
+      type: u1
+      doc: "Value of menu item 01-02-10 HCUT SLOPE of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_usb_out_level
+      type: u1
+      doc: "Value of menu item 01-02-11 USB OUT LEVEL of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_tx_bpf_sel
+      type: u1
+      doc: "Value of menu item 01-02-12 TX BPF SEL of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_mod_source
+      type: u1
+      doc: "Value of menu item 01-02-13 MOD SOURCE of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 01-02-14 USB MOD GAIN of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_rptt_select
+      type: u1
+      doc: "Value of menu item 01-02-15 RPTT SELECT of MODE AM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_am_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the MODE AM menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_af_treble_gain
+      type: s1
+      doc: "Value of menu item 01-03-01 AF TREBLE GAIN of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_af_middle_tone_gain
+      type: s1
+      doc: "Value of menu item 01-03-02 AF MIDDLE TONE GAIN of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_af_bass_gain
+      type: s1
+      doc: "Value of menu item 01-03-03 AF BASS GAIN of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 01-03-04 AGC FAST DELAY of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 01-03-05 AGC MID DELAY of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 01-03-06 AGC SLOW DELAY of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_lcut_freq
+      type: u1
+      doc: "Value of menu item 01-03-07 LCUT FREQ of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_lcut_slope
+      type: u1
+      doc: "Value of menu item 01-03-08 LCUT SLOPE of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_hcut_freq
+      type: u1
+      doc: "Value of menu item 01-03-09 HCUT FREQ of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_hcut_slope
+      type: u1
+      doc: "Value of menu item 01-03-10 HCUT SLOPE of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_usb_out_level
+      type: u1
+      doc: "Value of menu item 01-03-11 USB OUT LEVEL of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_mod_source
+      type: u1
+      doc: "Value of menu item 01-03-12 MOD SOURCE of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 01-03-13 USB MOD GAIN of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_rptt_select
+      type: u1
+      doc: "Value of menu item 01-03-14 RPTT SELECT of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_rpt_shift_28mhz
+      type: u1
+      doc: "Value of menu item 01-03-16 RPT SHIFT(28MHz) of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_rpt_shift_50mhz
+      type: u2
+      doc: "Value of menu item 01-03-17 RPT SHIFT(50MHz) of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_rpt_shift_144mhz
+      type: u2
+      doc: "Value of menu item 01-03-18 RPT SHIFT(144MHz) of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_rpt_shift_430mhz
+      type: u2
+      doc: "Value of menu item 01-03-19 RPT SHIFT(430MHz) of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm2
+      type: u1
+      repeat: expr
+      repeat-expr: 3
+      doc: "Three bytes after the FM menu items (DCS RX/TX reverse, PR frequency?); the vendor program does not send them. Seen 0, 0, 13 in a radio read."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: dtmf_delay
+      type: u1
+      doc: "DTMF delay code; matched to menu item 01-03-26 by name only."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: dtmf_speed
+      type: u1
+      doc: "DTMF speed code; matched to menu item 01-03-27 by name only."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory1
+      size: 16
+      doc: "Value of menu item 01-03-28 DTMF MEMORY1 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory2
+      size: 16
+      doc: "Value of menu item 01-03-29 DTMF MEMORY2 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory3
+      size: 16
+      doc: "Value of menu item 01-03-30 DTMF MEMORY3 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory4
+      size: 16
+      doc: "Value of menu item 01-03-31 DTMF MEMORY4 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory5
+      size: 16
+      doc: "Value of menu item 01-03-32 DTMF MEMORY5 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory6
+      size: 16
+      doc: "Value of menu item 01-03-33 DTMF MEMORY6 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory7
+      size: 16
+      doc: "Value of menu item 01-03-34 DTMF MEMORY7 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory8
+      size: 16
+      doc: "Value of menu item 01-03-35 DTMF MEMORY8 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_dtmf_memory9
+      size: 16
+      doc: "Value of menu item 01-03-36 DTMF MEMORY9 of MODE FM."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: fmdtmf_9
+      size: 16
+      doc: "Tenth DTMF memory of 16 characters; matched to menu item 01-03-37 by name only, the vendor program sends only the first nine."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mode_fm_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the MODE FM menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_af_treble_gain
+      type: s1
+      doc: "Value of menu item 01-04-01 AF TREBLE GAIN of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_af_middle_tone_gain
+      type: s1
+      doc: "Value of menu item 01-04-02 AF MIDDLE TONE GAIN of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_af_bass_gain
+      type: s1
+      doc: "Value of menu item 01-04-03 AF BASS GAIN of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 01-04-04 AGC FAST DELAY of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 01-04-05 AGC MID DELAY of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 01-04-06 AGC SLOW DELAY of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_lcut_freq
+      type: u1
+      doc: "Value of menu item 01-04-07 LCUT FREQ of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_lcut_slope
+      type: u1
+      doc: "Value of menu item 01-04-08 LCUT SLOPE of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_hcut_freq
+      type: u1
+      doc: "Value of menu item 01-04-09 HCUT FREQ of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_hcut_slope
+      type: u1
+      doc: "Value of menu item 01-04-10 HCUT SLOPE of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_usb_out_level
+      type: u1
+      doc: "Value of menu item 01-04-11 USB OUT LEVEL of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_tx_bpf_sel
+      type: u1
+      doc: "Value of menu item 01-04-12 TX BPF SEL of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_mod_source
+      type: u1
+      doc: "Value of menu item 01-04-13 MOD SOURCE of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 01-04-14 USB MOD GAIN of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_rptt_select
+      type: u1
+      doc: "Value of menu item 01-04-15 RPTT SELECT of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_nar_width
+      type: u1
+      doc: "Value of menu item 01-04-16 NAR WIDTH of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_psk_tone
+      type: u1
+      doc: "Value of menu item 01-04-17 PSK TONE of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_data_shift_ssb
+      type: u2
+      doc: "Value of menu item 01-04-18 DATA SHIFT (SSB) of MODE DATA."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_data_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the MODE DATA menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_af_treble_gain
+      type: s1
+      doc: "Value of menu item 01-05-01 AF TREBLE GAIN of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_af_middle_tone_gain
+      type: s1
+      doc: "Value of menu item 01-05-02 AF MIDDLE TONE GAIN of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_af_bass_gain
+      type: s1
+      doc: "Value of menu item 01-05-03 AF BASS GAIN of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 01-05-04 AGC FAST DELAY of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 01-05-05 AGC MID DELAY of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 01-05-06 AGC SLOW DELAY of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_lcut_freq
+      type: u1
+      doc: "Value of menu item 01-05-07 LCUT FREQ of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_lcut_slope
+      type: u1
+      doc: "Value of menu item 01-05-08 LCUT SLOPE of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_hcut_freq
+      type: u1
+      doc: "Value of menu item 01-05-09 HCUT FREQ of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_hcut_slope
+      type: u1
+      doc: "Value of menu item 01-05-10 HCUT SLOPE of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_usb_out_level
+      type: u1
+      doc: "Value of menu item 01-05-11 USB OUT LEVEL of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_rptt_select
+      type: u1
+      doc: "Value of menu item 01-05-12 RPTT SELECT of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_nar_width
+      type: u1
+      doc: "Value of menu item 01-05-13 NAR WIDTH of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_mark_frequency
+      type: u1
+      doc: "Value of menu item 01-05-14 MARK FREQUENCY of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_shift_frequency
+      type: u1
+      doc: "Value of menu item 01-05-15 SHIFT FREQUENCY of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_polarity_tx
+      type: u1
+      doc: "Value of menu item 01-05-16 POLARITY-TX of MODE RTTY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_rtty_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the MODE RTTY menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: digital_digital_popup
+      type: u1
+      doc: "Value of menu item 01-06-01 DIGITAL POPUP of DIGITAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: digital_location_service
+      type: u1
+      doc: "Value of menu item 01-06-02 LOCATION SERVICE of DIGITAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: digital_standby_beep
+      type: u1
+      doc: "Value of menu item 01-06-03 STANDBY BEEP of DIGITAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_266
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: mode_digital_counter
+      type: u1
+      repeat: expr
+      repeat-expr: 1
+      doc: "Counter byte at the end of the DIGITAL menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_269
+      size: 10
+      doc: "10 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+  menu_cw:
+    doc: "Menu groups 02 (CW SETTING): mode CW and keyer items."
+    seq:
+    - id: mode_cw_af_treble_gain
+      type: s1
+      doc: "Value of menu item 02-01-01 AF TREBLE GAIN of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_af_middle_tone_gain
+      type: s1
+      doc: "Value of menu item 02-01-02 AF MIDDLE TONE GAIN of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_af_bass_gain
+      type: s1
+      doc: "Value of menu item 02-01-03 AF BASS GAIN of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 02-01-04 AGC FAST DELAY of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 02-01-05 AGC MID DELAY of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 02-01-06 AGC SLOW DELAY of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_lcut_freq
+      type: u1
+      doc: "Value of menu item 02-01-07 LCUT FREQ of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_lcut_slope
+      type: u1
+      doc: "Value of menu item 02-01-08 LCUT SLOPE of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_hcut_freq
+      type: u1
+      doc: "Value of menu item 02-01-09 HCUT FREQ of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_hcut_slope
+      type: u1
+      doc: "Value of menu item 02-01-10 HCUT SLOPE of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_usb_out_level
+      type: u1
+      doc: "Value of menu item 02-01-11 USB OUT LEVEL of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_rptt_select
+      type: u1
+      doc: "Value of menu item 02-01-12 RPTT SELECT of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_nar_width
+      type: u1
+      doc: "Value of menu item 02-01-13 NAR WIDTH of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_pc_keying
+      type: u1
+      doc: "Value of menu item 02-01-14 PC KEYING of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_cw_bk_in_type
+      type: u1
+      doc: "Value of menu item 02-01-15 CW BK-IN TYPE of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_cw_freq_display
+      type: u1
+      doc: "Value of menu item 02-01-16 CW FREQ DISPLAY of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_qsk_delay_time
+      type: u1
+      doc: "Value of menu item 02-01-17 QSK DELAY TIME of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_cw_indicator
+      type: u1
+      doc: "Value of menu item 02-01-18 CW INDICATOR of MODE CW."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mode_cw_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the MODE CW menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: keyer_keyer_type
+      type: u1
+      doc: "Value of menu item 02-02-01 KEYER TYPE of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_keyer_dot_dash
+      type: u1
+      doc: "Value of menu item 02-02-02 KEYER DOT/DASH of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_cw_weight
+      type: u1
+      doc: "Value of menu item 02-02-03 CW WEIGHT of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_number_style
+      type: u1
+      doc: "Value of menu item 02-02-04 NUMBER STYLE of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_contest_number
+      type: u2
+      doc: "Value of menu item 02-02-05 CONTEST NUMBER of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_cw_memory_1
+      type: u1
+      doc: "Value of menu item 02-02-06 CW MEMORY 1 of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_cw_memory_2
+      type: u1
+      doc: "Value of menu item 02-02-07 CW MEMORY 2 of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_cw_memory_3
+      type: u1
+      doc: "Value of menu item 02-02-08 CW MEMORY 3 of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_cw_memory_4
+      type: u1
+      doc: "Value of menu item 02-02-09 CW MEMORY 4 of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_cw_memory_5
+      type: u1
+      doc: "Value of menu item 02-02-10 CW MEMORY 5 of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: keyer_repeat_interval
+      type: u1
+      doc: "Value of menu item 02-02-11 REPEAT INTERVAL of KEYER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: cw_keyer_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the KEYER menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+  menu_operation:
+    doc: "Menu group 03 (OPERATION SETTING): general, band scan, RX-DSP, TX audio, TX general, key/dial and option items."
+    seq:
+    - id: general_beep_level
+      type: u1
+      doc: "Value of menu item 03-01-01 BEEP LEVEL of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_rf_sql_vr
+      type: u1
+      doc: "Value of menu item 03-01-02 RF/SQL VR of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_tun_lin_port_select
+      type: u1
+      doc: "Value of menu item 03-01-03 TUN/LIN PORT SELECT of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_tuner_select
+      type: u1
+      doc: "Value of menu item 03-01-04 TUNER SELECT of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_cat_1_rate
+      type: u1
+      doc: "Value of menu item 03-01-05 CAT-1 RATE of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_cat_1_time_out_timer
+      type: u1
+      doc: "Value of menu item 03-01-06 CAT-1 TIME OUT TIMER of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_cat_1_cat_3_stop_bit
+      type: u1
+      doc: "Value of menu item 03-01-07 CAT-1 CAT-3 STOP BIT of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_cat_2_rate
+      type: u1
+      doc: "Value of menu item 03-01-08 CAT-2 RATE of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_cat_2_time_out_timer
+      type: u1
+      doc: "Value of menu item 03-01-09 CAT-2 TIME OUT TIMER of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_cat_3_rate
+      type: u1
+      doc: "Value of menu item 03-01-10 CAT-3 RATE of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_cat_3_time_out_timer
+      type: u1
+      doc: "Value of menu item 03-01-11 CAT-3 TIME OUT TIMER of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_tx_time_out_timer
+      type: u1
+      doc: "Value of menu item 03-01-12 TX TIME OUT TIMER of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_ref_freq_adj
+      type: s1
+      doc: "Value of menu item 03-01-13 REF FREQ ADJ of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_charge_control
+      type: u1
+      doc: "Value of menu item 03-01-14 CHARGE CONTROL of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_sub_band_mute
+      type: u1
+      doc: "Value of menu item 03-01-15 SUB BAND MUTE of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_speaker_select
+      type: u1
+      doc: "Value of menu item 03-01-16 SPEAKER SELECT of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the GENERAL menu group; 0x0400 in factory-template files."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: band_scan_qmb_ch
+      type: u1
+      doc: "Value of menu item 03-02-01 QMB CH of BAND-SCAN."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: band_scan_band_stack
+      type: u1
+      doc: "Value of menu item 03-02-02 BAND STACK of BAND-SCAN."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: band_scan_band_edge
+      type: u1
+      doc: "Value of menu item 03-02-03 BAND EDGE of BAND-SCAN."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: band_scan_scan_resume
+      type: u1
+      doc: "Value of menu item 03-02-04 SCAN RESUME of BAND-SCAN."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_22
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: band_scan_counter
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the BAND-SCAN menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: rx_dsp_if_notch_width
+      type: u1
+      doc: "Value of menu item 03-03-01 IF NOTCH WIDTH of RX-DSP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: rx_dsp_nb_rejection
+      type: u1
+      doc: "Value of menu item 03-03-02 NB REJECTION of RX-DSP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: rx_dsp_nb_width
+      type: u1
+      doc: "Value of menu item 03-03-03 NB WIDTH of RX-DSP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: rx_dsp_apf_width
+      type: u1
+      doc: "Value of menu item 03-03-04 APF WIDTH of RX-DSP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: rx_dsp_contour_level
+      type: s1
+      doc: "Value of menu item 03-03-05 CONTOUR LEVEL of RX-DSP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: rx_dsp_contour_width
+      type: u1
+      doc: "Value of menu item 03-03-06 CONTOUR WIDTH of RX-DSP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: rxdsp_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the RX-DSP menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_amc_release_time
+      type: u1
+      doc: "Value of menu item 03-04-01 AMC RELEASE TIME of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq1_freq
+      type: u1
+      doc: "Value of menu item 03-04-02 PRMTRC EQ1 FREQ of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq1_level
+      type: s1
+      doc: "Value of menu item 03-04-03 PRMTRC EQ1 LEVEL of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq1_bwth
+      type: u1
+      doc: "Value of menu item 03-04-04 PRMTRC EQ1 BWTH of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq2_freq
+      type: u1
+      doc: "Value of menu item 03-04-05 PRMTRC EQ2 FREQ of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq2_level
+      type: s1
+      doc: "Value of menu item 03-04-06 PRMTRC EQ2 LEVEL of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq2_bwth
+      type: u1
+      doc: "Value of menu item 03-04-07 PRMTRC EQ2 BWTH of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq3_freq
+      type: u1
+      doc: "Value of menu item 03-04-08 PRMTRC EQ3 FREQ of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq3_level
+      type: s1
+      doc: "Value of menu item 03-04-09 PRMTRC EQ3 LEVEL of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_prmtrc_eq3_bwth
+      type: u1
+      doc: "Value of menu item 03-04-10 PRMTRC EQ3 BWTH of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq1_freq
+      type: u1
+      doc: "Value of menu item 03-04-11 P PRMTRC EQ1 FREQ of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq1_level
+      type: s1
+      doc: "Value of menu item 03-04-12 P PRMTRC EQ1 LEVEL of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq1_bwth
+      type: u1
+      doc: "Value of menu item 03-04-13 P PRMTRC EQ1 BWTH of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq2_freq
+      type: u1
+      doc: "Value of menu item 03-04-14 P PRMTRC EQ2 FREQ of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq2_level
+      type: s1
+      doc: "Value of menu item 03-04-15 P PRMTRC EQ2 LEVEL of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq2_bwth
+      type: u1
+      doc: "Value of menu item 03-04-16 P PRMTRC EQ2 BWTH of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq3_freq
+      type: u1
+      doc: "Value of menu item 03-04-17 P PRMTRC EQ3 FREQ of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq3_level
+      type: s1
+      doc: "Value of menu item 03-04-18 P PRMTRC EQ3 LEVEL of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_p_prmtrc_eq3_bwth
+      type: u1
+      doc: "Value of menu item 03-04-19 P PRMTRC EQ3 BWTH of TX AUDIO."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_audio_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the TX AUDIO menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_max_power_bat
+      type: u1
+      doc: "Value of menu item 03-05-01 MAX POWER (BAT) of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_qrp_mode
+      type: u1
+      doc: "Value of menu item 03-05-02 QRP MODE of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_hf_max_power
+      type: u1
+      doc: "Value of menu item 03-05-03 HF MAX POWER of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_50m_max_power
+      type: u1
+      doc: "Value of menu item 03-05-04 50M MAX POWER of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_70m_max_power
+      type: u1
+      doc: "Value of menu item 03-05-05 70M MAX POWER of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_144m_max_power
+      type: u1
+      doc: "Value of menu item 03-05-06 144M MAX POWER of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_430m_max_power
+      type: u1
+      doc: "Value of menu item 03-05-07 430M MAX POWER of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_am_hf_50_max_power
+      type: u1
+      doc: "Value of menu item 03-05-08 AM HF/50 MAX POWER of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_63
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: tx_general_am_v_u_max_power
+      type: u1
+      doc: "Value of menu item 03-05-09 AM V/U MAX POWER of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_vox_select
+      type: u1
+      doc: "Value of menu item 03-05-10 VOX SELECT of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_emergency_freq_tx
+      type: u1
+      doc: "Value of menu item 03-05-11 EMERGENCY FREQ TX of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_tx_inhibit
+      type: u1
+      doc: "Value of menu item 03-05-12 TX INHIBIT of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_meter_detector
+      type: u1
+      doc: "Value of menu item 03-05-13 METER DETECTOR of TX GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_dither
+      type: u1
+      doc: "Value of menu item 03-01-17 DITHER of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: tx_general_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the TX GENERAL menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_ssb_cw_dial_step
+      type: u1
+      doc: "Value of menu item 03-06-01 SSB/CW DIAL STEP of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_rtty_psk_dial_step
+      type: u1
+      doc: "Value of menu item 03-06-02 RTTY/PSK DIAL STEP of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_fm_dial_step
+      type: u1
+      doc: "Value of menu item 03-06-03 FM DIAL STEP of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_ch_step
+      type: u1
+      doc: "Value of menu item 03-06-04 CH STEP of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_am_ch_step
+      type: u1
+      doc: "Value of menu item 03-06-05 AM CH STEP of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_fm_ch_step
+      type: u1
+      doc: "Value of menu item 03-06-06 FM CH STEP of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_main_steps_per_rev
+      type: u1
+      doc: "Value of menu item 03-06-07 MAIN STEPS PER REV. of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_mic_p1
+      type: u1
+      doc: "Value of menu item 03-06-08 MIC P1 of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_mic_p2
+      type: u1
+      doc: "Value of menu item 03-06-09 MIC P2 of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_mic_p3
+      type: u1
+      doc: "Value of menu item 03-06-10 MIC P3 of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_mic_p4
+      type: u1
+      doc: "Value of menu item 03-06-11 MIC P4 of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_mic_up
+      type: u1
+      doc: "Value of menu item 03-06-12 MIC UP of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_mic_down
+      type: u1
+      doc: "Value of menu item 03-06-13 MIC DOWN of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: key_dial_mic_scan
+      type: u1
+      doc: "Value of menu item 03-06-14 MIC SCAN of KEY/DIAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_86
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: key_dial_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the KEY/DIAL menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: option_tuner_type_sel_ant1
+      type: u1
+      doc: "Value of menu item 03-07-01 TUNER TYPE SEL ANT1 of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_tuner_type_sel_ant2
+      type: u1
+      doc: "Value of menu item 03-07-02 TUNER TYPE SEL ANT2 of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_ant2_operation
+      type: u1
+      doc: "Value of menu item 03-07-03 ANT2 OPERATION of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_hf_max_power
+      type: u1
+      doc: "Value of menu item 03-07-05 HF MAX POWER of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_50m_max_power
+      type: u1
+      doc: "Value of menu item 03-07-06 50M MAX POWER of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_70m_max_power
+      type: u1
+      doc: "Value of menu item 03-07-07 70M MAX POWER of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_144m_max_power
+      type: u1
+      doc: "Value of menu item 03-07-08 144M MAX POWER of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_430m_max_power
+      type: u1
+      doc: "Value of menu item 03-07-09 430M MAX POWER of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_am_max_power
+      type: u1
+      doc: "Value of menu item 03-07-10 AM MAX POWER of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_98
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: option_am_v_u_max_power
+      type: u1
+      doc: "Value of menu item 03-07-11 AM V/U MAX POWER of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_gps
+      type: u1
+      doc: "Value of menu item 03-07-12 GPS of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: option_gps_pinning
+      type: u1
+      doc: "Value of menu item 03-07-13 GPS PINNING of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: bluetooth_device_list
+      type: u1
+      doc: "Byte at the position of the Bluetooth device list; the vendor program does not send it."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: option_gps_baudrate
+      type: u1
+      doc: "Value of menu item 03-07-14 GPS BAUDRATE of OPTION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: bluetooth
+      type: u1
+      doc: "Bluetooth on/off; matched to menu item 11-01-01 by name only."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: bluetooth_audio
+      type: u1
+      doc: "Bluetooth audio mode; matched to menu item 11-01-04 by name only."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: option_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the OPTION menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+  menu_display:
+    doc: "Menu group 04 (DISPLAY SETTING): display, unit, scope and VFO colour items."
+    seq:
+    - id: display_my_call
+      size: 10
+      doc: "Value of menu item 04-01-01 MY CALL of DISPLAY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: my_call_sign_10_11
+      size: 2
+      doc: "The two bytes after the ten characters of MY CALL; the vendor program does not send them."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: display_my_call_time
+      type: u1
+      doc: "Value of menu item 04-01-02 MY CALL TIME of DISPLAY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: display_pop_up_time
+      type: u1
+      doc: "Value of menu item 04-01-03 POP-UP TIME of DISPLAY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: display_screen_saver
+      type: u1
+      doc: "Value of menu item 04-01-04 SCREEN SAVER of DISPLAY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: display_screen_saver_bat
+      type: u1
+      doc: "Value of menu item 04-01-05 SCREEN SAVER(BAT) of DISPLAY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: display_saver_type
+      type: u1
+      doc: "Value of menu item 04-01-06 SAVER TYPE of DISPLAY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: display_auto_power_off
+      type: u1
+      doc: "Value of menu item 04-01-07 AUTO POWER OFF of DISPLAY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: display_led_dimmer
+      type: u1
+      doc: "Value of menu item 04-01-08 LED DIMMER of DISPLAY."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: display_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the DISPLAY menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unit_position_unit
+      type: u1
+      doc: "Value of menu item 04-02-01 POSITION UNIT of UNIT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unit_distance_unit
+      type: u1
+      doc: "Value of menu item 04-02-02 DISTANCE UNIT of UNIT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unit_speed_unit
+      type: u1
+      doc: "Value of menu item 04-02-03 SPEED UNIT of UNIT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unit_altitude_unit
+      type: u1
+      doc: "Value of menu item 04-02-04 ALTITUDE UNIT of UNIT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unit_temp_unit
+      type: u1
+      doc: "Value of menu item 04-02-05 TEMP UNIT of UNIT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unit_rain_unit
+      type: u1
+      doc: "Value of menu item 04-02-06 RAIN UNIT of UNIT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unit_wind_unit
+      type: u1
+      doc: "Value of menu item 04-02-07 WIND UNIT of UNIT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unit_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the UNIT menu group; it changed in a radio session without a menu change."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: scope_rbw
+      type: u1
+      doc: "Value of menu item 04-03-01 RBW of SCOPE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: scope_scope_ctr
+      type: u1
+      doc: "Value of menu item 04-03-02 SCOPE CTR of SCOPE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: scope_2d_disp_sensitivity
+      type: u1
+      doc: "Value of menu item 04-03-03 2D DISP SENSITIVITY of SCOPE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: scope_3dss_disp_sensitivity
+      type: u1
+      doc: "Value of menu item 04-03-04 3DSS DISP SENSITIVITY of SCOPE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: scope_average
+      type: u1
+      doc: "Value of menu item 04-03-05 AVERAGE of SCOPE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: scope_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the SCOPE menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: vfo_ind_color_vmi_color_vfo
+      type: u1
+      doc: "Value of menu item 04-04-01 VMI COLOR VFO of VFO IND COLOR."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_38
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: vfo_ind_color_vmi_color_memory
+      type: u1
+      doc: "Value of menu item 04-04-02 VMI COLOR MEMORY of VFO IND COLOR."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: vfo_ind_color_vmi_color_clar
+      type: u1
+      doc: "Value of menu item 04-04-03 VMI COLOR CLAR of VFO IND COLOR."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: vfo_color_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the VFO IND COLOR menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+  menu_extention:
+    doc: "Menu group 05 (EXTENSION SETTING): time zone, GPS time set, my position and its display strings."
+    seq:
+    - id: date_time_my_position_time_zone
+      type: u1
+      doc: "Value of menu item 05-01-01 TIME ZONE of DATE&TIME / MY POSITION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: date_time_my_position_gps_time_set
+      type: u1
+      doc: "Value of menu item 05-01-07 GPS TIME SET of DATE&TIME / MY POSITION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: date_time_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter of the DATE&TIME menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: date_time_my_position_my_position
+      type: u1
+      doc: "Value of menu item 05-01-08 MY POSITION of DATE&TIME / MY POSITION."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: position_latitude_text
+      size: 17
+      doc: "MY POSITION latitude as the display string with degree sign and punctuation, 17 bytes."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: position_longitude_text
+      size: 17
+      doc: "MY POSITION longitude as the display string with degree sign and punctuation, 17 bytes."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: unknown_39
+      size: 10
+      doc: "10 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+  menu_aprs:
+    doc: "Menu group 06 (APRS SETTING): general, message template, symbol and digipeater path items."
+    seq:
+    - id: general_modem_select
+      type: u1
+      doc: "Value of menu item 06-01-01 MODEM SELECT of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_modem_type
+      type: u1
+      doc: "Value of menu item 06-01-02 MODEM TYPE of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_aprs_af_mute
+      type: u1
+      doc: "Value of menu item 06-01-03 APRS AF MUTE of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: general_aprs_tx_delay
+      type: u1
+      doc: "Value of menu item 06-01-04 APRS TX DELAY of GENERAL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: aprs_call_sign
+      size: 6
+      doc: "APRS call sign, six characters; with the SSID byte it forms menu item 06-01-05."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: aprsssid
+      type: u1
+      doc: "APRS SSID byte; with the call sign it forms menu item 06-01-05."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: unknown_11
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: aprs_text_blank3750
+      size: 64
+      doc: "64-byte text-like area between the APRS call sign and the destination; the vendor program names it blank and does not send it."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_77
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: aprs_radio_id
+      size: 6
+      doc: "Fixed APRS destination text of six characters; matched to menu item 06-01-09 by name only."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_85
+      size: 3
+      doc: "3 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: msg_template_message_text1
+      size: 16
+      doc: "Value of menu item 06-02-01 MESSAGE TEXT1 of MSG TEMPLATE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_template_message_text2
+      size: 16
+      doc: "Value of menu item 06-02-02 MESSAGE TEXT2 of MSG TEMPLATE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_template_message_text3
+      size: 16
+      doc: "Value of menu item 06-02-03 MESSAGE TEXT3 of MSG TEMPLATE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_template_message_text4
+      size: 16
+      doc: "Value of menu item 06-02-04 MESSAGE TEXT4 of MSG TEMPLATE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_template_message_text5
+      size: 16
+      doc: "Value of menu item 06-02-05 MESSAGE TEXT5 of MSG TEMPLATE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_template_message_text6
+      size: 16
+      doc: "Value of menu item 06-02-06 MESSAGE TEXT6 of MSG TEMPLATE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_template_message_text7
+      size: 16
+      doc: "Value of menu item 06-02-07 MESSAGE TEXT7 of MSG TEMPLATE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_template_message_text8
+      size: 16
+      doc: "Value of menu item 06-02-08 MESSAGE TEXT8 of MSG TEMPLATE."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: message_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the MSG TEMPLATE menu group; it changed in a radio session without a menu change."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: my_symbol_my_symbol
+      type: u1
+      doc: "Value of menu item 06-03-01 MY SYMBOL of MY SYMBOL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: my_symbol_icon1
+      size: 2
+      doc: "Value of menu item 06-03-02 ICON1 of MY SYMBOL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: my_symbol_icon2
+      size: 2
+      doc: "Value of menu item 06-03-03 ICON2 of MY SYMBOL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: my_symbol_icon3
+      size: 2
+      doc: "Value of menu item 06-03-04 ICON3 of MY SYMBOL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: my_symbol_user
+      size: 2
+      doc: "Value of menu item 06-03-05 USER of MY SYMBOL."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_227
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: digi_path_path_select
+      type: u1
+      doc: "Value of menu item 06-04-01 PATH SELECT of DIGI PATH."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: digipeater_list
+      size: 7
+      repeat: expr
+      repeat-expr: 26
+      doc: "Digipeater path list of 26 texts of seven characters; the vendor program does not send it."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: unknown_412
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+  menu_aprs_bcn:
+    doc: "Menu group 07 (APRS BEACON): beacon, auto beacon, smart beaconing and beacon text items."
+    seq:
+    - id: beacon_set_beacon_type
+      type: u1
+      doc: "Value of menu item 07-01-01 BEACON TYPE of BEACON SET.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_set_info_ambiguity
+      type: u1
+      doc: "Value of menu item 07-01-02 INFO AMBIGUITY of BEACON SET.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_set_info_speed_course
+      type: u1
+      doc: "Value of menu item 07-01-03 INFO SPEED/COURSE of BEACON SET.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_set_info_altitude
+      type: u1
+      doc: "Value of menu item 07-01-04 INFO ALTITUDE of BEACON SET.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_set_position_comment
+      type: u1
+      doc: "Value of menu item 07-01-05 POSITION COMMENT of BEACON SET.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_setting_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the BEACON SET. menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: auto_beacon_interval_time
+      type: u1
+      doc: "Value of menu item 07-02-01 INTERVAL TIME of AUTO BEACON."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: auto_beacon_proportional
+      type: u1
+      doc: "Value of menu item 07-02-02 PROPORTIONAL of AUTO BEACON."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: auto_beacon_decay
+      type: u1
+      doc: "Value of menu item 07-02-03 DECAY of AUTO BEACON."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: auto_beacon_auto_low_speed
+      type: u1
+      doc: "Value of menu item 07-02-04 AUTO LOW SPEED of AUTO BEACON."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: auto_beacon_beacon_delay
+      type: u1
+      doc: "Value of menu item 07-02-05 BEACON DELAY of AUTO BEACON."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: auto_beacon_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the AUTO BEACON menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: smartbeac_smart_low_speed
+      type: u1
+      doc: "Value of menu item 07-03-01 SMART LOW SPEED of SmartBeac.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: smartbeac_smart_high_speed
+      type: u1
+      doc: "Value of menu item 07-03-02 SMART HIGH SPEED of SmartBeac.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: smartbeac_smart_slow_rate
+      type: u1
+      doc: "Value of menu item 07-03-03 SMART SLOW RATE of SmartBeac.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: smartbeac_smart_fast_rate
+      type: u1
+      doc: "Value of menu item 07-03-04 SMART FAST RATE of SmartBeac.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: smartbeac_smart_turn_angle
+      type: u1
+      doc: "Value of menu item 07-03-05 SMART TURN ANGLE of SmartBeac.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: smartbeac_smart_turn_slope
+      type: u1
+      doc: "Value of menu item 07-03-06 SMART TURN SLOPE of SmartBeac.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: smartbeac_smart_turn_time
+      type: u1
+      doc: "Value of menu item 07-03-07 SMART TURN TIME of SmartBeac.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: smart_beacon_profiles23
+      type: u1
+      repeat: expr
+      repeat-expr: 14
+      doc: "Fourteen bytes that look like the second and third smart beaconing profile; not sent by the vendor program."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: smart_beacon_counters
+      type: u1
+      repeat: expr
+      repeat-expr: 2
+      doc: "Two-byte counter at the end of the SmartBeac. menu group; kept by the radio, not interpreted."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: beacon_text_status_text_select
+      type: u1
+      doc: "Value of menu item 07-04-01 STATUS TEXT SELECT of BEACON TEXT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_text_tx_rate
+      type: u1
+      doc: "Value of menu item 07-04-02 TX RATE of BEACON TEXT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_text_beacon_frequency
+      type: u1
+      doc: "Value of menu item 07-04-03 BEACON FREQUENCY of BEACON TEXT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_text_status_text1
+      size: 60
+      doc: "Value of menu item 07-04-04 STATUS TEXT1 of BEACON TEXT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_text_status_text2
+      size: 60
+      doc: "Value of menu item 07-04-05 STATUS TEXT2 of BEACON TEXT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_text_status_text3
+      size: 60
+      doc: "Value of menu item 07-04-06 STATUS TEXT3 of BEACON TEXT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_text_status_text4
+      size: 60
+      doc: "Value of menu item 07-04-07 STATUS TEXT4 of BEACON TEXT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: beacon_text_status_text5
+      size: 60
+      doc: "Value of menu item 07-04-08 STATUS TEXT5 of BEACON TEXT."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_340
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+  menu_aprs_fil:
+    doc: "Menu group 08 (APRS FILTER): station list, popup, ringer and message group items."
+    seq:
+    - id: unknown_0
+      size: 14
+      doc: "14 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: station_list_mic_e
+      type: u1
+      doc: "Value of menu item 08-02-01 Mic-E of STATION LIST."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: station_list_position
+      type: u1
+      doc: "Value of menu item 08-02-02 POSITION of STATION LIST."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: station_list_weather
+      type: u1
+      doc: "Value of menu item 08-02-03 WEATHER of STATION LIST."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: station_list_object
+      type: u1
+      doc: "Value of menu item 08-02-04 OBJECT of STATION LIST."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: station_list_item
+      type: u1
+      doc: "Value of menu item 08-02-05 ITEM of STATION LIST."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: station_list_status
+      type: u1
+      doc: "Value of menu item 08-02-06 STATUS of STATION LIST."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: station_list_other
+      type: u1
+      doc: "Value of menu item 08-02-07 OTHER of STATION LIST."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: station_list_altnet
+      type: u1
+      doc: "Value of menu item 08-02-08 ALTNET of STATION LIST."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_22
+      size: 4
+      doc: "4 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: popup_beacon
+      type: u1
+      doc: "Value of menu item 08-03-01 BEACON of POPUP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: popup_message
+      type: u1
+      doc: "Value of menu item 08-03-02 MESSAGE of POPUP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: popup_my_packet
+      type: u1
+      doc: "Value of menu item 08-03-03 MY PACKET of POPUP."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_29
+      size: 12
+      doc: "12 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: ringer_tx_beacon
+      type: u1
+      doc: "Value of menu item 08-04-01 TX BEACON of RINGER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: ringer_rx_beacon
+      type: u1
+      doc: "Value of menu item 08-04-02 RX BEACON of RINGER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: ringer_tx_message
+      type: u1
+      doc: "Value of menu item 08-04-03 TX MESSAGE of RINGER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: ringer_rx_message
+      type: u1
+      doc: "Value of menu item 08-04-04 RX MESSAGE of RINGER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_45
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: ringer_my_packet
+      type: u1
+      doc: "Value of menu item 08-04-07 MY PACKET of RINGER."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_48
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: aprs_filter_call_list
+      size: 7
+      repeat: expr
+      repeat-expr: 8
+      doc: "Eight call sign texts of seven characters in the APRS filter area; not sent by the vendor program."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: unknown_106
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: msg_fil_message_group1
+      size: 9
+      doc: "Value of menu item 08-06-01 MESSAGE GROUP1 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_fil_message_group2
+      size: 9
+      doc: "Value of menu item 08-06-02 MESSAGE GROUP2 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_fil_message_group3
+      size: 9
+      doc: "Value of menu item 08-06-03 MESSAGE GROUP3 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_fil_message_group4
+      size: 9
+      doc: "Value of menu item 08-06-04 MESSAGE GROUP4 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_fil_message_group5
+      size: 9
+      doc: "Value of menu item 08-06-05 MESSAGE GROUP5 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_fil_message_group6
+      size: 9
+      doc: "Value of menu item 08-06-06 MESSAGE GROUP6 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_fil_bulletin_1
+      size: 9
+      doc: "Value of menu item 08-06-07 BULLETIN 1 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_fil_bulletin_2
+      size: 9
+      doc: "Value of menu item 08-06-08 BULLETIN 2 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: msg_fil_bulletin_3
+      size: 9
+      doc: "Value of menu item 08-06-09 BULLETIN 3 of MSG FIL.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_189
+      size: 10
+      doc: "10 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
   preset:
-    doc: "Five presets of 29 bytes (12-byte name, 15 setting bytes, 2 spare bytes) and one trailing byte."
+    doc: "Five presets of 29 bytes (12-byte name and 15 setting bytes, all menu items, plus 2 spare bytes) and one trailing byte."
     seq:
     - id: preset0_name
       size: 12
-      doc: "Name of preset 1 as text; shown with the menu settings in a later slice."
-      -evidence: E
+      doc: "Value of menu item 09-01-01 PRESET NAME of PRESET1."
+      -evidence: C
       -source: [vendor-program, vendor-file]
-    - id: preset0_data
-      size: 15
-      doc: "Fifteen setting bytes of preset 1 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
-      -evidence: E
+    - id: preset0_cat_1_rate
+      type: u1
+      doc: "Value of menu item 09-01-02 CAT-1 RATE of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_cat_1_time_out_timer
+      type: u1
+      doc: "Value of menu item 09-01-03 CAT-1 TIME OUT TIMER of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_cat_1_cat_3_stop_bit
+      type: u1
+      doc: "Value of menu item 09-01-04 CAT-1 CAT-3 STOP BIT of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 09-01-05 AGC FAST DELAY of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 09-01-06 AGC MID DELAY of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 09-01-07 AGC SLOW DELAY of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_lcut_freq
+      type: u1
+      doc: "Value of menu item 09-01-08 LCUT FREQ of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_lcut_slope
+      type: u1
+      doc: "Value of menu item 09-01-09 LCUT SLOPE of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_hcut_freq
+      type: u1
+      doc: "Value of menu item 09-01-10 HCUT FREQ of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_hcut_slope
+      type: u1
+      doc: "Value of menu item 09-01-11 HCUT SLOPE of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_usb_out_level
+      type: u1
+      doc: "Value of menu item 09-01-12 USB OUT LEVEL of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_tx_bpf_sel
+      type: u1
+      doc: "Value of menu item 09-01-13 TX BPF SEL of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_mod_source
+      type: u1
+      doc: "Value of menu item 09-01-14 MOD SOURCE of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 09-01-15 USB MOD GAIN of PRESET1."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset0_rptt_select
+      type: u1
+      doc: "Value of menu item 09-01-16 RPTT SELECT of PRESET1."
+      -evidence: C
       -source: [vendor-program, vendor-file]
     - id: preset0_spare
       type: u1
@@ -290,13 +2285,83 @@ types:
       -source: [vendor-program, vendor-file]
     - id: preset1_name
       size: 12
-      doc: "Name of preset 2 as text; shown with the menu settings in a later slice."
-      -evidence: E
+      doc: "Value of menu item 09-02-01 PRESET NAME of PRESET2."
+      -evidence: C
       -source: [vendor-program, vendor-file]
-    - id: preset1_data
-      size: 15
-      doc: "Fifteen setting bytes of preset 2 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
-      -evidence: E
+    - id: preset1_cat_1_rate
+      type: u1
+      doc: "Value of menu item 09-02-02 CAT-1 RATE of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_cat_1_time_out_timer
+      type: u1
+      doc: "Value of menu item 09-02-03 CAT-1 TIME OUT TIMER of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_cat_1_cat_3_stop_bit
+      type: u1
+      doc: "Value of menu item 09-02-04 CAT-1 CAT-3 STOP BIT of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 09-02-05 AGC FAST DELAY of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 09-02-06 AGC MID DELAY of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 09-02-07 AGC SLOW DELAY of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_lcut_freq
+      type: u1
+      doc: "Value of menu item 09-02-08 LCUT FREQ of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_lcut_slope
+      type: u1
+      doc: "Value of menu item 09-02-09 LCUT SLOPE of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_hcut_freq
+      type: u1
+      doc: "Value of menu item 09-02-10 HCUT FREQ of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_hcut_slope
+      type: u1
+      doc: "Value of menu item 09-02-11 HCUT SLOPE of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_usb_out_level
+      type: u1
+      doc: "Value of menu item 09-02-12 USB OUT LEVEL of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_tx_bpf_sel
+      type: u1
+      doc: "Value of menu item 09-02-13 TX BPF SEL of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_mod_source
+      type: u1
+      doc: "Value of menu item 09-02-14 MOD SOURCE of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 09-02-15 USB MOD GAIN of PRESET2."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset1_rptt_select
+      type: u1
+      doc: "Value of menu item 09-02-16 RPTT SELECT of PRESET2."
+      -evidence: C
       -source: [vendor-program, vendor-file]
     - id: preset1_spare
       type: u1
@@ -307,13 +2372,83 @@ types:
       -source: [vendor-program, vendor-file]
     - id: preset2_name
       size: 12
-      doc: "Name of preset 3 as text; shown with the menu settings in a later slice."
-      -evidence: E
+      doc: "Value of menu item 09-03-01 PRESET NAME of PRESET3."
+      -evidence: C
       -source: [vendor-program, vendor-file]
-    - id: preset2_data
-      size: 15
-      doc: "Fifteen setting bytes of preset 3 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
-      -evidence: E
+    - id: preset2_cat_1_rate
+      type: u1
+      doc: "Value of menu item 09-03-02 CAT-1 RATE of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_cat_1_time_out_timer
+      type: u1
+      doc: "Value of menu item 09-03-03 CAT-1 TIME OUT TIMER of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_cat_1_cat_3_stop_bit
+      type: u1
+      doc: "Value of menu item 09-03-04 CAT-1 CAT-3 STOP BIT of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 09-03-05 AGC FAST DELAY of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 09-03-06 AGC MID DELAY of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 09-03-07 AGC SLOW DELAY of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_lcut_freq
+      type: u1
+      doc: "Value of menu item 09-03-08 LCUT FREQ of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_lcut_slope
+      type: u1
+      doc: "Value of menu item 09-03-09 LCUT SLOPE of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_hcut_freq
+      type: u1
+      doc: "Value of menu item 09-03-10 HCUT FREQ of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_hcut_slope
+      type: u1
+      doc: "Value of menu item 09-03-11 HCUT SLOPE of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_usb_out_level
+      type: u1
+      doc: "Value of menu item 09-03-12 USB OUT LEVEL of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_tx_bpf_sel
+      type: u1
+      doc: "Value of menu item 09-03-13 TX BPF SEL of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_mod_source
+      type: u1
+      doc: "Value of menu item 09-03-14 MOD SOURCE of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 09-03-15 USB MOD GAIN of PRESET3."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset2_rptt_select
+      type: u1
+      doc: "Value of menu item 09-03-16 RPTT SELECT of PRESET3."
+      -evidence: C
       -source: [vendor-program, vendor-file]
     - id: preset2_spare
       type: u1
@@ -324,13 +2459,83 @@ types:
       -source: [vendor-program, vendor-file]
     - id: preset3_name
       size: 12
-      doc: "Name of preset 4 as text; shown with the menu settings in a later slice."
-      -evidence: E
+      doc: "Value of menu item 09-04-01 PRESET NAME of PRESET4."
+      -evidence: C
       -source: [vendor-program, vendor-file]
-    - id: preset3_data
-      size: 15
-      doc: "Fifteen setting bytes of preset 4 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
-      -evidence: E
+    - id: preset3_cat_1_rate
+      type: u1
+      doc: "Value of menu item 09-04-02 CAT-1 RATE of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_cat_1_time_out_timer
+      type: u1
+      doc: "Value of menu item 09-04-03 CAT-1 TIME OUT TIMER of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_cat_1_cat_3_stop_bit
+      type: u1
+      doc: "Value of menu item 09-04-04 CAT-1 CAT-3 STOP BIT of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 09-04-05 AGC FAST DELAY of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 09-04-06 AGC MID DELAY of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 09-04-07 AGC SLOW DELAY of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_lcut_freq
+      type: u1
+      doc: "Value of menu item 09-04-08 LCUT FREQ of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_lcut_slope
+      type: u1
+      doc: "Value of menu item 09-04-09 LCUT SLOPE of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_hcut_freq
+      type: u1
+      doc: "Value of menu item 09-04-10 HCUT FREQ of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_hcut_slope
+      type: u1
+      doc: "Value of menu item 09-04-11 HCUT SLOPE of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_usb_out_level
+      type: u1
+      doc: "Value of menu item 09-04-12 USB OUT LEVEL of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_tx_bpf_sel
+      type: u1
+      doc: "Value of menu item 09-04-13 TX BPF SEL of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_mod_source
+      type: u1
+      doc: "Value of menu item 09-04-14 MOD SOURCE of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 09-04-15 USB MOD GAIN of PRESET4."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset3_rptt_select
+      type: u1
+      doc: "Value of menu item 09-04-16 RPTT SELECT of PRESET4."
+      -evidence: C
       -source: [vendor-program, vendor-file]
     - id: preset3_spare
       type: u1
@@ -341,13 +2546,83 @@ types:
       -source: [vendor-program, vendor-file]
     - id: preset4_name
       size: 12
-      doc: "Name of preset 5 as text; shown with the menu settings in a later slice."
-      -evidence: E
+      doc: "Value of menu item 09-05-01 PRESET NAME of PRESET5."
+      -evidence: C
       -source: [vendor-program, vendor-file]
-    - id: preset4_data
-      size: 15
-      doc: "Fifteen setting bytes of preset 5 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
-      -evidence: E
+    - id: preset4_cat_1_rate
+      type: u1
+      doc: "Value of menu item 09-05-02 CAT-1 RATE of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_cat_1_time_out_timer
+      type: u1
+      doc: "Value of menu item 09-05-03 CAT-1 TIME OUT TIMER of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_cat_1_cat_3_stop_bit
+      type: u1
+      doc: "Value of menu item 09-05-04 CAT-1 CAT-3 STOP BIT of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_agc_fast_delay
+      type: u1
+      doc: "Value of menu item 09-05-05 AGC FAST DELAY of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_agc_mid_delay
+      type: u1
+      doc: "Value of menu item 09-05-06 AGC MID DELAY of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_agc_slow_delay
+      type: u1
+      doc: "Value of menu item 09-05-07 AGC SLOW DELAY of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_lcut_freq
+      type: u1
+      doc: "Value of menu item 09-05-08 LCUT FREQ of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_lcut_slope
+      type: u1
+      doc: "Value of menu item 09-05-09 LCUT SLOPE of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_hcut_freq
+      type: u1
+      doc: "Value of menu item 09-05-10 HCUT FREQ of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_hcut_slope
+      type: u1
+      doc: "Value of menu item 09-05-11 HCUT SLOPE of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_usb_out_level
+      type: u1
+      doc: "Value of menu item 09-05-12 USB OUT LEVEL of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_tx_bpf_sel
+      type: u1
+      doc: "Value of menu item 09-05-13 TX BPF SEL of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_mod_source
+      type: u1
+      doc: "Value of menu item 09-05-14 MOD SOURCE of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_usb_mod_gain
+      type: u1
+      doc: "Value of menu item 09-05-15 USB MOD GAIN of PRESET5."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: preset4_rptt_select
+      type: u1
+      doc: "Value of menu item 09-05-16 RPTT SELECT of PRESET5."
+      -evidence: C
       -source: [vendor-program, vendor-file]
     - id: preset4_spare
       type: u1
@@ -359,6 +2634,288 @@ types:
     - id: end_byte
       type: u1
       doc: "Single byte after the five presets; zero in every file seen."
+      -evidence: E
+      -source: [vendor-file]
+  function:
+    doc: "Scope, microphone, VOX, transmit power, keyer and page settings; some are sent with their own CAT commands."
+    seq:
+    - id: d_level
+      type: u1
+      repeat: expr
+      repeat-expr: 36
+      doc: "36 bytes, 50 in factory-template files and 72 to 108 in a radio read; probably the scope level per band and mode."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: d_peak
+      type: u1
+      doc: "Stored value of the scope peak setting that RT sends with the SS command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: d_marker
+      type: u1
+      doc: "Stored value of the scope marker setting that RT sends with the SS command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: d_scope_color
+      type: u1
+      doc: "Stored value of the scope color setting that RT sends with the SS command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: d_frequency_color
+      type: u1
+      doc: "Frequency display colour, matched by name only."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: d_contrast
+      type: u1
+      doc: "Stored value of the lcd contrast setting that RT sends with the DA command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: dimmer
+      type: u1
+      doc: "Stored value of the lcd dimmer setting that RT sends with the DA command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: scope_display
+      type: u1
+      doc: "Scope display setting named by the vendor program; it changed in a radio session without a write."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: d_mode
+      type: u1
+      doc: "Stored value of the scope mode setting that RT sends with the SS command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_44
+      size: 2
+      doc: "2 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: multi_scope
+      type: u1
+      doc: "Multi-scope setting named by the vendor program."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_47
+      size: 5
+      doc: "5 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: scope_span
+      type: u1
+      repeat: expr
+      repeat-expr: 17
+      doc: "Seventeen span codes; the vendor program sends only the first with SS05, the current band span is presumably another slot."
+      -evidence: E
+      -source: [vendor-program, vendor-file]
+    - id: scope_span_b
+      type: u1
+      repeat: expr
+      repeat-expr: 18
+      doc: "Eighteen span codes that equal the factory table in the radio read."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: scope_speed
+      type: u1
+      doc: "Stored value of the scope speed setting that RT sends with the SS command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: vox_enable
+      type: u1
+      doc: "Stored value of the vox setting that RT sends with the VX command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: mic_gain_ssb
+      type: u1
+      doc: "Microphone gain for SSB; named by the vendor program, not sent."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mic_gain_data
+      type: u1
+      doc: "Microphone gain for DATA; named by the vendor program, not sent."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mic_gain_am
+      type: u1
+      doc: "Microphone gain for AM; named by the vendor program, not sent."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mic_gain_vhfuhf
+      type: u1
+      doc: "Microphone gain for VHF and UHF; named by the vendor program, not sent."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: mic_equalizer_enable
+      type: u1
+      doc: "Stored value of the parametric mic equalizer setting that RT sends with the PR command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: proc_level
+      type: u1
+      doc: "Stored value of the processor level setting that RT sends with the PL command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: amc_level
+      type: u1
+      doc: "Stored value of the amc output level setting that RT sends with the AO command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: vox_gain
+      type: u1
+      doc: "Stored value of the vox gain setting that RT sends with the VG command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: vox_delay
+      type: u1
+      doc: "Stored value of the vox delay setting that RT sends with the VD command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_98
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: tx_power_hf
+      type: u1
+      doc: "Transmit power for HF; mirrors a MAX POWER menu row."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_power6_m
+      type: u1
+      doc: "Transmit power for 50 MHz; mirrors a MAX POWER menu row."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_101
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: tx_power_vhf
+      type: u1
+      doc: "Transmit power for 144 MHz; mirrors a MAX POWER menu row."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_power_uhf
+      type: u1
+      doc: "Transmit power for 430 MHz; mirrors a MAX POWER menu row."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_power_amhf
+      type: u1
+      doc: "Transmit power for AM on HF and 50 MHz; mirrors a MAX POWER menu row."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_105
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: tx_power_am
+      type: u1
+      doc: "Transmit power for AM on VHF and UHF; mirrors a MAX POWER menu row."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_power_hf_optima
+      type: u1
+      doc: "Transmit power for HF in the second power profile."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_power6_m_optima
+      type: u1
+      doc: "Transmit power for 50 MHz in the second power profile."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_109
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: tx_power_vhf_optima
+      type: u1
+      doc: "Transmit power for 144 MHz in the second power profile."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_power_uhf_optima
+      type: u1
+      doc: "Transmit power for 430 MHz in the second power profile."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: tx_power_amhf_optima
+      type: u1
+      doc: "Transmit power for AM on HF and 50 MHz in the second power profile."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_113
+      size: 1
+      doc: "1 byte of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: tx_power_am_optima
+      type: u1
+      doc: "Transmit power for AM on VHF and UHF in the second power profile."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: moni_level
+      type: u1
+      doc: "Monitor level named by the vendor program, not sent."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: unknown_116
+      size: 5
+      doc: "5 bytes of the block that the vendor program does not name; the content varies between radio reads."
+      -evidence: E
+      -source: [vendor-file]
+    - id: keyer_on
+      type: u1
+      doc: "Stored value of the keyer setting that RT sends with the KR command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: cw_speed
+      type: u1
+      doc: "Stored value of the key speed setting that RT sends with the KS command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: cw_pitch
+      type: u1
+      doc: "Stored value of the key pitch setting that RT sends with the KP command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: break_in_delay
+      type: u1
+      doc: "Stored value of the break-in delay setting that RT sends with the SD command."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: vhf_amp
+      type: u1
+      doc: "VHF amplifier setting named by the vendor program, not sent."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: uhf_amp
+      type: u1
+      doc: "UHF amplifier setting named by the vendor program, not sent."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: page_ssb
+      type: u1
+      doc: "Page selector named by the vendor program; it changed between radio reads."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+    - id: page_pointer1
+      type: u1
+      doc: "Page pointer named by the vendor program; it changes when the owner moves through the menu."
+      -evidence: "?"
+      -source: [vendor-program, vendor-file]
+  add:
+    doc: "Additional settings; the first byte is the APRS emergency beacon item."
+    seq:
+    - id: beacon_set_emergency_beacon
+      type: u1
+      doc: "Value of menu item 07-01-06 EMERGENCY BEACON of BEACON SET.."
+      -evidence: C
+      -source: [vendor-program, vendor-file]
+    - id: unknown_1
+      size: 127
+      doc: "127 bytes of the block that the vendor program does not name; the content varies between radio reads."
       -evidence: E
       -source: [vendor-file]
   top:

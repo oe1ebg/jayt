@@ -9,7 +9,7 @@
     },
     "source": {
       "description": "Generic kind of evidence. Never a path, file name, batch/probe identifier or repository name.",
-      "enum": ["cat-manual", "vendor-file", "vendor-program", "radio", "capture"]
+      "enum": ["cat-manual", "operating-manual", "vendor-file", "vendor-program", "radio", "capture"]
     },
     "marked": {
       "description": "Every dictionary object carries an evidence mark and at least one generic source.",

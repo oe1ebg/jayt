@@ -49,7 +49,7 @@ docs/            human-written docs: ARCHITECTURE.md, SAFETY.md, RELEASING.md, a
 ### Spec first, code second
 
 - Every byte layout, enum, unit, menu item, protocol command and sequence is defined **once**, in `spec/`. Code loads or embeds the spec (`include_str!`, generated TypeScript types, PyO3 re-export); it never carries a second copy of a table.
-- Evidence marks on every spec statement: **[C]** confirmed (byte-exact check or vendor-program behaviour reproduced), **[E]** empirical (seen in files or on the radio, not proven complete), **[?]** guess. Promote only with evidence. The `source` of a mark is one of the generic kinds listed in `spec/README.md` (`cat-manual`, `vendor-file`, `vendor-program`, `radio`, `capture`); it is never a path, a file name, a batch or probe identifier, or the name of another repository.
+- Evidence marks on every spec statement: **[C]** confirmed (byte-exact check or vendor-program behaviour reproduced), **[E]** empirical (seen in files or on the radio, not proven complete), **[?]** guess. Promote only with evidence. The `source` of a mark is one of the generic kinds listed in `spec/README.md` (`cat-manual`, `operating-manual`, `vendor-file`, `vendor-program`, `radio`, `capture`); it is never a path, a file name, a batch or probe identifier, or the name of another repository.
 - Every byte is accounted for: a file is a gap-free tiling of regions of kind `structure`, `decoded`, `unused`, `zero` or `unknown`. Unknown ranges are listed in `spec/dictionary/undecoded.json` and preserved as `unknown_hex` in exports. Never drop bytes when adding a decoder.
 - Lossless: `parse -> build` and `export(lossless) -> import -> build` are byte-identical for every fixture and every real file the owner tests with.
 

@@ -5,7 +5,7 @@
 
 Standard library only; the generator itself does no network access. Output is deterministic (no
 timestamps, sorted iteration), uses only relative links and works from file://. Pages: index.html,
-enums.html, formats/<format>.html, assets/style.css, assets/site.js, and assets/mermaid.min.js when
+enums.html, formats/<format>.html, menu/<radio>.html, assets/style.css, assets/site.js, and assets/mermaid.min.js when
 --mermaid names the pinned copy fetched by tools/fetch_build_deps.py (`just docs` and CI do that). Byte
 maps and packet diagrams are inline SVG drawn here; record diagrams are also emitted as Mermaid
 `packet-beta` source, rendered in the browser when Mermaid is included.
@@ -39,6 +39,7 @@ EVIDENCE_DOC = {
 }
 SOURCE_DOC = {
     'cat-manual': 'CAT manual',
+    'operating-manual': 'operating manual',
     'vendor-file': 'vendor file',
     'vendor-program': 'vendor program',
     'radio': 'radio',
@@ -46,6 +47,13 @@ SOURCE_DOC = {
 }
 MAX_GRID_BYTES = 128  # records up to this size get the bit grid; larger ones the byte strip
 MAX_MERMAID_BYTES = 128
+MENU_SECTIONS = [  # (key in the menu file, heading, how the section is introduced)
+    ('items', 'Menu items', 'rows of the manual\'s menu list'),
+    ('vendor_items', 'Vendor-only items', 'sent by a vendor program, not in the manual'),
+    ('function_items', 'Function items', 'settings with their own CAT command (no EX item), keyed by the command'),
+    ('other_items', 'Other stored values', 'stored in the same block, no menu item'),
+]
+MAX_INLINE_VALUES = 12  # enum value lists longer than this are folded
 
 
 def esc(s):
@@ -99,6 +107,37 @@ class Model:
             if f.get('enum'):
                 self.enum_users.setdefault(f['enum'], []).append(f['key'])
         self.field_record_format = {f['key']: self.record_format.get(f['record']) for f in self.fields}
+        # menus: radio slug -> document; (slug, key) -> item; (slug, key) -> fields naming the item in `menu`
+        self.menus, self.menu_items, self.menu_refs = {}, {}, {}
+        for path in sorted((SPEC / 'dictionary').glob('menu_*.json')):
+            doc = load(path.name)
+            slug = path.stem[len('menu_'):]
+            self.menus[slug] = doc
+            for sec, _, _ in MENU_SECTIONS:
+                for it in doc.get(sec, []):
+                    self.menu_items[(slug, it['key'])] = it
+        for f in self.fields:
+            for k in self.field_menu_keys(f):
+                slug = self.field_menu_radio(f, k)
+                if slug:
+                    self.menu_refs.setdefault((slug, k), []).append(f['key'])
+        for v in self.menu_refs.values():
+            v.sort()
+
+    @staticmethod
+    def field_menu_keys(f):
+        m = f.get('menu')
+        return [] if not m else ([m] if isinstance(m, str) else list(m))
+
+    def field_menu_radio(self, f, key):
+        """Radio slug of the menu a field's `menu` key belongs to: the radio of its format first, then any."""
+        fmt = self.format_by_key.get(self.field_record_format.get(f['key']))
+        order = [radio_slug(fmt['radio'])] if fmt else []
+        order += [s for s in sorted(self.menus) if s not in order]
+        for slug in order:
+            if (slug, key) in self.menu_items:
+                return slug
+        return None
 
     def format_records(self, fkey):
         """Records of a format: reachable from its regions (DFS) first, then the rest, by .ksy stem."""
@@ -133,11 +172,19 @@ class Model:
         raise KeyError(kind)
 
 
+def radio_slug(radio):
+    return radio.lower().replace('-', '')
+
+
+def prefix_of(page):
+    return '../' if '/' in page else ''
+
+
 def link_to(page, target_page, frag=''):
     """Relative href from `page` to `target_page#frag` (relative links only)."""
     if page == target_page:
         return '#' + frag if frag else '#'
-    prefix = '../' if page.startswith('formats/') else ''
+    prefix = prefix_of(page)
     return prefix + target_page + ('#' + frag if frag else '')
 
 
@@ -392,7 +439,7 @@ class Site:
 
     # -- shared chrome
     def page(self, path, title, body, nav='', head_extra=''):
-        prefix = '../' if path.startswith('formats/') else ''
+        prefix = prefix_of(path)
         scripts = ''
         if self.mermaid:
             scripts += ('<script src="%sassets/mermaid.min.js"></script>'
@@ -410,11 +457,15 @@ class Site:
                 % (esc(title), prefix, head_extra, svg_defs(), prefix, esc(self.m.spec_version), self.nav_common(path) + nav, body, foot, scripts))
 
     def nav_common(self, path):
-        prefix = '../' if path.startswith('formats/') else ''
+        prefix = prefix_of(path)
         s = ['<nav class="nav"><h4>Formats</h4>']
         for f in self.m.formats:
             p = 'formats/%s.html' % f['key']
             s.append('<a href="%s%s"%s>%s</a>' % (prefix, p, ' class="cur"' if p == path else '', esc(f['name'])))
+        s.append('<h4>Menus</h4>')
+        for slug in sorted(self.m.menus):
+            p = 'menu/%s.html' % slug
+            s.append('<a href="%s%s"%s>%s menu</a>' % (prefix, p, ' class="cur"' if p == path else '', esc(self.m.menus[slug]['radio'])))
         s.append('<h4>Reference</h4><a href="%senums.html"%s>Enums</a></nav>' % (prefix, ' class="cur"' if path == 'enums.html' else ''))
         return ''.join(s)
 
@@ -436,6 +487,13 @@ class Site:
                 % (esc(m.spec_version), esc(', '.join(m.version.get('radios', []))), len(m.formats), len(m.regions), len(m.records),
                    len(m.fields), len(m.enums), sum(len(e['values']) for e in m.enums), esc(m.version.get('date', '')))]
         body.append('<h2 id="formats">Formats</h2><div class="tw"><table><thead><tr><th>Format</th><th>Radio</th><th>Layouts</th><th>Regions</th><th>Records</th><th>Evidence</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(rows))
+        mrows = []
+        for slug in sorted(m.menus):
+            d = m.menus[slug]
+            counts = ', '.join('%d %s' % (len(d[k]), k.replace('_', ' ')) for k, _, _ in MENU_SECTIONS if d.get(k))
+            mrows.append('<tr><td><a href="menu/%s.html">%s menu</a></td><td>%s</td><td>%s</td></tr>'
+                         % (esc(slug), esc(d['radio']), d['manual_rows'], esc(counts)))
+        body.append('<h2 id="menus">Menus</h2><div class="tw"><table><thead><tr><th>Menu</th><th>Manual rows</th><th>Items</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(mrows))
         body.append('<h2 id="legend">Legend</h2><div class="two"><div><h3>Region and field kinds</h3>%s</div><div><h3>Evidence</h3>%s</div></div>' % (legend(), evidence_legend()))
         body.append('<h2 id="reading">Reading a format page</h2><ul>'
                     '<li><b>Byte map</b>: upper strip is strictly to scale; the lower strip gives every region a minimum width so small regions stay visible.</li>'
@@ -609,11 +667,280 @@ class Site:
                      '<td>%s</td>' % bits, '<td class="num">%d</td>' % f['size'], '<td>%s</td>' % typ,
                      '<td>%s%s</td>' % (badge_kind(f['kind']), ' <small class="muted">derived</small>' if f.get('derived') else ''),
                      '<td>%s</td>' % unit, '<td>%s</td>' % en, '<td>%s</td>' % rg,
-                     '<td>%s</td>' % (code(f['doc_key']) if f.get('doc_key') else ''), '<td>%s</td>' % vn,
+                     '<td>%s%s</td>' % (code(f['doc_key']) if f.get('doc_key') else '', self.field_menu_links(f, page)),
+                     '<td>%s</td>' % vn,
                      '<td>%s</td>' % evidence_badge(f), '<td>%s</td>' % esc(f.get('doc', ''))]
             rows.append('<tr id="field-%s"%s>%s</tr>' % (esc(f['key']), ' class="derived"' if f.get('derived') else '', ''.join(cells)))
         s.append('<div class="tw"><table><thead><tr><th>Offset</th><th>Bits / mask</th><th>Size</th><th>Type</th><th>Kind</th><th>Unit / scale</th><th>Enum</th><th>Range</th><th>Document key</th><th>Vendor names</th><th>Evidence</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div></section>' % ''.join(rows))
         return ''.join(s)
+
+    # -- menus
+    def menu_page(self, slug):
+        m = self.m
+        doc = m.menus[slug]
+        page = 'menu/%s.html' % slug
+        radio = doc['radio']
+        sections = [(k, h, d) for k, h, d in MENU_SECTIONS if doc.get(k)]
+        nav = ['<nav class="nav"><h4>This page</h4>']
+        if doc.get('bases'):
+            nav.append('<a href="#menu-%s-bases">Offset bases</a>' % slug)
+        for k, h, _ in sections:
+            nav.append('<a href="#menu-%s-sec-%s">%s (%d)</a>' % (slug, k, esc(h), len(doc[k])))
+        for k, h, _ in sections:
+            groups = self.menu_groups(doc[k])
+            if len(groups) == 1 and groups[0][0] is None:
+                continue
+            nav.append('<details><summary>%s</summary>' % esc(h))
+            for gi, (g, subs) in enumerate(groups):
+                nav.append('<a href="#%s">%s</a>' % (self.group_id(slug, k, gi), esc(g)))
+            nav.append('</details>')
+        nav.append('</nav>')
+
+        body = ['<h1>%s menu</h1>' % esc(radio),
+                '<p class="lead">%d manual rows. Each item row has the anchor <code>menu-%s-&lt;key&gt;</code>; '
+                'the image column links to the field that stores the value.</p>' % (doc['manual_rows'], slug),
+                '<p class="muted">Programs: <b>rt</b> = RT Systems program, <b>adms19</b> = ADMS-19. '
+                '<a href="#" class="tree-btn" data-act="expand">expand all</a> &middot; '
+                '<a href="#" class="tree-btn" data-act="collapse">collapse all</a>. '
+                'The filter box also filters these rows by key and name.</p>']
+        if doc.get('bases'):
+            rows = []
+            for bk, b in sorted(doc['bases'].items()):
+                rows.append('<tr id="menu-%s-base-%s"><td><code>%s</code></td><td>%s</td><td class="num">%s</td><td class="num">%s</td><td>%s</td></tr>'
+                            % (slug, esc(bk), esc(bk), esc(b.get('within', '')), hx(b['offset']) if 'offset' in b else '',
+                               format(b['size'], ',') if 'size' in b else '', esc(b['doc'])))
+            body.append('<h2 id="menu-%s-bases">Offset bases</h2><div class="tw"><table><thead><tr><th>Base</th><th>Within</th><th>Offset</th><th>Size</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div>'
+                        % (slug, ''.join(rows)))
+        for k, h, d in sections:
+            items = doc[k]
+            cols = self.menu_cols(items)
+            body.append('<h2 id="menu-%s-sec-%s">%s <small>%d &middot; %s</small></h2>' % (slug, k, esc(h), len(items), esc(d)))
+            groups = self.menu_groups(items)
+            if len(groups) == 1 and groups[0][0] is None:
+                body.append(self.menu_table(slug, groups[0][1][0][1], cols, page, doc))
+                continue
+            for gi, (g, subs) in enumerate(groups):
+                n = sum(len(its) for _, its in subs)
+                body.append('<details class="grp" id="%s"><summary><b>%s</b> <small>%d items</small></summary>' % (self.group_id(slug, k, gi), esc(g), n))
+                for si, (sg, its) in enumerate(subs):
+                    if sg is None:
+                        body.append(self.menu_table(slug, its, cols, page, doc))
+                        continue
+                    body.append('<details class="grp sub" id="%s"><summary>%s <small>%d items</small></summary>%s</details>'
+                                % (self.group_id(slug, k, gi, si), esc(sg), len(its), self.menu_table(slug, its, cols, page, doc)))
+                body.append('</details>')
+        self.write(page, self.page(page, '%s menu' % radio, ''.join(body), nav=''.join(nav)))
+
+    @staticmethod
+    def group_id(slug, sec, gi, si=None):
+        return 'menu-%s-grp-%s-%d' % (slug, sec, gi + 1) + ('' if si is None else '-%d' % (si + 1))
+
+    @staticmethod
+    def menu_groups(items):
+        """[(group, [(subgroup, [items])])] in order of first appearance; ungrouped items give [(None, [(None, items)])]."""
+        if not any(it.get('group') for it in items):
+            return [(None, [(None, list(items))])]
+        groups = []
+        gidx, sidx = {}, {}
+        for it in items:
+            g, sg = it.get('group') or '-', it.get('subgroup')
+            if g not in gidx:
+                gidx[g] = len(groups)
+                groups.append((g, []))
+            subs = groups[gidx[g]][1]
+            if (g, sg) not in sidx:
+                sidx[(g, sg)] = len(subs)
+                subs.append((sg, []))
+            subs[sidx[(g, sg)]][1].append(it)
+        return groups
+
+    @staticmethod
+    def menu_cols(items):
+        has = lambda k: any(it.get(k) not in (None, '', []) for it in items)  # noqa: E731
+        cols = []
+        if has('number'):
+            cols.append('no')
+        cols += ['key', 'name', 'value']
+        for c, k in (('default', 'default'), ('digits', 'digits'), ('doc_key', 'doc_key'), ('programs', 'programs'),
+                     ('numbering', 'numbering'), ('storage', 'storage')):
+            if has(k):
+                cols.append(c)
+        cols.append('evidence')
+        return cols
+
+    MENU_HEAD = {'no': 'No.', 'key': 'Key', 'name': 'Name', 'value': 'Value', 'default': 'Default', 'digits': 'Digits',
+                 'doc_key': 'Document key', 'programs': 'Programs', 'numbering': 'Program numbering',
+                 'storage': 'Storage (image / RT copy)', 'evidence': 'Evidence'}
+
+    def menu_table(self, slug, items, cols, page, doc):
+        head = ''.join('<th>%s</th>' % self.MENU_HEAD[c] for c in cols)
+        rows = [self.menu_row(slug, it, cols, page, doc) for it in items]
+        return '<div class="tw"><table class="menu"><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, ''.join(rows))
+
+    def menu_row(self, slug, it, cols, page, doc):
+        cells = []
+        for c in cols:
+            if c == 'no':
+                cells.append('<td class="num">%s</td>' % it.get('number', ''))
+            elif c == 'key':
+                lbl = ('EX ' + it['key']) if (slug == 'ftx1' and 'command' not in it) else it['key']
+                cells.append('<td class="num"><code>%s</code>%s</td>' % (esc(lbl), ' <small class="muted">cmd %s</small>' % esc(it['command']) if it.get('command') else ''))
+            elif c == 'name':
+                x = ['<b>%s</b>' % esc(it['name'])]
+                if it.get('function'):
+                    x.append('<br><small class="muted">%s</small>' % esc(it['function']))
+                if it.get('pages'):
+                    x.append('<br><small class="muted">p. %s</small>' % esc(it['pages']))
+                if it.get('doc'):
+                    x.append('<br><small class="muted">%s</small>' % esc(it['doc']))
+                cells.append('<td>%s</td>' % ''.join(x))
+            elif c == 'value':
+                cells.append('<td>%s</td>' % self.menu_value(it))
+            elif c == 'default':
+                cells.append('<td>%s</td>' % esc(it.get('default', '')))
+            elif c == 'digits':
+                dp = it.get('digits_programs') or {}
+                x = esc(it['digits']) if 'digits' in it else ''
+                if dp:
+                    x += ' <small class="muted">%s</small>' % esc(' '.join('%s %d' % (k, v) for k, v in sorted(dp.items())))
+                cells.append('<td class="num">%s</td>' % x)
+            elif c == 'doc_key':
+                cells.append('<td>%s</td>' % (code(it['doc_key']) if it.get('doc_key') else ''))
+            elif c == 'programs':
+                p = it.get('programs') or {}
+                x = ['%s %s' % (lbl, esc(', '.join(p[k]))) for k, lbl in (('carried_by', 'carried'), ('sent_by', 'sent'), ('read_by', 'read')) if p.get(k)]
+                cells.append('<td><small>%s</small></td>' % '<br>'.join(x))
+            elif c == 'numbering':
+                n = it.get('numbering')
+                cells.append('<td>%s</td>' % ('<code>%s</code> <small class="muted" title="which key the radio accepts">radio: %s</small> %s'
+                                              % (esc(n['program_key']), esc(n['radio'].replace('_', ' ')),
+                                                 evidence_badge({'evidence': n['radio_evidence']})) if n else ''))
+            elif c == 'storage':
+                cells.append('<td>%s</td>' % self.menu_storage(slug, it, page))
+            elif c == 'evidence':
+                cells.append('<td>%s</td>' % evidence_badge(it))
+        return '<tr id="menu-%s-%s">%s</tr>' % (slug, esc(it['key']), ''.join(cells))
+
+    @staticmethod
+    def num(x):
+        return str(int(x)) if isinstance(x, float) and x.is_integer() else str(x)
+
+    def menu_value(self, it):
+        v = it.get('value')
+        out = []
+        if v:
+            n = self.num
+            t = v['type']
+            if t == 'int':
+                s = '%s..%s' % (n(v['min']), n(v['max']))
+                if 'step' in v:
+                    s += ' step %s' % n(v['step'])
+                if 'unit_scale' in v:
+                    s += ' &times; %s' % n(v['unit_scale'])
+                if v.get('unit'):
+                    s += ' ' + esc(v['unit'])
+                out.append(s)
+            elif t == 'enum':
+                vals = ', '.join('<span class="num">%d</span>&nbsp;%s' % (e['code'], esc(e['value'])) for e in v['values'])
+                if len(v['values']) > MAX_INLINE_VALUES:
+                    out.append('<details><summary>enum, %d values</summary>%s</details>' % (len(v['values']), vals))
+                else:
+                    out.append(vals)
+            elif t == 'code':
+                sc = v.get('scale') or {}
+                s = 'code'
+                if 'min' in v:
+                    s += ' %s..%s' % (n(v['min']), n(v['max']))
+                parts = []
+                if sc.get('zero') is not None:
+                    parts.append('0 %s' % esc(sc['zero']))
+                hi = n(v['max']) if 'max' in v else 'n'
+                if sc:
+                    parts.append('1-%s: %s + %s %s per step' % (hi, n(sc['first']), n(sc['step']), esc(sc['unit'])))
+                out.append(s + (': ' + ', '.join(parts) if parts else ''))
+            elif t == 'text':
+                out.append('text, %d chars%s%s' % (v['chars'], ', ' + esc(v['charset']) if v.get('charset') else '',
+                                                    ', pad ' + esc(v['padding']) if v.get('padding') else ''))
+            elif t == 'pair':
+                out.append('pair NN.MM, %s..%s' % (n(v['min']), n(v['max'])))
+            elif t == 'text_list':
+                out.append('%d &times; text, %d chars%s%s%s' % (v['count'], v['chars'], ', ' + esc(v['charset']) if v.get('charset') else '',
+                                                               ', pad ' + esc(v['padding']) if v.get('padding') else '',
+                                                               ', all zero = empty' if v.get('zero_is_empty') else ''))
+            elif t == 'function_list':
+                out.append('function list, %d slots%s' % (v['count'], ', %d chars' % v['chars'] if v.get('chars') else ''))
+            else:
+                out.append('<span class="muted">unspecified</span>')
+                if it.get('manual'):
+                    out.append('<br><small class="muted">%s</small>' % esc(it['manual']))
+            if v.get('other_values') == 'raw':
+                out.append('<br><small class="muted">other codes: raw number</small>')
+        if it.get('kind', 'value') != 'value':
+            out.append('%s<span class="kind">%s</span>' % ('<br>' if v else '', esc(it['kind'])))
+        if it.get('channel_keys'):
+            out.append(' <small class="muted">channel %s</small>' % esc(', '.join(it['channel_keys'])))
+        return ''.join(out)
+
+    def menu_storage(self, slug, it, page):
+        st = it.get('storage') or {}
+        refs = set(self.m.menu_refs.get((slug, it['key']), []))
+        parts = []
+        im = st.get('image')
+        if im:
+            lines = ['<b>image</b> %s' % esc(im['encoding'])]
+            tr = im.get('transform')
+            if tr:
+                t = []
+                if tr.get('remap'):
+                    t.append('remap ' + ', '.join('%s&rarr;%s' % (esc(a), esc(b)) for a, b in sorted(tr['remap'].items(), key=lambda kv: int(kv[0]))))
+                if 'mul' in tr:
+                    t.append('&times;%s' % self.num(tr['mul']))
+                if 'add' in tr:
+                    t.append('%s%s' % ('+' if tr['add'] >= 0 else '&minus;', self.num(abs(tr['add']))))
+                lines.append('<small class="muted">value =</small> %s%s' % (' '.join(t), (' ' + evidence_badge(tr)) if tr.get('evidence') else ''))
+            lines += self.menu_cells(slug, im, page, refs)
+            parts.append('<br>'.join(lines) + ' ' + evidence_badge(im))
+        rt = st.get('rt_copy')
+        if rt:
+            parts.append('<b>RT copy</b><br>' + '<br>'.join(self.menu_cells(slug, rt, page, set())) + ' ' + evidence_badge(rt))
+        left = sorted(refs)
+        if left:
+            parts.append('<small class="muted">fields:</small> ' + self.field_links(left, page))
+        return '<hr class="sep">'.join(parts)
+
+    def field_links(self, keys, page):
+        return ', '.join('<a href="%s">%s</a>' % (esc(link_to(page, self.m.page_of('field', k), 'field-' + k)), esc(k)) for k in keys)
+
+    def menu_cells(self, slug, st, page, refs):
+        out = []
+        base = st.get('base')
+        for c in st['cells']:
+            off = hx(c['offset'], 4)
+            s = '<code title="offset %d">%s%s</code>+%d' % (c['offset'], (esc(base) + ' ') if base else '', off, c['size'])
+            if c.get('mask'):
+                s += ' &amp;<code>%s</code>' % esc(c['mask'])
+            if c.get('encoding'):
+                s += ' %s' % esc(c['encoding'])
+            if c.get('padding'):
+                s += ' pad %s' % esc(c['padding'])
+            if c.get('field') and c['field'] in self.m.field_record_format:
+                s += ' &rarr; ' + self.field_links([c['field']], page)
+                refs.discard(c['field'])
+            out.append(s)
+        return out
+
+    def field_menu_links(self, f, page):
+        keys = self.m.field_menu_keys(f)
+        if not keys:
+            return ''
+        parts = []
+        for k in keys:
+            slug = self.m.field_menu_radio(f, k)
+            if slug:
+                parts.append('<a href="%s">%s</a>' % (esc(link_to(page, 'menu/%s.html' % slug, 'menu-%s-%s' % (slug, k))), esc(k)))
+            else:
+                parts.append(esc(k))
+        return '<br><small class="muted">menu %s</small>' % ', '.join(parts)
 
     def write(self, rel, text):
         p = self.out / rel
@@ -629,6 +956,8 @@ class Site:
         self.enums_page()
         for f in self.m.formats:
             self.format_page(f)
+        for slug in sorted(self.m.menus):
+            self.menu_page(slug)
 
 
 # ---------------------------------------------------------------------------------------------- assets
@@ -692,6 +1021,12 @@ details.mm{margin:6px 0 10px}details.mm summary{cursor:pointer;color:var(--muted
 pre{background:var(--panel);padding:8px;border-radius:4px;overflow:auto}
 footer{margin-top:40px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
 section.record{border-top:1px dashed var(--line)}
+details.grp{margin:6px 0;border:1px solid var(--line);border-radius:4px;padding:2px 8px}
+details.grp>summary{cursor:pointer;padding:3px 0}details.grp.sub{margin:4px 0 8px 12px;border-style:dashed}
+details.grp[open]>summary{border-bottom:1px solid var(--line);margin-bottom:4px}
+table.menu td code{overflow-wrap:anywhere}table.menu td details summary{cursor:pointer;color:var(--muted)}
+hr.sep{border:0;border-top:1px dotted var(--line);margin:3px 0}
+.tree-btn{cursor:pointer}
 @media (max-width:820px){.shell{grid-template-columns:1fr}.side{position:static;height:auto}.two{grid-template-columns:1fr}.main{padding:12px}}
 """
 
@@ -715,6 +1050,28 @@ JS = """\
     if (v) { var d = document.querySelectorAll('.nav details'); for (var k = 0; k < d.length; k++) d[k].open = true; }
     var rows = document.querySelectorAll('.main tbody tr');
     for (var j = 0; j < rows.length; j++) rows[j].hidden = v && rows[j].textContent.toLowerCase().indexOf(v) < 0;
+    var g = document.querySelectorAll('.main details.grp');
+    for (var m = g.length - 1; m >= 0; m--) {
+      var any = !v || g[m].querySelector('tbody tr:not([hidden])');
+      g[m].hidden = !any;
+      if (v) g[m].open = !!any;
+    }
+  });
+  function reveal() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    var el = id && document.getElementById(id);
+    if (!el) return;
+    for (var p = el.parentElement; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+    el.scrollIntoView();
+  }
+  window.addEventListener('hashchange', reveal);
+  reveal();
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.tree-btn') : null;
+    if (!b) return;
+    e.preventDefault();
+    var d = document.querySelectorAll('.main details.grp');
+    for (var i = 0; i < d.length; i++) d[i].open = b.getAttribute('data-act') === 'expand';
   });
 })();
 """
@@ -774,6 +1131,15 @@ def check_links(out, model):
     for e in model.enums:
         need.append('enum-' + e['key'])
         need += ['enum-%s-%d' % (e['key'], v['value']) for v in e['values']]
+    for (slug, key), it in sorted(model.menu_items.items()):
+        need.append('menu-%s-%s' % (slug, key))
+    for f in model.fields:
+        for k in model.field_menu_keys(f):
+            slug = model.field_menu_radio(f, k)
+            if not slug:
+                errors.append('field %s: menu item %s not found' % (f['key'], k))
+            elif 'menu-%s-%s' % (slug, k) not in all_ids:
+                errors.append('field %s: no anchor for menu item %s' % (f['key'], k))
     for n in need:
         if n not in all_ids:
             errors.append('missing anchor: %s' % n)

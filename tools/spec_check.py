@@ -18,6 +18,11 @@ Checks, all data-free:
  6c. undecoded.json: every range lies inside its regions, inside regions of kind unknown/zero/unused or inside an
     unknown/zero field, matches that field's offset and size, does not overlap another range, and together the ranges
     cover every region of kind unknown/zero and every field of kind unknown/zero;
+ 6d. menu_*.json (the menu dictionaries): item keys and document keys unique (across both radios), row count equals
+    the manual's count stated in the file, value specs well formed, every document key resolves in radio.schema.json and
+    every settings leaf of the schema has an item, every storage base exists, and the storage cells agree with
+    fields.json (a cell lies in its field, the field names the item in `menu` and carries the item's document key,
+    every `menu` reference of a field points at an item that lists the field);
  7. kaitai-struct-compiler (or ksc), when on PATH, compiles every .ksy to python and javascript;
  8. --kaitai: decode conformance/files fixtures with the generated Python parser and compare channel
     freq_hz and name (needs the kaitaistruct runtime: `uv run --with kaitaistruct tools/spec_check.py --kaitai`).
@@ -446,6 +451,188 @@ def check_undecoded(docs, rep):
             rep.error('undecoded.json', 'field %r (kind %s) has no range' % (fk, f['kind']))
 
 
+
+# ---------------------------------------------------------------- menu_*.json
+
+MENU_ARRAYS = ('items', 'vendor_items', 'function_items', 'other_items')
+
+
+def menu_docs(docs):
+    return {n: d for n, d in docs.items() if n.startswith('menu_') and isinstance(d, dict)}
+
+
+def check_value_spec(where, v, rep):
+    """Well-formedness of one value spec beyond what the schema says."""
+    t = v.get('type')
+    if t in ('int', 'pair'):
+        if v['min'] > v['max']:
+            rep.error(where, 'min %r is above max %r' % (v['min'], v['max']))
+        if v.get('step', 1) <= 0:
+            rep.error(where, 'step must be positive')
+    elif t == 'enum':
+        codes = [e['code'] for e in v['values']]
+        texts = [e['value'] for e in v['values']]
+        if len(set(codes)) != len(codes):
+            rep.error(where, 'duplicate enum code')
+        if len(set(map(str, texts))) != len(texts):
+            rep.error(where, 'duplicate enum value')
+    elif t == 'code':
+        if not v.get('scale'):
+            rep.error(where, 'a code value needs a scale')
+        if v.get('min', 0) < 0 or v.get('min', 0) > v.get('max', 0):
+            rep.error(where, 'code range must be 0 <= min <= max')
+        if 'step' in v or 'unit' in v:
+            rep.error(where, 'a code value has no step/unit of its own (they belong in scale)')
+    elif t == 'text_list':
+        if v['count'] < 1 or v['chars'] < 1:
+            rep.error(where, 'count and chars must be positive')
+
+
+def schema_settings_leaves(radio, schemas):
+    """{dotted path below `settings`: node} for every leaf: a node without properties; a node named by `leaf_paths` is
+    handled by the caller (objects that are leaves because an item names them)."""
+    out = {}
+
+    def walk(node, path):
+        node = _deref(node, schemas)
+        props = node.get('properties') if isinstance(node, dict) else None
+        if props is None:
+            out[path] = node
+            return
+        out[path] = node
+        for k, v in props.items():
+            walk(v, path + '.' + k)
+    walk((radio.get('properties') or {}).get('settings') or {}, 'settings')
+    return out
+
+
+def check_menu(docs, schemas, rep):
+    mds = menu_docs(docs)
+    if not mds:
+        return
+    fl = docs.get('fields.json') if isinstance(docs.get('fields.json'), dict) else {}
+    fields = {f['key']: f for f in fl.get('fields') or []}
+    regions_of = defaultdict(list)
+    for r in fl.get('regions') or []:
+        if r.get('record'):
+            regions_of[r['record']].append(r)
+    all_dk = {}
+    all_items = {}                       # (file, key) -> item
+    for fn, d in sorted(mds.items()):
+        bases = d.get('bases') or {}
+        seen_keys = {}
+        for arr in MENU_ARRAYS:
+            for i, it in enumerate(d.get(arr) or []):
+                where = '%s $.%s[%d] (%s)' % (fn, arr, i, it.get('key'))
+                k = it.get('key')
+                if k in seen_keys:
+                    rep.error(where, 'item key %r already used at %s' % (k, seen_keys[k]))
+                seen_keys.setdefault(k, where)
+                all_items[(fn, k)] = it
+                v = it.get('value')
+                if it.get('kind') == 'value' and v is None:
+                    rep.error(where, 'an item of kind value needs a value spec (type unspecified when the manual prints none)')
+                if v:
+                    check_value_spec(where + '.value', v, rep)
+                dk = it.get('doc_key')
+                if dk:
+                    if dk in all_dk:
+                        rep.error(where, 'document key %r already used by %s' % (dk, all_dk[dk]))
+                    all_dk.setdefault(dk, where)
+                    if not v:
+                        rep.error(where, 'an item with a document key needs a value spec')
+                num = it.get('numbering')
+                if num and num['program_key'] == k:
+                    rep.error(where + '.numbering', 'program_key equals the item key')
+                st = it.get('storage') or {}
+                for part in ('image', 'rt_copy'):
+                    s = st.get(part)
+                    if not s:
+                        continue
+                    b = s.get('base')
+                    if (part == 'rt_copy' or b) and b not in bases:
+                        rep.error(where + '.storage.' + part, 'base %r is not defined in bases' % (b,))
+                if st.get('image') and st.get('rt_copy') and (v or {}).get('type') != 'text_list':
+                    a = sum(c['size'] for c in st['image']['cells'])
+                    b = sum(c['size'] for c in st['rt_copy']['cells'])
+                    if a != b:
+                        rep.error(where + '.storage', 'image cells cover %d bytes, rt_copy cells %d' % (a, b))
+                img = st.get('image')
+                if img:
+                    if v and v.get('type') in ('int', 'enum', 'code') and img['encoding'] in ('composite', 'text'):
+                        rep.error(where, 'a numeric value cannot use %s storage' % img['encoding'])
+                    if v and v.get('type') == 'text' and img['encoding'] not in ('text', 'composite'):
+                        rep.error(where, 'a text value needs text or composite storage')
+                    if img['encoding'] == 'composite' and len(img['cells']) < 2:
+                        rep.error(where, 'composite storage needs at least two cells')
+                    for c in img['cells']:
+                        fk = c.get('field')
+                        if not fk:
+                            continue
+                        f = fields.get(fk)
+                        ref = where + '.storage.image'
+                        if f is None:
+                            rep.error(ref, 'dangling field %r' % fk)
+                            continue
+                        if d.get('radio') not in f.get('radios', []):
+                            rep.error(ref, 'field %r does not belong to radio %s' % (fk, d.get('radio')))
+                        m = f.get('menu')
+                        ms = [m] if isinstance(m, str) else (m or [])
+                        if k not in ms:
+                            rep.error(ref, 'field %r does not name this item in its menu attribute' % fk)
+                        if len(img['cells']) == 1 and len(ms) == 1 and dk and f.get('doc_key') != dk:
+                            rep.error(ref, 'field %r has doc_key %r, the item %r' % (fk, f.get('doc_key'), dk))
+                        regs = regions_of.get(f['record'], [])
+                        offs = {r['offset'] for r in regs}
+                        if len(offs) == 1 and not img.get('base'):
+                            lo = next(iter(offs)) + f['offset']
+                            hi = lo + f['size']
+                            if not (lo <= c['offset'] and c['offset'] + c['size'] <= hi):
+                                rep.error(ref, 'cell 0x%X+%d lies outside field %r (0x%X+%d)' % (c['offset'], c['size'], fk, lo, f['size']))
+                            elif f.get('count') is None and f['kind'] != 'unknown' and (c['offset'], c['size']) != (lo, f['size']) and not f.get('mask'):
+                                rep.error(ref, 'cell 0x%X+%d differs from field %r (0x%X+%d)' % (c['offset'], c['size'], fk, lo, f['size']))
+            if arr == 'items':
+                n = d.get('manual_rows')
+                if n is None:
+                    rep.error(fn, 'manual_rows (the number of rows of the manual) is missing')
+                elif n != len(d['items']):
+                    rep.error(fn, 'items has %d rows, the manual has %d' % (len(d['items']), n))
+        if d.get('radio') == 'FT-3185':
+            nums = sorted(it.get('number', 0) for it in d.get('items') or [])
+            if nums != list(range(1, len(nums) + 1)):
+                rep.error(fn, 'item numbers are not 1..%d without gap' % len(nums))
+    # fields -> items
+    ms_by_radio = {}
+    for (fn, k), it in all_items.items():
+        ms_by_radio.setdefault(mds[fn].get('radio'), {})[k] = it
+    for fk, f in fields.items():
+        m = f.get('menu')
+        if m is None:
+            continue
+        for k in ([m] if isinstance(m, str) else m):
+            hit = [ms_by_radio.get(r, {}).get(k) for r in f.get('radios', [])]
+            it = next((x for x in hit if x), None)
+            if it is None:
+                rep.error('fields.json field %s' % fk, 'menu %r names no item' % k)
+                continue
+            cells = ((it.get('storage') or {}).get('image') or {}).get('cells') or []
+            if fk not in [c.get('field') for c in cells]:
+                rep.error('fields.json field %s' % fk, 'item %r does not list the field in its image cells' % k)
+    # document keys <-> radio.schema.json
+    radio = schemas.get('radio.schema.json')
+    if radio:
+        for dk, where in all_dk.items():
+            if not resolves(radio, dk.split('.'), schemas):
+                rep.error(where, 'document key %r does not resolve in radio.schema.json' % dk)
+        leaves = schema_settings_leaves(radio, schemas)
+        for path, node in leaves.items():
+            if path == 'settings' or path in all_dk or any(path.startswith(dk + '.') for dk in all_dk):
+                continue                     # an item names it or an object above it
+            if any(p.startswith(path + '.') for p in all_dk):
+                continue                     # a group
+            if 'properties' not in (_deref(node, schemas) or {}):
+                rep.error('radio.schema.json %s' % path, 'settings leaf without a menu item')
+
 # ---------------------------------------------------------------- ksy
 
 def load_ksy(root, rep, allowed_source):
@@ -731,6 +918,7 @@ def check(root, kaitai=False, quiet=False, compile=True):
     check_tiling(docs, rep)
     check_doc_keys(docs, schemas, rep)
     check_undecoded(docs, rep)
+    check_menu(docs, schemas, rep)
     ksy = load_ksy(root, rep, allowed)
     check_ksy_refs(docs, ksy, rep)
     if compile:

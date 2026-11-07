@@ -1,0 +1,43 @@
+{
+  "rule": "cross_ft3185_to_ftx1",
+  "target": "ftx1",
+  "description": "Settings, VFO, PMG and the other radio-specific sections and the weather names are not carried: one note each (weather first).",
+  "document": {
+    "channels": [],
+    "settings": {
+      "beep": "ON"
+    },
+    "vfo": [
+      {
+        "index": 0,
+        "freq_hz": 145000000
+      }
+    ],
+    "pmg": {
+      "auto_scan": "Manual"
+    },
+    "special": {
+      "wx": [
+        {
+          "number": "WX-1",
+          "name": "NOAA 1"
+        },
+        {
+          "number": "WX-2",
+          "name": ""
+        }
+      ]
+    },
+    "other": {}
+  },
+  "expected": {
+    "channels": []
+  },
+  "notes": [
+    "HOME bands the FT-3185 does not have get ADMS-19 defaults",
+    "pmg not carried over (radio-specific)",
+    "settings not carried over (radio-specific)",
+    "vfo not carried over (radio-specific)",
+    "weather channels not carried over"
+  ]
+}

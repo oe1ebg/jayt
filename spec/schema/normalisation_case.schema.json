@@ -1,17 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://jayt.invalid/spec/schema/normalisation_case.schema.json",
-  "title": "conformance/normalisation/<case>.json: one nearest-value case",
-  "description": "A fragment of a radio document, the fragment after the named nearest_value rule of spec/dictionary/normalisation.json has been applied for the target program, and the notes the rule yields (R6 acceptance). Implementations apply the rule to `document` and must produce `expected` and exactly `notes`, in this order.",
+  "title": "conformance/normalisation/<case>.json: one normalisation case",
+  "description": "A fragment of a radio document, the fragment after the named rule of spec/dictionary/normalisation.json has been applied, and the notes the rule yields (R6 acceptance). Implementations apply the rule to `document` and must produce `expected` and exactly `notes`, in this order. `rule` names a nearest_value rule (target rtsystems) or one of the cross-radio channel_convert rules (target ft3185 or ftx1: the radio the fragment is converted to). A conversion to the FT-3185 needs a template (rule cross_template): `template` says whether the case gives one (false when absent); a case without it states the refusal in `refusal` (the exact text) and has an empty `expected` and no notes.",
   "type": "object",
   "additionalProperties": false,
   "required": ["rule", "target", "description", "document", "expected", "notes"],
   "properties": {
-    "rule": {"type": "string", "description": "Key of a rule of kind nearest_value in normalisation.json."},
-    "target": {"enum": ["rtsystems"], "description": "The program whose limits apply (the rule's `target`)."},
+    "rule": {"type": "string", "description": "Key of a rule of kind nearest_value or channel_convert in normalisation.json."},
+    "target": {"enum": ["rtsystems", "ft3185", "ftx1"], "description": "The program whose limits apply (the rule's `target`), or the radio the fragment is converted to."},
     "description": {"type": "string"},
+    "template": {"type": "boolean", "description": "A template (an FT-3185 image or document) is given. Only conversions to the FT-3185 need one."},
+    "refusal": {"type": "string", "description": "The conversion is refused with exactly this text; `expected` is {} and `notes` is []."},
     "document": {"type": "object", "description": "Radio document fragment before the rule."},
-    "expected": {"type": "object", "description": "The same fragment after the rule."},
-    "notes": {"type": "array", "items": {"type": "string"}, "description": "The notes, in the order of the rule's `note_order`."}
+    "expected": {"type": "object", "description": "The converted fragment (for nearest_value: the same fragment after the rule)."},
+    "notes": {"type": "array", "items": {"type": "string"}, "description": "The notes, in the order the rule states."}
   }
 }

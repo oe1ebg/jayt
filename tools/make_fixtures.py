@@ -2,7 +2,7 @@
 """Generate the synthetic conformance corpus (SPEC R8; AGENTS.md "Data policy").
 
 ADMS-19 `.FTX-1` files (this module), RT Systems `.FTX1` documents (tools/rt_fixtures.py) and the FTX-1 microSD files
-(tools/sd_fixtures.py). For every ADMS-19 case the tool writes under conformance/files/
+(tools/sd_fixtures.py) and the FT-3185 images, RT documents and clone streams (tools/ft3185_fixtures.py). For every ADMS-19 case the tool writes under conformance/files/
 
     synthetic_ftx1_adms_<case>.FTX-1           the bytes
     synthetic_ftx1_adms_<case>.json            expected radio document (plain)
@@ -977,6 +977,20 @@ def generate(out_dir):
                     case.name, label, errs[0].message[:200], list(errs[0].absolute_path)))
         base = 'files/synthetic_%s_%s' % (sd_fixtures.FORMAT, case.name)
         write(base + '.dat', data)
+        write(base + '.json', dump_json(plain))
+        write(base + '.lossless.json', dump_json(lossless))
+        write(base + '.info.json', dump_json(info))
+    import ft3185_fixtures
+    for case in ft3185_fixtures.all_cases():
+        ft3185_fixtures.check_names(case)
+        data, plain, lossless, info = ft3185_fixtures.build_case(case)
+        for label, doc in (('plain', plain), ('lossless', lossless)):
+            errs = sorted(validator.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+            if errs:
+                raise GeneratorError('ft3185 %s %s (%s) does not validate: %s at %s' % (
+                    case.kind, case.name, label, errs[0].message[:200], list(errs[0].absolute_path)))
+        base = 'files/synthetic_%s_%s' % (case.format, case.name)
+        write(base + case.ext, data)
         write(base + '.json', dump_json(plain))
         write(base + '.lossless.json', dump_json(lossless))
         write(base + '.info.json', dump_json(info))

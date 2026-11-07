@@ -333,6 +333,9 @@ def resolves(node, parts, schemas, depth=0):
     for kw in ('anyOf', 'oneOf', 'allOf'):
         if any(resolves(b, parts, schemas, depth + 1) for b in node.get(kw, [])):
             return True
+    for kw in ('then', 'else'):          # the document is selected by `radio` (if/then/else of radio.schema.json)
+        if kw in node and resolves(node[kw], parts, schemas, depth + 1):
+            return True
     props = node.get('properties') or {}
     if parts[0] in props and resolves(props[parts[0]], parts[1:], schemas, depth + 1):
         return True
@@ -585,7 +588,12 @@ def schema_settings_leaves(radio, schemas):
         out[path] = node
         for k, v in props.items():
             walk(v, path + '.' + k)
-    walk((radio.get('properties') or {}).get('settings') or {}, 'settings')
+    nodes = [(radio.get('properties') or {}).get('settings')]
+    for doc in ('ftx1_document', 'ft3185_document'):      # one settings tree per radio document
+        nodes.append((((radio.get('$defs') or {}).get(doc) or {}).get('properties') or {}).get('settings'))
+    for n in nodes:
+        if n:
+            walk(n, 'settings')
     return out
 
 
@@ -962,8 +970,8 @@ def check_conformance(root, docs, schemas, registry, rep):
             for err in sorted(nv.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path))):
                 rep.error('%s %s' % (p.name, jpath(err)), err.message[:300])
             rule = nd.get(doc.get('rule'))
-            if rule is None or rule['rule'] != 'nearest_value':
-                rep.error(p.name, 'rule %r is not a nearest_value rule of normalisation.json' % doc.get('rule'))
+            if rule is None or rule['rule'] not in ('nearest_value', 'channel_convert'):
+                rep.error(p.name, 'rule %r is not a nearest_value or channel_convert rule of normalisation.json' % doc.get('rule'))
             elif rule['params']['target'] != doc.get('target'):
                 rep.error(p.name, 'target %r differs from the rule\'s target' % doc.get('target'))
 
@@ -1158,6 +1166,8 @@ def _kaitai_doc(obj, rk, by_rec, enums, out, parts=None):
                 v = v.rstrip(chr(int(f['padding'][2:], 16)))
         elif f['type'] == 'ascii':
             v = [_ascii_doc(x) for x in v] if isinstance(v, list) else _ascii_doc(v)
+        elif f['type'] == 'bcd_le':
+            v = int(''.join('%02x' % b for b in reversed(bytes(v))))   # packed BCD, least significant byte first
         elif f['type'] == 'bytes':
             v = bytes(v).hex()
         elif isinstance(v, str) and f.get('padding'):
@@ -1449,6 +1459,248 @@ def _compare_kaitai_sd(fx, exp, path, fl, en, rep, mods):
     return not bad
 
 
+# ---- FT-3185: images, RT documents and clone streams (the parsers of ft3185_image, ft3185_rt and ft3185_wire)
+
+FT_UNKNOWN_KEYS = ('unknown_0', 'unknown_4', 'unknown_1_123', 'unknown_1_7')
+
+
+def _ft_name(b):
+    """Name rule of the image document: ff x 8 is empty; six printable characters then ff ff are the text without trailing
+    blanks (not all blanks); anything else is {"hex"} (rule ft3185_rt_name, raw_fallback)."""
+    b = bytes(b.encode('latin-1') if isinstance(b, str) else b)
+    if b == b'\xff' * 8:
+        return ''
+    h = b[:6]
+    if b[6:] == b'\xff\xff' and all(32 <= c < 127 for c in h) and h.rstrip(b' ') and h == h.rstrip(b' ').ljust(6):
+        return h.rstrip(b' ').decode('ascii')
+    return {'hex': b.hex()}
+
+
+def _ft_fixed(b):
+    b = bytes(b.encode('latin-1') if isinstance(b, str) else b)
+    t = b.rstrip(b'\xff')
+    return t.decode('ascii') if all(32 <= c < 127 for c in t) else {'hex': b.hex()}
+
+
+def _ft_name_text(b):
+    return b.decode('ascii') if isinstance(b, (bytes, bytearray)) else b
+
+
+def _ft_dtmf(b):
+    b = bytes(b.encode('latin-1') if isinstance(b, str) else b)
+    if not any(b):
+        return ''
+    t = b.rstrip(b'-')
+    if t and all(32 <= c < 127 for c in b) and t.ljust(len(b), b'-') == b:
+        return t.decode('ascii')
+    return {'hex': b.hex()}
+
+
+def _ft_wire_image(path, mods, rep, fx):
+    """Reassemble the image of a clone stream from the frames the stream parser found; returns (image bytes, frame runs)."""
+    w = mods['ft3185_wire'].Ft3185Wire.from_file(str(path))
+    img = bytearray(6356)
+    runs = []
+    for fr in w.frames:
+        if fr.kind != 0x54:
+            continue
+        d = fr.body
+        if not fr.valid:
+            rep.error(fx, 'frame at %d has a wrong checksum' % d.address)
+        data = bytes(d.data.bytes)
+        img[d.address:d.address + len(data)] = data
+        if runs and runs[-1]['length'] == len(data) and runs[-1]['addr'] + len(data) * runs[-1]['count'] == d.address:
+            runs[-1]['count'] += 1
+        else:
+            runs.append({'addr': d.address, 'length': len(data), 'count': 1})
+    return bytes(img), runs
+
+
+def _compare_ft3185_image(fx, exp, img, by_rec, enums, menu, rep, rt=False):
+    """The image object `img` (ft3185_image) against the expected document; for an RT document against vendor.rtsystems.image."""
+    bad = []
+    kd = lambda o, rk: _kaitai_doc(o, rk, by_rec, enums, {})
+
+    def same(where, want, got):
+        for k, v in sorted(got.items()):
+            if k in FT_UNKNOWN_KEYS or k == 'info_unknown':
+                if not v and k not in want:
+                    continue
+            if k == 'split' or want.get(k) != v:
+                if k != 'split':
+                    bad.append('%s %s: expected %r, parser %r' % (where, k, want.get(k), v))
+
+    def entry(slot):
+        if slot < 200:
+            rec, info, nm = img.mem_chan[slot], img.mem_info[slot], img.mem_names[slot].text
+        else:
+            rec, info, nm = img.limit_chan[slot - 200], img.limit_info[slot - 200], img.limit_names[slot - 200].text
+        got = kd(rec, 'ft3185.channel_record')
+        got.update(kd(info, 'ft3185.mem_info'))
+        if getattr(info, 'unnamed_0_0xf0', 0):
+            got['info_unknown'] = info.unnamed_0_0xf0
+        got['name'] = _ft_fixed(nm) if rt else _ft_name(nm)
+        if got.get('split') or (rec.offset_dir == 3):
+            got['rpt'] = 'SIMP'
+            got['tx_freq_hz'] = got.pop('offset_hz')
+        return got
+
+    if rt:
+        want_ch = [e for e in _get(exp, 'vendor.rtsystems.image.channels', [])]
+        sections = [('image channel', want_ch)]
+        want_home = _get(exp, 'vendor.rtsystems.image.home', {})
+        want_vfo = _get(exp, 'vendor.rtsystems.image.vfo', {})
+        want_pmg = _get(exp, 'vendor.rtsystems.image.pmg_chan', [])
+    else:
+        sections = [('channel', exp.get('channels', []) + exp.get('pms', []))]
+        want_home, want_vfo = exp['home'][0], exp['vfo'][0]
+        want_pmg = exp['pmg']['channels']
+    for what, lst in sections:
+        for e in lst:
+            same('%s %d' % (what, e['slot']), e, entry(e['slot']))
+    used = {i for i in range(220) if (img.mem_info[i] if i < 200 else img.limit_info[i - 200]).used}
+    listed = {e['slot'] for _, lst in sections for e in lst}
+    if used != listed:
+        bad.append('used slots: expected %s, parser %s' % (sorted(listed)[:6], sorted(used)[:6]))
+    got = kd(img.home[0], 'ft3185.channel_record')
+    got.update(kd(img.home_info[0], 'ft3185.mem_info'))
+    if rt:
+        got = {k: v for k, v in got.items() if k in want_home}
+        got['name'] = _ft_fixed(img.home_name[0].text)
+        want_home = dict(want_home)
+        want_home.update(_get(exp, 'vendor.rtsystems.image.home_info', {}))
+        want_home['name'] = _get(exp, 'vendor.rtsystems.image.home_name')
+        got.update({k: getattr(img.home_info[0], k) and True or False for k in ('used', 'show_name', 'priority', 'scan_skip')})
+        got = {k: v for k, v in got.items() if k in want_home}
+    else:
+        got['name'] = _ft_name(img.home_name[0].text)
+    if img.home[0].offset_dir == 3:
+        got['rpt'] = 'SIMP'
+        got['tx_freq_hz'] = got.pop('offset_hz', None)
+    same('home', want_home, got)
+    same('vfo', want_vfo, {k: v for k, v in kd(img.vfo[0], 'ft3185.channel_record').items()})
+    for i, rec in enumerate(img.pmg.channels):
+        g_ = kd(rec, 'ft3185.channel_record')
+        if rec.offset_dir == 3:
+            g_['rpt'] = 'SIMP'
+            g_['tx_freq_hz'] = g_.pop('offset_hz')
+        same('pmg %d' % i, want_pmg[i], g_)
+    pm = kd(img.pmg, 'ft3185.pmg').get('pmg', {})
+    if rt:
+        wp = {'auto_scan': _get(exp, 'vendor.rtsystems.image.pmg_auto_scan'), 'count': _get(exp, 'vendor.rtsystems.image.pmg_count'),
+              'current': _get(exp, 'vendor.rtsystems.image.pmg_current')}
+    else:
+        wp = exp['pmg']
+    for k in ('auto_scan', 'count', 'current'):
+        if pm.get(k) != wp.get(k):
+            bad.append('pmg %s: expected %r, parser %r' % (k, wp.get(k), pm.get(k)))
+    if not rt:
+        wx = [_ft_fixed(w.text) for w in img.wx_names]
+        if wx != [w['name'] for w in exp['special']['wx']]:
+            bad.append('weather names differ')
+        if [x.unnamed_0_0xf0 for x in img.extra_info] and [dict(used=bool(x.used), show_name=bool(x.show_name), priority=bool(x.priority),
+                                                              scan_skip=bool(x.scan_skip)) for x in img.extra_info] != exp['other']['extra_info']:
+            bad.append('extra_info differs')
+        if _ft_name_text(img.header.model_code) != exp['model_code'] or img.header.region != _get(exp, 'other.header.region'):
+            bad.append('header differs')
+        if img.backup_arts.byte_59_other != _get(exp, 'other.backup_data.byte_59_other'):
+            bad.append('backup byte 59 other bits differ')
+        # settings: the stored byte of every set-mode value against the document value
+        for it in menu:
+            if it.get('kind') != 'value' or it['key'] in ('dt_mem', 'function_list', 'arts_enable') or 'image' not in (it.get('storage') or {}):
+                continue
+            v = it['value']
+            dk = it['doc_key'][len('settings.'):]
+            want = _get(exp['settings'], dk)
+            c = it['storage']['image']['cells'][0]
+            off = c['offset']
+            if it['key'] in ('memory_mode_list', 'last_func_key'):
+                raw = getattr(img.set_mode_tail, it['key'])
+            elif it['key'] in ('pag_cdr', 'pag_cdt'):
+                raw = list(getattr(img.set_mode, it['key']))
+                want = [int(x) for x in want.split('.')] if isinstance(want, str) else want
+            else:
+                raw = getattr(img.set_mode, it['key'])
+            if v['type'] == 'enum' and isinstance(want, str):
+                want = next(e['code'] for e in v['values'] if e['value'] == want)
+            if raw != want:
+                bad.append('setting %s: expected %r, parser %r' % (it['key'], want, raw))
+        fl = list(img.set_mode_tail.function_list)
+        fd = exp['settings']['function_list']
+        if 'raw_enable_menus' in fd:
+            if fl != fd['raw_enable_menus']:
+                bad.append('raw function list differs')
+        else:
+            slots = {}
+            for i, b in enumerate(fl):
+                if b:
+                    slots['F%d' % b] = i
+            if {k: v for k, v in slots.items()} != {k: next(i for i, it in enumerate(sorted([x for x in menu if 'number' in x], key=lambda x: x['number'])) if it['key'] == v)
+                                                   for k, v in fd.items() if v != '-'}:
+                bad.append('function list differs')
+        if [_ft_dtmf(x) for x in img.dtmf.memories] != exp['settings']['dt_mem']:
+            bad.append('DTMF memories differ')
+    for b in bad[:10]:
+        rep.error(fx, b)
+    return not bad
+
+
+def _compare_kaitai_ft3185(fx, fmt, exp, path, fl, en, rep):
+    by_rec = defaultdict(list)
+    for f in fl.get('fields', []):
+        by_rec[f['record']].append(f)
+    enums = {e['key']: {x['value']: x['name'] for x in e['values']} for e in en.get('enums', [])}
+    root = path.parent.parent.parent
+    menu = _load_json_quiet(root / 'spec' / 'dictionary' / 'menu_ft3185.json')
+    items = (menu.get('items') or []) + (menu.get('other_items') or [])
+    mods = {m: importlib.import_module(m) for m in ('ft3185_image', 'ft3185_rt', 'ft3185_wire')}
+    ok = True
+    if fmt == 'ft3185_image':
+        img = mods['ft3185_image'].Ft3185Image.from_file(str(path))
+        return _compare_ft3185_image(fx, exp, img, by_rec, enums, items, rep)
+    if fmt == 'ft3185_wire':
+        data, runs = _ft_wire_image(path, mods, rep, fx)
+        img = mods['ft3185_image'].Ft3185Image.from_bytes(data)
+        ok = _compare_ft3185_image(fx, exp, img, by_rec, enums, items, rep)
+        want = exp['vendor']['wire']
+        if runs != want['frames']:
+            rep.error(fx, 'frame runs: expected %r, parser %r' % (want['frames'][:3], runs[:3]))
+            ok = False
+        return ok
+    r = mods['ft3185_rt'].Ft3185Rt.from_file(str(path))
+    got = {}
+    _kaitai_doc(r.header, 'ft3185_rt.header', by_rec, enums, got)
+    _kaitai_doc(r.common, 'ft3185_rt.common', by_rec, enums, got)
+    bad = []
+    for k, v in sorted(_flat(got)):
+        if _get(exp, k) != v:
+            bad.append('%s: expected %r, parser %r' % (k, _get(exp, k), v))
+    if r.image_state.marker != exp['source']['image_state'] if isinstance(r.image_state.marker, str) else bytes(r.image_state.marker).decode() != exp['source']['image_state']:
+        bad.append('image state marker differs')
+    if r.radio_specific.flags.busy_carrier_lockout not in (_get(exp, 'vendor.rtsystems.rs.busy_carrier_lockout'),) and \
+            bool(r.radio_specific.flags.busy_carrier_lockout) != _get(exp, 'vendor.rtsystems.rs.busy_carrier_lockout'):
+        bad.append('busy-carrier lockout differs')
+    a = r.radio_specific.flags.arts_mode
+    if {0: 'OFF', 1: 'ON'}.get(a, a) != _get(exp, 'settings.other.arts_enable'):
+        bad.append('ARTS flag differs')
+    for b in bad[:10]:
+        rep.error(fx, b)
+    img_ok = _compare_ft3185_image(fx, exp, r.image, by_rec, enums, items, rep, rt=True)
+    return not bad and img_ok
+
+
+def _flat(d, prefix=''):
+    for k, v in d.items():
+        if isinstance(v, dict):
+            yield from _flat(v, prefix + k + '.')
+        else:
+            yield prefix + k, v
+
+
+def _load_json_quiet(p):
+    return json.loads(pathlib.Path(p).read_text(encoding='utf-8'))
+
+
 def kaitai_decode(root, rep):
     cc = compiler()
     if not cc:
@@ -1481,6 +1733,13 @@ def kaitai_decode(root, rep):
                         ok += _compare_kaitai_sd(bins[0].name, exp, bins[0], fl, en, rep, mods)
                     except Exception as e:  # a parser failure is a finding, not a crash
                         rep.error(bins[0].name, 'generated parser failed: %s' % e)
+                    continue
+                if fmt in ('ft3185_image', 'ft3185_rt', 'ft3185_wire') and len(bins) == 1:
+                    n += 1
+                    try:
+                        ok += _compare_kaitai_ft3185(bins[0].name, fmt, exp, bins[0], fl, en, rep)
+                    except Exception as e:  # a parser failure is a finding, not a crash
+                        rep.error(bins[0].name, 'generated parser failed: %r' % e)
                     continue
                 if fmt not in ('ftx1_adms', 'ftx1_image', 'ftx1_rt') or len(bins) != 1:
                     continue

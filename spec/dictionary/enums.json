@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/enums.schema.json",
-  "spec_version": "0.7.1",
+  "spec_version": "0.8.0",
   "enums": [
     {
       "key": "ftx1.mode",
@@ -276,7 +276,8 @@
       "key": "ftx1.ctcss",
       "name": "CTCSS tone",
       "radios": [
-        "FTX-1"
+        "FTX-1",
+        "FT-3185"
       ],
       "unit": "Hz",
       "evidence": "C",
@@ -592,7 +593,8 @@
       "key": "ftx1.dcs",
       "name": "DCS code",
       "radios": [
-        "FTX-1"
+        "FTX-1",
+        "FT-3185"
       ],
       "evidence": "C",
       "source": [
@@ -2009,6 +2011,506 @@
           },
           "evidence": "C",
           "doc": "MENU file."
+        }
+      ]
+    },
+    {
+      "key": "ft3185.mode",
+      "name": "FM bandwidth",
+      "radios": [
+        "FT-3185"
+      ],
+      "values": [
+        {
+          "value": 0,
+          "name": "FM",
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "FM-N",
+          "evidence": "?"
+        }
+      ],
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The narrow bit of the channel record as the document mode: FM or FM-N. The name FM-N is taken from the FTX-1 document; the FT-3185 has no other mode."
+    },
+    {
+      "key": "ft3185.offset_dir",
+      "name": "Offset direction",
+      "radios": [
+        "FT-3185"
+      ],
+      "values": [
+        {
+          "value": 0,
+          "name": "SIMP",
+          "display": {
+            "rtsystems": "Simplex"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "-",
+          "display": {
+            "rtsystems": "Minus"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 2,
+          "name": "+",
+          "display": {
+            "rtsystems": "Plus"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 3,
+          "name": "SPLIT",
+          "display": {
+            "rtsystems": "Split"
+          },
+          "evidence": "?",
+          "doc": "The name of the odd (split) direction is a choice of this specification."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Image encoding of the offset nibble. Value 3 stores the transmit frequency in the offset word. In the radio document the odd direction is shown as rpt SIMP with split true and the word as tx_freq_hz (offset_hz is absent); the name SPLIT is only the enum name used by the dictionary."
+    },
+    {
+      "key": "ft3185.step",
+      "name": "Synthesizer step",
+      "radios": [
+        "FT-3185"
+      ],
+      "values": [
+        {
+          "value": 0,
+          "name": "5k",
+          "display": {
+            "radio": "5.0K"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 1,
+          "name": "6.25k",
+          "display": {
+            "radio": "6.25K"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 2,
+          "name": "10k",
+          "display": {
+            "radio": "10.0K"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 3,
+          "name": "12.5k",
+          "display": {
+            "radio": "12.5K"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 4,
+          "name": "15k",
+          "display": {
+            "radio": "15.0K"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 5,
+          "name": "20k",
+          "display": {
+            "radio": "20.0K"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 6,
+          "name": "25k",
+          "display": {
+            "radio": "25.0K"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 7,
+          "name": "50k",
+          "display": {
+            "radio": "50.0K"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 8,
+          "name": "100k",
+          "display": {
+            "radio": "100.0K"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 9,
+          "name": "9k",
+          "evidence": "C",
+          "doc": "The image has a 9 kHz step that the operating manual does not list."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Index in the step nibble; AUTO is the separate auto_step bit. A value above 9 stays a number."
+    },
+    {
+      "key": "ft3185.tone_mode",
+      "name": "Tone / squelch type",
+      "radios": [
+        "FT-3185"
+      ],
+      "values": [
+        {
+          "value": 0,
+          "name": "OFF",
+          "display": {
+            "radio": "OFF",
+            "rtsystems": "None"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "ENC",
+          "display": {
+            "radio": "TONE",
+            "rtsystems": "Tone"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 2,
+          "name": "TSQ",
+          "display": {
+            "radio": "TON.SQL",
+            "rtsystems": "T Sql"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 3,
+          "name": "DCS",
+          "display": {
+            "radio": "DCS",
+            "rtsystems": "DCS"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 4,
+          "name": "REV TONE",
+          "display": {
+            "radio": "RV TON",
+            "rtsystems": "Rev CTCSS"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 5,
+          "name": "PAGER",
+          "display": {
+            "radio": "PAGER",
+            "rtsystems": "Pager"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 6,
+          "name": "D CODE",
+          "display": {
+            "radio": "D CODE",
+            "rtsystems": "D Code"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 7,
+          "name": "T DCS",
+          "display": {
+            "radio": "T DCS",
+            "rtsystems": "T DCS"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 8,
+          "name": "D TONE",
+          "display": {
+            "radio": "D TONE",
+            "rtsystems": "D Tone"
+          },
+          "evidence": "C"
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "Image encoding of the tone nibble (menu SQL.TYP). Names 0 to 4 follow the FTX-1 document so a channel converts by name; 5 to 8 are the FT-3185 only types, which the manual offers only with SQL.EXP on. A value above 8 is read as OFF by the vendor program and stays a number here."
+    },
+    {
+      "key": "ft3185.tx_power",
+      "name": "Transmit power",
+      "radios": [
+        "FT-3185"
+      ],
+      "values": [
+        {
+          "value": 8,
+          "name": "LOW",
+          "display": {
+            "radio": "5W"
+          },
+          "evidence": "E",
+          "doc": "5 W."
+        },
+        {
+          "value": 9,
+          "name": "LOW2",
+          "display": {
+            "radio": "20W"
+          },
+          "evidence": "E",
+          "doc": "20 W."
+        },
+        {
+          "value": 10,
+          "name": "LOW3",
+          "display": {
+            "radio": "50W"
+          },
+          "evidence": "E",
+          "doc": "50 W."
+        },
+        {
+          "value": 2,
+          "name": "HIGH",
+          "display": {
+            "radio": "85W"
+          },
+          "evidence": "E",
+          "doc": "85 W."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Image encoding of the power nibble. The menu TX PWR levels 5W, 20W, 50W and 85W are LOW, LOW2, LOW3 and HIGH (shown on the radio, firmware 1.02). A value of 0, which radio-written channels also carry, stays a number; the vendor program shows it as full power."
+    },
+    {
+      "key": "ft3185.pmg_auto_scan",
+      "name": "PMG scan mode",
+      "radios": [
+        "FT-3185"
+      ],
+      "values": [
+        {
+          "value": 0,
+          "name": "Manual",
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "Auto",
+          "evidence": "C"
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "PMG auto-scan byte."
+    },
+    {
+      "key": "ft3185_rt.tx_power",
+      "name": "RT Systems FT-3185 transmit power",
+      "radios": [
+        "FT-3185"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit power of the document record (low nibble of byte 53). The program's grid offers exactly these four. The radio image holds a different nibble (8 LOW, 9 LOW2, 10 LOW3, 2 HIGH); the map is the rule ft3185_rt_power of normalisation.json. A number outside the table stays a raw integer.",
+      "values": [
+        {
+          "value": 0,
+          "name": "Low",
+          "display": {
+            "rtsystems": "Low"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "Medium",
+          "display": {
+            "rtsystems": "Medium"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 2,
+          "name": "High",
+          "display": {
+            "rtsystems": "High"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 7,
+          "name": "Turbo",
+          "display": {
+            "rtsystems": "Turbo"
+          },
+          "evidence": "C"
+        }
+      ]
+    },
+    {
+      "key": "ft3185_rt.step",
+      "name": "RT Systems FT-3185 tuning step",
+      "radios": [
+        "FT-3185"
+      ],
+      "unit": "kHz",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Step index of the document record (bits 0-6 of byte 50). The numbering is the program's own and differs from the radio image's (9 kHz is index 2 here, index 9 in the image); the map is the rule ft3185_rt_step of normalisation.json and is lossy.",
+      "values": [
+        {
+          "value": 0,
+          "name": "5k",
+          "number": 5,
+          "display": {
+            "rtsystems": "5k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "6.25k",
+          "number": 6.25,
+          "display": {
+            "rtsystems": "6.25k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 2,
+          "name": "9k",
+          "number": 9,
+          "display": {
+            "rtsystems": "9k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 3,
+          "name": "10k",
+          "number": 10,
+          "display": {
+            "rtsystems": "10k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 4,
+          "name": "12.5k",
+          "number": 12.5,
+          "display": {
+            "rtsystems": "12.5k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 5,
+          "name": "15k",
+          "number": 15,
+          "display": {
+            "rtsystems": "15k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 6,
+          "name": "20k",
+          "number": 20,
+          "display": {
+            "rtsystems": "20k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 7,
+          "name": "25k",
+          "number": 25,
+          "display": {
+            "rtsystems": "25k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 8,
+          "name": "30k",
+          "number": 30,
+          "display": {
+            "rtsystems": "30k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 9,
+          "name": "50k",
+          "number": 50,
+          "display": {
+            "rtsystems": "50k"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 10,
+          "name": "100k",
+          "number": 100,
+          "display": {
+            "rtsystems": "100k"
+          },
+          "evidence": "C"
         }
       ]
     }

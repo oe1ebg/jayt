@@ -118,6 +118,12 @@
         },
         "assembly": {
           "$ref": "#/$defs/assembly"
+        },
+        "wire": {
+          "$ref": "#/$defs/wire"
+        },
+        "detect": {
+          "$ref": "#/$defs/detect"
         }
       }
     },
@@ -323,8 +329,10 @@
             "bytes",
             "record",
             "u24le",
-            "utf16le"
-          ]
+            "utf16le",
+            "bcd_le"
+          ],
+          "description": "Storage type. bcd_le: packed binary-coded decimal, two decimal digits per byte, least significant byte first (four bytes 00 50 57 14 hold the digits 14575000); the document value is the integer times scale (10 for a frequency in units of 10 Hz). A nibble above 9 is not a digit: the bytes are kept raw. Kaitai Struct cannot decode BCD, so the .ksy declares the bytes and this type states the encoding."
         },
         "kind": {
           "enum": [
@@ -642,6 +650,163 @@
             }
           }
         }
+      }
+    },
+    "wire": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "checksum",
+        "frames",
+        "assembly"
+      ],
+      "description": "Rules of a framed byte stream (the FT-3185 clone stream) that a byte layout cannot state: the checksum, the address meaning, the table of frame kinds, how the data frames are assembled into an image, and how the stream is recorded in the radio document.",
+      "properties": {
+        "checksum": {
+          "type": "object"
+        },
+        "address": {
+          "type": "object"
+        },
+        "frames": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "common.schema.json#/$defs/marked"
+              }
+            ],
+            "type": "object",
+            "required": [
+              "key",
+              "first_byte_hex",
+              "name",
+              "direction",
+              "in_saved_stream",
+              "record"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "first_byte_hex": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{2}$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "direction": {
+                "enum": [
+                  "radio_to_host",
+                  "host_to_radio"
+                ]
+              },
+              "in_saved_stream": {
+                "type": "boolean",
+                "description": "False for a frame that only occurs on the wire in the write direction."
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Total size of a fixed-size frame."
+              },
+              "bytes_hex": {
+                "type": "string",
+                "description": "The whole frame, for a fixed frame."
+              },
+              "max_data_bytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "record": {
+                "$ref": "common.schema.json#/$defs/key"
+              }
+            }
+          }
+        },
+        "assembly": {
+          "type": "object"
+        },
+        "document": {
+          "type": "object"
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
+      }
+    },
+    "detect": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "rules"
+      ],
+      "description": "How a file of this format is recognised by content (never by extension): tests that all hold.",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "common.schema.json#/$defs/marked"
+              }
+            ],
+            "type": "object",
+            "unevaluatedProperties": false,
+            "required": [
+              "key",
+              "kind"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "size",
+                  "bytes_at",
+                  "byte_sum",
+                  "frame_structure"
+                ],
+                "description": "size: the file has exactly `size` bytes; bytes_at: the bytes `hex` stand at `offset` (counted from the end of the file when from_end); byte_sum: the byte at `offset` is the sum modulo 256 of the bytes before it; frame_structure: the whole-file check named in the doc."
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "from_end": {
+                "type": "boolean"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "hex": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2})+$"
+              },
+              "evidence": true,
+              "source": true,
+              "doc": true
+            }
+          }
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
       }
     },
     "assembly": {

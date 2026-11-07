@@ -61,6 +61,24 @@ cases (channels, HOME, bitmaps), the menu, text and record blocks are filled fro
 | `menu_firmware` | Menu | a source image like a read of an older firmware: model word set (the prefix follows it, `6b5a`), the previous generation's length field in the image, other bytes at the current position; the file still carries `00 00 10 63` there and the image bytes are not listed as undecoded |
 | `menu_unknown_bits` | Menu | unnamed bits of the QMB records, non-zero bytes in the zero ranges (TUNER, text block, menu block bytes), another prefix (`1234`), an arbitrary left-over buffer |
 
+FT-3185 files (`synthetic_ft3185_<kind>_<case>`, written by `tools/ft3185_fixtures.py` and `tools/ft3185_rt_fixtures.py`; extensions `.bin` for images and clone streams, `.FT3185` for RT documents). Plain and lossless documents are equal except for `vendor.rtsystems.rebuild` of an RT document; `source.format` is the format key (`ft3185_image`, `ft3185_rt`, `ft3185_wire`).
+
+| Case | What it covers |
+|---|---|
+| `image_empty` | no used slot, every slot the default record, names `ff`, reserved ranges at the values seen |
+| `image_basic` | channels 0-8 and 199 and two PMS slots: simplex, minus and plus repeater, 1 MHz offset, narrow, split, every tone mode class (ENC, TSQ, REV TONE, DCS with decode code and invert, PAGER, D CODE, T DCS, D TONE), power levels, steps, show-name, priority, skip, bell, names padded with blanks and with `ff`, an empty name |
+| `image_values` | edge values: the largest and smallest BCD frequency and offset, every step, raw tone, power, step and tone-index values outside the tables, names of blanks, six characters, leading blanks |
+| `image_unknown_bits` | the unnamed bits of a record and of a flag byte, non-zero bytes in every reserved, adjustment and BackupData range, byte 59 other bits, extra flag bytes |
+| `image_settings` | every menu value non-default, DTMF memories (full, short, empty, all `-`, text after a NUL), function list HOME/RPT.REV/TX PWR |
+| `image_settings_raw` | values the menu cannot show (raw numbers), pager codes out of range, an unclean function list (`raw_enable_menus`) |
+| `image_blocks` | PMS slots, HOME with name and flags, VFO, the programmable memory group with count and current, weather names |
+| `wire_basic` | the clone stream (start, one 16-byte frame, 32-byte frames from 0x30, end) of the `image_basic` image with bytes 0x10-0x2F zero |
+| `rt_basic`, `rt_new` | the same document with the image state `READIMAGE` and `NEWIMAGE-`: simplex, repeater minus and plus, split, a PMS entry, HOME, DTMF memory, comments |
+| `rt_values` | every lossy map of the `ft3185_rt_*` rules: power, step, tone, DCS polarity, direction and the 0-offset substitution, names (long, empty, non-ASCII, lower case), skip, every RT-only flag and integer, unnamed record bits, a stale unused record, split PMG records |
+| `rt_settings` | the settings copy of the document: values, function list, DTMF memories, ARTS byte 2, busy-carrier lockout, PMG image copy, weather names |
+
+Cross-radio normalisation cases (`normalisation/cross_ftx1_to_ft3185_*`, `cross_ft3185_to_ftx1_*`, SPEC R6) apply the rules `cross_*` of `normalisation.json`; the optional case fields `template` and `refusal` are in `normalisation_case.schema.json`.
+
 The expected radio document of an RT file is the document channel run through the vendor program's conversion into the
 radio's encoding (SPEC R4); the rules are in `spec/dictionary/normalisation.json` (`tools/rt_convert.py` evaluates them). The program's
 `RadioCountry` setting is not stored in the file: the user names it and the document records it in `vendor.rtsystems.conversion.radio_country`
@@ -118,3 +136,4 @@ this directory. Agreement with the owner's reference is recorded below as counts
 | 2026-11-07 | 10 (RT `.FTX1`) + 9 (ADMS-19) | 38 / 38 | plain and lossless documents compared key for key, now including derived `tx_hz`/`tx_derived_by` (one RT and one ADMS-19 case with a named non-default country); FTX-1 menu values in 120 random-byte RT images 48,360 / 48,360 |
 | 2026-11-07 | 11 (microSD `.dat`) + 10 (RT) + 9 (ADMS-19) | 60 / 60 | plain and lossless documents key for key (`b64z` compared decompressed); a decoder written from the spec data alone checks the CRC, removes the key and maps the body to the image identically to the reference for 11 / 11 fixtures |
 | 2026-11-07 | 11 (microSD `.dat`) + 10 (RT) + 9 (ADMS-19) | 60 / 60 | reference at its first stable release; spec 0.7.0; FTX-1 menu values in 120 random-byte RT images 48,360 / 48,360; the menu dictionary's radio keys (27), presence marks (8) and EX answer widths (26) agree with the reference |
+| 2026-11-07 | 12 (FT-3185: 7 image, 4 RT `.FT3185`, 1 wire stream) + 30 (FTX-1) + 26 cross-radio cases | 24 / 24 + 60 / 60 + 26 / 26 | FT-3185 plain and lossless documents key for key; FTX-1 corpus unchanged and still agreeing; FTX-1 <-> FT-3185 conversion cases: converted sections and the full note list (texts and counts) agree with the reference converter; FTX-1 menu values 48,360 / 48,360 |

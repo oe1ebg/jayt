@@ -1,0 +1,11 @@
+{
+  "format": "ft3185_image",
+  "radio": "FT-3185",
+  "model_code": "AH087N",
+  "file_size": 6356,
+  "slots_used": {
+    "channels": 1,
+    "pms": 7
+  },
+  "home_used": true
+}

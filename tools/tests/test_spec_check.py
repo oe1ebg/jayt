@@ -594,7 +594,7 @@ def test_normalisation_case_files_are_validated(tmp_path):
         (c / 'normalisation' / 'badrule.json').write_text(json.dumps(dict(good, rule='rt_band_shifts')), encoding='utf-8')
         (c / 'normalisation' / 'bad.json').write_text(json.dumps({'rule': 'rt_filter_limits'}), encoding='utf-8')
     rep = real_tree(tmp_path, conformance=conf)
-    assert any('badrule.json' in e and 'not a nearest_value rule' in e for e in rep.errors)
+    assert any('badrule.json' in e and 'not a nearest_value or channel_convert rule' in e for e in rep.errors)
     assert any('bad.json' in e and 'required property' in e for e in rep.errors)
     assert not any('good.json' in e for e in rep.errors)
 

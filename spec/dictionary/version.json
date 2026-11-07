@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/version.schema.json",
-  "spec_version": "0.7.1",
+  "spec_version": "0.8.0",
   "date": "2026-11-07",
   "radios": [
     "FTX-1",

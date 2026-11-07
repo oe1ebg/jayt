@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/menu.schema.json",
-  "spec_version": "0.7.1",
+  "spec_version": "0.8.0",
   "radio": "FT-3185",
   "manual_rows": 44,
   "bases": {
@@ -1950,7 +1950,7 @@
           ]
         }
       },
-      "doc": "Codes 1 and 2 are 30 s and 1 min in the vendor dialog and 1MIN and 2MIN in the manual; codes 0 and 3 to 8 agree.",
+      "doc": "Codes 1 and 2 are 30 s and 1 min in the vendor dialog and 1MIN and 2MIN in the manual; codes 0 and 3 to 8 agree. Choosing 30 minutes in the vendor dialog stores 0, which the radio keeps and shows as OFF, so the vendor program cannot write the codes 5 to 8; whether the radio accepts them is open.",
       "evidence": "C",
       "source": [
         "operating-manual"
@@ -1968,10 +1968,11 @@
       "channel_keys": [
         "tx_power"
       ],
-      "doc": "The manual lists 5W, 20W, 50W and 85W; which channel power name is which wattage is not proven.",
+      "doc": "LOW, LOW2, LOW3 and HIGH are 5 W, 20 W, 50 W and 85 W; shown on the radio (firmware 1.02) and confirmed by its menu. The channel power nibble is enum ft3185.tx_power.",
       "evidence": "C",
       "source": [
-        "operating-manual"
+        "operating-manual",
+        "radio"
       ]
     },
     {

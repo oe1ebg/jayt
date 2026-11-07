@@ -1,0 +1,534 @@
+{
+  "radio": "FT-3185",
+  "model_code": "AH087N",
+  "source": {
+    "format": "ft3185_image",
+    "file": {
+      "size": 6356,
+      "sha256": "dbf79bf7ef2387959c15b68538f96c2480f488a3cb216bba5df39b1d3962c278"
+    }
+  },
+  "channels": [
+    {
+      "slot": 0,
+      "number": "0",
+      "used": true,
+      "scan_skip": false,
+      "show_name": false,
+      "priority": true,
+      "name": "UNK1",
+      "freq_hz": 145500000,
+      "offset_hz": 600000,
+      "tx_hz": 145500000,
+      "tx_derived_by": "simplex",
+      "mode": "FM",
+      "rpt": "SIMP",
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "ctcss_dec_hz": "100.0",
+      "dcs": "023",
+      "dcs_dec": "023",
+      "step": "12.5k",
+      "tx_power": "LOW2",
+      "step_change": false,
+      "clock_shift": false,
+      "auto_step": true,
+      "dcs_invert": false,
+      "reference": 3,
+      "bell": 0,
+      "unknown_0": true,
+      "unknown_4": true,
+      "unknown_1_123": 5,
+      "unknown_1_7": true,
+      "info_unknown": 9
+    },
+    {
+      "slot": 1,
+      "number": "1",
+      "used": true,
+      "scan_skip": false,
+      "show_name": false,
+      "priority": false,
+      "name": "UNK2",
+      "freq_hz": 145600000,
+      "offset_hz": 600000,
+      "tx_hz": 145600000,
+      "tx_derived_by": "simplex",
+      "mode": "FM",
+      "rpt": "SIMP",
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "ctcss_dec_hz": "100.0",
+      "dcs": "023",
+      "dcs_dec": "023",
+      "step": "12.5k",
+      "tx_power": "LOW2",
+      "step_change": false,
+      "clock_shift": false,
+      "auto_step": true,
+      "dcs_invert": false,
+      "reference": 3,
+      "bell": 0
+    }
+  ],
+  "pms": [],
+  "special": {
+    "wx": [
+      {
+        "number": "WX-1",
+        "name": ""
+      },
+      {
+        "number": "WX-2",
+        "name": ""
+      },
+      {
+        "number": "WX-3",
+        "name": ""
+      },
+      {
+        "number": "WX-4",
+        "name": ""
+      },
+      {
+        "number": "WX-5",
+        "name": ""
+      },
+      {
+        "number": "WX-6",
+        "name": ""
+      },
+      {
+        "number": "WX-7",
+        "name": ""
+      },
+      {
+        "number": "WX-8",
+        "name": ""
+      },
+      {
+        "number": "WX-9",
+        "name": ""
+      },
+      {
+        "number": "WX-10",
+        "name": ""
+      }
+    ]
+  },
+  "home": [
+    {
+      "index": 0,
+      "used": false,
+      "scan_skip": false,
+      "show_name": false,
+      "priority": false,
+      "name": "",
+      "freq_hz": 0,
+      "offset_hz": 600000,
+      "tx_hz": 0,
+      "tx_derived_by": "simplex",
+      "mode": "FM",
+      "rpt": "SIMP",
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "ctcss_dec_hz": "100.0",
+      "dcs": "023",
+      "dcs_dec": "023",
+      "step": "12.5k",
+      "tx_power": "LOW2",
+      "step_change": false,
+      "clock_shift": false,
+      "auto_step": true,
+      "dcs_invert": false,
+      "reference": 3,
+      "bell": 0
+    }
+  ],
+  "vfo": [
+    {
+      "index": 0,
+      "freq_hz": 0,
+      "offset_hz": 600000,
+      "tx_hz": 0,
+      "tx_derived_by": "simplex",
+      "mode": "FM",
+      "rpt": "SIMP",
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "ctcss_dec_hz": "100.0",
+      "dcs": "023",
+      "dcs_dec": "023",
+      "step": "12.5k",
+      "tx_power": "LOW2",
+      "step_change": false,
+      "clock_shift": false,
+      "auto_step": true,
+      "dcs_invert": false,
+      "reference": 3,
+      "bell": 0
+    }
+  ],
+  "pmg": {
+    "auto_scan": "Manual",
+    "count": 0,
+    "current": 0,
+    "channels": [
+      {
+        "index": 0,
+        "freq_hz": 0,
+        "offset_hz": 600000,
+        "tx_hz": 0,
+        "tx_derived_by": "simplex",
+        "mode": "FM",
+        "rpt": "SIMP",
+        "split": false,
+        "tone": "OFF",
+        "ctcss_hz": "100.0",
+        "ctcss_dec_hz": "100.0",
+        "dcs": "023",
+        "dcs_dec": "023",
+        "step": "12.5k",
+        "tx_power": "LOW2",
+        "step_change": false,
+        "clock_shift": false,
+        "auto_step": true,
+        "dcs_invert": false,
+        "reference": 3,
+        "bell": 0
+      },
+      {
+        "index": 1,
+        "freq_hz": 0,
+        "offset_hz": 600000,
+        "tx_hz": 0,
+        "tx_derived_by": "simplex",
+        "mode": "FM",
+        "rpt": "SIMP",
+        "split": false,
+        "tone": "OFF",
+        "ctcss_hz": "100.0",
+        "ctcss_dec_hz": "100.0",
+        "dcs": "023",
+        "dcs_dec": "023",
+        "step": "12.5k",
+        "tx_power": "LOW2",
+        "step_change": false,
+        "clock_shift": false,
+        "auto_step": true,
+        "dcs_invert": false,
+        "reference": 3,
+        "bell": 0
+      },
+      {
+        "index": 2,
+        "freq_hz": 0,
+        "offset_hz": 600000,
+        "tx_hz": 0,
+        "tx_derived_by": "simplex",
+        "mode": "FM",
+        "rpt": "SIMP",
+        "split": false,
+        "tone": "OFF",
+        "ctcss_hz": "100.0",
+        "ctcss_dec_hz": "100.0",
+        "dcs": "023",
+        "dcs_dec": "023",
+        "step": "12.5k",
+        "tx_power": "LOW2",
+        "step_change": false,
+        "clock_shift": false,
+        "auto_step": true,
+        "dcs_invert": false,
+        "reference": 3,
+        "bell": 0
+      },
+      {
+        "index": 3,
+        "freq_hz": 0,
+        "offset_hz": 600000,
+        "tx_hz": 0,
+        "tx_derived_by": "simplex",
+        "mode": "FM",
+        "rpt": "SIMP",
+        "split": false,
+        "tone": "OFF",
+        "ctcss_hz": "100.0",
+        "ctcss_dec_hz": "100.0",
+        "dcs": "023",
+        "dcs_dec": "023",
+        "step": "12.5k",
+        "tx_power": "LOW2",
+        "step_change": false,
+        "clock_shift": false,
+        "auto_step": true,
+        "dcs_invert": false,
+        "reference": 3,
+        "bell": 0
+      },
+      {
+        "index": 4,
+        "freq_hz": 0,
+        "offset_hz": 600000,
+        "tx_hz": 0,
+        "tx_derived_by": "simplex",
+        "mode": "FM",
+        "rpt": "SIMP",
+        "split": false,
+        "tone": "OFF",
+        "ctcss_hz": "100.0",
+        "ctcss_dec_hz": "100.0",
+        "dcs": "023",
+        "dcs_dec": "023",
+        "step": "12.5k",
+        "tx_power": "LOW2",
+        "step_change": false,
+        "clock_shift": false,
+        "auto_step": true,
+        "dcs_invert": false,
+        "reference": 3,
+        "bell": 0
+      }
+    ]
+  },
+  "settings": {
+    "apo": "OFF",
+    "ar_mod": "OFF",
+    "ar_int": "30 SEC",
+    "bclo": "OFF",
+    "beep": "OFF",
+    "dimmer": "OFF",
+    "dtmf": "MANUAL",
+    "dt_mem": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "dt_dly": "50MS",
+    "dt_spd": "50MS",
+    "mcgain": "MIN",
+    "prg_p1": "ARTS",
+    "prg_p2": "ARTS",
+    "prg_p3": "ARTS",
+    "prg_p4": "ARTS",
+    "pag_cdr": "05.47",
+    "pag_cdt": "05.47",
+    "rpt_ars": "OFF",
+    "scn_rsm": "3SEC",
+    "dw_rvt": "OFF",
+    "sql_exp": "OFF",
+    "ts_mut": "OFF",
+    "ts_spd": "FAST",
+    "tot": "OFF",
+    "wx_alt": "OFF",
+    "wx_vol": "NOR.VOL",
+    "function_list": {
+      "F1": "rpt_rev",
+      "F2": "-",
+      "F3": "-",
+      "F4": "-",
+      "F5": "-",
+      "F6": "-",
+      "F7": "-",
+      "F8": "-",
+      "F9": "-"
+    },
+    "other": {
+      "arts_enable": "ON",
+      "dtmf_selection": 0,
+      "dtmf_edit": 0,
+      "memory_mode_list": 0,
+      "last_func_key": 0
+    }
+  },
+  "other": {
+    "header": {
+      "region": 9
+    },
+    "backup_data": {
+      "byte_59_other": 165
+    },
+    "extra_info": [
+      {
+        "used": false,
+        "show_name": false,
+        "priority": false,
+        "scan_skip": false
+      },
+      {
+        "used": false,
+        "show_name": false,
+        "priority": false,
+        "scan_skip": false
+      },
+      {
+        "used": true,
+        "show_name": true,
+        "priority": true,
+        "scan_skip": true
+      },
+      {
+        "used": true,
+        "show_name": false,
+        "priority": true,
+        "scan_skip": false
+      },
+      {
+        "used": false,
+        "show_name": false,
+        "priority": false,
+        "scan_skip": false
+      },
+      {
+        "used": false,
+        "show_name": false,
+        "priority": false,
+        "scan_skip": false
+      },
+      {
+        "used": false,
+        "show_name": false,
+        "priority": false,
+        "scan_skip": false
+      },
+      {
+        "used": false,
+        "show_name": false,
+        "priority": false,
+        "scan_skip": false
+      },
+      {
+        "used": false,
+        "show_name": false,
+        "priority": false,
+        "scan_skip": false
+      }
+    ]
+  },
+  "vendor": {
+    "image": {
+      "unused_slot_records": [
+        {
+          "first_slot": 2,
+          "count": 218,
+          "record_hex": "00e000039000000000000006000c0c0000ffffffffffffffff"
+        }
+      ]
+    }
+  },
+  "unknown_hex": [
+    {
+      "name": "image:header-reserved",
+      "offset": 7,
+      "length": 9,
+      "unknown_hex": "010203040506070809"
+    },
+    {
+      "name": "image:AdjustmentValues",
+      "offset": 16,
+      "length": 32,
+      "unknown_hex": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "name": "image:BackupData",
+      "offset": 48,
+      "length": 11,
+      "unknown_hex": "7700000001000000000005"
+    },
+    {
+      "name": "image:BackupData",
+      "offset": 60,
+      "length": 6,
+      "unknown_hex": "000000102030"
+    },
+    {
+      "name": "image:BackupData",
+      "offset": 66,
+      "length": 110,
+      "zero": true,
+      "sha256": "f23391587f1c9fc48eabd1e95f4caf16f585ef09941b7bc24f023d228e81ccd5"
+    },
+    {
+      "name": "image:SetMode.Reserved00CC",
+      "offset": 205,
+      "length": 9,
+      "unknown_hex": "000001000000000000"
+    },
+    {
+      "name": "image:SetMode.Reserved0104",
+      "offset": 260,
+      "length": 10,
+      "zero": true,
+      "sha256": "01d448afd928065458cf670b60f5a594d735af0172c8d67f22a81680132681ca"
+    },
+    {
+      "name": "image:SetMode.Reserved010E",
+      "offset": 270,
+      "length": 18,
+      "zero": true,
+      "sha256": "60daa3a5f7dbfa200f8c82840ecf5b42640b70f3b7218a4c6bbd67db542e75a4"
+    },
+    {
+      "name": "image:Reserved1085",
+      "offset": 4229,
+      "length": 47,
+      "zero": true,
+      "sha256": "140eda45fe001c0fe47edd7fc509ff1882d46fbcb7c7437d893c1fb83012e433"
+    },
+    {
+      "name": "image:Reserved1085",
+      "offset": 4276,
+      "length": 1,
+      "unknown_hex": "02"
+    },
+    {
+      "name": "image:Reserved1108",
+      "offset": 4360,
+      "length": 20,
+      "zero": true,
+      "sha256": "de47c9b27eb8d300dbb5f2c353e632c393262cf06340c4fa7f1b40c4cbd36f90"
+    },
+    {
+      "name": "image:Reserved1124",
+      "offset": 4389,
+      "length": 7,
+      "unknown_hex": "0001ffffffffff"
+    },
+    {
+      "name": "image:Reserved180C",
+      "offset": 6156,
+      "length": 24,
+      "unknown_hex": "ffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "name": "image:Reserved1874",
+      "offset": 6260,
+      "length": 16,
+      "unknown_hex": "00000000000000000001ffffffffffff"
+    },
+    {
+      "name": "image:Reserved1884",
+      "offset": 6276,
+      "length": 79,
+      "zero": true,
+      "sha256": "41681f90ae14d87dee5d37d19500fc21d85c2b3e7b0dd697a27c36d03e3606ba"
+    },
+    {
+      "name": "image:Reserved1884",
+      "offset": 6355,
+      "length": 1,
+      "unknown_hex": "01"
+    }
+  ]
+}

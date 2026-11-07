@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_no_end",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the stream stops after the last data frame, without the end frame",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_end",
+      "offset": 7323,
+      "region": "ft3185_wire.frames",
+      "message": "the stream has no end frame"
+    }
+  ]
+}

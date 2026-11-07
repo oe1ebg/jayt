@@ -26,6 +26,7 @@
         "regions": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/key"}, "description": "Region keys that contain the range: one region per layout of the range."},
         "offset": {"type": "integer", "minimum": 0, "description": "First byte of the range in the format; the same in every listed region."},
         "size": {"type": "integer", "minimum": 1, "description": "Bytes in the range."},
+        "values_seen": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^([0-9a-f]{2})+$"}, "description": "Only for kind unknown with regions: the whole content of the range (lower-case hex, size bytes) in the files seen. A range whose bytes equal one of them is not reported by `check`; any other non-zero content is a known-undecoded warning."},
         "field": {"$ref": "common.schema.json#/$defs/key", "description": "Key of the unknown or zero field in fields.json that the range is (or, without regions, that it repeats in every record placement)."},
         "evidence": true,
         "source": true,

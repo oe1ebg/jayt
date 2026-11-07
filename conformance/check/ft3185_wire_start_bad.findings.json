@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_start_bad",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the first byte of the start frame is 0x52 instead of 0x53",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_start",
+      "offset": 0,
+      "region": "ft3185_wire.start",
+      "message": "the stream does not begin with the start frame 53 03 00 56"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "case": "ft3185_image_field_range",
+  "format": "ft3185_image",
+  "base": "synthetic_ft3185_image_basic",
+  "input": "file",
+  "mutation": "the PMG count is 6 (0 to 5)",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "error",
+      "rule": "field_range",
+      "offset": 4358,
+      "region": "ft3185_image.pmg",
+      "message": "PMG count 6 is outside 0 to 5",
+      "path": "$.pmg.count"
+    }
+  ]
+}

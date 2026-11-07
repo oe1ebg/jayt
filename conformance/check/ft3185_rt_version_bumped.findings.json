@@ -1,0 +1,18 @@
+{
+  "case": "ft3185_rt_version_bumped",
+  "format": "ft3185_rt",
+  "base": "synthetic_ft3185_rt_basic",
+  "input": "file",
+  "mutation": "the version of the program that saved the file is 6.1.20 instead of 6.1.19",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "ft3185_rt_program_versions",
+      "offset": 65607,
+      "region": "ft3185_rt.common",
+      "message": "the program version 6.1.20 that saved the file is not a known one",
+      "path": "$.vendor.rtsystems.common.save.version"
+    }
+  ]
+}

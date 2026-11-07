@@ -1,0 +1,8 @@
+{
+  "case": "ft3185_image_region_template",
+  "format": "ft3185_image",
+  "base": "synthetic_ft3185_image_basic",
+  "input": "file",
+  "mutation": "the region byte is 0x10 as in the factory template: a valid image",
+  "findings": []
+}

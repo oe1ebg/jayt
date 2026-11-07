@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_parse_kind",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the first byte of the 21st frame is 0x55, no frame kind",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_parse",
+      "offset": 728,
+      "region": "ft3185_wire.frames",
+      "message": "byte 0x55 is not a frame kind"
+    }
+  ]
+}

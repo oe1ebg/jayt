@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_image_trailing_bytes",
+  "format": "ft3185_image",
+  "base": "synthetic_ft3185_image_basic",
+  "input": "file",
+  "mutation": "four bytes follow the image",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_image_size",
+      "offset": 0,
+      "region": "ft3185_image",
+      "message": "the file has 6360 bytes, an image has 6356"
+    }
+  ]
+}

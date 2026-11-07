@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_truncated",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the stream ends in the middle of the 101st data frame",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_parse",
+      "offset": 3688,
+      "region": "ft3185_wire.frames",
+      "message": "the frame at 3688 runs beyond the end of the file"
+    }
+  ]
+}

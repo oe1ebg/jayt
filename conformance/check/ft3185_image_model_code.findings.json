@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_image_model_code",
+  "format": "ft3185_image",
+  "base": "synthetic_ft3185_image_basic",
+  "input": "file",
+  "mutation": "the model code is AH097N instead of AH087N",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "ft3185_image_model_code",
+      "offset": 0,
+      "region": "ft3185_image.header",
+      "message": "model code \"AH097N\" is not AH087N"
+    }
+  ]
+}

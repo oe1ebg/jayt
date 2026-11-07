@@ -302,7 +302,10 @@ class RtCase(F.Case):
         self.pmg_image = bytearray(83)
         self.wx = [b'\xff' * 8] * 10
         self.stale = {}                        # absolute file offset -> bytes (unused-record content, reserved ranges)
-        self.common = {'new': (234, 10, 7, 12, 30, (6, 1, 37))}
+        self.common = {'new': (234, 10, 7, 12, 30, (6, 1, 19))}
+        if state == 'READIMAGE':               # a document read from a radio and saved has the three steps; send_to stays zero
+            self.common['read_from'] = (234, 10, 7, 12, 31, (6, 1, 19))
+            self.common['save'] = (234, 10, 7, 12, 32, (6, 1, 19))
         self.extra = {}
 
     def rec(self, slot, **kw):
@@ -340,10 +343,13 @@ def build_bytes(c):
     out[O['vfo']:O['vfo'] + DR_SIZE] = c.vfo
     out[O['home']:O['home'] + DR_SIZE] = c.home
     # common
-    ny, nm, nd, nh, nmin, ver = c.common['new']
+    for step, at in (('new', 0), ('read_from', 9), ('save', 18)):
+        if step in c.common:
+            ny, nm, nd, nh, nmin, ver = c.common[step]
+            b = O['common'] + at
+            out[b:b + 5] = bytes([ny, nm, nd, nh, nmin])
+            out[b + 5:b + 9] = bytes([ver[0], ver[1]]) + ver[2].to_bytes(2, 'little')
     b = O['common']
-    out[b:b + 5] = bytes([ny, nm, nd, nh, nmin])
-    out[b + 5:b + 9] = bytes([ver[0], ver[1]]) + ver[2].to_bytes(2, 'little')
     out[b + 78 + 3] = 6                                    # StructVersion
     for i, t in enumerate(c.dtmf):
         d = O['dtmf'] + 33 * i

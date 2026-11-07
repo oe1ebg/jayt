@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_checksum_bad",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the checksum byte of the 11th data frame is wrong",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_frame_checksum",
+      "offset": 394,
+      "region": "ft3185_wire.frames",
+      "message": "the frame checksum is not the sum of the earlier bytes"
+    }
+  ]
+}

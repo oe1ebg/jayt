@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_model_code",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the model code in the first data frame is AH097N (checksum recomputed)",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "ft3185_image_model_code",
+      "offset": 8,
+      "region": "ft3185_image.header",
+      "message": "model code \"AH097N\" is not AH087N"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/check.schema.json",
-  "spec_version": "0.8.0",
+  "spec_version": "0.8.1",
   "conventions": {
     "offset": "A finding's offset is the absolute offset in the checked file, counted from byte 0, of the first byte it is about (each rule says which); null for a finding about a document. An embedded radio image is not rebased: its bytes are reported at their offset in the file. In an FTX-1 microSD file the body is obfuscated: the offset of a finding about it is the file offset (576 plus the offset in the decoded body).",
     "region": "The key of the smallest region of fields.json that contains the offset, descending into the regions of an embedded format (ftx1_image) for bytes inside the radio image. A finding about the end of a truncated file names the top-level region of the checked format in which the file ends; a finding about a whole file or document names the format key. For bytes of the body of an FTX-1 microSD file: the smallest region of ftx1_sd_body (its offsets are body offsets; the finding's offset is the file offset).",
@@ -712,7 +712,10 @@
         "ftx1_adms",
         "ftx1_rt",
         "ftx1_image",
-        "ftx1_sd"
+        "ftx1_sd",
+        "ft3185_image",
+        "ft3185_rt",
+        "ft3185_wire"
       ],
       "input": "file",
       "fatal": false,
@@ -729,7 +732,7 @@
         }
       ],
       "offset": "the first non-zero byte of the range",
-      "doc": "A range of kind `zero` in undecoded.json (and a region of kind `zero` in fields.json, including the tail behind the last region of an RT layout, which may be of any length) must hold only zero bytes. One finding per range. Ranges that repeat in every record (a `field` without regions) are checked in every record; the finding names the region that holds the record. In an FTX-1 microSD file the ranges of ftx1_sd_body apply to the decoded body (header reserved bytes, MemList pad, TUNER copy of a Menu file); the ranges of ftx1_image apply inside every region of ftx1_sd_body that has copy_of, shifted by the offset of the region minus the offset of the region it copies. The bytes of a child region of such a copy (the length field of a Menu file) are not part of the image ranges.",
+      "doc": "A range of kind `zero` in undecoded.json (and a region of kind `zero` in fields.json, including the tail behind the last region of an RT layout, which may be of any length) must hold only zero bytes. One finding per range. Ranges that repeat in every record (a `field` without regions) are checked in every record; the finding names the region that holds the record. In an FTX-1 microSD file the ranges of ftx1_sd_body apply to the decoded body (header reserved bytes, MemList pad, TUNER copy of a Menu file); the ranges of ftx1_image apply inside every region of ftx1_sd_body that has copy_of, shifted by the offset of the region minus the offset of the region it copies. The bytes of a child region of such a copy (the length field of a Menu file) are not part of the image ranges. The same holds for the FT-3185 formats: the ranges of ft3185_image apply to the image itself, inside an RT document (shifted by the offset of the region `ft3185_rt.image`) and, in a clone stream, to the bytes the frames carry (the offset of the finding is the file offset of the byte inside its frame; the image bytes 0x10-0x2F are never sent and count as zero); the field ranges of ft3185_rt apply to every document record.",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -743,7 +746,10 @@
         "ftx1_adms",
         "ftx1_rt",
         "ftx1_image",
-        "ftx1_sd"
+        "ftx1_sd",
+        "ft3185_image",
+        "ft3185_rt",
+        "ft3185_wire"
       ],
       "input": "file",
       "fatal": false,
@@ -760,7 +766,7 @@
         }
       ],
       "offset": "the first non-zero byte",
-      "doc": "A non-zero byte that no decoded field covers, that is not inside a region of kind `unused` and that no range of undecoded.json lists is an error: it points at a gap of the byte-accounting of the spec. The check does not stop. The left-over buffer of a Menu file is a region of kind unused: arbitrary content is valid there.",
+      "doc": "A non-zero byte that no decoded field covers, that is not inside a region of kind `unused` and that no range of undecoded.json lists is an error: it points at a gap of the byte-accounting of the spec. The check does not stop. The left-over buffer of a Menu file is a region of kind unused: arbitrary content is valid there. The same holds for the FT-3185 formats (an RT document, an image or the bytes of a clone stream); the content of an unused channel slot (Used bit clear) is of kind `unused` and is never reported.",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -774,7 +780,10 @@
         "ftx1_adms",
         "ftx1_rt",
         "ftx1_image",
-        "ftx1_sd"
+        "ftx1_sd",
+        "ft3185_image",
+        "ft3185_rt",
+        "ft3185_wire"
       ],
       "input": "file",
       "fatal": false,
@@ -786,7 +795,7 @@
         }
       ],
       "offset": "the first non-zero byte of the range",
-      "doc": "A range of kind `unknown` in undecoded.json that holds a non-zero byte is reported once, at its first non-zero byte. The bytes are preserved in `unknown_hex` and the file round-trips. A range of kind unused (the left-over buffer of a Menu file) is never reported.",
+      "doc": "A range of kind `unknown` in undecoded.json that holds a non-zero byte is reported once, at its first non-zero byte, unless the whole range equals one of the hex strings in its `values_seen` (content seen in valid files): then nothing is reported. The bytes are preserved in `unknown_hex` and the file round-trips. A range of kind unused (the left-over buffer of a Menu file) is never reported. The same holds for the FT-3185 formats. The constant unknown ranges of the FT-3185 image (header bytes 7 to 15 and the three `ff` filler ranges) list their content in `values_seen`, so a valid image, document or stream reports nothing for them.",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -800,7 +809,10 @@
         "ftx1_adms",
         "ftx1_rt",
         "ftx1_image",
-        "ftx1_sd"
+        "ftx1_sd",
+        "ft3185_image",
+        "ft3185_rt",
+        "ft3185_wire"
       ],
       "input": "file",
       "fatal": false,
@@ -817,7 +829,7 @@
         }
       ],
       "offset": "the byte that holds the field",
-      "doc": "A field with an `enum` in fields.json whose stored code is not one of the members of that enum. The document shows the raw number (the file stays lossless); `check` reports it at the byte of the field. Fields of the ftx1_image channel record are checked in every record of the radio image, in an ADMS-19 file and in the image of an RT file alike.",
+      "doc": "A field with an `enum` in fields.json whose stored code is not one of the members of that enum. The document shows the raw number (the file stays lossless); `check` reports it at the byte of the field. Fields of the ftx1_image channel record are checked in every record of the radio image, in an ADMS-19 file and in the image of an RT file alike. The same holds for the FT-3185 formats: the channel record of ft3185_image is checked in every slot of an image, of the image inside an RT document and of the bytes of a clone stream; the document records of ft3185_rt (the enums of the RT-only fields) in every record of the document.",
       "evidence": "C",
       "source": [
         "vendor-program",
@@ -832,7 +844,10 @@
         "ftx1_adms",
         "ftx1_rt",
         "ftx1_image",
-        "ftx1_sd"
+        "ftx1_sd",
+        "ft3185_image",
+        "ft3185_rt",
+        "ft3185_wire"
       ],
       "input": "file",
       "fatal": false,
@@ -844,7 +859,7 @@
         }
       ],
       "offset": "the first byte of the field",
-      "doc": "A field with a `range` in fields.json whose stored value lies outside that range.",
+      "doc": "A field with a `range` in fields.json whose stored value lies outside that range. The same holds for the FT-3185 formats (for example the PMG count of the image, 0 to 5).",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -910,13 +925,16 @@
         "ftx1_adms",
         "ftx1_rt",
         "ftx1_image",
-        "ftx1_sd"
+        "ftx1_sd",
+        "ft3185_image",
+        "ft3185_rt",
+        "ft3185_wire"
       ],
       "input": "file",
       "fatal": false,
       "uses": [],
       "offset": "the first byte that differs",
-      "doc": "Building the parsed document must give the input byte for byte. A difference is a spec gap; the message says so.",
+      "doc": "Building the parsed document must give the input byte for byte. A difference is a spec gap; the message says so. The same holds for the FT-3185 formats.",
       "evidence": "C",
       "source": [
         "vendor-program"
@@ -943,6 +961,487 @@
       "evidence": "E",
       "source": [
         "vendor-program"
+      ]
+    },
+    {
+      "key": "ft3185_image_size",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_image"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "format",
+          "key": "ft3185_image"
+        }
+      ],
+      "offset": "0",
+      "doc": "A bare FT-3185 image has exactly 6,356 bytes (formats[].layouts[].size of ft3185_image). A shorter or longer file is not an image: the check ends with this finding at offset 0, region `ft3185_image`. (The image inside an RT document or a clone stream has no size of its own: the size of the file or the frames decide.)",
+      "evidence": "E",
+      "source": [
+        "vendor-file",
+        "radio"
+      ]
+    },
+    {
+      "key": "ft3185_image_model_code",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ft3185_image",
+        "ft3185_rt",
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": false,
+      "params": {
+        "model_code": "AH087N"
+      },
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_image.header"
+        }
+      ],
+      "offset": "the first byte of the model code (image offset 0; file offset 67,757 in an RT document; the first data byte of the frame at address 0 in a clone stream)",
+      "doc": "The first six bytes of the radio image are the ASCII model code `AH087N`; any other code is not an FT-3185 image (a newer model or another radio). The finding names the region `ft3185_image.header`; the region byte (offset 6) and the reserved bytes are not checked here.",
+      "evidence": "E",
+      "source": [
+        "vendor-file",
+        "radio"
+      ]
+    },
+    {
+      "key": "ft3185_rt_layout",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_rt"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "normalisation.json",
+          "kind": "rule",
+          "key": "ft3185_rt_layout_detection"
+        }
+      ],
+      "offset": "0",
+      "doc": "An RT document of the FT-3185 has exactly the size of its only layout, 74,113 bytes (rule ft3185_rt_layout_detection, `size`). A shorter or longer file is not one: the check ends with this finding at offset 0, region `ft3185_rt`. The other conditions of the detection rule (header size byte, name prefix, checksum, file version, marker) have their own findings (ft3185_rt_header_constants, ft3185_rt_header_checksum, ft3185_rt_image_marker).",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_rt_header_checksum",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "normalisation.json",
+          "kind": "rule",
+          "key": "ft3185_rt_header"
+        },
+        {
+          "file": "fields.json",
+          "kind": "field",
+          "key": "ft3185_rt.header.checksum"
+        }
+      ],
+      "offset": "the checksum byte (offset 93)",
+      "doc": "The checksum byte is the sum of bytes 0 to 92 modulo 256 (rule ft3185_rt_header).",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_rt_header_constants",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ft3185_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "normalisation.json",
+          "kind": "rule",
+          "key": "ft3185_rt_header"
+        },
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_rt.header"
+        }
+      ],
+      "offset": "first byte of the field",
+      "doc": "The header fields that the rule ft3185_rt_header of normalisation.json lists as constant must have those values: header size (byte 0, 94), radio name (`Yaesu FT-3185`, zero padded), file version, radio number (`AH087N`), the offset, count and groups of each section (memory, limit, home, vfo; offset and groups of the DTMF section) and the offset of the RadioSpecific structure. One finding per field. A checksum that differs is a `structure` finding instead (ft3185_rt_header_checksum).",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_rt_program_versions",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ft3185_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "params": {
+        "known": [
+          "6.1.12",
+          "6.1.13",
+          "6.1.19"
+        ],
+        "zero_allowed": [
+          "send_to"
+        ]
+      },
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_rt.common"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ft3185_rt.common"
+        }
+      ],
+      "offset": "first byte of the version (its major number field)",
+      "doc": "Each of the program versions of the common data (`new`, `read_from`, `save`, `send_to`, document keys `vendor.rtsystems.common.<name>.version`, \"major.minor.build\") must be one of `known`; a `send_to` version of `0.0.0` (never sent to a radio) is also accepted. The numbers are the RT program that wrote the step, so a newer program shows up here.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_rt_struct_version",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ft3185_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "params": {
+        "known": [
+          6
+        ]
+      },
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_rt.common"
+        }
+      ],
+      "offset": "the structure-version byte",
+      "doc": "The structure version byte of the common data (`vendor.rtsystems.common.struct_version`) must be one of `known`.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_rt_image_marker",
+      "code": "unknown-version",
+      "severity": "error",
+      "formats": [
+        "ft3185_rt"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "normalisation.json",
+          "kind": "rule",
+          "key": "ft3185_rt_layout_detection"
+        },
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_rt.image_state"
+        }
+      ],
+      "offset": "the first byte of the marker (offset 67,748)",
+      "doc": "The nine bytes before the embedded image are the image-state marker and must be one of the `markers` of the rule ft3185_rt_layout_detection (`READIMAGE`, `NEWIMAGE-`, `OLDIMAGE-`). Any other text is a state no known program writes; the embedded image is still checked.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_wire_start",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.start"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ft3185_wire.start_frame"
+        }
+      ],
+      "offset": "0",
+      "doc": "The stream begins with the start frame `53 03 00 56`, exactly; a file that is shorter than four bytes or begins with anything else is not a clone stream. The check ends with this finding (offset 0, region `ft3185_wire.start`).",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    },
+    {
+      "key": "ft3185_wire_parse",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": true,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.frames"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ft3185_wire.frame"
+        }
+      ],
+      "offset": "the first byte of the frame the grammar of ft3185_wire.ksy does not accept",
+      "doc": "After the start frame every frame begins with a kind byte: 0x54 (data frame: `54 L AH AL data[L-3] ck`, L at least 3, L+2 bytes in all) or 0x45 (end frame). A kind byte of any other value, a data frame with L below 3, and a frame that runs beyond the end of the file cannot be read: the check ends with this finding at the first byte of that frame, region `ft3185_wire.frames`.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    },
+    {
+      "key": "ft3185_wire_frame_checksum",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.frames"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ft3185_wire.data_frame"
+        }
+      ],
+      "offset": "the checksum byte (the last byte of the frame)",
+      "doc": "The last byte of a data frame is the low 8 bits of the sum of all earlier bytes of the frame, first byte included (wire.checksum). The vendor program does not verify it; a reader of jayt does and reports every frame whose byte is wrong. The data of the frame is used all the same, so that the other findings stay meaningful.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    },
+    {
+      "key": "ft3185_wire_frame_range",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.frames"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ft3185_wire.data_frame"
+        }
+      ],
+      "offset": "the first byte of the frame",
+      "doc": "A data frame at address a with d data bytes must satisfy a + d <= 6,356 (the size of the image, wire.assembly.image_size). A frame that reaches beyond the image is not placed in the reassembled image. (A frame whose address alone is above 6,355 is also a `field_range` finding of ft3185_wire.data_frame.address.)",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    },
+    {
+      "key": "ft3185_wire_overlap",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.frames"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ft3185_wire.data_frame"
+        }
+      ],
+      "offset": "the first byte of the later of the two frames",
+      "doc": "No two data frames may cover the same image byte: a repeated address or an overlap is an error, reported at the later frame (the one that comes second in the stream). The order of frames is otherwise free.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    },
+    {
+      "key": "ft3185_wire_never_sent",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.frames"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ft3185_wire.data_frame"
+        }
+      ],
+      "offset": "the first byte of the frame",
+      "doc": "Image bytes 0x10 to 0x2F (wire.assembly.never_sent) are never sent by the radio. A data frame that covers any of them is not from a radio read; the bytes would silently replace the zeros of the reassembled image, so it is an error. A frame inside the image that is neither beyond it nor over these bytes raises nothing here.",
+      "evidence": "E",
+      "source": [
+        "radio",
+        "capture"
+      ]
+    },
+    {
+      "key": "ft3185_wire_coverage",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.frames"
+        }
+      ],
+      "offset": "the first byte of the end frame (or the end of the file when the end frame is missing)",
+      "doc": "A complete read has received every image byte except 0x10 to 0x2F (wire.assembly.sent_ranges: 0x0000-0x000F and 0x0030-0x18D3). The check reports one finding when bytes are missing; the message names the first missing address. Only frames that are inside the image count. It is judged where the end frame is, not at a frame.",
+      "evidence": "E",
+      "source": [
+        "radio",
+        "capture"
+      ]
+    },
+    {
+      "key": "ft3185_wire_end",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.frames"
+        },
+        {
+          "file": "fields.json",
+          "kind": "record",
+          "key": "ft3185_wire.end_body"
+        }
+      ],
+      "offset": "the first byte of the end frame (the end of the file when the stream stops after a data frame)",
+      "doc": "The stream ends with the end frame `45 01 46`, exactly. A kind byte 0x45 followed by anything else, or a stream that stops after a data frame without an end frame, is reported here; the check goes on.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    },
+    {
+      "key": "ft3185_wire_trailing",
+      "code": "structure",
+      "severity": "error",
+      "formats": [
+        "ft3185_wire"
+      ],
+      "input": "file",
+      "fatal": false,
+      "uses": [
+        {
+          "file": "fields.json",
+          "kind": "region",
+          "key": "ft3185_wire.frames"
+        }
+      ],
+      "offset": "the first byte after the end frame",
+      "doc": "Nothing may follow the end frame. One finding for all surplus bytes; the check goes on.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
       ]
     }
   ]

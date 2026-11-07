@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_rt_image_marker",
+  "format": "ft3185_rt",
+  "base": "synthetic_ft3185_rt_basic",
+  "input": "file",
+  "mutation": "the image-state marker is WRITIMAGE",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "ft3185_rt_image_marker",
+      "offset": 67748,
+      "region": "ft3185_rt.image_state",
+      "message": "image-state marker \"WRITIMAGE\" is not a known one"
+    }
+  ]
+}

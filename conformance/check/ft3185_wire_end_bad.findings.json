@@ -1,0 +1,17 @@
+{
+  "case": "ft3185_wire_end_bad",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the last byte of the end frame is 0x47 instead of 0x46",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_end",
+      "offset": 7323,
+      "region": "ft3185_wire.frames",
+      "message": "the end frame is 45 01 47, not 45 01 46"
+    }
+  ]
+}

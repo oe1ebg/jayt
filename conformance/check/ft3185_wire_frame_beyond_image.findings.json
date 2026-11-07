@@ -1,0 +1,25 @@
+{
+  "case": "ft3185_wire_frame_beyond_image",
+  "format": "ft3185_wire",
+  "base": "synthetic_ft3185_wire_basic",
+  "input": "file",
+  "mutation": "the last data frame (4 bytes at address 6352) carries one data byte more, so that it reaches one byte beyond the image (the frame is not placed, so its bytes are missing)",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_frame_range",
+      "offset": 7314,
+      "region": "ft3185_wire.frames",
+      "message": "the frame at address 6352 reaches beyond the image (6357 > 6356)"
+    },
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "ft3185_wire_coverage",
+      "offset": 7324,
+      "region": "ft3185_wire.frames",
+      "message": "image bytes 6352 to 6355 were not received"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/undecoded.schema.json",
-  "spec_version": "0.6.0",
+  "spec_version": "0.7.0",
   "ranges": [
     {
       "key": "ftx1_image.mgmt",
@@ -18,9 +18,10 @@
       "size": 10,
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "Per-radio management bytes."
+      "doc": "Per-radio management bytes. Bytes 0x0006-0x0008 are a 24-bit counter."
     },
     {
       "key": "ftx1_image.adj",
@@ -247,9 +248,10 @@
       "field": "ftx1.menu_aprs.unknown_11",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "2 bytes of the MENU-APRS block without a vendor name."
+      "doc": "2 bytes of the block without a vendor name (0x374E-0x374F). The byte at 0x374E is only ever changed by a CAT set."
     },
     {
       "key": "ftx1_image.menu_aprs_unknown_77",
@@ -289,9 +291,10 @@
       "field": "ftx1.menu_aprs.unknown_85",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "3 bytes of the MENU-APRS block without a vendor name."
+      "doc": "3 bytes of the block without a vendor name. Bytes 0x3799 and 0x379A are the menu cursor memory (cursor row 0-4 and top row shown) of one APRS menu list; the byte at 0x3798 is not located."
     },
     {
       "key": "ftx1_image.menu_aprs_unknown_227",
@@ -373,9 +376,10 @@
       "field": "ftx1.menu_aprs_fil.unknown_0",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "14 bytes of the MENU-APRS FIL block without a vendor name."
+      "doc": "14 bytes of the block without a vendor name. The flag arrays at 0x3A3B-0x3A40 have no menu item on the radio; their meaning is open."
     },
     {
       "key": "ftx1_image.menu_aprs_fil_unknown_22",
@@ -394,9 +398,10 @@
       "field": "ftx1.menu_aprs_fil.unknown_22",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "4 bytes of the MENU-APRS FIL block without a vendor name."
+      "doc": "4 bytes of the block without a vendor name. Bytes 0x3A4E and 0x3A4F are the menu cursor memory (cursor row 0-4 and top row shown) of the APRS STATION LIST list; the other two bytes are not located."
     },
     {
       "key": "ftx1_image.menu_aprs_fil_unknown_29",
@@ -415,9 +420,10 @@
       "field": "ftx1.menu_aprs_fil.unknown_29",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "12 bytes of the MENU-APRS FIL block without a vendor name."
+      "doc": "12 bytes of the block without a vendor name. Bytes 0x3A54 and 0x3A55 are the menu cursor memory (cursor row 0-4 and top row shown) of the POPUP list. The flag arrays at 0x3A56-0x3A57 and 0x3A5A-0x3A5C have no menu item on the radio; their meaning is open."
     },
     {
       "key": "ftx1_image.menu_aprs_fil_unknown_45",
@@ -436,9 +442,10 @@
       "field": "ftx1.menu_aprs_fil.unknown_45",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "2 bytes of the MENU-APRS FIL block without a vendor name."
+      "doc": "2 bytes of the block without a vendor name: ringer slots (0x3A64, 0x3A65) with no menu item on the radio; meaning open."
     },
     {
       "key": "ftx1_image.menu_aprs_fil_unknown_48",
@@ -457,9 +464,10 @@
       "field": "ftx1.menu_aprs_fil.unknown_48",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "2 bytes of the MENU-APRS FIL block without a vendor name."
+      "doc": "Menu cursor memory of the RINGER list: the radio remembers, per menu list, the cursor row (0-4) and the top row shown; a visit changes only that list's pair. Both bytes (0x3A67, 0x3A68) are the pair."
     },
     {
       "key": "ftx1_image.menu_aprs_fil_unknown_106",
@@ -499,9 +507,10 @@
       "field": "ftx1.menu_aprs_fil.unknown_189",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "10 bytes of the MENU-APRS FIL block without a vendor name."
+      "doc": "10 bytes of the block without a vendor name. Bytes 0x3AF4 and 0x3AF5 are the menu cursor memory (cursor row 0-4 and top row shown) of the MSG FIL. list. The flag array at 0x3AF6-0x3AFB has no menu item on the radio; its meaning is open."
     },
     {
       "key": "ftx1_image.function_unknown_44",
@@ -562,9 +571,10 @@
       "field": "ftx1.function.unknown_98",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "1 byte of the FUNCTION block without a vendor name."
+      "doc": "1 byte of the FUNCTION block (0x3BF2). One radio observation reports it as VOX DELAY, while the vendor program names the byte before it (vox_delay) as the VOX delay; which byte holds the value is not settled."
     },
     {
       "key": "ftx1_image.function_unknown_101",
@@ -583,9 +593,10 @@
       "field": "ftx1.function.unknown_101",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "1 byte of the FUNCTION block without a vendor name."
+      "doc": "1 byte of the block that the vendor program does not name; the content varies between radio reads. It lies inside the head-alone TX power set (0x3BF3-0x3BFA, 0.1 W); its meaning is open."
     },
     {
       "key": "ftx1_image.function_unknown_105",
@@ -604,9 +615,10 @@
       "field": "ftx1.function.unknown_105",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "1 byte of the FUNCTION block without a vendor name."
+      "doc": "1 byte of the block that the vendor program does not name; the content varies between radio reads. It lies inside the head-alone TX power set (0x3BF3-0x3BFA, 0.1 W); its meaning is open."
     },
     {
       "key": "ftx1_image.function_unknown_109",
@@ -625,9 +637,10 @@
       "field": "ftx1.function.unknown_109",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "1 byte of the FUNCTION block without a vendor name."
+      "doc": "1 byte of the block that the vendor program does not name; the content varies between radio reads. It lies inside the SPA-1 TX power set (0x3BFB-0x3C02, W); its meaning is open."
     },
     {
       "key": "ftx1_image.function_unknown_113",
@@ -646,9 +659,10 @@
       "field": "ftx1.function.unknown_113",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "1 byte of the FUNCTION block without a vendor name."
+      "doc": "1 byte of the block that the vendor program does not name; the content varies between radio reads. It lies inside the SPA-1 TX power set (0x3BFB-0x3C02, W); its meaning is open."
     },
     {
       "key": "ftx1_image.function_unknown_116",
@@ -688,9 +702,11 @@
       "field": "ftx1.add.unknown_1",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "firmware",
+        "radio"
       ],
-      "doc": "127 bytes of the ADD block without a vendor name."
+      "doc": "127 bytes of the ADD block without a vendor name. Bytes 0x3C1F-0x3C26 are two big-endian u32 frequencies (firmware defaults 145.780 and 439.000 MHz) since firmware V01-10; 0x3C27 and 0x3C28 are bytes added with them. The four-byte MENU length field (see the microSD assembly) sits at 0x3C29-0x3C2C from V01-13 on (0x3C28 in V01-10, 0x3C1F before). The rest is not located."
     },
     {
       "key": "ftx1_image.band_select",
@@ -907,8 +923,11 @@
       "field": "ftx1.top.unknown_3",
       "evidence": "E",
       "source": [
-        "vendor-file"
-      ]
+        "vendor-file",
+        "firmware",
+        "radio"
+      ],
+      "doc": "Seven bytes (0x3CA1-0x3CA7); byte 5 of the block is 0 in factory-template files and 1 in radio reads. Bytes 0x3CA3, 0x3CA4 and 0x3CA5 are accessory flags: exactly one is 1 when the radio identified an attached accessory (0x3CA3 SPA-1 amplifier, 0x3CA4 FC-80 tuner, 0x3CA5 a third, unnamed type), all 0 otherwise; the radio answers VE4 only while 0x3CA3 is set and VE5 only while 0x3CA4 is set. Every radio read of an SPA-1-equipped radio has 01 00 00, a factory template 00 00 00. No vendor program writes them. The other four bytes are not located."
     },
     {
       "key": "ftx1_image.vfo_unknown_tail",
@@ -1230,13 +1249,14 @@
         "new"
       ],
       "kind": "zero",
-      "seen": "Never set in any file seen.",
+      "seen": "Never set in any file seen, nor by the radio.",
       "field": "ftx1.mode_group_ssb.unnamed_0_0x20",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+      "doc": "Unnamed bit at channel-record offset +5 (mask 0x20, first byte of the SSB group). The radio never sets it and has no per-channel option for it; the meaning is still unknown."
     },
     {
       "key": "ftx1_image.mode_group_rtty_unnamed_0_0x20",
@@ -1358,13 +1378,14 @@
         "new"
       ],
       "kind": "zero",
-      "seen": "Never set in any file seen.",
+      "seen": "Set by the radio when the RX clarifier was on; not seen set in any vendor file.",
       "field": "ftx1.channel_record.unnamed_1_0x10",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+      "doc": "RX clarifier on when the channel was stored; ADMS-19 has no member for it."
     },
     {
       "key": "ftx1_image.channel_record_unnamed_1_0x08",
@@ -1374,13 +1395,14 @@
         "new"
       ],
       "kind": "zero",
-      "seen": "Never set in any file seen.",
+      "seen": "Set by the radio when the TX clarifier was on; not seen set in any vendor file.",
       "field": "ftx1.channel_record.unnamed_1_0x08",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+      "doc": "TX clarifier on when the channel was stored; ADMS-19 has no member for it."
     },
     {
       "key": "ftx1_image.channel_record_unnamed_1_0x02",
@@ -1390,13 +1412,14 @@
         "new"
       ],
       "kind": "zero",
-      "seen": "Never set in any file seen.",
+      "seen": "Never set in any file seen, nor by the radio.",
       "field": "ftx1.channel_record.unnamed_1_0x02",
       "evidence": "E",
       "source": [
-        "vendor-program"
+        "vendor-program",
+        "radio"
       ],
-      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+      "doc": "Unnamed bit that the RT Systems struct lists but never uses. The radio never sets it and has no per-channel option for it; the meaning is still unknown."
     },
     {
       "key": "ftx1_image.channel_record_unnamed_2_0x30",
@@ -1406,13 +1429,14 @@
         "new"
       ],
       "kind": "zero",
-      "seen": "Never set in any file seen.",
+      "seen": "Never set in any file seen, nor by the radio.",
       "field": "ftx1.channel_record.unnamed_2_0x30",
       "evidence": "E",
       "source": [
-        "vendor-program"
+        "vendor-program",
+        "radio"
       ],
-      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+      "doc": "Two unnamed bits that the RT Systems struct lists but never uses. The radio never sets it and has no per-channel option for it; the meaning is still unknown."
     },
     {
       "key": "ftx1_image.channel_record_unnamed_4_0xf0",
@@ -1422,13 +1446,14 @@
         "new"
       ],
       "kind": "zero",
-      "seen": "Never set in any file seen.",
+      "seen": "Never set in any file seen, nor by the radio.",
       "field": "ftx1.channel_record.unnamed_4_0xf0",
       "evidence": "E",
       "source": [
-        "vendor-file"
+        "vendor-file",
+        "radio"
       ],
-      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+      "doc": "High nibble of the noise-blanker byte; no name anywhere. The radio never sets it and has no per-channel option for it; the meaning is still unknown."
     },
     {
       "key": "ftx1_rt.dtmf",

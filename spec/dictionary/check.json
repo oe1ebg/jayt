@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/check.schema.json",
-  "spec_version": "0.6.0",
+  "spec_version": "0.7.0",
   "conventions": {
     "offset": "A finding's offset is the absolute offset in the checked file, counted from byte 0, of the first byte it is about (each rule says which); null for a finding about a document. An embedded radio image is not rebased: its bytes are reported at their offset in the file. In an FTX-1 microSD file the body is obfuscated: the offset of a finding about it is the file offset (576 plus the offset in the decoded body).",
     "region": "The key of the smallest region of fields.json that contains the offset, descending into the regions of an embedded format (ftx1_image) for bytes inside the radio image. A finding about the end of a truncated file names the top-level region of the checked format in which the file ends; a finding about a whole file or document names the format key. For bytes of the body of an FTX-1 microSD file: the smallest region of ftx1_sd_body (its offsets are body offsets; the finding's offset is the file offset).",

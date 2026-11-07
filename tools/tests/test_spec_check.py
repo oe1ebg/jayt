@@ -683,3 +683,48 @@ def test_kaitai_decode_of_sd_fixtures_detects_a_wrong_expected_document(tmp_path
     rep = spec_check.Report(quiet=True)
     spec_check.kaitai_decode(tmp_path, rep)
     assert has(rep, 'freq_hz') and has(rep, 'banner version') and has(rep, 'prefix differs')
+
+
+def numbered(m, radio, rk=None):
+    it = m['items'][0]
+    it['numbering'] = dict(program_key='01-02-01', radio=radio, radio_evidence='E', radio_source=['radio'], evidence='C', source=['vendor-program'])
+    if rk:
+        it['radio'] = dict(key=rk, present='yes', evidence='C', source=['firmware'])
+
+
+def test_menu_radio_block_passes(tmp_path):
+    m = mutated(lambda m: numbered(m, 'program_key', '01-02-01'))
+    rep = run_menu(tmp_path, m)
+    assert rep.errors == [], rep.errors
+
+
+def test_menu_program_key_needs_matching_radio_key(tmp_path):
+    assert has(run_menu(tmp_path, mutated(lambda m: numbered(m, 'program_key'))), 'radio.key must equal the program key')
+    assert has(run_menu(tmp_path, mutated(lambda m: numbered(m, 'program_key', '01-02-02'))), 'radio.key must equal the program key')
+
+
+def test_menu_radio_key_excludes_open_numbering(tmp_path):
+    assert has(run_menu(tmp_path, mutated(lambda m: numbered(m, 'open', '01-02-01'))), 'cannot be open')
+
+
+def test_menu_radio_key_unique_and_not_another_items_key(tmp_path):
+    def dup(m):
+        m['items'][0]['radio'] = dict(key='01-02-01', evidence='C', source=['firmware'])
+        m['items'][1]['radio'] = dict(key='01-02-01', evidence='C', source=['firmware'])
+    assert has(run_menu(tmp_path, mutated(dup)), 'already used')
+
+    def clash(m):
+        m['items'][0]['radio'] = dict(key='01-01-02', evidence='C', source=['firmware'])
+    assert has(run_menu(tmp_path, mutated(clash)), 'which has no different radio key')
+
+    def shift(m):  # a swap is fine
+        m['items'][0]['radio'] = dict(key='01-01-02', evidence='C', source=['firmware'])
+        m['items'][1]['radio'] = dict(key='01-01-01', evidence='C', source=['firmware'])
+    assert run_menu(tmp_path, mutated(shift)).errors == []
+
+
+def test_menu_radio_block_schema(tmp_path):
+    m = mutated(lambda m: m['items'][0].update(radio=dict(key='1-2', evidence='C', source=['firmware'])))
+    assert has(run_menu(tmp_path, m), 'does not match')
+    m = mutated(lambda m: m['items'][0].update(radio=dict(present='maybe', evidence='C', source=['firmware'])))
+    assert run_menu(tmp_path, m).errors

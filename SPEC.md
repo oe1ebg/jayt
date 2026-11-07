@@ -35,6 +35,7 @@ allowlists), and a generated, navigable HTML documentation with diagrams.
 - Compatibility with any third-party codeplug format or programmer beyond the two vendor programs.
 - Publishing to public registries, making the repository public, or any licence decision: the owner decides later. The build produces the packages; release targets are private until then.
 - Documenting how the facts were found. This repository states what the formats and protocols *are*. Research notes, probe methodology and reverse-engineering tooling are out of scope and are not referenced.
+- Screen layouts, display graphics and screenshots of the radio (may return later; owner decision 2026-11-07).
 
 ## Context
 
@@ -47,7 +48,7 @@ allowlists), and a generated, navigable HTML documentation with diagrams.
 | FTX-1 | none: the radio itself (MEM LIST SAVE / MENU SAVE to its microSD card; LOAD reads them back) | `MemList/*.dat`, `Menu/*.dat` | 101,592 bytes: an ASCII banner naming the kind, a version and a CRC-32, then an obfuscated body: a short header and a copy of image regions (MEM LIST: the memory-channel blocks; MENU: the menu, text and function blocks). Read and written by `jayt` | the same 129,011-byte image, in part |
 | FT-3185 | RT Systems FT-3185 Programmer | `.FT3185` | raw struct dump with the embedded image | 6,356 bytes; also seen bare and as the framed clone wire stream |
 
-The FTX-1 image is a block map (management, adjust, model select, band stack, memory-channel info bitmaps, HOME, PMG, QMB, text messages, tuner, menu blocks, preset, function, scope, VFO, status, memory channels). Memory channels are 1,125 slots of an 89-byte record (999 normal, 100 PMS, 15 five-MHz, 1 emergency, 10 weather). The ADMS-19 file carries no menu settings (that program sets them live); the RT Systems file carries them in its settings copy and in the image. The FT-3185 image holds 200 channels, 20 PMS entries, HOME, VFO, PMG, a flat set-mode block and DTMF.
+The FTX-1 image is a block map (management, adjust, model select, band stack, memory-channel info bitmaps, HOME, PMG, QMB, text messages, tuner, menu blocks, preset, function, scope, VFO, status, memory channels). Memory channels are 1,125 slots of an 89-byte record (999 normal, 100 PMS, 15 five-MHz, 1 emergency, 10 weather). The ADMS-19 file carries no menu settings (that program sets them live); the RT Systems file carries them in its settings copy and in the image. The FT-3185 image holds 200 channels, 20 PMS entries, HOME, VFO, PMG, a flat set-mode block and DTMF. The FTX-1 comes as Field and Optima (the Field head plus the SPA-1 amplifier); the image and the files are the same, and telling the two apart is a protocol matter (VE4) handled with the protocol spec.
 
 ### The protocols
 

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/menu.schema.json",
-  "spec_version": "0.6.0",
+  "spec_version": "0.7.0",
   "radio": "FTX-1",
   "manual_rows": 427,
   "bases": {
@@ -13,6 +13,14 @@
       "within": "rt_file",
       "doc": "Offsets in storage.rt_copy are relative to the start of the RadioSpecific settings structure that RT Systems keeps beside the image in its document; they are the same in both layouts. The position of the structure in the file belongs to the RT file format."
     }
+  },
+  "radio_menu": {
+    "doc": "The radio's MAIN firmware registers every menu item with a descriptor holding its key, name, value address, CAT width and value format. The value address is the radio's RAM address 0x1451 plus the image offset of the item (383 of 386 mapped items; the three exceptions are BULLETIN 1-3, whose value starts after the fixed text BLN). The firmware's EX key is P1-P2-P3 where P2 counts the sub-groups as the radio's screen shows them, which is why the radio's keys differ from the manual's in P1 05, 06-01 and 08. The table also holds items that the manual does not list (01-07-01..06 preset search and WIRES-X items, 10-01-01..06 and 10-02-01..03 band names); jayt does not read them.",
+    "value_address_offset": "0x1451",
+    "evidence": "C",
+    "source": [
+      "firmware"
+    ]
   },
   "items": [
     {
@@ -4558,7 +4566,15 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "RT sends only the first nine DTMF memories; the tenth is matched to an image field by name only."
+      "doc": "RT sends only the first nine DTMF memories; the tenth is matched to an image field by name only.",
+      "radio": {
+        "present": "no",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "The radio's MODE FM group lists DTMF MEMORY 1-9 only; the image slot of a tenth memory is unused."
+      }
     },
     {
       "key": "01-04-01",
@@ -15901,7 +15917,15 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "RT sends the value with two digits although the manual prints one digit."
+      "doc": "RT sends the value with two digits although the manual prints one digit.",
+      "radio": {
+        "cat_width": 2,
+        "evidence": "E",
+        "source": [
+          "vendor-program",
+          "radio"
+        ]
+      }
     },
     {
       "key": "04-01-08",
@@ -17093,10 +17117,13 @@
           "transform": {
             "mul": 5,
             "add": -130,
-            "evidence": "?",
+            "evidence": "C",
             "source": [
-              "vendor-program"
-            ]
+              "vendor-program",
+              "firmware",
+              "radio"
+            ],
+            "doc": "The stored byte counts half hours: tenths of an hour = stored*5-130."
           },
           "cells": [
             {
@@ -17143,7 +17170,18 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "RT sends stored*5-130; the unit and zero point of the stored byte are unverified."
+      "doc": "RT sends stored*5-130. The stored byte is in steps of half an hour (b*5-130 tenths of an hour); the radio answers stored 24 as -010.",
+      "radio": {
+        "present": "yes",
+        "cat_width": 4,
+        "form": "sign and three digits, tenths of an hour = stored*5-130 (stored 24 answers -010)",
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ]
+      }
     },
     {
       "key": "05-01-02",
@@ -17167,7 +17205,18 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "Radio clock item; no image storage and neither program sends it."
+      "doc": "Radio clock item; no image storage and neither program sends it.",
+      "radio": {
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ],
+        "doc": "The radio answers ?; ; the firmware rejects width-0 items before any handler."
+      }
     },
     {
       "key": "05-01-03",
@@ -17191,7 +17240,18 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "Radio clock item; no image storage and neither program sends it."
+      "doc": "Radio clock item; no image storage and neither program sends it.",
+      "radio": {
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ],
+        "doc": "The radio answers ?; ; the firmware rejects width-0 items before any handler."
+      }
     },
     {
       "key": "05-01-04",
@@ -17215,7 +17275,18 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "Radio clock item; no image storage and neither program sends it."
+      "doc": "Radio clock item; no image storage and neither program sends it.",
+      "radio": {
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ],
+        "doc": "The radio answers ?; ; the firmware rejects width-0 items before any handler."
+      }
     },
     {
       "key": "05-01-05",
@@ -17239,7 +17310,18 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "Radio clock item; no image storage and neither program sends it."
+      "doc": "Radio clock item; no image storage and neither program sends it.",
+      "radio": {
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ],
+        "doc": "The radio answers ?; ; the firmware rejects width-0 items before any handler."
+      }
     },
     {
       "key": "05-01-06",
@@ -17263,7 +17345,18 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "Radio clock item; no image storage and neither program sends it."
+      "doc": "Radio clock item; no image storage and neither program sends it.",
+      "radio": {
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ],
+        "doc": "The radio answers ?; ; the firmware rejects width-0 items before any handler."
+      }
     },
     {
       "key": "05-01-07",
@@ -17333,7 +17426,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "present": "yes",
+        "cat_width": 1,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ]
+      }
     },
     {
       "key": "05-01-08",
@@ -17403,8 +17506,9 @@
       "numbering": {
         "program_key": "05-02-01",
         "radio": "program_key",
-        "radio_evidence": "E",
+        "radio_evidence": "C",
         "radio_source": [
+          "firmware",
           "radio"
         ],
         "evidence": "C",
@@ -17416,7 +17520,19 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "doc": "The manual numbers the sub-groups after DATE&TIME one too low: the manual keys 05-01-08..10 and 05-02-04..07 do not exist on the radio as printed. The radio's MY POSITION is 05-02-01 (0 GPS, 1 MANUAL).",
+      "radio": {
+        "key": "05-02-01",
+        "present": "yes",
+        "cat_width": 1,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ]
+      }
     },
     {
       "key": "05-01-09",
@@ -17475,22 +17591,34 @@
       },
       "numbering": {
         "program_key": "05-02-02",
-        "radio": "open",
-        "radio_evidence": "E",
+        "radio": "program_key",
+        "radio_evidence": "C",
         "radio_source": [
+          "firmware",
           "radio"
         ],
         "evidence": "C",
         "source": [
           "vendor-program"
         ],
-        "doc": "RT sends a 15-character text under the program key and the radio answers \"?;\"; value format or key is open."
+        "doc": "The radio accepts the program key; it answers ?; to the 15-character text a vendor program sends because of the text's form."
       },
       "evidence": "C",
       "source": [
         "cat-manual"
       ],
-      "doc": "The image holds the display string; RT sends 15 characters under the program key."
+      "doc": "The image holds the 17-byte screen text (0xDF is the degree sign). The radio rejected the 15-character text a vendor program sent because of its form, not its key.",
+      "radio": {
+        "key": "05-02-02",
+        "present": "yes",
+        "form": "N dd-mm-mm: hemisphere, degrees, minutes, hundredths of a minute; seconds are not sent",
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ]
+      }
     },
     {
       "key": "05-01-10",
@@ -17549,22 +17677,34 @@
       },
       "numbering": {
         "program_key": "05-02-03",
-        "radio": "open",
-        "radio_evidence": "E",
+        "radio": "program_key",
+        "radio_evidence": "C",
         "radio_source": [
+          "firmware",
           "radio"
         ],
         "evidence": "C",
         "source": [
           "vendor-program"
         ],
-        "doc": "RT sends a 15-character text under the program key and the radio answers \"?;\"; value format or key is open."
+        "doc": "The radio accepts the program key; it answers ?; to the 15-character text a vendor program sends because of the text's form."
       },
       "evidence": "C",
       "source": [
         "cat-manual"
       ],
-      "doc": "The image holds the display string; RT sends 15 characters under the program key."
+      "doc": "The image holds the 17-byte screen text (0xDF is the degree sign). The radio rejected the 15-character text a vendor program sent because of its form, not its key.",
+      "radio": {
+        "key": "05-02-03",
+        "present": "yes",
+        "form": "E ddd-mm-mm: hemisphere, degrees, minutes, hundredths of a minute; seconds are not sent",
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware",
+          "radio"
+        ]
+      }
     },
     {
       "key": "05-02-01",
@@ -17585,7 +17725,17 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "RT sends MY POSITION under this key (05-01-08 in the manual); the radio key of MEM LIST LOAD is unknown, so the group is never written."
+      "doc": "The radio key of MEM LIST LOAD is 05-03-01; a vendor program sends MY POSITION under 05-02-01. jayt never sends any P1 05 action key (a read of an action might run it; MEM LIST LOAD restarts the radio).",
+      "radio": {
+        "key": "05-03-01",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-02-02",
@@ -17605,7 +17755,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-03-02",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-02-03",
@@ -17625,7 +17785,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-03-03",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-02-04",
@@ -17645,7 +17815,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-03-04",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-02-05",
@@ -17665,7 +17845,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-03-05",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-02-06",
@@ -17685,7 +17875,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-03-06",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-02-07",
@@ -17705,7 +17905,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-03-07",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-03-01",
@@ -17725,7 +17935,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-04-01",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-04-01",
@@ -17745,7 +17965,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-05-01",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-05-01",
@@ -17765,7 +17995,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-06-01",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-05-02",
@@ -17785,7 +18025,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-06-02",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-05-03",
@@ -17805,7 +18055,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-06-03",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "05-05-04",
@@ -17825,7 +18085,17 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "05-07-01",
+        "present": "yes",
+        "cat_width": 0,
+        "firmware": "MAIN V01-13",
+        "evidence": "C",
+        "source": [
+          "firmware"
+        ]
+      }
     },
     {
       "key": "06-01-01",
@@ -18225,7 +18495,15 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "RT cuts the value to eight characters and loses a digit of the SSID; ADMS-19 sends up to nine and the radio answers in that form."
+      "doc": "RT cuts the value to eight characters and loses a digit of the SSID; ADMS-19 sends up to nine and the radio answers in that form.",
+      "radio": {
+        "cat_width": 9,
+        "form": "callsign padded with spaces to six characters, then -SSID without zero padding, nothing for SSID 0 (at most 9 characters)",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ]
+      }
     },
     {
       "key": "06-01-09",
@@ -18286,22 +18564,32 @@
       },
       "numbering": {
         "program_key": "06-01-06",
-        "radio": "open",
+        "radio": "program_key",
         "radio_evidence": "E",
         "radio_source": [
-          "radio"
+          "radio",
+          "firmware"
         ],
         "evidence": "C",
         "source": [
           "vendor-program"
         ],
-        "doc": "The radio answers \"?;\" to a read of the manual key; the program key has not been read yet."
+        "doc": "The radio answers the program key and ?; to the manual key."
       },
       "evidence": "C",
       "source": [
         "cat-manual"
       ],
-      "doc": "Fixed text; ADMS-19 sends it under the program key."
+      "doc": "Fixed text; ADMS-19 sends it under the program key.",
+      "radio": {
+        "key": "06-01-06",
+        "firmware": "MAIN V01-13",
+        "evidence": "E",
+        "source": [
+          "radio",
+          "firmware"
+        ]
+      }
     },
     {
       "key": "06-02-01",
@@ -19329,7 +19617,8 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "doc": "The radio offers OFF, AUTO and SMART; ADMS-19's SMART1-3 choices have no menu counterpart (profiles 2 and 3 are stored but cannot be chosen on the radio)."
     },
     {
       "key": "07-01-02",
@@ -20219,7 +20508,7 @@
       "source": [
         "cat-manual"
       ],
-      "doc": "RT stores the value minus the minimum of the range."
+      "doc": "RT stores the value minus the minimum of the range. The radio's EX value is the stored byte plus 2; it edits Smart Beaconing profile 1."
     },
     {
       "key": "07-03-02",
@@ -21274,7 +21563,8 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "doc": "The radio offers only TIME; its image byte is not located."
     },
     {
       "key": "08-02-01",
@@ -22479,7 +22769,16 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "08-04-05",
+        "evidence": "E",
+        "source": [
+          "radio",
+          "firmware"
+        ],
+        "doc": "The radio's RINGER sub-group shows five items with MY PACKET fifth."
+      }
     },
     {
       "key": "08-06-01",
@@ -22558,7 +22857,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "08-05-01",
+        "evidence": "E",
+        "source": [
+          "radio",
+          "firmware"
+        ]
+      }
     },
     {
       "key": "08-06-02",
@@ -22637,7 +22944,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "08-05-02",
+        "evidence": "E",
+        "source": [
+          "radio",
+          "firmware"
+        ]
+      }
     },
     {
       "key": "08-06-03",
@@ -22716,7 +23031,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "08-05-03",
+        "evidence": "E",
+        "source": [
+          "radio",
+          "firmware"
+        ]
+      }
     },
     {
       "key": "08-06-04",
@@ -22795,7 +23118,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "08-05-04",
+        "evidence": "E",
+        "source": [
+          "radio",
+          "firmware"
+        ]
+      }
     },
     {
       "key": "08-06-05",
@@ -22874,7 +23205,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "08-05-05",
+        "evidence": "E",
+        "source": [
+          "radio",
+          "firmware"
+        ]
+      }
     },
     {
       "key": "08-06-06",
@@ -22953,7 +23292,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "key": "08-05-06",
+        "evidence": "E",
+        "source": [
+          "radio",
+          "firmware"
+        ]
+      }
     },
     {
       "key": "08-06-07",
@@ -23022,7 +23369,7 @@
       },
       "numbering": {
         "program_key": "08-05-07",
-        "radio": "open",
+        "radio": "program_key",
         "radio_evidence": "E",
         "radio_source": [
           "radio"
@@ -23031,13 +23378,23 @@
         "source": [
           "vendor-program"
         ],
-        "doc": "The radio answers \"?;\" to RT sets of 9 and 7 characters under the program key (ADMS-19 sends 6); the manual key is not accepted for reads."
+        "doc": "The radio accepts the program key; the manual key is not accepted for reads."
       },
       "evidence": "C",
       "source": [
         "cat-manual"
       ],
-      "doc": "RT sends nine characters, ADMS-19 six; the radio rejected RT’s values."
+      "doc": "RT sends the nine image bytes including BLN and the radio rejects them; ADMS-19 sends six, which is the radio's form.",
+      "radio": {
+        "key": "08-05-07",
+        "cat_width": 6,
+        "form": "the six characters after the fixed prefix BLN that the image holds",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "69 of 69 comparisons agree."
+      }
     },
     {
       "key": "08-06-08",
@@ -23106,7 +23463,7 @@
       },
       "numbering": {
         "program_key": "08-05-08",
-        "radio": "open",
+        "radio": "program_key",
         "radio_evidence": "E",
         "radio_source": [
           "radio"
@@ -23115,13 +23472,23 @@
         "source": [
           "vendor-program"
         ],
-        "doc": "The radio answers \"?;\" to RT sets of 9 and 7 characters under the program key (ADMS-19 sends 6); the manual key is not accepted for reads."
+        "doc": "The radio accepts the program key; the manual key is not accepted for reads."
       },
       "evidence": "C",
       "source": [
         "cat-manual"
       ],
-      "doc": "RT sends nine characters, ADMS-19 six; the radio rejected RT’s values."
+      "doc": "RT sends the nine image bytes including BLN and the radio rejects them; ADMS-19 sends six, which is the radio's form.",
+      "radio": {
+        "key": "08-05-08",
+        "cat_width": 6,
+        "form": "the six characters after the fixed prefix BLN that the image holds",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "69 of 69 comparisons agree."
+      }
     },
     {
       "key": "08-06-09",
@@ -23190,7 +23557,7 @@
       },
       "numbering": {
         "program_key": "08-05-09",
-        "radio": "open",
+        "radio": "program_key",
         "radio_evidence": "E",
         "radio_source": [
           "radio"
@@ -23199,13 +23566,23 @@
         "source": [
           "vendor-program"
         ],
-        "doc": "The radio answers \"?;\" to RT sets of 9 and 7 characters under the program key (ADMS-19 sends 6); the manual key is not accepted for reads."
+        "doc": "The radio accepts the program key; the manual key is not accepted for reads."
       },
       "evidence": "C",
       "source": [
         "cat-manual"
       ],
-      "doc": "RT sends nine characters, ADMS-19 six; the radio rejected RT’s values."
+      "doc": "RT sends the nine image bytes including BLN and the radio rejects them; ADMS-19 sends six, which is the radio's form.",
+      "radio": {
+        "key": "08-05-09",
+        "cat_width": 6,
+        "form": "the six characters after the fixed prefix BLN that the image holds",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "69 of 69 comparisons agree."
+      }
     },
     {
       "key": "09-01-01",
@@ -28946,7 +29323,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "present": "hidden",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "Hidden on a radio without the Bluetooth unit; behaviour with the unit unknown."
+      }
     },
     {
       "key": "11-01-02",
@@ -28967,7 +29352,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "present": "hidden",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "Hidden on a radio without the Bluetooth unit; behaviour with the unit unknown."
+      }
     },
     {
       "key": "11-01-03",
@@ -28987,7 +29380,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "present": "hidden",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "Hidden on a radio without the Bluetooth unit; behaviour with the unit unknown."
+      }
     },
     {
       "key": "11-01-04",
@@ -29053,7 +29454,15 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "radio": {
+        "present": "hidden",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "Hidden on a radio without the Bluetooth unit; behaviour with the unit unknown."
+      }
     }
   ],
   "vendor_items": [
@@ -29107,7 +29516,16 @@
       "source": [
         "vendor-program"
       ],
-      "doc": "Only ADMS-19 sends this item and it is not in the CAT manual; the control sits on a page that the shipped dialog hides."
+      "doc": "Only ADMS-19 sends this item and it is not in the CAT manual; the control sits on a page that the shipped dialog hides.",
+      "radio": {
+        "present": "no",
+        "firmware": "MAIN V01-13",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "No VOICE ALERT group in the radio's APRS beacon menu on MAIN V01-13."
+      }
     },
     {
       "key": "07-07-02",
@@ -29139,7 +29557,16 @@
       "source": [
         "vendor-program"
       ],
-      "doc": "Only ADMS-19 sends this item and it is not in the CAT manual; the control sits on a page that the shipped dialog hides. The tag declares one digit although the index reaches 49."
+      "doc": "Only ADMS-19 sends this item and it is not in the CAT manual; the control sits on a page that the shipped dialog hides. The tag declares one digit although the index reaches 49.",
+      "radio": {
+        "present": "no",
+        "firmware": "MAIN V01-13",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "No VOICE ALERT group in the radio's APRS beacon menu on MAIN V01-13."
+      }
     },
     {
       "key": "07-07-03",
@@ -29171,7 +29598,16 @@
       "source": [
         "vendor-program"
       ],
-      "doc": "Only ADMS-19 sends this item and it is not in the CAT manual; the control sits on a page that the shipped dialog hides. The tag declares one digit although the index reaches 103."
+      "doc": "Only ADMS-19 sends this item and it is not in the CAT manual; the control sits on a page that the shipped dialog hides. The tag declares one digit although the index reaches 103.",
+      "radio": {
+        "present": "no",
+        "firmware": "MAIN V01-13",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "No VOICE ALERT group in the radio's APRS beacon menu on MAIN V01-13."
+      }
     }
   ],
   "function_items": [

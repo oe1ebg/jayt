@@ -18,7 +18,7 @@ GITHUB_OWNERS = {'actions', 'github'}
 
 def check(path):
     problems = []
-    for n, line in enumerate(path.read_text().splitlines(), 1):
+    for n, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
         m = USES.match(line)
         if not m:
             continue

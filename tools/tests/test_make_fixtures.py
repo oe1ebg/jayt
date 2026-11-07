@@ -31,7 +31,7 @@ def test_manifest_shape(corpus):
     assert on_disk == manifest
     assert list(manifest) == ['generator', 'spec_version', 'files']
     assert manifest['generator'] == 'tools/make_fixtures.py'
-    version = json.loads((REAL / 'spec' / 'dictionary' / 'version.json').read_text())['spec_version']
+    version = json.loads((REAL / 'spec' / 'dictionary' / 'version.json').read_text(encoding='utf-8'))['spec_version']
     assert manifest['spec_version'] == version
     assert list(manifest['files']) == sorted(manifest['files'])
     assert len(manifest['files']) == 4 * len(CASE_NAMES)

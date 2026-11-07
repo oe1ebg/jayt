@@ -94,7 +94,7 @@ def test_findings_lie_in_the_regions_they_name(env):
 
 def test_zero_mutations_start_from_zero_and_unknown_ones_from_the_listed_range(env):
     dd, cases, bases = env
-    undecoded = {r['key']: r for r in json.load(open(REAL / 'spec' / 'dictionary' / 'undecoded.json'))['ranges']}
+    undecoded = {r['key']: r for r in json.load(open(REAL / 'spec' / 'dictionary' / 'undecoded.json', encoding='utf-8'))['ranges']}
     for name in ('ftx1_adms_zero_region_nonzero', 'ftx1_rt_zero_region_nonzero', 'ftx1_adms_unknown_range_nonzero',
                  'ftx1_rt_unknown_range_nonzero'):
         c = cases[name]
@@ -123,7 +123,7 @@ def test_country_missing_document(env):
     c = cases['ftx1_rt_country_missing']
     doc = json.loads(c['data'])
     assert 'radio_country' not in doc['vendor']['rtsystems']['conversion']
-    base = json.load(open(REAL / 'conformance' / 'files' / 'synthetic_ftx1_rt_basic_new.json'))
+    base = json.load(open(REAL / 'conformance' / 'files' / 'synthetic_ftx1_rt_basic_new.json', encoding='utf-8'))
     del base['vendor']['rtsystems']['conversion']['radio_country']
     assert doc == base
     f = c['findings']['findings'][0]

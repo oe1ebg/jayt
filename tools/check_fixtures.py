@@ -223,6 +223,15 @@ def rt_cases(dd):
         finding('enum_member', off, 'ftx1_image.mem_ch_new.normal', 'operating mode code 15 is not in enum ftx1.mode',
                 '$.vendor.rtsystems.image.channels[0].mode')]))
 
+    tx = next(f for f in dd.fields['ftx1.channel_record'] if f['key'] == 'ftx1.channel_record.unnamed_1_0x08')
+    off = g.img_slot_off(0) + tx['offset']
+    m = Mutant(data)
+    m.set(off, data[off] | int(tx['mask'], 16))
+    out.append(case_doc('ftx1_rt_channel_clarifier_bit', 'ftx1_rt', base_name, 'FTX1', bytes(m.data),
+                        'the TX clarifier bit of image channel 1 (slot 0) is set, as the radio stores it (kind unknown: a warning)', [
+        finding('unknown_range_nonzero', off, 'ftx1_image.mem_ch_new.normal',
+                'non-zero byte 0x%02x in an undecoded range whose content is not known' % m.data[off])]))
+
     m = Mutant(data)
     m.append(b'\x01\x02\x03\x04')
     out.append(case_doc('ftx1_rt_tail_nonzero', 'ftx1_rt', base_name, 'FTX1', bytes(m.data),

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/undecoded.schema.json",
-  "spec_version": "0.7.0",
+  "spec_version": "0.7.1",
   "ranges": [
     {
       "key": "ftx1_image.mgmt",
@@ -1377,8 +1377,8 @@
         "old",
         "new"
       ],
-      "kind": "zero",
-      "seen": "Set by the radio when the RX clarifier was on; not seen set in any vendor file.",
+      "kind": "unknown",
+      "seen": "Set by the radio when the RX clarifier was on; not seen set in any vendor file. Kept in the channel's unknown_hex, so a channel stored by the radio with the clarifier on gives a warning, not an error.",
       "field": "ftx1.channel_record.unnamed_1_0x10",
       "evidence": "E",
       "source": [
@@ -1394,8 +1394,8 @@
         "old",
         "new"
       ],
-      "kind": "zero",
-      "seen": "Set by the radio when the TX clarifier was on; not seen set in any vendor file.",
+      "kind": "unknown",
+      "seen": "Set by the radio when the TX clarifier was on; not seen set in any vendor file. Kept in the channel's unknown_hex, so a channel stored by the radio with the clarifier on gives a warning, not an error.",
       "field": "ftx1.channel_record.unnamed_1_0x08",
       "evidence": "E",
       "source": [

@@ -11,11 +11,11 @@ STATUS = re.compile(r'^\*\*Status:\*\*\s*(proposed|accepted|deprecated|supersede
 
 def main():
     files = sorted(p for p in ADR.glob('[0-9][0-9][0-9][0-9]-*.md') if p.name != '0000-template.md')
-    index = (ADR / 'README.md').read_text()
+    index = (ADR / 'README.md').read_text(encoding='utf-8')
     numbers = {p.name[:4] for p in files}
     bad = 0
     for p in files:
-        text = p.read_text()
+        text = p.read_text(encoding='utf-8')
         if p.name not in index:
             print('%s: not listed in docs/adr/README.md' % p.name); bad += 1
         m = STATUS.search(text)

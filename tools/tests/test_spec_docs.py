@@ -43,7 +43,7 @@ def test_build_is_deterministic(site, tmp_path):
 def test_every_field_has_anchor(site):
     out, _ = site
     text = ''.join(p.read_text(encoding='utf-8') for p in out.rglob('*.html'))
-    fields = json.loads((REAL / 'spec/dictionary/fields.json').read_text())['fields']
+    fields = json.loads((REAL / 'spec/dictionary/fields.json').read_text(encoding='utf-8'))['fields']
     for f in fields:
         assert 'id="field-%s"' % f['key'] in text, f['key']
 
@@ -97,7 +97,7 @@ def test_every_menu_item_has_anchor(site):
     out, _ = site
     pages = _menu_pages(out)
     for slug in ('ftx1', 'ft3185'):
-        doc = json.loads((REAL / ('spec/dictionary/menu_%s.json' % slug)).read_text())
+        doc = json.loads((REAL / ('spec/dictionary/menu_%s.json' % slug)).read_text(encoding='utf-8'))
         n = 0
         for sec in ('items', 'vendor_items', 'function_items', 'other_items'):
             for it in doc.get(sec, []):
@@ -110,7 +110,7 @@ def test_field_menu_links_resolve_both_ways(site):
     out, model = site
     pages = _menu_pages(out)
     fmt = (out / 'formats/ftx1_image.html').read_text(encoding='utf-8')
-    fields = json.loads((REAL / 'spec/dictionary/fields.json').read_text())['fields']
+    fields = json.loads((REAL / 'spec/dictionary/fields.json').read_text(encoding='utf-8'))['fields']
     with_menu = [f for f in fields if f.get('menu')]
     assert with_menu
     for f in with_menu:

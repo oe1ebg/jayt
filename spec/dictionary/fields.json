@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/fields.schema.json",
-  "spec_version": "0.7.1",
+  "spec_version": "0.8.0",
   "formats": [
     {
       "key": "ftx1_image",
@@ -248,6 +248,371 @@
         "radio"
       ],
       "doc": "Header and payload of a MEM LIST or MENU file after the key has been removed: copies of regions of the radio image (format ftx1_image, layout new)."
+    },
+    {
+      "key": "ft3185_image",
+      "name": "FT-3185 radio image",
+      "radio": "FT-3185",
+      "ksy": "ft3185_image::ft3185_image",
+      "layouts": [
+        {
+          "name": "image",
+          "size": 6356,
+          "doc": "The clone image of the radio; the first six bytes are the model code AH087N."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "6,356-byte radio memory image, shared by the clone stream and the RT Systems document."
+    },
+    {
+      "key": "ft3185_rt",
+      "name": "RT Systems FT-3185 Programmer .FT3185 document",
+      "radio": "FT-3185",
+      "ksy": "ft3185_rt::ft3185_rt",
+      "embeds": "ft3185_image",
+      "layouts": [
+        {
+          "name": "default",
+          "size": 74113,
+          "doc": "The only layout: exactly 74,113 bytes. Detection by content: normalisation rule ft3185_rt_layout_detection."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Raw little-endian dump of the program's StdSystemData structure: header, document records, RadioSpecific structure, image-state marker and the embedded radio image."
+    },
+    {
+      "key": "ft3185_wire",
+      "name": "FT-3185 clone stream (read, as saved in a file)",
+      "radio": "FT-3185",
+      "ksy": "ft3185_wire::ft3185_wire",
+      "embeds": "ft3185_image",
+      "layouts": [
+        {
+          "name": "read_stream",
+          "size": 7,
+          "variable": true,
+          "doc": "Start frame, data frames, end frame. The size is the minimum (start 4 bytes + end 3 bytes); a complete read of the radio is 7,346 bytes: 203 data frames (193 of 32 data bytes, 7 of 16, one each of 5, 7 and 24)."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The clone stream of the FT-3185: start frame, data frames that carry the radio image by address, end frame. Saved by tools as a framed file; the write-direction frames are described for the protocol specification.",
+      "wire": {
+        "evidence": "C",
+        "source": [
+          "vendor-program",
+          "radio"
+        ],
+        "doc": "The clone stream the radio sends in a read, and the frame layouts of the write direction. A reader takes the frame table, the checksum rule and the image assembly from here; the .ksy gives the byte layout of one frame.",
+        "checksum": {
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "radio"
+          ],
+          "kind": "sum_mod_256",
+          "width": 1,
+          "covers": "every earlier byte of the frame, first byte included",
+          "doc": "The last byte of a data, request and host data frame is the low 8 bits of the sum of all earlier bytes of the frame. The start, end and acknowledgement frames are fixed; their last byte is the checksum of the earlier ones (0x53+0x03+0x00 = 0x56, 0x45+0x01 = 0x46, 0x06+0x01 = 0x07). The vendor program does not verify the checksum of a received frame; a reader of jayt does and refuses a stream with a wrong checksum."
+        },
+        "address": {
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "radio"
+          ],
+          "byte_order": "be",
+          "is": "image_offset",
+          "doc": "AH AL, big endian: the wire address of a data frame equals the offset in the radio image (format ft3185_image)."
+        },
+        "frames": [
+          {
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "radio"
+            ],
+            "key": "start",
+            "first_byte_hex": "53",
+            "name": "Start",
+            "direction": "radio_to_host",
+            "in_saved_stream": true,
+            "size": 4,
+            "bytes_hex": "53030056",
+            "record": "ft3185_wire.start_frame",
+            "doc": "Fixed; no image data. The host discards bytes until it sees 0x53 and then acknowledges."
+          },
+          {
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "radio"
+            ],
+            "key": "data",
+            "first_byte_hex": "54",
+            "name": "Data T",
+            "direction": "radio_to_host",
+            "in_saved_stream": true,
+            "record": "ft3185_wire.data_frame",
+            "max_data_bytes": 32,
+            "doc": "54 L AH AL data[L-3] ck, L+2 bytes in all; at most 32 data bytes (L = 0x23, 37 bytes) in every stream seen."
+          },
+          {
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "radio"
+            ],
+            "key": "end",
+            "first_byte_hex": "45",
+            "name": "End",
+            "direction": "radio_to_host",
+            "in_saved_stream": true,
+            "size": 3,
+            "bytes_hex": "450146",
+            "record": "ft3185_wire.end_body",
+            "doc": "Fixed; the last frame of a read."
+          },
+          {
+            "evidence": "E",
+            "source": [
+              "radio"
+            ],
+            "key": "request",
+            "first_byte_hex": "52",
+            "name": "Request",
+            "direction": "radio_to_host",
+            "in_saved_stream": false,
+            "size": 6,
+            "record": "ft3185_wire.request_frame",
+            "doc": "Write only: 52 04 AH AL n ck. The radio asks for n image bytes at AH AL. Same layout as a data frame with a one-byte payload."
+          },
+          {
+            "evidence": "E",
+            "source": [
+              "radio"
+            ],
+            "key": "host_data",
+            "first_byte_hex": "52",
+            "name": "Data R",
+            "direction": "host_to_radio",
+            "in_saved_stream": false,
+            "record": "ft3185_wire.host_data_frame",
+            "doc": "Write only: 52 n+3 AH AL data[n] ck, n + 5 bytes: the requested address echoed and n image bytes."
+          },
+          {
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "radio"
+            ],
+            "key": "ack",
+            "first_byte_hex": "06",
+            "name": "Acknowledgement",
+            "direction": "host_to_radio",
+            "in_saved_stream": false,
+            "size": 3,
+            "bytes_hex": "060107",
+            "record": "ft3185_wire.host_ack",
+            "doc": "The host answers every frame of a read and of a write with 06 01 07; it is the only thing the host sends in a read."
+          }
+        ],
+        "assembly": {
+          "evidence": "E",
+          "source": [
+            "radio",
+            "capture"
+          ],
+          "doc": "A reader maps every data frame by its address onto a zero-filled image of 6,356 bytes and checks the result. Image bytes 0x10-0x2F are never sent, so they stay zero.",
+          "target_format": "ft3185_image",
+          "image_size": 6356,
+          "fill_hex": "00",
+          "start": {
+            "frame": "start",
+            "count": 1,
+            "doc": "The stream begins with the start frame."
+          },
+          "end": {
+            "frame": "end",
+            "count": 1,
+            "doc": "The stream ends with the end frame."
+          },
+          "never_sent": [
+            {
+              "offset": 16,
+              "size": 32,
+              "doc": "Image bytes 0x10-0x2F are never sent or requested; they are zero after reassembly."
+            }
+          ],
+          "sent_ranges": [
+            {
+              "offset": 0,
+              "size": 16,
+              "doc": "One 16-byte frame at address 0."
+            },
+            {
+              "offset": 48,
+              "size": 6308,
+              "doc": "Addresses 0x0030-0x18D3, contiguous and in ascending order."
+            }
+          ],
+          "rules": [
+            "a data frame at address a with d data bytes sets image[a .. a+d-1]",
+            "a frame that reaches beyond the image (a + d > 6356) is an error",
+            "two frames that overlap, or a repeated address, are an error",
+            "the stream is start, data frames, end, in that order; a missing or misplaced start or end frame is an error",
+            "complete when every image byte outside never_sent has been received"
+          ],
+          "seen": {
+            "evidence": "E",
+            "source": [
+              "radio",
+              "capture"
+            ],
+            "frames": 205,
+            "data_frames": 203,
+            "data_bytes": 6324,
+            "stream_bytes": 7346,
+            "unit_sizes": [
+              {
+                "data_bytes": 32,
+                "frames": 193
+              },
+              {
+                "data_bytes": 16,
+                "frames": 7
+              },
+              {
+                "data_bytes": 5,
+                "frames": 1
+              },
+              {
+                "data_bytes": 7,
+                "frames": 1
+              },
+              {
+                "data_bytes": 24,
+                "frames": 1
+              }
+            ],
+            "doc": "A read of the radio: 205 frames, 7,346 bytes, 203 data frames carrying 6,324 bytes (193 x 32 + 7 x 16 + 5 + 7 + 24). A reader does not rely on these counts; it accepts any frame sizes that tile the sent ranges."
+          },
+          "write": {
+            "evidence": "E",
+            "source": [
+              "radio"
+            ],
+            "doc": "In a write the radio sends the start frame, then 203 requests (the units of a read, in an order of its own choosing), then the end frame; the last request is 16 bytes at 6340 (0x18C4). The host answers each request with a host data frame of the requested slice and each other frame with an acknowledgement."
+          }
+        },
+        "document": {
+          "evidence": "E",
+          "source": [
+            "radio"
+          ],
+          "doc": "How the radio document (key wire) records a stream: start and end are the letters S and E; frames lists runs of consecutive frames of the same data length (addr of the first frame, length of data in each frame, count of frames in the run); the image bytes themselves are in the image part of the document.",
+          "start": "S",
+          "end": "E",
+          "frames": {
+            "addr": "image address of the first frame of the run",
+            "length": "data bytes of each frame of the run",
+            "count": "number of consecutive frames in the run (each at the previous address + length)"
+          }
+        }
+      },
+      "detect": {
+        "evidence": "E",
+        "source": [
+          "vendor-file",
+          "radio"
+        ],
+        "doc": "A file is a clone stream if the first four bytes are the start frame, the first data frame is at address 0 and carries the model code, and the last three bytes are the end frame; the full reader then checks every frame. By content, never by extension. No other FT-3185 format starts with 0x53 at size 6,356 or 74,113.",
+        "rules": [
+          {
+            "key": "start_frame",
+            "kind": "bytes_at",
+            "offset": 0,
+            "hex": "53030056",
+            "evidence": "E",
+            "source": [
+              "vendor-file",
+              "radio"
+            ],
+            "doc": "The first four bytes are the start frame."
+          },
+          {
+            "key": "first_frame_kind",
+            "kind": "bytes_at",
+            "offset": 4,
+            "hex": "54",
+            "evidence": "E",
+            "source": [
+              "vendor-file",
+              "radio"
+            ],
+            "doc": "Byte 4 is 0x54, the first byte of a data frame."
+          },
+          {
+            "key": "first_frame_address",
+            "kind": "bytes_at",
+            "offset": 6,
+            "hex": "0000",
+            "evidence": "E",
+            "source": [
+              "vendor-file",
+              "radio"
+            ],
+            "doc": "Bytes 6-7 are 0x0000: the first data frame is at image address 0."
+          },
+          {
+            "key": "model_code",
+            "kind": "bytes_at",
+            "offset": 8,
+            "hex": "41483038374e",
+            "evidence": "E",
+            "source": [
+              "vendor-file",
+              "radio"
+            ],
+            "doc": "Bytes 8-13 are the ASCII model code AH087N, the first six data bytes of the image."
+          },
+          {
+            "key": "end_frame",
+            "kind": "bytes_at",
+            "offset": 3,
+            "from_end": true,
+            "hex": "450146",
+            "evidence": "E",
+            "source": [
+              "vendor-file",
+              "radio"
+            ],
+            "doc": "The last three bytes are the end frame."
+          },
+          {
+            "key": "frame_structure",
+            "kind": "frame_structure",
+            "evidence": "E",
+            "source": [
+              "vendor-file",
+              "radio"
+            ],
+            "doc": "The full reader checks that the stream is start, data frames, end, that every length and checksum is right, that no two frames overlap and that no frame reaches beyond the image (6,356 bytes)."
+          }
+        ]
+      }
     }
   ],
   "regions": [
@@ -2929,6 +3294,972 @@
         "radio"
       ],
       "doc": "Not menu data: what the radio's transfer buffer held beyond the menu blocks, usually the MemList body of the last MEM LIST SAVE (the bytes equal the MemList body at the same body offsets); zero when there was none. MENU LOAD ignores it. Kept verbatim."
+    },
+    {
+      "key": "ft3185_image.header",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 0,
+      "size": 7,
+      "kind": "decoded",
+      "name": "Header",
+      "record": "ft3185.header",
+      "ksy": "ft3185_image::ft3185_image.header",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Model code (six ASCII bytes) and the region byte."
+    },
+    {
+      "key": "ft3185_image.header_reserved",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 7,
+      "size": 9,
+      "kind": "unknown",
+      "name": "Header reserved",
+      "vendor_name": "Reserved07",
+      "ksy": "ft3185_image::ft3185_image.header_reserved",
+      "doc_name": "image:header-reserved",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Header bytes 7 to 15 (vendor members Reserved07 and Reserved08)."
+    },
+    {
+      "key": "ft3185_image.adjustment",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 16,
+      "size": 32,
+      "kind": "unknown",
+      "name": "Adjustment values",
+      "vendor_name": "AdjustmentValues",
+      "ksy": "ft3185_image::ft3185_image.adjustment",
+      "doc_name": "image:AdjustmentValues",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Factory adjustment values; the radio never sends these 32 bytes and the vendor program never writes them."
+    },
+    {
+      "key": "ft3185_image.backup_a",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 48,
+      "size": 11,
+      "kind": "unknown",
+      "name": "BackupData (48-58)",
+      "vendor_name": "BackupData",
+      "ksy": "ft3185_image::ft3185_image.backup_a",
+      "doc_name": "image:BackupData",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "First part of the radio working-state block BackupData (bytes 48 to 58)."
+    },
+    {
+      "key": "ft3185_image.backup_arts",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 59,
+      "size": 1,
+      "kind": "decoded",
+      "name": "BackupData byte 59",
+      "record": "ft3185.backup_byte_59",
+      "ksy": "ft3185_image::ft3185_image.backup_arts",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The ARTS bit of the working-state block."
+    },
+    {
+      "key": "ft3185_image.backup_b",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 60,
+      "size": 116,
+      "kind": "unknown",
+      "name": "BackupData (60-175)",
+      "vendor_name": "BackupData",
+      "ksy": "ft3185_image::ft3185_image.backup_b",
+      "doc_name": "image:BackupData",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "Second part of the radio working-state block; changes on every read of the radio."
+    },
+    {
+      "key": "ft3185_image.set_mode",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 176,
+      "size": 29,
+      "kind": "decoded",
+      "name": "Set mode",
+      "vendor_name": "SetMode",
+      "record": "ft3185.set_mode",
+      "ksy": "ft3185_image::ft3185_image.set_mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Bytes 0 to 28 of the 112-byte set-mode block."
+    },
+    {
+      "key": "ft3185_image.set_mode_reserved_a",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 205,
+      "size": 9,
+      "kind": "zero",
+      "name": "Set mode reserved (29-37)",
+      "vendor_name": "Reserved00CC",
+      "ksy": "ft3185_image::ft3185_image.set_mode_reserved_a",
+      "doc_name": "image:SetMode.Reserved00CC",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Set-mode bytes 29 to 37."
+    },
+    {
+      "key": "ft3185_image.set_mode_tail",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 214,
+      "size": 46,
+      "kind": "decoded",
+      "name": "Set mode tail",
+      "vendor_name": "SetMode",
+      "record": "ft3185.set_mode_tail",
+      "ksy": "ft3185_image::ft3185_image.set_mode_tail",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Set-mode bytes 38 to 83: two working-state bytes and the function list."
+    },
+    {
+      "key": "ft3185_image.set_mode_reserved_b",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 260,
+      "size": 10,
+      "kind": "zero",
+      "name": "Set mode reserved (84-93)",
+      "vendor_name": "Reserved0104",
+      "ksy": "ft3185_image::ft3185_image.set_mode_reserved_b",
+      "doc_name": "image:SetMode.Reserved0104",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Set-mode bytes 84 to 93."
+    },
+    {
+      "key": "ft3185_image.set_mode_reserved_c",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 270,
+      "size": 18,
+      "kind": "zero",
+      "name": "Set mode reserved (94-111)",
+      "vendor_name": "Reserved010E",
+      "ksy": "ft3185_image::ft3185_image.set_mode_reserved_c",
+      "doc_name": "image:SetMode.Reserved010E",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Set-mode bytes 94 to 111."
+    },
+    {
+      "key": "ft3185_image.dtmf",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 288,
+      "size": 160,
+      "kind": "decoded",
+      "name": "DTMF memories",
+      "vendor_name": "DTMF",
+      "record": "ft3185.dtmf",
+      "ksy": "ft3185_image::ft3185_image.dtmf",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Ten 16-byte DTMF memories."
+    },
+    {
+      "key": "ft3185_image.vfo",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 448,
+      "size": 16,
+      "kind": "decoded",
+      "name": "VFO",
+      "vendor_name": "VFO",
+      "record": "ft3185.channel_record",
+      "count": 1,
+      "ksy": "ft3185_image::ft3185_image.vfo",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The VFO work channel: one channel record, no name."
+    },
+    {
+      "key": "ft3185_image.home",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 464,
+      "size": 16,
+      "kind": "decoded",
+      "name": "HOME",
+      "vendor_name": "HOME",
+      "record": "ft3185.channel_record",
+      "count": 1,
+      "ksy": "ft3185_image::ft3185_image.home",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The HOME channel record (the name is at 4380, the flags at 4388). The 2 m band is the only HOME of this radio."
+    },
+    {
+      "key": "ft3185_image.mem_info",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 480,
+      "size": 200,
+      "kind": "decoded",
+      "name": "Memory slot flags",
+      "vendor_name": "MemInfo",
+      "record": "ft3185.mem_info",
+      "count": 200,
+      "ksy": "ft3185_image::ft3185_image.mem_info",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "One flag byte per memory channel 0 to 199 (slot 0 is the priority row)."
+    },
+    {
+      "key": "ft3185_image.limit_info",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 680,
+      "size": 20,
+      "kind": "decoded",
+      "name": "PMS slot flags",
+      "vendor_name": "LimitInfo",
+      "record": "ft3185.mem_info",
+      "count": 20,
+      "ksy": "ft3185_image::ft3185_image.limit_info",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "One flag byte per PMS slot, L0 U0 to L9 U9 (slots 200 to 219)."
+    },
+    {
+      "key": "ft3185_image.extra_info",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 700,
+      "size": 9,
+      "kind": "decoded",
+      "name": "Extra flag bytes",
+      "vendor_name": "ExtraInfo",
+      "record": "ft3185.mem_info",
+      "count": 9,
+      "ksy": "ft3185_image::ft3185_image.extra_info",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Nine flag bytes in the MEMINFO layout; zero in every image seen, purpose unknown (possibly the flags of VFO, HOME and PMG). Exported as other.extra_info."
+    },
+    {
+      "key": "ft3185_image.mem_chan",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 709,
+      "size": 3200,
+      "kind": "decoded",
+      "name": "Memory channels",
+      "vendor_name": "MemChan",
+      "record": "ft3185.channel_record",
+      "count": 200,
+      "ksy": "ft3185_image::ft3185_image.mem_chan",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Memory channel records 0 to 199."
+    },
+    {
+      "key": "ft3185_image.limit_chan",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 3909,
+      "size": 320,
+      "kind": "decoded",
+      "name": "PMS records",
+      "vendor_name": "LimitChan",
+      "record": "ft3185.channel_record",
+      "count": 20,
+      "ksy": "ft3185_image::ft3185_image.limit_chan",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "PMS records L0 U0 to L9 U9 (slots 200 to 219)."
+    },
+    {
+      "key": "ft3185_image.reserved_1085",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 4229,
+      "size": 48,
+      "kind": "zero",
+      "name": "Reserved 1085",
+      "vendor_name": "Reserved1085",
+      "ksy": "ft3185_image::ft3185_image.reserved_1085",
+      "doc_name": "image:Reserved1085",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Zero in every image."
+    },
+    {
+      "key": "ft3185_image.pmg",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 4277,
+      "size": 83,
+      "kind": "decoded",
+      "name": "PMG",
+      "vendor_name": "PMGChan",
+      "record": "ft3185.pmg",
+      "ksy": "ft3185_image::ft3185_image.pmg",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Five PMG records and the PMG auto-scan, count and current bytes."
+    },
+    {
+      "key": "ft3185_image.reserved_1108",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 4360,
+      "size": 20,
+      "kind": "zero",
+      "name": "Reserved 1108",
+      "vendor_name": "Reserved1108",
+      "ksy": "ft3185_image::ft3185_image.reserved_1108",
+      "doc_name": "image:Reserved1108",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Zero in every image."
+    },
+    {
+      "key": "ft3185_image.home_name",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 4380,
+      "size": 8,
+      "kind": "decoded",
+      "name": "HOME name",
+      "vendor_name": "HomeName",
+      "record": "ft3185.name",
+      "count": 1,
+      "ksy": "ft3185_image::ft3185_image.home_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The name of the HOME channel."
+    },
+    {
+      "key": "ft3185_image.home_info",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 4388,
+      "size": 1,
+      "kind": "decoded",
+      "name": "HOME flags",
+      "vendor_name": "HomeInfo",
+      "record": "ft3185.mem_info",
+      "count": 1,
+      "ksy": "ft3185_image::ft3185_image.home_info",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The flag byte of the HOME channel; the vendor program writes show-name only and never sets used."
+    },
+    {
+      "key": "ft3185_image.reserved_1124",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 4389,
+      "size": 7,
+      "kind": "unknown",
+      "name": "Reserved 1124",
+      "vendor_name": "Reserved1124",
+      "ksy": "ft3185_image::ft3185_image.reserved_1124",
+      "doc_name": "image:Reserved1124",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Seven bytes of ff in every image."
+    },
+    {
+      "key": "ft3185_image.mem_names",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 4396,
+      "size": 1600,
+      "kind": "decoded",
+      "name": "Memory names",
+      "vendor_name": "MemNames",
+      "record": "ft3185.name",
+      "count": 200,
+      "ksy": "ft3185_image::ft3185_image.mem_names",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Eight-byte names of the memory channels 0 to 199."
+    },
+    {
+      "key": "ft3185_image.limit_names",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 5996,
+      "size": 160,
+      "kind": "decoded",
+      "name": "PMS names",
+      "vendor_name": "LimitNames",
+      "record": "ft3185.name",
+      "count": 20,
+      "ksy": "ft3185_image::ft3185_image.limit_names",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Eight-byte names of the PMS slots."
+    },
+    {
+      "key": "ft3185_image.reserved_180c",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 6156,
+      "size": 24,
+      "kind": "unknown",
+      "name": "Reserved 180C",
+      "vendor_name": "Reserved180C",
+      "ksy": "ft3185_image::ft3185_image.reserved_180c",
+      "doc_name": "image:Reserved180C",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Twenty-four bytes of ff in every image."
+    },
+    {
+      "key": "ft3185_image.wx_names",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 6180,
+      "size": 80,
+      "kind": "decoded",
+      "name": "Weather channel names",
+      "vendor_name": "WxNames",
+      "record": "ft3185.name",
+      "count": 10,
+      "ksy": "ft3185_image::ft3185_image.wx_names",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Ten eight-byte names of the weather channels; ff pads and marks an empty name and no vendor path fills them."
+    },
+    {
+      "key": "ft3185_image.reserved_1874",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 6260,
+      "size": 16,
+      "kind": "unknown",
+      "name": "Reserved 1874",
+      "vendor_name": "Reserved1874",
+      "ksy": "ft3185_image::ft3185_image.reserved_1874",
+      "doc_name": "image:Reserved1874",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Ten bytes of zero followed by six bytes of ff in every image."
+    },
+    {
+      "key": "ft3185_image.reserved_1884",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "offset": 6276,
+      "size": 80,
+      "kind": "zero",
+      "name": "Reserved 1884",
+      "vendor_name": "Reserved1884",
+      "ksy": "ft3185_image::ft3185_image.reserved_1884",
+      "doc_name": "image:Reserved1884",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Zero in every image."
+    },
+    {
+      "key": "ft3185_rt.header",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 0,
+      "size": 94,
+      "kind": "structure",
+      "name": "File header",
+      "vendor_name": "StdHeader",
+      "record": "ft3185_rt.header",
+      "ksy": "ft3185_rt::ft3185_rt.header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "StdHeader: sizes, offsets and counts of the sections that follow, and a checksum."
+    },
+    {
+      "key": "ft3185_rt.memory",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 94,
+      "size": 59000,
+      "kind": "decoded",
+      "name": "Memory channels",
+      "vendor_name": "MemChan",
+      "record": "ft3185_rt.document_record",
+      "count": 200,
+      "ksy": "ft3185_rt::ft3185_rt.memory",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Memory channels 0 to 199, 295 bytes each."
+    },
+    {
+      "key": "ft3185_rt.limit",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 59094,
+      "size": 5900,
+      "kind": "decoded",
+      "name": "Limit channels",
+      "vendor_name": "LimitChan",
+      "record": "ft3185_rt.document_record",
+      "count": 20,
+      "ksy": "ft3185_rt::ft3185_rt.limit",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Twenty limit (PMS) records, slot 200 to 219 (L0, U0 to L9, U9)."
+    },
+    {
+      "key": "ft3185_rt.vfo",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 64994,
+      "size": 295,
+      "kind": "decoded",
+      "name": "VFO record",
+      "vendor_name": "Vfo",
+      "record": "ft3185_rt.document_record",
+      "count": 1,
+      "ksy": "ft3185_rt::ft3185_rt.vfo",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The VFO record; the file stores it before the HOME record."
+    },
+    {
+      "key": "ft3185_rt.home",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 65289,
+      "size": 295,
+      "kind": "decoded",
+      "name": "HOME record",
+      "vendor_name": "Home",
+      "record": "ft3185_rt.document_record",
+      "count": 1,
+      "ksy": "ft3185_rt::ft3185_rt.home",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The HOME channel (the 2 m band)."
+    },
+    {
+      "key": "ft3185_rt.common",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 65584,
+      "size": 82,
+      "kind": "structure",
+      "name": "Common data",
+      "vendor_name": "StdCommon",
+      "record": "ft3185_rt.common",
+      "ksy": "ft3185_rt::ft3185_rt.common",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Dates and versions of the document, plus a few flags the program does not use."
+    },
+    {
+      "key": "ft3185_rt.dtmf",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 65666,
+      "size": 330,
+      "kind": "decoded",
+      "name": "DTMF memories",
+      "vendor_name": "StdDTMFChannels",
+      "record": "ft3185_rt.dtmf_memory",
+      "count": 10,
+      "ksy": "ft3185_rt::ft3185_rt.dtmf",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Ten DTMF memories of 33 bytes; the settings dialog of the program writes them."
+    },
+    {
+      "key": "ft3185_rt.radio_specific",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 65996,
+      "size": 1752,
+      "kind": "decoded",
+      "name": "RadioSpecific structure",
+      "vendor_name": "RadioSpecific",
+      "ksy": "ft3185_rt::ft3185_rt.radio_specific",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The program's per-document extras and its copy of the radio's set-mode block. Its first byte is the base of the rt_copy offsets of menu_ft3185.json."
+    },
+    {
+      "key": "ft3185_rt.rs_pmg",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 65996,
+      "size": 1475,
+      "kind": "decoded",
+      "name": "PMG document records",
+      "vendor_name": "StdPMGSpecialMemories",
+      "record": "ft3185_rt.document_record",
+      "count": 5,
+      "parent": "ft3185_rt.radio_specific",
+      "ksy": "ft3185_rt::radio_specific.pmg",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The five PMG special memories (P-1 to P-5) as document records."
+    },
+    {
+      "key": "ft3185_rt.rs_flags",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 67471,
+      "size": 2,
+      "kind": "decoded",
+      "name": "ARTS and busy-lockout flags",
+      "vendor_name": "ARTSMode",
+      "record": "ft3185_rt.flags",
+      "parent": "ft3185_rt.radio_specific",
+      "ksy": "ft3185_rt::radio_specific.flags",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "ARTSMode and BusyCarrierLockout."
+    },
+    {
+      "key": "ft3185_rt.rs_set_mode",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 67473,
+      "size": 112,
+      "kind": "decoded",
+      "name": "Set-mode copy",
+      "vendor_name": "SetMode",
+      "record": "ft3185.set_mode",
+      "parent": "ft3185_rt.radio_specific",
+      "copy_of": "ft3185_image.set_mode",
+      "doc_name": "rs:SetMode",
+      "ksy": "ft3185_rt::radio_specific.set_mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the 112-byte set-mode block of the radio image (image offset 176); the radio document takes its values from this copy."
+    },
+    {
+      "key": "ft3185_rt.rs_pmg_image",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 67585,
+      "size": 83,
+      "kind": "decoded",
+      "name": "PMG image copy",
+      "vendor_name": "PMGChan",
+      "record": "ft3185.pmg",
+      "parent": "ft3185_rt.radio_specific",
+      "copy_of": "ft3185_image.pmg",
+      "doc_name": "rs:PMGChan",
+      "ksy": "ft3185_rt::radio_specific.pmg_image",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Stale copy of the image PMG area (five 16-byte channel records, auto-scan, count, current); only the native converter touches it, and it equals the image copy only in files read from a radio with PMG count 0."
+    },
+    {
+      "key": "ft3185_rt.rs_wx_names",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 67668,
+      "size": 80,
+      "kind": "decoded",
+      "name": "Weather-channel names",
+      "vendor_name": "WxNames",
+      "record": "ft3185_rt.wx_name",
+      "count": 10,
+      "parent": "ft3185_rt.radio_specific",
+      "ksy": "ft3185_rt::radio_specific.wx_names",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Ten weather-channel names of 8 bytes; no vendor class references them, and the native converter does not fill them."
+    },
+    {
+      "key": "ft3185_rt.image_state",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 67748,
+      "size": 9,
+      "kind": "structure",
+      "name": "Image state",
+      "vendor_name": "ImageState",
+      "record": "ft3185_rt.image_state",
+      "ksy": "ft3185_rt::ft3185_rt.image_state",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "READIMAGE (data read from a radio), NEWIMAGE- (factory template, new or imported) or OLDIMAGE- (exists in the converter; not seen)."
+    },
+    {
+      "key": "ft3185_rt.image",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "offset": 67757,
+      "size": 6356,
+      "kind": "decoded",
+      "name": "Radio image",
+      "vendor_name": "SystemData",
+      "ksy": "ft3185_rt::ft3185_rt.image",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The radio image, embedded verbatim (format ft3185_image)."
+    },
+    {
+      "key": "ft3185_wire.start",
+      "format": "ft3185_wire",
+      "layouts": [
+        "read_stream"
+      ],
+      "offset": 0,
+      "size": 4,
+      "kind": "structure",
+      "name": "Start frame",
+      "record": "ft3185_wire.start_frame",
+      "ksy": "ft3185_wire::ft3185_wire.start",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The fixed start frame 53 03 00 56."
+    },
+    {
+      "key": "ft3185_wire.frames",
+      "format": "ft3185_wire",
+      "layouts": [
+        "read_stream"
+      ],
+      "offset": 4,
+      "size": 0,
+      "size_rule": "data frames (54 L AH AL data ck, L + 2 bytes each) up to and including the end frame 45 01 46; 7,339 bytes in a complete read",
+      "kind": "decoded",
+      "name": "Frames",
+      "record": "ft3185_wire.frame",
+      "ksy": "ft3185_wire::ft3185_wire.frames",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The run of frames; the data frames carry the radio image by address (format field wire.assembly)."
     }
   ],
   "records": [
@@ -3773,6 +5104,327 @@
         "radio"
       ],
       "doc": "Type word, version word and eight reserved bytes."
+    },
+    {
+      "key": "ft3185.header",
+      "name": "Header (model code and region)",
+      "size": 7,
+      "ksy": "ft3185_image::header",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The first seven bytes of the image: the model code and the region byte."
+    },
+    {
+      "key": "ft3185.backup_byte_59",
+      "name": "BackupData byte 59 (ARTS bit)",
+      "size": 1,
+      "ksy": "ft3185_image::backup_byte_59",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The one byte of the radio working-state block that the vendor program edits: bit 1 is ARTS enabled."
+    },
+    {
+      "key": "ft3185.set_mode",
+      "name": "Set mode values",
+      "size": 29,
+      "ksy": "ft3185_image::set_mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Bytes 0 to 28 of the set-mode block: the values of the radio set-mode menu and two cursor bytes. Meaning, value codes and the vendor program copy are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode_tail",
+      "name": "Set mode working state and function list",
+      "size": 46,
+      "ksy": "ft3185_image::set_mode_tail",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Bytes 38 to 83 of the set-mode block: two working-state bytes and the 44-byte function list (the F-menu)."
+    },
+    {
+      "key": "ft3185.dtmf",
+      "name": "DTMF memories",
+      "size": 160,
+      "ksy": "ft3185_image::dtmf",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Ten 16-byte DTMF auto-dialer memories."
+    },
+    {
+      "key": "ft3185.mem_info",
+      "name": "Slot flags (MEMINFO)",
+      "size": 1,
+      "ksy": "ft3185_image::mem_info",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The flag byte of a memory slot; the same layout is used for the PMS slots, the HOME slot and the nine extra bytes."
+    },
+    {
+      "key": "ft3185.channel_record",
+      "name": "Channel record (MCHN)",
+      "size": 16,
+      "ksy": "ft3185_image::channel_record",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The 16-byte memory record shared by memory channels, PMS slots, VFO, HOME and the PMG special memories."
+    },
+    {
+      "key": "ft3185.name",
+      "name": "Slot name",
+      "size": 8,
+      "ksy": "ft3185_image::slot_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The 8-byte name of a slot; the same layout is used for memory, PMS, HOME and weather names."
+    },
+    {
+      "key": "ft3185.pmg",
+      "name": "Programmable memory group",
+      "size": 83,
+      "ksy": "ft3185_image::pmg",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Five channel records and the three PMG control bytes."
+    },
+    {
+      "key": "ft3185_rt.header",
+      "name": "RT file header",
+      "size": 94,
+      "byte_order": "le",
+      "ksy": "ft3185_rt::header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 94-byte StdHeader at the start of the file."
+    },
+    {
+      "key": "ft3185_rt.common",
+      "name": "RT common data",
+      "size": 82,
+      "byte_order": "le",
+      "ksy": "ft3185_rt::common",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Dates and versions of the document, plus a few flags the program does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record",
+      "name": "RT channel record",
+      "size": 295,
+      "byte_order": "le",
+      "ksy": "ft3185_rt::document_record",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 295-byte StdMemory record of the FT-3185 document. It has the shape of ftx1_rt.document_record; it is its own record because byte 75 is the receive DCS code here and the keys must name this radio."
+    },
+    {
+      "key": "ft3185_rt.dtmf_memory",
+      "name": "RT DTMF memory",
+      "size": 33,
+      "byte_order": "le",
+      "ksy": "ft3185_rt::dtmf_memory",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "One DTMF memory of the document."
+    },
+    {
+      "key": "ft3185_rt.flags",
+      "name": "RT ARTS and lockout flags",
+      "size": 2,
+      "byte_order": "le",
+      "ksy": "ft3185_rt::flags",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The two flag bytes in front of the set-mode copy."
+    },
+    {
+      "key": "ft3185_rt.wx_name",
+      "name": "RT weather-channel name",
+      "size": 8,
+      "byte_order": "le",
+      "ksy": "ft3185_rt::wx_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "One weather-channel name of the document."
+    },
+    {
+      "key": "ft3185_rt.image_state",
+      "name": "RT image-state marker",
+      "size": 9,
+      "byte_order": "be",
+      "ksy": "ft3185_rt::image_state",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Nine ASCII bytes in front of the embedded radio image."
+    },
+    {
+      "key": "ft3185_wire.start_frame",
+      "name": "Start frame",
+      "size": 4,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::start_frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The fixed start frame 53 03 00 56."
+    },
+    {
+      "key": "ft3185_wire.frame",
+      "name": "Frame of the run",
+      "size": 3,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::frame",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The first byte (kind) and the rest of the frame; the kind selects the body. Offsets are those of an end frame."
+    },
+    {
+      "key": "ft3185_wire.data_frame",
+      "name": "Data frame (after the first byte)",
+      "size": 36,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::data_frame",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The bytes after the first byte of a data frame: L, AH AL, the data and the checksum. Offsets are those of a frame with 32 data bytes; the first byte (0x54 from the radio, 0x52 from the host) takes part in the checksum."
+    },
+    {
+      "key": "ft3185_wire.data_bytes",
+      "name": "Data bytes with running sum",
+      "size": 32,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::data_bytes",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The data bytes of a frame, read a second time to accumulate the checksum (a parser device, no extra bytes). Offsets are those of 32 data bytes."
+    },
+    {
+      "key": "ft3185_wire.sum_byte",
+      "name": "Data byte with running sum",
+      "size": 1,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::sum_byte",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "One data byte and the running checksum up to it (a parser device)."
+    },
+    {
+      "key": "ft3185_wire.end_body",
+      "name": "End frame (after the first byte)",
+      "size": 2,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::end_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The bytes after the first byte of the end frame 45 01 46."
+    },
+    {
+      "key": "ft3185_wire.unknown_body",
+      "name": "Unknown frame body",
+      "size": 1,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::unknown_body",
+      "variable": true,
+      "evidence": "?",
+      "source": [
+        "capture"
+      ],
+      "doc": "What follows a first byte that is not a frame kind of a read stream: the rest of the file."
+    },
+    {
+      "key": "ft3185_wire.request_frame",
+      "name": "Request frame",
+      "size": 6,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::request_frame",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Write direction: the radio asks for n image bytes at an address, 52 04 AH AL n ck."
+    },
+    {
+      "key": "ft3185_wire.host_data_frame",
+      "name": "Host data frame",
+      "size": 37,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::host_data_frame",
+      "variable": true,
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Write direction: the host answers a request, 52 n+3 AH AL data[n] ck. Offsets are those of 32 data bytes."
+    },
+    {
+      "key": "ft3185_wire.host_ack",
+      "name": "Host acknowledgement",
+      "size": 3,
+      "byte_order": "be",
+      "ksy": "ft3185_wire::host_ack",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The host acknowledgement 06 01 07."
     }
   ],
   "fields": [
@@ -23354,6 +25006,4804 @@
         "radio"
       ],
       "doc": "Eight bytes that are zero in every file seen; the document key is container.reserved_hex of the vendor section."
+    },
+    {
+      "key": "ft3185.header.model_code",
+      "record": "ft3185.header",
+      "offset": 0,
+      "size": 6,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 6,
+      "padding": "U+0000",
+      "doc_key": "model_code",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::header.model_code",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Model code, ASCII AH087N for the FT-3185 (the FTX-1 has AH084M); a format is recognised by it, never by file name or size."
+    },
+    {
+      "key": "ft3185.header.region",
+      "record": "ft3185.header",
+      "offset": 6,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "other.header.region",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::header.region",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "Region byte: 0x00 in images read from a radio, 0x10 in the vendor program factory template. Kept as the number."
+    },
+    {
+      "key": "ft3185.backup_byte_59.raw",
+      "record": "ft3185.backup_byte_59",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::backup_byte_59.raw",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The byte as stored; the two views below are Kaitai value instances over it."
+    },
+    {
+      "key": "ft3185.backup_byte_59.arts_enable",
+      "record": "ft3185.backup_byte_59",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "derived": true,
+      "doc_key": "settings.other.arts_enable",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::backup_byte_59.arts_enable",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "ARTS enabled (bit 1, mask 0x02); the vendor program sets or clears it on a write."
+    },
+    {
+      "key": "ft3185.backup_byte_59.byte_59_other",
+      "record": "ft3185.backup_byte_59",
+      "offset": 0,
+      "size": 1,
+      "mask": "0xFD",
+      "type": "u8",
+      "kind": "unknown",
+      "derived": true,
+      "doc_key": "other.backup_data.byte_59_other",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::backup_byte_59.byte_59_other",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The other seven bits (mask 0xFD), kept raw; their meaning is unknown."
+    },
+    {
+      "key": "ft3185.set_mode.apo",
+      "record": "ft3185.set_mode",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.apo",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.apo",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item APO; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.ar_mod",
+      "record": "ft3185.set_mode",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.ar_mod",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.ar_mod",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item AR MOD; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.ar_int",
+      "record": "ft3185.set_mode",
+      "offset": 2,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.ar_int",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.ar_int",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item AR INT; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.beep",
+      "record": "ft3185.set_mode",
+      "offset": 3,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.beep",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.beep",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item BEEP; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.dimmer",
+      "record": "ft3185.set_mode",
+      "offset": 4,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.dimmer",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.dimmer",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item DIMMER; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.dtmf",
+      "record": "ft3185.set_mode",
+      "offset": 5,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.dtmf",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.dtmf",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item DTMF; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.dtmf_selection",
+      "record": "ft3185.set_mode",
+      "offset": 6,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.other.dtmf_selection",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.dtmf_selection",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Set-mode byte that is no menu item (probably the DT TX cursor); zero in every file seen."
+    },
+    {
+      "key": "ft3185.set_mode.dtmf_edit",
+      "record": "ft3185.set_mode",
+      "offset": 7,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.other.dtmf_edit",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.dtmf_edit",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Set-mode byte that is no menu item (probably the DT MEM cursor); zero in every file seen."
+    },
+    {
+      "key": "ft3185.set_mode.dt_dly",
+      "record": "ft3185.set_mode",
+      "offset": 8,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.dt_dly",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.dt_dly",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item DT DLY; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.dt_spd",
+      "record": "ft3185.set_mode",
+      "offset": 9,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.dt_spd",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.dt_spd",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item DT SPD; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.mcgain",
+      "record": "ft3185.set_mode",
+      "offset": 10,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.mcgain",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.mcgain",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item MCGAIN; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.prg_p1",
+      "record": "ft3185.set_mode",
+      "offset": 11,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.prg_p1",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.prg_p1",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item PRG P1; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.prg_p2",
+      "record": "ft3185.set_mode",
+      "offset": 12,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.prg_p2",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.prg_p2",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item PRG P2; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.prg_p3",
+      "record": "ft3185.set_mode",
+      "offset": 13,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.prg_p3",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.prg_p3",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item PRG P3; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.prg_p4",
+      "record": "ft3185.set_mode",
+      "offset": 14,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.prg_p4",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.prg_p4",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item PRG P4; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.pag_cdr",
+      "record": "ft3185.set_mode",
+      "offset": 15,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "range": {
+        "min": 1,
+        "max": 50
+      },
+      "doc_key": "settings.pag_cdr",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.pag_cdr",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item PAG.CDR: two CTCSS tone numbers, 1 to 50 (1 = 67.0 Hz), the same list as enum ftx1.ctcss one-based."
+    },
+    {
+      "key": "ft3185.set_mode.pag_cdt",
+      "record": "ft3185.set_mode",
+      "offset": 17,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "range": {
+        "min": 1,
+        "max": 50
+      },
+      "doc_key": "settings.pag_cdt",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.pag_cdt",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item PAG.CDT: two CTCSS tone numbers, 1 to 50 (1 = 67.0 Hz), the same list as enum ftx1.ctcss one-based."
+    },
+    {
+      "key": "ft3185.set_mode.rpt_ars",
+      "record": "ft3185.set_mode",
+      "offset": 19,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.rpt_ars",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.rpt_ars",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item RPT.ARS; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.scn_rsm",
+      "record": "ft3185.set_mode",
+      "offset": 20,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.scn_rsm",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.scn_rsm",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item SCN.RSM; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.dw_rvt",
+      "record": "ft3185.set_mode",
+      "offset": 21,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.dw_rvt",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.dw_rvt",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item DW.RVT; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.sql_exp",
+      "record": "ft3185.set_mode",
+      "offset": 22,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.sql_exp",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.sql_exp",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item SQL.EXP; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.ts_mut",
+      "record": "ft3185.set_mode",
+      "offset": 23,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.ts_mut",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.ts_mut",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item TS.MUT; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.ts_spd",
+      "record": "ft3185.set_mode",
+      "offset": 24,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.ts_spd",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.ts_spd",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item TS.SPD; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.tot",
+      "record": "ft3185.set_mode",
+      "offset": 25,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.tot",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.tot",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item TOT; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.wx_alt",
+      "record": "ft3185.set_mode",
+      "offset": 26,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.wx_alt",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.wx_alt",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item WX.ALT; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.wx_vol",
+      "record": "ft3185.set_mode",
+      "offset": 27,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.wx_vol",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.wx_vol",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item WX.VOL; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode.bclo",
+      "record": "ft3185.set_mode",
+      "offset": 28,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.bclo",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode.bclo",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of the set-mode item BCLO; the codes are in menu_ft3185.json."
+    },
+    {
+      "key": "ft3185.set_mode_tail.memory_mode_list",
+      "record": "ft3185.set_mode_tail",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.other.memory_mode_list",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode_tail.memory_mode_list",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Radio working state without a dialog item; zero in every file seen."
+    },
+    {
+      "key": "ft3185.set_mode_tail.last_func_key",
+      "record": "ft3185.set_mode_tail",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.other.last_func_key",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode_tail.last_func_key",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Radio working state without a dialog item; zero in every file seen."
+    },
+    {
+      "key": "ft3185.set_mode_tail.function_list",
+      "record": "ft3185.set_mode_tail",
+      "offset": 2,
+      "size": 44,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 44,
+      "range": {
+        "min": 0,
+        "max": 9
+      },
+      "doc_key": "settings.function_list",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::set_mode_tail.function_list",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Byte i belongs to menu item number i+1 (order of the operating manual, 1 APO to 44 WX VOL) and holds the F slot 1 to 9 the item is programmed on, 0 = not on the list. A value above 9 or two items on one slot is not a clean assignment: the 44 bytes stay raw."
+    },
+    {
+      "key": "ft3185.dtmf.memories",
+      "record": "ft3185.dtmf",
+      "offset": 0,
+      "size": 160,
+      "type": "ascii",
+      "kind": "decoded",
+      "count": 10,
+      "chars": 16,
+      "padding": "U+002D",
+      "doc_key": "settings.dt_mem",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::dtmf.memories",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "Ten memories of 16 bytes: the characters 0-9, A-D, * and #, padded with - (0x2D) to 16; an empty memory is 16 zero bytes. Trailing - are removed when read; bytes that do not follow the rule stay raw. The manual lists nine memories (d1 to d9), the image holds ten."
+    },
+    {
+      "key": "ft3185.mem_info.unnamed_0_0xf0",
+      "record": "ft3185.mem_info",
+      "offset": 0,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "bits",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::mem_info.unnamed_0_0xf0",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "High nibble; never written by the vendor program and zero in every file seen. Exported as the entry key `info_unknown` when not 0.",
+      "doc_key": "info_unknown"
+    },
+    {
+      "key": "ft3185.mem_info.scan_skip",
+      "record": "ft3185.mem_info",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x08",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "scan_skip",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::mem_info.scan_skip",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Slot is skipped by scan (0 scan, 1 skip)."
+    },
+    {
+      "key": "ft3185.mem_info.priority",
+      "record": "ft3185.mem_info",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x04",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "priority",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::mem_info.priority",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Priority channel marker. The radio sets it on one channel (channel 0 in radio-written files); the vendor program native writer does not set it and the bit can be lost on a vendor write."
+    },
+    {
+      "key": "ft3185.mem_info.show_name",
+      "record": "ft3185.mem_info",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "show_name",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::mem_info.show_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The radio shows the name instead of the frequency."
+    },
+    {
+      "key": "ft3185.mem_info.used",
+      "record": "ft3185.mem_info",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "used",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::mem_info.used",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The slot is in use. When clear, the rest of the slot (record and name) is left as it is."
+    },
+    {
+      "key": "ft3185.channel_record.reference",
+      "record": "ft3185.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 3
+      },
+      "doc_key": "reference",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.reference",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Two-bit field the radio writes as 3 (byte 0xE0) and the vendor document write gives as 0 (0x20); meaning unknown, kept as the number."
+    },
+    {
+      "key": "ft3185.channel_record.auto_step",
+      "record": "ft3185.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "auto_step",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.auto_step",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu STEP is AUTO."
+    },
+    {
+      "key": "ft3185.channel_record.unnamed_0_0x10",
+      "record": "ft3185.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x10",
+      "type": "flag",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.unnamed_0_0x10",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Unnamed bit; zero in every file seen. Exported as the entry key `unknown_4` when not 0.",
+      "doc_key": "unknown_4"
+    },
+    {
+      "key": "ft3185.channel_record.clock_shift",
+      "record": "ft3185.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x08",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "clock_shift",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.clock_shift",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Clock shift (menu CLK.TYP)."
+    },
+    {
+      "key": "ft3185.channel_record.narrow",
+      "record": "ft3185.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x04",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ft3185.mode",
+      "doc_key": "mode",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.narrow",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "FM bandwidth: 0 wide, 1 narrow. Confirmed on the radio."
+    },
+    {
+      "key": "ft3185.channel_record.step_change",
+      "record": "ft3185.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "step_change",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.step_change",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Set when the receive frequency is not a multiple of the step; the vendor program derives it on a write and ignores it on a read."
+    },
+    {
+      "key": "ft3185.channel_record.unnamed_0_0x01",
+      "record": "ft3185.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.unnamed_0_0x01",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Unnamed bit; zero in every file seen. Exported as the entry key `unknown_0` when not 0.",
+      "doc_key": "unknown_0"
+    },
+    {
+      "key": "ft3185.channel_record.unnamed_1_0x80",
+      "record": "ft3185.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "unknown",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.unnamed_1_0x80",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Unnamed bit of the vendor struct; no value is known. Exported as the entry key `unknown_1_7` when not 0.",
+      "doc_key": "unknown_1_7"
+    },
+    {
+      "key": "ft3185.channel_record.bell",
+      "record": "ft3185.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x70",
+      "type": "bits",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 7
+      },
+      "doc_key": "bell",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.bell",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Number of bell repetitions (menu BELL); zero in every file seen."
+    },
+    {
+      "key": "ft3185.channel_record.unnamed_1_0x0e",
+      "record": "ft3185.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x0E",
+      "type": "bits",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.unnamed_1_0x0e",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Three unnamed bits; zero in every file seen. Exported as the entry key `unknown_1_123` when not 0.",
+      "doc_key": "unknown_1_123"
+    },
+    {
+      "key": "ft3185.channel_record.dcs_invert",
+      "record": "ft3185.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "dcs_invert",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.dcs_invert",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Inverted DCS decoding (menu DCS.RV)."
+    },
+    {
+      "key": "ft3185.channel_record.offset_dir",
+      "record": "ft3185.channel_record",
+      "offset": 2,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ft3185.offset_dir",
+      "doc_key": "rpt",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.offset_dir",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Offset direction: 0 simplex, 1 minus, 2 plus, 3 split (the TX frequency is stored in the offset word)."
+    },
+    {
+      "key": "ft3185.channel_record.step",
+      "record": "ft3185.channel_record",
+      "offset": 2,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ft3185.step",
+      "doc_key": "step",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.step",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Synthesizer step index."
+    },
+    {
+      "key": "ft3185.channel_record.tx_power",
+      "record": "ft3185.channel_record",
+      "offset": 3,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ft3185.tx_power",
+      "doc_key": "tx_power",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.tx_power",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Transmit power nibble: 8 LOW (5 W), 9 LOW2 (20 W), 10 LOW3 (50 W), 2 HIGH (85 W). Radio-written channels also carry 0, which the vendor program shows as full power; a value outside the table stays a number."
+    },
+    {
+      "key": "ft3185.channel_record.tone_mode",
+      "record": "ft3185.channel_record",
+      "offset": 3,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ft3185.tone_mode",
+      "doc_key": "tone",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.tone_mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Tone / squelch type (menu SQL.TYP). Values above 8 are read as 0 by the vendor program."
+    },
+    {
+      "key": "ft3185.channel_record.rx_freq",
+      "record": "ft3185.channel_record",
+      "offset": 4,
+      "size": 4,
+      "type": "bcd_le",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "doc_key": "freq_hz",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.rx_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Receive frequency: eight decimal digits in four bytes, least significant byte first (byte 4 holds the two lowest digits), unit 10 Hz. Bytes 00 50 57 14 are 14,575,000 x 10 Hz = 145.750 MHz. Writers truncate to 10 Hz; a nibble above 9 is not a digit and the word is kept raw."
+    },
+    {
+      "key": "ft3185.channel_record.offset",
+      "record": "ft3185.channel_record",
+      "offset": 8,
+      "size": 4,
+      "type": "bcd_le",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "doc_key": "offset_hz",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Offset magnitude in the same BCD encoding, or the transmit frequency when offset_dir is 3. Simplex channels keep a non-zero offset (600 kHz on 2 m: bytes 00 00 06 00)."
+    },
+    {
+      "key": "ft3185.channel_record.rx_ctcss",
+      "record": "ft3185.channel_record",
+      "offset": 12,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.ctcss",
+      "doc_key": "ctcss_dec_hz",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.rx_ctcss",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CTCSS decode tone: index into the 50 tones (0 = 67.0 Hz, 12 = 100.0 Hz)."
+    },
+    {
+      "key": "ft3185.channel_record.tx_ctcss",
+      "record": "ft3185.channel_record",
+      "offset": 13,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.ctcss",
+      "doc_key": "ctcss_hz",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.tx_ctcss",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CTCSS encode tone: index into the same list."
+    },
+    {
+      "key": "ft3185.channel_record.rx_dcs",
+      "record": "ft3185.channel_record",
+      "offset": 14,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.dcs",
+      "doc_key": "dcs_dec",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.rx_dcs",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DCS decode code: index into the 104 DCS codes (0 = 023); no sample channel uses DCS."
+    },
+    {
+      "key": "ft3185.channel_record.tx_dcs",
+      "record": "ft3185.channel_record",
+      "offset": 15,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.dcs",
+      "doc_key": "dcs",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.tx_dcs",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DCS encode code: index into the same list."
+    },
+    {
+      "key": "ft3185.channel_record.split",
+      "record": "ft3185.channel_record",
+      "offset": 2,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "flag",
+      "kind": "decoded",
+      "derived": true,
+      "doc_key": "split",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::channel_record.split",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Split channel: offset_dir is 3 (Kaitai value instance)."
+    },
+    {
+      "key": "ft3185.name.text",
+      "record": "ft3185.name",
+      "offset": 0,
+      "size": 8,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 6,
+      "padding": "U+0020",
+      "doc_key": "name",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::slot_name.text",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "A name is up to six ASCII characters padded with blanks (0x20) to six, then ff ff; an empty name is ff x8. Reading: a first byte of ff is empty, otherwise bytes 0 to 5 with trailing blanks trimmed and bytes 6 and 7 ignored. Any 8 bytes that do not follow this rule stay raw. The radio shows the name only when show_name is set."
+    },
+    {
+      "key": "ft3185.pmg.channels",
+      "record": "ft3185.pmg",
+      "offset": 0,
+      "size": 80,
+      "type": "record",
+      "kind": "decoded",
+      "count": 5,
+      "element": "ft3185.channel_record",
+      "doc_key": "pmg.channels",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::pmg.channels",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Five PMG special memories in the channel layout, no names and no slot flags. The vendor program reads the first count records."
+    },
+    {
+      "key": "ft3185.pmg.auto_scan",
+      "record": "ft3185.pmg",
+      "offset": 80,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ft3185.pmg_auto_scan",
+      "doc_key": "pmg.auto_scan",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::pmg.auto_scan",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "PMG scan mode: 0 Manual, 1 Auto."
+    },
+    {
+      "key": "ft3185.pmg.count",
+      "record": "ft3185.pmg",
+      "offset": 81,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 5
+      },
+      "doc_key": "pmg.count",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::pmg.count",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Number of PMG special memories in use."
+    },
+    {
+      "key": "ft3185.pmg.current",
+      "record": "ft3185.pmg",
+      "offset": 82,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "pmg.current",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_image::pmg.current",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Current PMG memory; the vendor program does not convert it. Factory documents hold 01 01 00, images read from a radio 00 00 00."
+    },
+    {
+      "key": "ft3185_rt.header.header_size",
+      "record": "ft3185_rt.header",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.header_size",
+      "vendor_names": {
+        "rtsystems": "HeaderSize"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.header_size",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Size of this header, 94; the first byte of the file (an ASCII caret)."
+    },
+    {
+      "key": "ft3185_rt.header.radio_name",
+      "record": "ft3185_rt.header",
+      "offset": 1,
+      "size": 20,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 20,
+      "padding": "U+0000",
+      "doc_key": "vendor.rtsystems.header.radio_name",
+      "vendor_names": {
+        "rtsystems": "RadioName"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.radio_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "\"Yaesu FT-3185\", zero padded; the program accepts any name that starts with it."
+    },
+    {
+      "key": "ft3185_rt.header.guid",
+      "record": "ft3185_rt.header",
+      "offset": 21,
+      "size": 16,
+      "type": "bytes",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.guid_hex",
+      "vendor_names": {
+        "rtsystems": "GUID"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.guid",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Sixteen bytes the program neither writes nor reads; zero in every file seen. Exported as lower-case hex."
+    },
+    {
+      "key": "ft3185_rt.header.file_version",
+      "record": "ft3185_rt.header",
+      "offset": 37,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.file_version",
+      "vendor_names": {
+        "rtsystems": "FileVersion"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.file_version",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File structure version, 5; the program refuses a larger value."
+    },
+    {
+      "key": "ft3185_rt.header.radio_number",
+      "record": "ft3185_rt.header",
+      "offset": 38,
+      "size": 10,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 10,
+      "padding": "U+0000",
+      "doc_key": "vendor.rtsystems.header.radio_number",
+      "vendor_names": {
+        "rtsystems": "RadioNumber"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.radio_number",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "\"AH087N\", zero padded: the model code of the radio image."
+    },
+    {
+      "key": "ft3185_rt.header.memory_offset",
+      "record": "ft3185_rt.header",
+      "offset": 48,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.memory.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToMemoryChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.memory_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the memory channels (94)."
+    },
+    {
+      "key": "ft3185_rt.header.memory_count",
+      "record": "ft3185_rt.header",
+      "offset": 52,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.memory.count",
+      "vendor_names": {
+        "rtsystems": "NumberOfMemoryChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.memory_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of memory channels (200)."
+    },
+    {
+      "key": "ft3185_rt.header.memory_groups",
+      "record": "ft3185_rt.header",
+      "offset": 56,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.memory.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfMemoryGroups"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.memory_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of memory groups (1)."
+    },
+    {
+      "key": "ft3185_rt.header.limit_offset",
+      "record": "ft3185_rt.header",
+      "offset": 57,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.limit.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToLimitChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.limit_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the limit (PMS) channels (59,094)."
+    },
+    {
+      "key": "ft3185_rt.header.limit_count",
+      "record": "ft3185_rt.header",
+      "offset": 61,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.limit.count",
+      "vendor_names": {
+        "rtsystems": "NumberOfLimitChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.limit_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of limit channels (20)."
+    },
+    {
+      "key": "ft3185_rt.header.limit_groups",
+      "record": "ft3185_rt.header",
+      "offset": 65,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.limit.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfLimitGroups"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.limit_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of limit groups (1)."
+    },
+    {
+      "key": "ft3185_rt.header.home_offset",
+      "record": "ft3185_rt.header",
+      "offset": 66,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.home.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToHomeChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.home_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the HOME channel (65,289)."
+    },
+    {
+      "key": "ft3185_rt.header.home_count",
+      "record": "ft3185_rt.header",
+      "offset": 70,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.home.count",
+      "vendor_names": {
+        "rtsystems": "NumberOfHomeChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.home_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of HOME channels (1)."
+    },
+    {
+      "key": "ft3185_rt.header.home_groups",
+      "record": "ft3185_rt.header",
+      "offset": 74,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.home.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfHomeGroups"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.home_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of HOME groups (1)."
+    },
+    {
+      "key": "ft3185_rt.header.vfo_offset",
+      "record": "ft3185_rt.header",
+      "offset": 75,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.vfo.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToVFOChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.vfo_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the VFO record (64,994); the VFO record is stored before the HOME record."
+    },
+    {
+      "key": "ft3185_rt.header.vfo_count",
+      "record": "ft3185_rt.header",
+      "offset": 79,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.vfo.count",
+      "vendor_names": {
+        "rtsystems": "NumberOfVFOChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.vfo_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of VFO records per group (1)."
+    },
+    {
+      "key": "ft3185_rt.header.vfo_groups",
+      "record": "ft3185_rt.header",
+      "offset": 83,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.vfo.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfVFOGroups"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.vfo_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of VFO groups (1)."
+    },
+    {
+      "key": "ft3185_rt.header.dtmf_offset",
+      "record": "ft3185_rt.header",
+      "offset": 84,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.dtmf.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToDTMFChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.dtmf_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the DTMF section (65,666)."
+    },
+    {
+      "key": "ft3185_rt.header.dtmf_groups",
+      "record": "ft3185_rt.header",
+      "offset": 88,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.dtmf.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfDTMFGroups"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.dtmf_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of DTMF memories (10)."
+    },
+    {
+      "key": "ft3185_rt.header.radio_specific_offset",
+      "record": "ft3185_rt.header",
+      "offset": 89,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.radio_specific_offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToRadioSpecific"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.radio_specific_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the RadioSpecific structure (65,996)."
+    },
+    {
+      "key": "ft3185_rt.header.checksum",
+      "record": "ft3185_rt.header",
+      "offset": 93,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "vendor_names": {
+        "rtsystems": "HeaderCksum"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::header.checksum",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Sum of bytes 0 to 92 modulo 256; the program verifies it on opening and recomputes it on saving, so a document never carries it."
+    },
+    {
+      "key": "ft3185_rt.common.new_year_low",
+      "record": "ft3185_rt.common",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.year_low",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.new_year_low",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Low byte of the year when the document was created.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.new_month",
+      "record": "ft3185_rt.common",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.month",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.new_month",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Month when the document was created, counted from 0.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.new_day",
+      "record": "ft3185_rt.common",
+      "offset": 2,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.day",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.new_day",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Day of month when the document was created.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.new_hour",
+      "record": "ft3185_rt.common",
+      "offset": 3,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.hour",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.new_hour",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Hour when the document was created.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.new_minute",
+      "record": "ft3185_rt.common",
+      "offset": 4,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.minute",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.new_minute",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minute when the document was created.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.new_version_major",
+      "record": "ft3185_rt.common",
+      "offset": 5,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.version",
+      "doc_part": 0,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.new_version_major",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Major number of the programmer version at that time; the document value is major.minor.build.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.new_version_minor",
+      "record": "ft3185_rt.common",
+      "offset": 6,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.version",
+      "doc_part": 1,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.new_version_minor",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minor number of the programmer version at that time.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.new_version_build",
+      "record": "ft3185_rt.common",
+      "offset": 7,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.version",
+      "doc_part": 2,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.new_version_build",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Build number of the programmer version at that time.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.read_from_year_low",
+      "record": "ft3185_rt.common",
+      "offset": 9,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.year_low",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.read_from_year_low",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Low byte of the year when the document last received data from a radio.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.read_from_month",
+      "record": "ft3185_rt.common",
+      "offset": 10,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.month",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.read_from_month",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Month when the document last received data from a radio, counted from 0.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.read_from_day",
+      "record": "ft3185_rt.common",
+      "offset": 11,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.day",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.read_from_day",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Day of month when the document last received data from a radio.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.read_from_hour",
+      "record": "ft3185_rt.common",
+      "offset": 12,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.hour",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.read_from_hour",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Hour when the document last received data from a radio.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.read_from_minute",
+      "record": "ft3185_rt.common",
+      "offset": 13,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.minute",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.read_from_minute",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minute when the document last received data from a radio.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.read_from_version_major",
+      "record": "ft3185_rt.common",
+      "offset": 14,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.version",
+      "doc_part": 0,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.read_from_version_major",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Major number of the programmer version at that time; the document value is major.minor.build.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.read_from_version_minor",
+      "record": "ft3185_rt.common",
+      "offset": 15,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.version",
+      "doc_part": 1,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.read_from_version_minor",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minor number of the programmer version at that time.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.read_from_version_build",
+      "record": "ft3185_rt.common",
+      "offset": 16,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.version",
+      "doc_part": 2,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.read_from_version_build",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Build number of the programmer version at that time.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_year_low",
+      "record": "ft3185_rt.common",
+      "offset": 18,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.year_low",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_year_low",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Low byte of the year when the document was last saved.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_month",
+      "record": "ft3185_rt.common",
+      "offset": 19,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.month",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_month",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Month when the document was last saved, counted from 0.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_day",
+      "record": "ft3185_rt.common",
+      "offset": 20,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.day",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_day",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Day of month when the document was last saved.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_hour",
+      "record": "ft3185_rt.common",
+      "offset": 21,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.hour",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_hour",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Hour when the document was last saved.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_minute",
+      "record": "ft3185_rt.common",
+      "offset": 22,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.minute",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_minute",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minute when the document was last saved.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_version_major",
+      "record": "ft3185_rt.common",
+      "offset": 23,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.version",
+      "doc_part": 0,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_version_major",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Major number of the programmer version at that time; the document value is major.minor.build.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_version_minor",
+      "record": "ft3185_rt.common",
+      "offset": 24,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.version",
+      "doc_part": 1,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_version_minor",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minor number of the programmer version at that time.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_version_build",
+      "record": "ft3185_rt.common",
+      "offset": 25,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.version",
+      "doc_part": 2,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_version_build",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Build number of the programmer version at that time.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_to_year_low",
+      "record": "ft3185_rt.common",
+      "offset": 27,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.year_low",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_to_year_low",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Low byte of the year when the document last sent data to a radio.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_to_month",
+      "record": "ft3185_rt.common",
+      "offset": 28,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.month",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_to_month",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Month when the document last sent data to a radio, counted from 0.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_to_day",
+      "record": "ft3185_rt.common",
+      "offset": 29,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.day",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_to_day",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Day of month when the document last sent data to a radio.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_to_hour",
+      "record": "ft3185_rt.common",
+      "offset": 30,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.hour",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_to_hour",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Hour when the document last sent data to a radio.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_to_minute",
+      "record": "ft3185_rt.common",
+      "offset": 31,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.minute",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_to_minute",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minute when the document last sent data to a radio.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_to_version_major",
+      "record": "ft3185_rt.common",
+      "offset": 32,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.version",
+      "doc_part": 0,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_to_version_major",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Major number of the programmer version at that time; the document value is major.minor.build.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_to_version_minor",
+      "record": "ft3185_rt.common",
+      "offset": 33,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.version",
+      "doc_part": 1,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_to_version_minor",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minor number of the programmer version at that time.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_to_version_build",
+      "record": "ft3185_rt.common",
+      "offset": 34,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.version",
+      "doc_part": 2,
+      "doc_join": ".",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_to_version_build",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Build number of the programmer version at that time.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.save_use_setting_file",
+      "record": "ft3185_rt.common",
+      "offset": 36,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save_use_setting_file",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.save_use_setting_file",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Flag of the vendor program; 0 in every file seen.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.send_use_setting_file",
+      "record": "ft3185_rt.common",
+      "offset": 37,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_use_setting_file",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.send_use_setting_file",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Flag of the vendor program; 0 in every file seen.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.frequency_pairs",
+      "record": "ft3185_rt.common",
+      "offset": 38,
+      "size": 40,
+      "type": "u16le",
+      "kind": "decoded",
+      "count": 20,
+      "doc_key": "vendor.rtsystems.common.frequency_pairs",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.frequency_pairs",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Ten pairs of 16-bit values the program never reads; zero in every file seen.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.extra",
+      "record": "ft3185_rt.common",
+      "offset": 78,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.extra",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.extra",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Spare byte; zero in every file seen.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.cpu_type",
+      "record": "ft3185_rt.common",
+      "offset": 79,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.cpu_type",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.cpu_type",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "CPU type word; 0 in every file seen.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.common.struct_version",
+      "record": "ft3185_rt.common",
+      "offset": 81,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.struct_version",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::common.struct_version",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Version of the document structure, 6 in files RT writes.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.document_record.used",
+      "record": "ft3185_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "Used"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.used",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Slot holds a channel (StdMemory Used). The converter writes a channel to the radio image only when it is set; a deleted channel can keep stale data with the flag clear."
+    },
+    {
+      "key": "ft3185_rt.document_record.mgrp",
+      "record": "ft3185_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "Mask"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.mgrp",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Memory-group flag of the shared record; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.show_alpha",
+      "record": "ft3185_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x04",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.show_alpha",
+      "vendor_names": {
+        "rtsystems": "ShowAlpha"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.show_alpha",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Show the name instead of the frequency (image MemInfo bit 1; HOME info bit 1)."
+    },
+    {
+      "key": "ft3185_rt.document_record.att",
+      "record": "ft3185_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x08",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "Attenuator"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.att",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Attenuator flag of the shared record; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.tx_inhibit",
+      "record": "ft3185_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x10",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.tx_inhibit",
+      "vendor_names": {
+        "rtsystems": "TxInhibit"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tx_inhibit",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit inhibit; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.offset_reverse",
+      "record": "ft3185_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.offset_reverse",
+      "vendor_names": {
+        "rtsystems": "OffsetReverse"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.offset_reverse",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Offset reverse; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.clock_shift",
+      "record": "ft3185_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.clock_shift",
+      "vendor_names": {
+        "rtsystems": "ClockShift"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.clock_shift",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Clock shift; copied to image channel byte 0 bit 3 and back."
+    },
+    {
+      "key": "ft3185_rt.document_record.tx_narrow",
+      "record": "ft3185_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.tx_narrow",
+      "vendor_names": {
+        "rtsystems": "TxNarrow"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tx_narrow",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Narrow transmit flag of the shared record; not used by the FT-3185 conversion (narrow travels in the operating mode, 3 FM Narrow)."
+    },
+    {
+      "key": "ft3185_rt.document_record.rx",
+      "record": "ft3185_rt.document_record",
+      "offset": 1,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "unit": "Hz",
+      "vendor_names": {
+        "rtsystems": "RxFrequency"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.rx",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Receive frequency in Hz; the radio image holds it as BCD in 10 Hz steps, so a writer truncates to 10 Hz."
+    },
+    {
+      "key": "ft3185_rt.document_record.tx",
+      "record": "ft3185_rt.document_record",
+      "offset": 5,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "unit": "Hz",
+      "vendor_names": {
+        "rtsystems": "TxFrequency"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tx",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit frequency in Hz; RX plus or minus the offset for a repeater channel, RX for simplex, independent for split."
+    },
+    {
+      "key": "ft3185_rt.document_record.offset",
+      "record": "ft3185_rt.document_record",
+      "offset": 9,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "rt.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetFrequency"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Repeater offset in Hz (600,000 for 2 m repeaters); the converter substitutes the standard offset of the band when it is 0."
+    },
+    {
+      "key": "ft3185_rt.document_record.direction",
+      "record": "ft3185_rt.document_record",
+      "offset": 13,
+      "size": 1,
+      "mask": "0x7F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1_rt.direction",
+      "vendor_names": {
+        "rtsystems": "OffsetDirection"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.direction",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Offset direction: 0 simplex, 1 minus, 2 plus, 3 DUP-, 4 DUP+, 5 split (odd), 6 ARS, 7 no transmit. The program offers 0, 1, 2 and 5; the converter writes 1 and 3 as minus, 2 and 4 as plus, 5 as odd and everything else as simplex."
+    },
+    {
+      "key": "ft3185_rt.document_record.reverse",
+      "record": "ft3185_rt.document_record",
+      "offset": 13,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.reverse",
+      "vendor_names": {
+        "rtsystems": "Reverse"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.reverse",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reverse flag; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.mode",
+      "record": "ft3185_rt.document_record",
+      "offset": 14,
+      "size": 1,
+      "mask": "0x3F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1_rt.mode",
+      "vendor_names": {
+        "rtsystems": "OperatingMode"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RT Systems operating mode number; 0 FM and 3 FM Narrow are the only values the program accepts. 3 sets the image narrow bit, every other value clears it."
+    },
+    {
+      "key": "ft3185_rt.document_record.half_deviation",
+      "record": "ft3185_rt.document_record",
+      "offset": 14,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.half_deviation",
+      "vendor_names": {
+        "rtsystems": "HalfDeviation"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.half_deviation",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Half deviation; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.pager_enable",
+      "record": "ft3185_rt.document_record",
+      "offset": 14,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.pager_enable",
+      "vendor_names": {
+        "rtsystems": "PagerEnable"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.pager_enable",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Pager enable; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.name",
+      "record": "ft3185_rt.document_record",
+      "offset": 15,
+      "size": 30,
+      "type": "utf16le",
+      "kind": "decoded",
+      "chars": 15,
+      "padding": "U+0000",
+      "vendor_names": {
+        "rtsystems": "Alpha"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Channel name, up to 15 UTF-16 little-endian characters, zero padded; the program limits it to 6 characters and the radio image holds 6 low bytes."
+    },
+    {
+      "key": "ft3185_rt.document_record.tone_mode",
+      "record": "ft3185_rt.document_record",
+      "offset": 45,
+      "size": 1,
+      "mask": "0x1F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1_rt.tone_mode",
+      "vendor_names": {
+        "rtsystems": "ToneMode"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tone_mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Squelch type: 0 none, 1 tone, 2 T sql, 3 DCS, 8 reverse CTCSS, 9 D code, 10 T DCS, 11 D tone and 14 pager convert to the image tone mode; 4, 5, 6 and 7 (bell, DTCS, DTCS beep, T sql beep) are written as none."
+    },
+    {
+      "key": "ft3185_rt.document_record.packet_speed",
+      "record": "ft3185_rt.document_record",
+      "offset": 45,
+      "size": 1,
+      "mask": "0xE0",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.packet_speed",
+      "vendor_names": {
+        "rtsystems": "PacketSpeed"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.packet_speed",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Upper bits of the tone-mode byte; the converter leaves them alone."
+    },
+    {
+      "key": "ft3185_rt.document_record.ctcss_enc",
+      "record": "ft3185_rt.document_record",
+      "offset": 46,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.ctcss",
+      "vendor_names": {
+        "rtsystems": "EncodeCTCSSTone"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.ctcss_enc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Index into the 50 CTCSS tones for transmit; copied unchanged to image channel byte 13."
+    },
+    {
+      "key": "ft3185_rt.document_record.ctcss_dec",
+      "record": "ft3185_rt.document_record",
+      "offset": 47,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.ctcss",
+      "doc_key": "rt.ctcss_dec_hz",
+      "vendor_names": {
+        "rtsystems": "DecodeCTCSSTone"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.ctcss_dec",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Index into the 50 CTCSS tones for receive (12 = 100.0 Hz is the default); copied unchanged to image channel byte 12."
+    },
+    {
+      "key": "ft3185_rt.document_record.dcs_low",
+      "record": "ft3185_rt.document_record",
+      "offset": 48,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DCSCode"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.dcs_low",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DCS code index, low 8 bits (the 104 codes of the radio fit in them); copied unchanged to image channel byte 15."
+    },
+    {
+      "key": "ft3185_rt.document_record.dcs_polarity",
+      "record": "ft3185_rt.document_record",
+      "offset": 49,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.dcs_polarity",
+      "vendor_names": {
+        "rtsystems": "DCSPolarity"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.dcs_polarity",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DCS polarity; only 3 (both inverted) survives, as the image dcs_invert bit. 0, 1 and 2 are written as not inverted, and an image bit of 1 reads as 3."
+    },
+    {
+      "key": "ft3185_rt.document_record.dcs_high",
+      "record": "ft3185_rt.document_record",
+      "offset": 49,
+      "size": 1,
+      "mask": "0x30",
+      "type": "bits",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "TxDCSCodeHighBits"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.dcs_high",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Bits 8 and 9 of the DCS code index; not used by the FT-3185 (the index is below 256)."
+    },
+    {
+      "key": "ft3185_rt.document_record.dcs_rx_high",
+      "record": "ft3185_rt.document_record",
+      "offset": 49,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.dcs_rx_hi",
+      "vendor_names": {
+        "rtsystems": "RxDCSCodeHighBits"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.dcs_rx_high",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "High bits of the receive DCS code; not used by the FT-3185 (the index is below 256)."
+    },
+    {
+      "key": "ft3185_rt.document_record.step",
+      "record": "ft3185_rt.document_record",
+      "offset": 50,
+      "size": 1,
+      "mask": "0x7F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.step",
+      "vendor_names": {
+        "rtsystems": "Step"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.step",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Tuning step index of the program: 0 5k, 1 6.25k, 2 9k, 3 10k, 4 12.5k, 5 15k, 6 20k, 7 25k, 8 30k, 9 50k, 10 100k. The conversion to the image step is lossy.",
+      "enum": "ft3185_rt.step"
+    },
+    {
+      "key": "ft3185_rt.document_record.auto_step",
+      "record": "ft3185_rt.document_record",
+      "offset": 50,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.auto_step",
+      "vendor_names": {
+        "rtsystems": "AutoStepMode"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.auto_step",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Automatic step flag; not converted (the image auto-step bit is always set on write and cleared on HOME)."
+    },
+    {
+      "key": "ft3185_rt.document_record.ani",
+      "record": "ft3185_rt.document_record",
+      "offset": 51,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "rt.ani",
+      "vendor_names": {
+        "rtsystems": "ANICodeSelect"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.ani",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "ANI code select; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.skip",
+      "record": "ft3185_rt.document_record",
+      "offset": 52,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1_rt.skip",
+      "doc_key": "rt.skip_raw",
+      "vendor_names": {
+        "rtsystems": "Skip"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.skip",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Scan setting: 0 scan, 1 skip, 2 P scan. The image keeps only the lowest bit, so P scan is written as scan."
+    },
+    {
+      "key": "ft3185_rt.document_record.tx_power",
+      "record": "ft3185_rt.document_record",
+      "offset": 53,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.tx_power",
+      "vendor_names": {
+        "rtsystems": "TxPower"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tx_power",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit power: 0 low, 1 medium, 2 high, 7 turbo; the conversion to the image power nibble maps every other value to turbo.",
+      "enum": "ft3185_rt.tx_power"
+    },
+    {
+      "key": "ft3185_rt.document_record.dtmf",
+      "record": "ft3185_rt.document_record",
+      "offset": 53,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.dtmf",
+      "vendor_names": {
+        "rtsystems": "DTMF"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.dtmf",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DTMF select; not used by the FT-3185 conversion."
+    },
+    {
+      "key": "ft3185_rt.document_record.pager_type",
+      "record": "ft3185_rt.document_record",
+      "offset": 54,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "rt.pager_type",
+      "vendor_names": {
+        "rtsystems": "PagerType"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.pager_type",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Pager type; zero in the files seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.pager_channel",
+      "record": "ft3185_rt.document_record",
+      "offset": 55,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "rt.pager_channel",
+      "vendor_names": {
+        "rtsystems": "PagerChannel"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.pager_channel",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Pager channel; zero in the files seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.pager_code",
+      "record": "ft3185_rt.document_record",
+      "offset": 56,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "rt.pager_code",
+      "vendor_names": {
+        "rtsystems": "PagerCode"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.pager_code",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Pager code; zero in the files seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.banks",
+      "record": "ft3185_rt.document_record",
+      "offset": 57,
+      "size": 3,
+      "type": "u24le",
+      "kind": "decoded",
+      "doc_key": "rt.banks",
+      "vendor_names": {
+        "rtsystems": "ckBank1..24"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.banks",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Membership bits of 24 memory banks; zero in the files seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.channel_index",
+      "record": "ft3185_rt.document_record",
+      "offset": 60,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "rt.channel_index",
+      "vendor_names": {
+        "rtsystems": "ChannelIndex"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.channel_index",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Channel index word; zero in the files seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.bank",
+      "record": "ft3185_rt.document_record",
+      "offset": 62,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "rt.bank",
+      "vendor_names": {
+        "rtsystems": "Bank"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.bank",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Bank number; 0xFF in 106 of the 132 used records of the files seen, 0 in the others."
+    },
+    {
+      "key": "ft3185_rt.document_record.bank_channel_number",
+      "record": "ft3185_rt.document_record",
+      "offset": 66,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "rt.bank_channel_number",
+      "vendor_names": {
+        "rtsystems": "BankChannelNumber"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.bank_channel_number",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Channel number inside the bank; 0xFFFFFFFF in 106 of the 132 used records of the files seen, 0 in the others."
+    },
+    {
+      "key": "ft3185_rt.document_record.unknown_70",
+      "record": "ft3185_rt.document_record",
+      "offset": 70,
+      "size": 1,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "ScramblerEnable"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.unknown_70",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Scrambler and repeater-use bits of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.icon",
+      "record": "ft3185_rt.document_record",
+      "offset": 71,
+      "size": 1,
+      "mask": "0x3F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.icon",
+      "vendor_names": {
+        "rtsystems": "Icon"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.icon",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Icon number; 0 in the files seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.latlng_position",
+      "record": "ft3185_rt.document_record",
+      "offset": 71,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.latlng_position",
+      "vendor_names": {
+        "rtsystems": "LatLngPosition"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.latlng_position",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Position flag that the program sets when it imports a latitude; 1 in 110 of 148 used channels of one file and not an icon value."
+    },
+    {
+      "key": "ft3185_rt.document_record.unknown_72",
+      "record": "ft3185_rt.document_record",
+      "offset": 72,
+      "size": 3,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "InterNet"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.unknown_72",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Network and radio-IC flags of the shared record (bytes 72 to 74); zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.rx_dcs_code",
+      "record": "ft3185_rt.document_record",
+      "offset": 75,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "RxDCSCode"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.rx_dcs_code",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Receive DCS code index (byte 75 of the shared record); copied unchanged to image channel byte 14."
+    },
+    {
+      "key": "ft3185_rt.document_record.ipo",
+      "record": "ft3185_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x03",
+      "type": "bits",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "IPO"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.ipo",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Front end: 0 IPO, 1 AMP 1, 2 AMP 2; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.unnamed_76_0x04",
+      "record": "ft3185_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x04",
+      "type": "flag",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.unnamed_76_0x04",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit of the radio-specific flag bytes; never set; shared-record field that the FT-3185 programmer does not use.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.document_record.tuner",
+      "record": "ft3185_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x08",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "Tuner"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tuner",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Built-in tuner on; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.tx_clar",
+      "record": "ft3185_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x10",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.tx_clar",
+      "vendor_names": {
+        "rtsystems": "TxClar"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tx_clar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "TX clarifier on; carried to the radio only as a flag; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.rx_clar",
+      "record": "ft3185_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.rx_clar",
+      "vendor_names": {
+        "rtsystems": "RxClar"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.rx_clar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RX clarifier on; carried to the radio only as a flag; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.unnamed_76_0xc0",
+      "record": "ft3185_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.unnamed_76_0xc0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the radio-specific flag bytes; never set; shared-record field that the FT-3185 programmer does not use.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.document_record.sdx",
+      "record": "ft3185_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "SuperDX"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.sdx",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Super-DX on; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.unnamed_77_0x02",
+      "record": "ft3185_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.unnamed_77_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit of the radio-specific flag bytes; never set; shared-record field that the FT-3185 programmer does not use.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.document_record.dnr",
+      "record": "ft3185_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x3C",
+      "type": "bits",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DNRLevel"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.dnr",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Digital noise reduction level, 0 off and 1 to 10; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.digi_nar",
+      "record": "ft3185_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DigitalNarrow"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.digi_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Narrow filter for the digital modes; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.pkt_nar",
+      "record": "ft3185_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "PacketNarrow"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.pkt_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Narrow filter for the packet (DATA) modes; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.rtty_nar",
+      "record": "ft3185_rt.document_record",
+      "offset": 78,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "RTTYNarrow"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.rtty_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RTTY narrow filter on; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.cw_nar",
+      "record": "ft3185_rt.document_record",
+      "offset": 78,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "CWNarrow"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.cw_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW narrow filter on; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.ssb_nar",
+      "record": "ft3185_rt.document_record",
+      "offset": 78,
+      "size": 1,
+      "mask": "0x04",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "SSBNarrow"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.ssb_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "SSB narrow filter on; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.unnamed_78_0xf8",
+      "record": "ft3185_rt.document_record",
+      "offset": 78,
+      "size": 1,
+      "mask": "0xF8",
+      "type": "bits",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.unnamed_78_0xf8",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the radio-specific flag bytes; never set; shared-record field that the FT-3185 programmer does not use.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.document_record.nb",
+      "record": "ft3185_rt.document_record",
+      "offset": 79,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "NoiseBlanker"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.nb",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Noise blanker level, 0 off and 1 to 10; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.unnamed_79_0xf0",
+      "record": "ft3185_rt.document_record",
+      "offset": 79,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "bits",
+      "kind": "zero",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.unnamed_79_0xf0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "High nibble of the noise-blanker byte; never set; shared-record field that the FT-3185 programmer does not use.",
+      "vendor_names": {}
+    },
+    {
+      "key": "ft3185_rt.document_record.dg_id_tx",
+      "record": "ft3185_rt.document_record",
+      "offset": 80,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DGID Tx"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.dg_id_tx",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DG-ID for transmit; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.dg_id_rx",
+      "record": "ft3185_rt.document_record",
+      "offset": 81,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DGID Rx"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.dg_id_rx",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DG-ID for receive; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record.rpt_freq",
+      "record": "ft3185_rt.document_record",
+      "offset": 82,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "RptFrequency"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.rpt_freq",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Four bytes of the shared record that the FT-3185 programmer uses only in the five PMG special memories: bytes 84 and 85 (high byte first) hold the grid row of the channel copied in by \"Add to PMG Group\"; zero elsewhere."
+    },
+    {
+      "key": "ft3185_rt.document_record.name_extension",
+      "record": "ft3185_rt.document_record",
+      "offset": 86,
+      "size": 22,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "NameExtension"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.name_extension",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Second name of the shared record; never used by the FT-3185 programmer."
+    },
+    {
+      "key": "ft3185_rt.document_record.tx_step",
+      "record": "ft3185_rt.document_record",
+      "offset": 108,
+      "size": 1,
+      "mask": "0x3F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.tx_step",
+      "vendor_names": {
+        "rtsystems": "TxStep"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tx_step",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Transmit tuning step index; 4 in 106 of the 132 used records of the files seen, 0 in the others."
+    },
+    {
+      "key": "ft3185_rt.document_record.unnamed_108_0xc0",
+      "record": "ft3185_rt.document_record",
+      "offset": 108,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "LatitudeType"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.unnamed_108_0xc0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Latitude and longitude type bits of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.latitude",
+      "record": "ft3185_rt.document_record",
+      "offset": 109,
+      "size": 4,
+      "type": "bytes",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "Latitude"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.latitude",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Latitude as a float or integer union of the shared record; a float of about 48 in Austrian repeater channels of one file, set only by an import."
+    },
+    {
+      "key": "ft3185_rt.document_record.longitude",
+      "record": "ft3185_rt.document_record",
+      "offset": 113,
+      "size": 4,
+      "type": "bytes",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "Longitude"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.longitude",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Longitude as a float or integer union of the shared record; a float of about 16 in Austrian repeater channels of one file."
+    },
+    {
+      "key": "ft3185_rt.document_record.utc_offset",
+      "record": "ft3185_rt.document_record",
+      "offset": 117,
+      "size": 2,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "UTCOffset"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.utc_offset",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "UTC offset of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.tx_operating_mode",
+      "record": "ft3185_rt.document_record",
+      "offset": 119,
+      "size": 1,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "TxOperatingMode"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.tx_operating_mode",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Transmit operating mode of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.extra",
+      "record": "ft3185_rt.document_record",
+      "offset": 120,
+      "size": 13,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "Extra"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.extra",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Spare bytes of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record.comment",
+      "record": "ft3185_rt.document_record",
+      "offset": 133,
+      "size": 162,
+      "type": "utf16le",
+      "kind": "decoded",
+      "chars": 81,
+      "padding": "U+0000",
+      "doc_key": "comment",
+      "vendor_names": {
+        "rtsystems": "Comment"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::document_record.comment",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Free comment of up to 81 UTF-16 little-endian characters (the Comment column of the program's CSV export)."
+    },
+    {
+      "key": "ft3185_rt.image_state.marker",
+      "record": "ft3185_rt.image_state",
+      "offset": 0,
+      "size": 9,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 9,
+      "padding": "U+0000",
+      "doc_key": "source.image_state",
+      "vendor_names": {
+        "rtsystems": "ImageState"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::image_state.marker",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "READIMAGE when the radio image was read from a radio, NEWIMAGE- for a factory template that never saw a radio, OLDIMAGE- after an import of an older file type."
+    },
+    {
+      "key": "ft3185_rt.dtmf_memory.text",
+      "record": "ft3185_rt.dtmf_memory",
+      "offset": 0,
+      "size": 33,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 33,
+      "padding": "U+0000",
+      "doc_key": "vendor.rtsystems.dtmf.text",
+      "vendor_names": {
+        "rtsystems": "StdDTMFChannels"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::dtmf_memory.text",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DTMF memory text: ASCII (0-9, A-D, *, #), zero padded; the dialog limits the input to 16 characters. Zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.flags.arts_mode",
+      "record": "ft3185_rt.flags",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "settings.other.arts_enable",
+      "vendor_names": {
+        "rtsystems": "ARTSMode"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::flags.arts_mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "ARTS enable (checkbox of the settings dialog), 0 or 1; the image copy is bit 1 of image byte 59. Exported as settings.other.arts_enable: OFF or ON for 0 or 1, the number for any other value."
+    },
+    {
+      "key": "ft3185_rt.flags.busy_carrier_lockout",
+      "record": "ft3185_rt.flags",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.rs.busy_carrier_lockout",
+      "vendor_names": {
+        "rtsystems": "BusyCarrierLockout"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::flags.busy_carrier_lockout",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Busy-carrier lockout; only the document carries it, the dialog never touches it (the menu item BCLO is set-mode byte 28)."
+    },
+    {
+      "key": "ft3185_rt.wx_name.name",
+      "record": "ft3185_rt.wx_name",
+      "offset": 0,
+      "size": 8,
+      "type": "bytes",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.rs.wx_names",
+      "vendor_names": {
+        "rtsystems": "WxNames"
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_rt::wx_name.name",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "One weather-channel name, 8 bytes; 0xFF is padding and empty."
+    },
+    {
+      "key": "ft3185_wire.start_frame.magic",
+      "record": "ft3185_wire.start_frame",
+      "offset": 0,
+      "size": 4,
+      "type": "bytes",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::start_frame.magic",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The four fixed bytes 53 03 00 56."
+    },
+    {
+      "key": "ft3185_wire.frame.kind",
+      "record": "ft3185_wire.frame",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::frame.kind",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Frame kind: 0x54 data frame, 0x45 end frame."
+    },
+    {
+      "key": "ft3185_wire.frame.body",
+      "record": "ft3185_wire.frame",
+      "offset": 1,
+      "size": 2,
+      "type": "bytes",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::frame.body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The rest of the frame: a data frame (record data_frame) for 0x54, the end body (record end_body) for 0x45, anything else is unknown_body."
+    },
+    {
+      "key": "ft3185_wire.frame.valid",
+      "record": "ft3185_wire.frame",
+      "offset": 1,
+      "size": 1,
+      "type": "flag",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::frame.valid",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "True when the frame is a data frame with a right checksum or the fixed end frame."
+    },
+    {
+      "key": "ft3185_wire.data_frame.length",
+      "record": "ft3185_wire.data_frame",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "range": {
+        "min": 3,
+        "max": 35
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_frame.length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "L, the number of bytes after the first byte without the checksum: data length + 3. The frame is L + 2 bytes long."
+    },
+    {
+      "key": "ft3185_wire.data_frame.address",
+      "record": "ft3185_wire.data_frame",
+      "offset": 1,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 6355
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_frame.address",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Image offset of the first data byte, big endian."
+    },
+    {
+      "key": "ft3185_wire.data_frame.data",
+      "record": "ft3185_wire.data_frame",
+      "offset": 3,
+      "size": 32,
+      "type": "record",
+      "kind": "decoded",
+      "element": "ft3185_wire.data_bytes",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_frame.data",
+      "evidence": "E",
+      "source": [
+        "radio",
+        "capture"
+      ],
+      "doc": "The L - 3 image bytes (at most 32 in every stream seen), with the running checksum."
+    },
+    {
+      "key": "ft3185_wire.data_frame.checksum",
+      "record": "ft3185_wire.data_frame",
+      "offset": 35,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_frame.checksum",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Low 8 bits of the sum of all earlier bytes of the frame."
+    },
+    {
+      "key": "ft3185_wire.data_frame.seed",
+      "record": "ft3185_wire.data_frame",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_frame.seed",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Sum of the first byte, L, AH and AL modulo 256."
+    },
+    {
+      "key": "ft3185_wire.data_frame.expected_checksum",
+      "record": "ft3185_wire.data_frame",
+      "offset": 35,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_frame.expected_checksum",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The checksum the frame should carry."
+    },
+    {
+      "key": "ft3185_wire.data_frame.valid",
+      "record": "ft3185_wire.data_frame",
+      "offset": 35,
+      "size": 1,
+      "type": "flag",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_frame.valid",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "True when L is at least 3 and the checksum byte is right."
+    },
+    {
+      "key": "ft3185_wire.data_bytes.bytes",
+      "record": "ft3185_wire.data_bytes",
+      "offset": 0,
+      "size": 32,
+      "type": "bytes",
+      "kind": "decoded",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_bytes.bytes",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The data bytes."
+    },
+    {
+      "key": "ft3185_wire.data_bytes.run",
+      "record": "ft3185_wire.data_bytes",
+      "offset": 0,
+      "size": 32,
+      "type": "record",
+      "kind": "structure",
+      "derived": true,
+      "count": 32,
+      "element": "ft3185_wire.sum_byte",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_bytes.run",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The same bytes with the running sum after each."
+    },
+    {
+      "key": "ft3185_wire.data_bytes.total",
+      "record": "ft3185_wire.data_bytes",
+      "offset": 31,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::data_bytes.total",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Sum modulo 256 of the frame up to and including the last data byte."
+    },
+    {
+      "key": "ft3185_wire.sum_byte.value",
+      "record": "ft3185_wire.sum_byte",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::sum_byte.value",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The data byte."
+    },
+    {
+      "key": "ft3185_wire.sum_byte.total",
+      "record": "ft3185_wire.sum_byte",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::sum_byte.total",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Running sum including this byte, modulo 256."
+    },
+    {
+      "key": "ft3185_wire.end_body.length",
+      "record": "ft3185_wire.end_body",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::end_body.length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Always 1."
+    },
+    {
+      "key": "ft3185_wire.end_body.checksum",
+      "record": "ft3185_wire.end_body",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::end_body.checksum",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Always 0x46 (0x45 + 0x01)."
+    },
+    {
+      "key": "ft3185_wire.end_body.valid",
+      "record": "ft3185_wire.end_body",
+      "offset": 1,
+      "size": 1,
+      "type": "flag",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::end_body.valid",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "True when the end frame is exactly 45 01 46."
+    },
+    {
+      "key": "ft3185_wire.unknown_body.rest",
+      "record": "ft3185_wire.unknown_body",
+      "offset": 0,
+      "size": 1,
+      "type": "bytes",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::unknown_body.rest",
+      "evidence": "?",
+      "source": [
+        "capture"
+      ],
+      "doc": "The remaining bytes of the file after a first byte that is not a frame kind."
+    },
+    {
+      "key": "ft3185_wire.request_frame.opcode",
+      "record": "ft3185_wire.request_frame",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::request_frame.opcode",
+      "evidence": "E",
+      "source": [
+        "radio",
+        "vendor-program"
+      ],
+      "doc": "0x52. The vendor program reads only bytes 2-4 and never looks at bytes 0 and 1."
+    },
+    {
+      "key": "ft3185_wire.request_frame.length",
+      "record": "ft3185_wire.request_frame",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::request_frame.length",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Always 4."
+    },
+    {
+      "key": "ft3185_wire.request_frame.address",
+      "record": "ft3185_wire.request_frame",
+      "offset": 2,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 6355
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::request_frame.address",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Image offset the radio wants, big endian."
+    },
+    {
+      "key": "ft3185_wire.request_frame.count",
+      "record": "ft3185_wire.request_frame",
+      "offset": 4,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "range": {
+        "min": 1,
+        "max": 32
+      },
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::request_frame.count",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "n, the number of image bytes wanted (32, 16, 5, 7 or 24 in a write seen)."
+    },
+    {
+      "key": "ft3185_wire.request_frame.checksum",
+      "record": "ft3185_wire.request_frame",
+      "offset": 5,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::request_frame.checksum",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Low 8 bits of the sum of the first five bytes."
+    },
+    {
+      "key": "ft3185_wire.request_frame.valid",
+      "record": "ft3185_wire.request_frame",
+      "offset": 5,
+      "size": 1,
+      "type": "flag",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::request_frame.valid",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "True when opcode and length are as expected and the checksum is right."
+    },
+    {
+      "key": "ft3185_wire.host_data_frame.opcode",
+      "record": "ft3185_wire.host_data_frame",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::host_data_frame.opcode",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "0x52."
+    },
+    {
+      "key": "ft3185_wire.host_data_frame.body",
+      "record": "ft3185_wire.host_data_frame",
+      "offset": 1,
+      "size": 36,
+      "type": "record",
+      "kind": "decoded",
+      "element": "ft3185_wire.data_frame",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::host_data_frame.body",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "L = n + 3, the echoed address, the n image bytes and the checksum (record data_frame)."
+    },
+    {
+      "key": "ft3185_wire.host_ack.magic",
+      "record": "ft3185_wire.host_ack",
+      "offset": 0,
+      "size": 3,
+      "type": "bytes",
+      "kind": "structure",
+      "radios": [
+        "FT-3185"
+      ],
+      "ksy": "ft3185_wire::host_ack.magic",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The three fixed bytes 06 01 07."
     }
   ]
 }

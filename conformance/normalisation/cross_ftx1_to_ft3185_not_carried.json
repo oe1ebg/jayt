@@ -1,0 +1,217 @@
+{
+  "rule": "cross_ftx1_to_ft3185",
+  "target": "ft3185",
+  "description": "5 MHz and EMG channels, weather channels and the settings-like sections are not carried: one note each, in the order of the rule.",
+  "document": {
+    "channels": [],
+    "special": {
+      "five_mhz": [
+        {
+          "slot": 1099,
+          "number": "5MHz-1",
+          "name": "5M",
+          "freq_hz": 5332000,
+          "tx_freq_hz": 0,
+          "mode": "FM",
+          "ipo": "IPO",
+          "att": false,
+          "sdx": false,
+          "tuner": false,
+          "ant": false,
+          "tag": false,
+          "rpt": "SIMP",
+          "rpt_freq_raw": 0,
+          "split": false,
+          "tone": "OFF",
+          "ctcss_hz": "100.0",
+          "dcs": "023",
+          "dg_id_rx": 0,
+          "dg_id_tx": 0,
+          "dnr": 0,
+          "nb": 0,
+          "clar_raw": 0,
+          "narrow": {
+            "ssb": false,
+            "cw": false,
+            "rtty": false,
+            "data": false,
+            "digi": false
+          },
+          "modes": {
+            "SSB": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 2400,
+              "shift_hz": 0
+            },
+            "CW": {
+              "notch": false,
+              "cont": false,
+              "apf": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 500,
+              "shift_hz": 0
+            },
+            "RTTY": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 500,
+              "shift_hz": 0
+            },
+            "DATA": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 3200,
+              "shift_hz": 0
+            },
+            "AM": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500
+            },
+            "FM": {
+              "agc": "FAST",
+              "bkin": false
+            }
+          },
+          "used": true,
+          "scan_skip": false,
+          "mgrp": true
+        }
+      ],
+      "emg": [],
+      "wx": [
+        {
+          "slot": 1115,
+          "number": "WX-1",
+          "name": "WX1",
+          "freq_hz": 162550000,
+          "tx_freq_hz": 0,
+          "mode": "FM",
+          "ipo": "IPO",
+          "att": false,
+          "sdx": false,
+          "tuner": false,
+          "ant": false,
+          "tag": false,
+          "rpt": "SIMP",
+          "rpt_freq_raw": 0,
+          "split": false,
+          "tone": "OFF",
+          "ctcss_hz": "100.0",
+          "dcs": "023",
+          "dg_id_rx": 0,
+          "dg_id_tx": 0,
+          "dnr": 0,
+          "nb": 0,
+          "clar_raw": 0,
+          "narrow": {
+            "ssb": false,
+            "cw": false,
+            "rtty": false,
+            "data": false,
+            "digi": false
+          },
+          "modes": {
+            "SSB": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 2400,
+              "shift_hz": 0
+            },
+            "CW": {
+              "notch": false,
+              "cont": false,
+              "apf": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 500,
+              "shift_hz": 0
+            },
+            "RTTY": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 500,
+              "shift_hz": 0
+            },
+            "DATA": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 3200,
+              "shift_hz": 0
+            },
+            "AM": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500
+            },
+            "FM": {
+              "agc": "FAST",
+              "bkin": false
+            }
+          },
+          "used": true,
+          "scan_skip": false,
+          "mgrp": true
+        }
+      ]
+    },
+    "settings": {},
+    "band_stack": {
+      "vfo_a": [],
+      "vfo_b": []
+    },
+    "qmb": [],
+    "pmg": {}
+  },
+  "expected": {
+    "channels": []
+  },
+  "notes": [
+    "5 MHz and EMG channels dropped (not on the FT-3185)",
+    "band_stack not carried over (radio-specific)",
+    "no 2 m HOME channel: the HOME comes from the template"
+  ],
+  "template": true
+}

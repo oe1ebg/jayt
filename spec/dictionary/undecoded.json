@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/undecoded.schema.json",
-  "spec_version": "0.7.1",
+  "spec_version": "0.8.0",
   "ranges": [
     {
       "key": "ftx1_image.mgmt",
@@ -2070,6 +2070,563 @@
         "radio"
       ],
       "doc": "The left-over buffer of a Menu file; arbitrary content that is kept verbatim and never checked."
+    },
+    {
+      "key": "ft3185_image.header_reserved",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file: the text FT-3185 followed by 00 00 in an image read from a radio, ff 01 followed by seven ff in the vendor factory template.",
+      "regions": [
+        "ft3185_image.header_reserved"
+      ],
+      "offset": 7,
+      "size": 9,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Header bytes 7 to 15. The vendor program overwrites them with FT-3185 when it reads and writes back the 16 header bytes it stored at the last read."
+    },
+    {
+      "key": "ft3185_image.adjustment",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "All zero in images read from a radio; cc in every byte of the vendor factory template. The radio never sends these bytes.",
+      "regions": [
+        "ft3185_image.adjustment"
+      ],
+      "offset": 16,
+      "size": 32,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.backup_a",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "Radio working state: the same in most reads, differing in a few bytes between two reads of an unchanged radio. Byte 53 is the number (1 to 44) of the set-mode item used last.",
+      "regions": [
+        "ft3185_image.backup_a"
+      ],
+      "offset": 48,
+      "size": 11,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "BackupData bytes 0 to 10. A vendor write rewrites the block from its factory template and the radio ignores most of it."
+    },
+    {
+      "key": "ft3185_image.backup_b",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "Radio working state that differs between reads: a working channel record, a name field and internal markers.",
+      "regions": [
+        "ft3185_image.backup_b"
+      ],
+      "offset": 60,
+      "size": 116,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file",
+        "radio"
+      ],
+      "doc": "BackupData bytes 12 to 127."
+    },
+    {
+      "key": "ft3185_image.set_mode_reserved_a",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every image seen.",
+      "regions": [
+        "ft3185_image.set_mode_reserved_a"
+      ],
+      "offset": 205,
+      "size": 9,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.set_mode_reserved_b",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every image seen.",
+      "regions": [
+        "ft3185_image.set_mode_reserved_b"
+      ],
+      "offset": 260,
+      "size": 10,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.set_mode_reserved_c",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every image seen.",
+      "regions": [
+        "ft3185_image.set_mode_reserved_c"
+      ],
+      "offset": 270,
+      "size": 18,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.reserved_1085",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every image seen.",
+      "regions": [
+        "ft3185_image.reserved_1085"
+      ],
+      "offset": 4229,
+      "size": 48,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.reserved_1108",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every image seen.",
+      "regions": [
+        "ft3185_image.reserved_1108"
+      ],
+      "offset": 4360,
+      "size": 20,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.reserved_1124",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "ff in all seven bytes of every image seen.",
+      "regions": [
+        "ft3185_image.reserved_1124"
+      ],
+      "offset": 4389,
+      "size": 7,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.reserved_180c",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "ff in all 24 bytes of every image seen.",
+      "regions": [
+        "ft3185_image.reserved_180c"
+      ],
+      "offset": 6156,
+      "size": 24,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.reserved_1874",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "00 in the first ten bytes and ff in the last six in every image seen.",
+      "regions": [
+        "ft3185_image.reserved_1874"
+      ],
+      "offset": 6260,
+      "size": 16,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.reserved_1884",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every image seen.",
+      "regions": [
+        "ft3185_image.reserved_1884"
+      ],
+      "offset": 6276,
+      "size": 80,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185_image.channel_record_unnamed_0_0x10",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen; the byte is e0, 20 or 24 in every channel.",
+      "field": "ft3185.channel_record.unnamed_0_0x10",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Unnamed bit of channel record byte 0."
+    },
+    {
+      "key": "ft3185_image.channel_record_unnamed_0_0x01",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen; the byte is e0, 20 or 24 in every channel.",
+      "field": "ft3185.channel_record.unnamed_0_0x01",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Unnamed bit of channel record byte 0."
+    },
+    {
+      "key": "ft3185_image.channel_record_unnamed_1_0x80",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in every file seen; the vendor struct names the bit but nothing uses it.",
+      "field": "ft3185.channel_record.unnamed_1_0x80",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Unnamed bit of channel record byte 1."
+    },
+    {
+      "key": "ft3185_image.channel_record_unnamed_1_0x0e",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "field": "ft3185.channel_record.unnamed_1_0x0e",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Three unnamed bits of channel record byte 1."
+    },
+    {
+      "key": "ft3185_image.mem_info_unnamed_0_0xf0",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen; the vendor program never writes these bits.",
+      "field": "ft3185.mem_info.unnamed_0_0xf0",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "High nibble of the slot flag byte."
+    },
+    {
+      "key": "ft3185_image.backup_byte_59_byte_59_other",
+      "format": "ft3185_image",
+      "layouts": [
+        "image"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in the files seen; the other seven bits of the byte whose bit 1 is the ARTS flag.",
+      "field": "ft3185.backup_byte_59.byte_59_other",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Seven bits of BackupData byte 59 besides ARTS; the document keeps them as other.backup_data.byte_59_other."
+    },
+    {
+      "key": "ft3185_rt.document_record_unknown_70",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every used channel of every file seen.",
+      "field": "ft3185_rt.document_record.unknown_70",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Scrambler and repeater-use bits of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record_unknown_72",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every used channel of every file seen.",
+      "field": "ft3185_rt.document_record.unknown_72",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Network and radio-IC flags of the shared record (bytes 72 to 74); zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record_unnamed_76_0x04",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ft3185_rt.document_record.unnamed_76_0x04",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit of the radio-specific flag bytes; never set; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record_unnamed_76_0xc0",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ft3185_rt.document_record.unnamed_76_0xc0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the radio-specific flag bytes; never set; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record_unnamed_77_0x02",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ft3185_rt.document_record.unnamed_77_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit of the radio-specific flag bytes; never set; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record_unnamed_78_0xf8",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ft3185_rt.document_record.unnamed_78_0xf8",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the radio-specific flag bytes; never set; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record_unnamed_79_0xf0",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ft3185_rt.document_record.unnamed_79_0xf0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "High nibble of the noise-blanker byte; never set; shared-record field that the FT-3185 programmer does not use."
+    },
+    {
+      "key": "ft3185_rt.document_record_name_extension",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ft3185_rt.document_record.name_extension",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Second name of the shared record; never used by the FT-3185 programmer."
+    },
+    {
+      "key": "ft3185_rt.document_record_unnamed_108_0xc0",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ft3185_rt.document_record.unnamed_108_0xc0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Latitude and longitude type bits of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record_latitude",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "unknown",
+      "seen": "Zero, except a float of about 48 in channels that were imported with a position.",
+      "field": "ft3185_rt.document_record.latitude",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Latitude as a float or integer union of the shared record; a float of about 48 in Austrian repeater channels of one file, set only by an import."
+    },
+    {
+      "key": "ft3185_rt.document_record_longitude",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "unknown",
+      "seen": "Zero, except a float of about 16 in channels that were imported with a position.",
+      "field": "ft3185_rt.document_record.longitude",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Longitude as a float or integer union of the shared record; a float of about 16 in Austrian repeater channels of one file."
+    },
+    {
+      "key": "ft3185_rt.document_record_utc_offset",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ft3185_rt.document_record.utc_offset",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "UTC offset of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record_tx_operating_mode",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ft3185_rt.document_record.tx_operating_mode",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Transmit operating mode of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ft3185_rt.document_record_extra",
+      "format": "ft3185_rt",
+      "layouts": [
+        "default"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ft3185_rt.document_record.extra",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Spare bytes of the shared record; zero in every file seen."
     }
   ]
 }

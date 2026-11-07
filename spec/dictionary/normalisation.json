@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/normalisation.schema.json",
-  "spec_version": "0.7.1",
+  "spec_version": "0.8.0",
   "countries": [
     {
       "key": "rt_country_1",
@@ -730,13 +730,48 @@
           "hz": "tx_hz",
           "by": "tx_derived_by"
         },
-        "placement": "directly after tx_freq_hz when the entry has that key, else last in the entry"
+        "placement": "directly after tx_freq_hz when the entry has that key, else last in the entry",
+        "ft3185": {
+          "applies_to": [
+            "channels",
+            "pms",
+            "home",
+            "vfo",
+            "pmg.channels"
+          ],
+          "always": true,
+          "steps": [
+            {
+              "key": "split",
+              "when": "split is true",
+              "tx": "tx_freq_hz (the offset word of a split channel)",
+              "derived_by": "split"
+            },
+            {
+              "key": "offset",
+              "when": "rpt is - or +",
+              "tx": "freq_hz minus (rpt -) or plus (rpt +) offset_hz",
+              "derived_by": "offset"
+            },
+            {
+              "key": "simplex",
+              "when": "every other rpt value",
+              "tx": "freq_hz",
+              "derived_by": "simplex"
+            }
+          ],
+          "keys": {
+            "hz": "tx_hz",
+            "by": "tx_derived_by"
+          },
+          "placement": "directly after offset_hz"
+        }
       },
       "evidence": "E",
       "source": [
         "vendor-program"
       ],
-      "doc": "tx_hz (Hz, integer) and tx_derived_by are informational keys of an entry of the lists in `applies_to`; they are derived on export, never stored in a file, and ignored on import. Neither key is written when freq_hz is absent or 0. Otherwise the first matching step decides: (1) split: tx_hz is the entry's tx_freq_hz (0 if absent), tx_derived_by `split`; (2) rpt `SIMP`: tx_hz = freq_hz, `simplex`; (3) rpt `-` or `+`: the shift is the stored shift of the first band of rt_band_shifts whose range (both edges inclusive) contains freq_hz, else 0, and a shift equal to `none_marker_hz` of rt_band_shifts counts as 0; tx_hz = freq_hz - shift for `-`, freq_hz + shift for `+`; tx_derived_by `band-shift`; (4) every other rpt value is treated as ARS: the offset and direction come from the country table at freq_hz (both table edges inclusive); with no range the offset is 0, tx_hz = freq_hz and tx_derived_by `ambiguous`; otherwise tx_hz = freq_hz - offset for direction minus and freq_hz + offset for plus, tx_derived_by `ars:` followed by the table's `label` (its `name` when it has no label). Shifts: an RT document uses the shifts it records (`shift_sources`, as stored, no clamp, tag `band-shift` even when all four are 0). A document of a file without such a record (ADMS-19) reads the four stored RPT SHIFT items of its radio image; when all four are 0 (the file does not carry the menu block) the factory shifts of rt_band_shifts are used and the tag is `band-shift:factory`. Country: the recorded country of an RT document. For an ADMS-19 document the user may name a country on export (`country_sources.adms19`, the same values as for an RT conversion); it is not recorded in the document, the tag `ars:<label>` says which table was used. Without a named country the table of `without_record` (EU) is used (evidence [?]: a default, not a vendor fact)."
+      "doc": "tx_hz (Hz, integer) and tx_derived_by are informational keys of an entry of the lists in `applies_to`; they are derived on export, never stored in a file, and ignored on import. Neither key is written when freq_hz is absent or 0. Otherwise the first matching step decides: (1) split: tx_hz is the entry's tx_freq_hz (0 if absent), tx_derived_by `split`; (2) rpt `SIMP`: tx_hz = freq_hz, `simplex`; (3) rpt `-` or `+`: the shift is the stored shift of the first band of rt_band_shifts whose range (both edges inclusive) contains freq_hz, else 0, and a shift equal to `none_marker_hz` of rt_band_shifts counts as 0; tx_hz = freq_hz - shift for `-`, freq_hz + shift for `+`; tx_derived_by `band-shift`; (4) every other rpt value is treated as ARS: the offset and direction come from the country table at freq_hz (both table edges inclusive); with no range the offset is 0, tx_hz = freq_hz and tx_derived_by `ambiguous`; otherwise tx_hz = freq_hz - offset for direction minus and freq_hz + offset for plus, tx_derived_by `ars:` followed by the table's `label` (its `name` when it has no label). Shifts: an RT document uses the shifts it records (`shift_sources`, as stored, no clamp, tag `band-shift` even when all four are 0). A document of a file without such a record (ADMS-19) reads the four stored RPT SHIFT items of its radio image; when all four are 0 (the file does not carry the menu block) the factory shifts of rt_band_shifts are used and the tag is `band-shift:factory`. Country: the recorded country of an RT document. For an ADMS-19 document the user may name a country on export (`country_sources.adms19`, the same values as for an RT conversion); it is not recorded in the document, the tag `ars:<label>` says which table was used. Without a named country the table of `without_record` (EU) is used (evidence [?]: a default, not a vendor fact). FT-3185 (params.ft3185): the radio stores the offset itself, so there is no band-shift or country table; the first matching step decides: split (tx = tx_freq_hz, the offset word of the odd direction, tagged split), rpt - or + (tx = freq_hz minus or plus offset_hz, tagged offset), otherwise freq_hz (simplex). Unlike the FTX-1 lists both keys are present on every entry of the lists, also when freq_hz is 0 (then tx_hz is 0 and the tag simplex)."
     },
     {
       "key": "rt_filter_limits",
@@ -782,6 +817,1485 @@
         "vendor-program"
       ],
       "doc": "The RT program lists contour positions from 50 Hz to 3200 Hz and notch positions from 10 Hz to 3200 Hz, and its table lookup fails (its export of the file is empty) on any other non-zero value; the radio and ADMS-19 accept 10 Hz to 3200 Hz for both. When an RT file is built from a document without an RT vendor part, every non-zero value of the keys in `values` (found under `modes.<group>` of each entry of `lists`) that is below `min` becomes `min` and one above `max` becomes `max`; 0 stays (the program shows an empty cell). Each distinct change gives one note, in the order of `note_order`, from the template `note` (`{group}` is the mode group name, `{program}` is `program`, `{entries}` is `note_entries[0]` for a count of 1 and `note_entries[1]` otherwise)."
+    },
+    {
+      "key": "ft3185_rt_header",
+      "rule": "header_constants",
+      "params": {
+        "radio_name": "Yaesu FT-3185",
+        "radio_number": "AH087N",
+        "file_version": 5,
+        "groups": {
+          "memory": 1,
+          "limit": 1,
+          "home": 1,
+          "vfo": 1,
+          "dtmf": 10
+        },
+        "counts": {
+          "memory": 200,
+          "limit": 20,
+          "home": 1,
+          "vfo": 1
+        },
+        "offsets": {
+          "memory": 94,
+          "limit": 59094,
+          "vfo": 64994,
+          "home": 65289,
+          "dtmf": 65666,
+          "radio_specific": 65996
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The constant values of the header in every file the program writes. Offsets and counts are those of the regions of ft3185_rt (the VFO record is stored before the HOME record); the checksum is the sum of bytes 0 to 92 modulo 256. The FT-3185 file has one fixed layout, no old and new variants."
+    },
+    {
+      "key": "ft3185_rt_layout_detection",
+      "rule": "layout_detection",
+      "params": {
+        "markers": [
+          "READIMAGE",
+          "NEWIMAGE-",
+          "OLDIMAGE-"
+        ],
+        "marker_regions": {
+          "default": "ft3185_rt.image_state"
+        },
+        "marker_offset": 67748,
+        "size": 74113,
+        "header_size_byte": {
+          "offset": 0,
+          "value": 94
+        },
+        "name_prefix": {
+          "offset": 1,
+          "text": "Yaesu FT-3185"
+        },
+        "checksum": {
+          "offset": 93,
+          "covers": "0..92",
+          "kind": "sum mod 256"
+        },
+        "file_version_max": {
+          "offset": 37,
+          "value": 5
+        },
+        "format": "ft3185_rt",
+        "image_state": {
+          "READIMAGE": "data read from a radio: the embedded image holds the radio's data",
+          "NEWIMAGE-": "factory template, new or imported document: the embedded image is the USA factory template; the real image is built only when the document is written",
+          "OLDIMAGE-": "exists in the converter; not seen in a file"
+        },
+        "order": "the FTX-1 formats are tested first, then the FT-3185 document, image and wire stream; the sizes and markers cannot be confused",
+        "by_extension": false
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "An FT-3185 RT document is a file of exactly `size` bytes whose first byte is `header_size_byte`, whose bytes from offset 1 start with the name prefix, whose header checksum is right, whose file version is at most `file_version_max` and whose nine bytes at `marker_offset` are one of `markers`. Detection is by content, never by the extension. The model code AH087N is checked by the converter, not by the file reader."
+    },
+    {
+      "key": "ft3185_rt_power",
+      "rule": "value_map",
+      "params": {
+        "rt_enum": "ft3185_rt.tx_power",
+        "rt_field": "ft3185_rt.document_record.tx_power",
+        "image": {
+          "record": "channel record",
+          "byte": 3,
+          "mask": "0xF0",
+          "values": {
+            "8": "LOW (5 W)",
+            "9": "LOW2 (20 W)",
+            "10": "LOW3 (50 W)",
+            "2": "HIGH (85 W)"
+          }
+        },
+        "to_document": {
+          "8": 0,
+          "9": 1,
+          "10": 2,
+          "2": 7
+        },
+        "to_document_default": 7,
+        "to_image": {
+          "0": 8,
+          "1": 9,
+          "2": 10,
+          "7": 2
+        },
+        "to_image_default": 2,
+        "lossy": [
+          "image nibble 0 (seen on radio-written channels) and every other unlisted nibble read as 7 (Turbo)",
+          "a document power outside 0, 1, 2, 7 is written as nibble 2 (HIGH); nibble 0 is never written"
+        ]
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The power nibble of the image channel record and the document TxPower. Read: 8, 9, 10, 2 become 0, 1, 2, 7 and every other value becomes 7. Write: 0, 1, 2, 7 become 8, 9, 10, 2 and every other value becomes 2."
+    },
+    {
+      "key": "ft3185_rt_step",
+      "rule": "value_map",
+      "params": {
+        "rt_enum": "ft3185_rt.step",
+        "rt_field": "ft3185_rt.document_record.step",
+        "image": {
+          "record": "channel record",
+          "byte": 2,
+          "mask": "0x0F",
+          "values": {
+            "0": "5k",
+            "1": "6.25k",
+            "2": "10k",
+            "3": "12.5k",
+            "4": "15k",
+            "5": "20k",
+            "6": "25k",
+            "7": "50k",
+            "8": "100k",
+            "9": "9k"
+          }
+        },
+        "to_document": {
+          "0": 0,
+          "1": 1,
+          "2": 3,
+          "3": 4,
+          "4": 5,
+          "5": 6,
+          "6": 7,
+          "7": 9,
+          "8": 10
+        },
+        "to_document_default": 0,
+        "to_image": {
+          "0": 0,
+          "3": 2,
+          "4": 3,
+          "5": 4,
+          "6": 5,
+          "7": 6,
+          "9": 7,
+          "10": 8
+        },
+        "to_image_default": 0,
+        "lossy": [
+          "image 9k (index 9) and any unlisted index read as document 5k",
+          "document 6.25k (1), 9k (2), 30k (8) and any unlisted value are written as image 5k; image 6.25k (index 1) reads back as document 6.25k, but a document 6.25k never writes index 1"
+        ]
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The image step index and the document step. Neither numbering is the other's; the tables above are the converter's. Because the map is lossy, a document step that does not survive the round trip is kept in the vendor section of the radio document (`overrides.rt.step`) so that a lossless export rebuilds the file."
+    },
+    {
+      "key": "ft3185_rt_tone",
+      "rule": "value_map",
+      "params": {
+        "rt_enum": "ftx1_rt.tone_mode",
+        "rt_field": "ft3185_rt.document_record.tone_mode",
+        "image": {
+          "record": "channel record",
+          "byte": 3,
+          "mask": "0x0F",
+          "values": {
+            "0": "None",
+            "1": "Tone",
+            "2": "T Sql",
+            "3": "DCS",
+            "4": "Rev CTCSS",
+            "5": "Pager",
+            "6": "D Code",
+            "7": "T DCS",
+            "8": "D Tone"
+          }
+        },
+        "to_document": {
+          "0": 0,
+          "1": 1,
+          "2": 2,
+          "3": 3,
+          "4": 8,
+          "5": 14,
+          "6": 9,
+          "7": 10,
+          "8": 11
+        },
+        "to_document_default": 0,
+        "to_image": {
+          "0": 0,
+          "1": 1,
+          "2": 2,
+          "3": 3,
+          "8": 4,
+          "14": 5,
+          "9": 6,
+          "10": 7,
+          "11": 8
+        },
+        "to_image_default": 0,
+        "lossy": [
+          "document 4 (Bell), 5 (DTCS), 6 (DTCS Beep), 7 (T Sql Beep) and any unlisted value are written as None",
+          "an image value above 8 reads as None"
+        ],
+        "untouched": "the upper bits of the document tone byte (PacketSpeed) are not changed by the conversion",
+        "document_names": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          14
+        ]
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The image tone mode and the document ToneMode. The document enum is the RT enum shared with the FTX-1 document (ftx1_rt.tone_mode, identical numbers and texts for 0 to 11 and 14). In the vendor section a document tone number in `document_names` is shown with its name of ftx1_rt.tone_mode, any other number as the number."
+    },
+    {
+      "key": "ft3185_rt_mode",
+      "rule": "value_map",
+      "params": {
+        "rt_enum": "ftx1_rt.mode",
+        "rt_field": "ft3185_rt.document_record.mode",
+        "image": {
+          "record": "channel record",
+          "byte": 0,
+          "mask": "0x04",
+          "values": {
+            "0": "FM",
+            "1": "FM Narrow"
+          }
+        },
+        "to_document": {
+          "0": 0,
+          "1": 3
+        },
+        "to_document_default": 0,
+        "to_image": {
+          "3": 1
+        },
+        "to_image_default": 0,
+        "accepted_document_modes": [
+          0,
+          3
+        ]
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The image narrow bit and the document OperatingMode. Read: 0 becomes 0 (FM), 1 becomes 3 (FM Narrow). Write: 3 becomes 1 and every other document mode becomes 0. The program's own channel check accepts only the document modes 0 and 3."
+    },
+    {
+      "key": "ft3185_rt_dcs",
+      "rule": "value_map",
+      "params": {
+        "rt_field": "ft3185_rt.document_record.dcs_polarity",
+        "image": {
+          "record": "channel record",
+          "byte": 1,
+          "mask": "0x01",
+          "values": {
+            "0": "normal",
+            "1": "inverted (dcs_invert)"
+          }
+        },
+        "to_document": {
+          "0": 0,
+          "1": 3
+        },
+        "to_image": {
+          "3": 1
+        },
+        "to_image_default": 0,
+        "codes": {
+          "rx": {
+            "document": "ft3185_rt.document_record.rx_dcs_code",
+            "image_byte": 14,
+            "copy": "raw"
+          },
+          "tx": {
+            "document": "ft3185_rt.document_record.dcs_low",
+            "image_byte": 15,
+            "copy": "raw"
+          }
+        },
+        "tones": {
+          "rx": {
+            "document": "ft3185_rt.document_record.ctcss_dec",
+            "image_byte": 12,
+            "copy": "raw"
+          },
+          "tx": {
+            "document": "ft3185_rt.document_record.ctcss_enc",
+            "image_byte": 13,
+            "copy": "raw"
+          }
+        },
+        "lossy": [
+          "only polarity 3 (both inverted) survives; polarity 1 and 2 (receive or transmit inverted) are written as not inverted"
+        ]
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "DCS polarity and the raw copies of the CTCSS and DCS indexes. The converter has no DCS table of its own; the 104-entry DCS list and the 50-entry CTCSS list are enums of the image. The image has one invert bit, the document four polarity bits. No sample uses DCS, so the DCS use is confirmed in code only."
+    },
+    {
+      "key": "ft3185_rt_direction_offset",
+      "rule": "direction_offset",
+      "params": {
+        "rt_numbers": {
+          "simplex": 0,
+          "minus": 1,
+          "plus": 2,
+          "dup_minus": 3,
+          "dup_plus": 4,
+          "split": 5,
+          "ars": 6,
+          "no_transmit": 7
+        },
+        "image_directions": {
+          "0": "simplex",
+          "1": "minus",
+          "2": "plus",
+          "3": "odd (split)"
+        },
+        "to_document": {
+          "image_words": "bytes 8-11 of the image record are loaded into both the document TX frequency and the document offset first; then, by direction",
+          "0": {
+            "direction": 0,
+            "tx": "RX",
+            "offset": "bytes 8-11 as stored (600 kHz in images read from a radio)"
+          },
+          "1": {
+            "direction": 1,
+            "tx": "RX minus offset",
+            "offset": "bytes 8-11"
+          },
+          "2": {
+            "direction": 2,
+            "tx": "RX plus offset",
+            "offset": "bytes 8-11"
+          },
+          "3": {
+            "direction": 5,
+            "tx": "bytes 8-11 (the TX frequency)",
+            "offset": "the same value"
+          },
+          "other": {
+            "direction": 0,
+            "tx": "RX",
+            "offset": "bytes 8-11"
+          },
+          "check_after_read": "a split whose TX frequency is not valid for the band becomes simplex; a valid split stays 5; 1 and 3 map to 1, 2 and 4 to 2, 7 stays 7, everything else becomes 0"
+        },
+        "to_image": {
+          "direction": {
+            "0": 0,
+            "1": 1,
+            "3": 1,
+            "2": 2,
+            "4": 2,
+            "5": 3,
+            "other": 0
+          },
+          "split": "direction 5 writes odd (3) with bytes 8-11 replaced by the document TX frequency",
+          "offset_word": "the document offset; when it is 0 the converter substitutes the standard offset of the band of the receive frequency (below); a simplex channel therefore carries a non-zero offset",
+          "ars_and_other": "direction 6 (ARS) and every other value write as simplex, with the offset still written"
+        },
+        "standard_offsets": [
+          {
+            "low_hz": 0,
+            "high_hz": 29999999,
+            "offset_hz": 100000
+          },
+          {
+            "low_hz": 50000000,
+            "high_hz": 54999999,
+            "offset_hz": 1000000
+          },
+          {
+            "low_hz": 137000000,
+            "high_hz": 179999999,
+            "offset_hz": 600000
+          },
+          {
+            "low_hz": 220000000,
+            "high_hz": 229999999,
+            "offset_hz": 1600000
+          },
+          {
+            "low_hz": 420000000,
+            "high_hz": 449999999,
+            "offset_hz": 5000000
+          },
+          {
+            "low_hz": 462000000,
+            "high_hz": 466999999,
+            "offset_hz": 5000000
+          },
+          {
+            "low_hz": 450000000,
+            "high_hz": 499999999,
+            "offset_hz": 3000000
+          },
+          {
+            "low_hz": 500000000,
+            "high_hz": 4294967295,
+            "offset_hz": 25000000
+          }
+        ],
+        "standard_offset_order": "first row that contains the receive frequency; 0 when none does",
+        "standard_offset_edges": "the offsets are confirmed; the band edges are not fully reproduced (the 137-180 MHz row is the one a 2 m channel uses)",
+        "exercised": "only 600 kHz on 2 m (receive 137 to 180 MHz)",
+        "no_country": "the FT-3185 stores the offset itself: there is no RadioCountry table and no band-shift menu item",
+        "substitution_applies_to": "every document record (channels, HOME, VFO, programmable memory group) with a receive frequency other than 0; a record with receive frequency 0 keeps its offset",
+        "export_note": "the exported document shows the offset word of the converted record, so a document offset of 0 appears as the standard offset of the band"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "How the image direction nibble plus the offset/TX words become the document direction, TX and offset, and back, and the standard-offset substitution of the write path. The standard offset values follow the native converter; its band edges are an open point (evidence of the edges is a guess), and for this radio only the 2 m row is exercised. Split with the TX word in bytes 8-11 is confirmed on the radio."
+    },
+    {
+      "key": "ft3185_rt_name",
+      "rule": "name",
+      "params": {
+        "rt_chars": 15,
+        "radio_chars": 6,
+        "image_field": "8 bytes per slot (200 + 20 slots at image offset 4396; HOME at 4380)",
+        "to_radio": "empty name: 0xFF x 8; otherwise 6 blanks, each character's low byte placed at its position (NUL skipped), bytes 6 and 7 = 0xFF; no case, character-set or length check in the converter",
+        "to_document": "first byte 0xFF = empty; otherwise bytes 0-5, one character per byte (0x80 and above map to U+0080..U+00FF), a 0xFF inside becomes NUL, trailing blanks trimmed, bytes 6 and 7 ignored; no case change",
+        "raw_fallback": "bytes that are not blank-padded to 6 + FF FF are kept as raw hex",
+        "document_truncation": "a document name longer than 6 characters is truncated into the image to its 6 low bytes",
+        "vendor_grid_charset": "0-9 A-Z space ! \" \\ $ # % ' ( ) * + , - / | : < = > ? @ [ & ] ^ _",
+        "vendor_grid_charset_size": 63,
+        "vendor_grid_upper_case": true,
+        "vendor_grid_max_chars": 6
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The name codec between the document (15 UTF-16 characters) and the image (6 characters in 8 bytes). `vendor_grid_charset` is a fact about the vendor program's editing grid (it upper-cases and drops other characters); the converter itself filters nothing. The character set a cross-radio conversion uses is a separate decision (cross-radio rules)."
+    },
+    {
+      "key": "ft3185_rt_dtmf",
+      "rule": "text_codec",
+      "params": {
+        "document": {
+          "record": "ft3185_rt.dtmf_memory",
+          "bytes": 33,
+          "text": "ASCII 0-9 A-D * #, zero padded; the dialog allows 16 characters (E becomes *, F becomes #, lower case is upper-cased)"
+        },
+        "image": {
+          "memories": 10,
+          "bytes_each": 16,
+          "at": 288,
+          "text": "the same characters padded with - (0x2D) to 16 bytes; an empty memory is 16 zero bytes"
+        },
+        "to_image": "each document memory with length above 0, padded with -; the others zero",
+        "to_document": "trailing - removed",
+        "raw_fallback": "bytes that do not follow the rule are kept raw"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "DTMF memories between the document (33-byte strings) and the image (16-byte memories). Radio check: a full 16-character memory and a 2-character memory padded with 14 - were written and read back."
+    },
+    {
+      "key": "ft3185_rt_channel_fields",
+      "rule": "channel_fields",
+      "params": {
+        "image_record": "channel record (16 bytes)",
+        "document_record": "ft3185_rt.document_record",
+        "rows": [
+          {
+            "image": "byte 0 bit 1 step_change",
+            "document": "derived",
+            "read": "ignored",
+            "write": "set when RX is not a multiple of the step size of the document step (5, 10, 12.5, 15, 20, 25, 50, 100 kHz; 5 kHz for any other value)"
+          },
+          {
+            "image": "byte 0 bit 2 narrow",
+            "document": "mode (byte 14)",
+            "read": "rule ft3185_rt_mode",
+            "write": "rule ft3185_rt_mode"
+          },
+          {
+            "image": "byte 0 bit 3 clock_shift",
+            "document": "clock_shift (byte 0 bit 6)",
+            "read": "copy",
+            "write": "copy"
+          },
+          {
+            "image": "byte 0 bit 5 auto_step",
+            "document": null,
+            "read": "not read",
+            "write": "always set; cleared on HOME"
+          },
+          {
+            "image": "byte 0 bits 0, 4, 6, 7",
+            "document": null,
+            "read": "not read",
+            "write": "0"
+          },
+          {
+            "image": "byte 1 bit 0 dcs_invert",
+            "document": "dcs_polarity",
+            "read": "rule ft3185_rt_dcs",
+            "write": "rule ft3185_rt_dcs"
+          },
+          {
+            "image": "byte 1 other bits",
+            "document": null,
+            "read": "not read",
+            "write": "0"
+          },
+          {
+            "image": "byte 2 low nibble step",
+            "document": "step",
+            "read": "rule ft3185_rt_step",
+            "write": "rule ft3185_rt_step"
+          },
+          {
+            "image": "byte 2 high nibble and bytes 8-11",
+            "document": "direction, tx, offset",
+            "read": "rule ft3185_rt_direction_offset",
+            "write": "rule ft3185_rt_direction_offset"
+          },
+          {
+            "image": "byte 3 low nibble tone_mode",
+            "document": "tone_mode",
+            "read": "rule ft3185_rt_tone",
+            "write": "rule ft3185_rt_tone"
+          },
+          {
+            "image": "byte 3 high nibble tx_power",
+            "document": "tx_power",
+            "read": "rule ft3185_rt_power",
+            "write": "rule ft3185_rt_power"
+          },
+          {
+            "image": "bytes 4-7 rx_freq",
+            "document": "rx",
+            "read": "BCD to Hz",
+            "write": "Hz to BCD, truncated to 10 Hz"
+          },
+          {
+            "image": "byte 12 rx_ctcss",
+            "document": "ctcss_dec",
+            "read": "raw",
+            "write": "raw"
+          },
+          {
+            "image": "byte 13 tx_ctcss",
+            "document": "ctcss_enc",
+            "read": "raw",
+            "write": "raw"
+          },
+          {
+            "image": "byte 14 rx_dcs",
+            "document": "rx_dcs_code (byte 75)",
+            "read": "raw",
+            "write": "raw"
+          },
+          {
+            "image": "byte 15 tx_dcs",
+            "document": "dcs_low",
+            "read": "raw",
+            "write": "raw"
+          },
+          {
+            "image": "MemInfo bit 0 Used",
+            "document": "used",
+            "read": "copy; the record is read only if set",
+            "write": "copy; the record is written only if the document slot is used"
+          },
+          {
+            "image": "MemInfo bit 1 ShowName",
+            "document": "show_alpha",
+            "read": "copy",
+            "write": "copy"
+          },
+          {
+            "image": "MemInfo bit 2 Priority",
+            "document": null,
+            "read": "not in the document",
+            "write": "not written from the document"
+          },
+          {
+            "image": "MemInfo bit 3 Skip",
+            "document": "skip",
+            "read": "copy (0 or 1)",
+            "write": "skip & 1 (document 2, P scan, becomes 0)"
+          },
+          {
+            "image": "name (8 bytes)",
+            "document": "name",
+            "read": "rule ft3185_rt_name",
+            "write": "rule ft3185_rt_name"
+          }
+        ],
+        "priority": "the priority channel is the MemInfo priority bit of the image only; the document record has no priority field, and changing it in the vendor program changes no document byte. The vendor write keeps or drops the bit by chance, so a document -> image build does not carry the priority.",
+        "unused_slots": "a document slot whose Used bit is clear is not written; the image slot keeps the factory content (not zeroed). Reading a file with Used clear gives all-zero records.",
+        "document_only": "comment, bank, bank channel number, tx step and the other shared-record fields have no place in the image; they come out 0 when the converter makes a document from an image (the vendor program adds constants such as bank 0xFF and tx step 4)"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Which bit and byte of the image channel record corresponds to which document field and how it is converted, in both directions (read: image to document, write: document to image). The two directions use the same function."
+    },
+    {
+      "key": "ft3185_rt_image_assembly",
+      "rule": "image_assembly",
+      "params": {
+        "start": "the 6,356-byte USA factory template image (the Japan and Export tables of the converter are unreachable)",
+        "regions": [
+          {
+            "image": "header 0-15",
+            "source": "factory, then overwritten by the 16 header bytes stored at the last read"
+          },
+          {
+            "image": "adjustment values 16-47",
+            "source": "factory"
+          },
+          {
+            "image": "backup data 48-175",
+            "source": "factory; only byte 59 bit 1 = document ARTSMode"
+          },
+          {
+            "image": "set mode 176-287",
+            "source": "document set-mode copy (RadioSpecific offset 1477)"
+          },
+          {
+            "image": "DTMF 288-447",
+            "source": "zeroed, then the document DTMF memories (rule ft3185_rt_dtmf)"
+          },
+          {
+            "image": "VFO 448",
+            "source": "document VFO record"
+          },
+          {
+            "image": "HOME 464, name 4380, info 4388",
+            "source": "document HOME record with the auto-step bit cleared, its name, HomeInfo bit 1 = show name; HOME Used is not set"
+          },
+          {
+            "image": "MemInfo 480-679 and limit info",
+            "source": "used channel: bit 0 = 1, bit 3 = skip & 1, bit 1 = show name, bit 2 = 0; unused channel: bit 0 = 0 only, bits 1-7 stay factory; bits 4-7 never written"
+          },
+          {
+            "image": "extra info",
+            "source": "factory"
+          },
+          {
+            "image": "memory and limit channel records and names",
+            "source": "used channels converted; unused slots keep factory content"
+          },
+          {
+            "image": "PMG channels 4277",
+            "source": "the first PMGCount document special memories converted (no names); the rest factory"
+          },
+          {
+            "image": "PMG auto-scan and count",
+            "source": "document RadioSpecific bytes 1669 and 1670; PMG current is factory"
+          },
+          {
+            "image": "WX names and every reserved range",
+            "source": "factory (0xFF fill)"
+          }
+        ],
+        "read_direction": "the whole 74,113-byte document is zeroed first; then the 200 memory, 20 limit, VFO, HOME (only if its RX BCD bytes are non-zero) and PMG records, DTMF, the ARTS flag, the PMG count and auto-scan and the set-mode block are filled; memory and limit records only if MemInfo Used is set. Backup data, adjustment values, WX names and the reserved ranges are not represented except by the embedded READIMAGE image.",
+        "verification": "a document written with this model plus the factory template reproduces the vendor program's own write image in all bytes but the priority bit"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "What the document-to-image conversion takes from the document and what stays factory, and what the image-to-document conversion fills. A document in NEWIMAGE- state carries only the factory template in its image."
+    },
+    {
+      "key": "ft3185_rt_vendor_only_keys",
+      "rule": "vendor_keys",
+      "params": {
+        "record": "ft3185_rt.document_record",
+        "flags": [
+          "show_alpha",
+          "tx_inhibit",
+          "offset_reverse",
+          "clock_shift",
+          "tx_narrow",
+          "reverse",
+          "half_deviation",
+          "pager_enable",
+          "auto_step",
+          "tx_clar",
+          "rx_clar"
+        ],
+        "ints": [
+          "offset",
+          "dcs_polarity",
+          "dcs_rx_high",
+          "packet_speed",
+          "step",
+          "ani",
+          "tx_power",
+          "dtmf",
+          "pager_type",
+          "pager_channel",
+          "pager_code",
+          "banks",
+          "channel_index",
+          "bank",
+          "bank_channel_number",
+          "icon",
+          "latlng_position",
+          "tx_step"
+        ],
+        "document_key": {
+          "dcs_rx_high": "dcs_rx_hi"
+        },
+        "override_keys": [
+          "offset",
+          "step",
+          "tx_power",
+          "dcs_polarity"
+        ],
+        "override_forms": {
+          "step": "RT step text (enum ft3185_rt.step); null when the document has none",
+          "tx_power": "RT number",
+          "dcs_polarity": "RT number",
+          "offset": "Hz; null when the document offset is 0 or absent",
+          "radio_keys": "a radio key (rpt, mode, tone) that the document value cannot be expressed in is carried as the document number when the radio has no name for it (mode: names for FM and FM Narrow only; rpt: Simplex, Minus, Plus; tone: numbers 0-11 and 14)"
+        },
+        "digest": "first 16 hex digits of the SHA-256 of the radio entry serialised as JSON with sorted keys (str() for values JSON cannot hold), without tx_hz and tx_derived_by",
+        "name_override": "a document name that the image conversion does not give back (longer than 6 characters, or a record without name in the image) is carried as overrides.name"
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The document-record fields that the radio has no place for or that the conversion does not carry unchanged (step, tx_power and offset are lossy; see the value maps). The list, the key forms and the order are those of the FTX-1 rule rt_vendor_only_keys; which of these a lossless FT-3185 export keeps under `rt` or under `overrides.rt` is a decision of the document shape (R2). RT-only values that the radio entry also expresses (offset, step, tx_power, dcs_polarity) are kept under overrides.rt with the document value when the inverse conversion does not give it back; `rt` holds only what the radio cannot show (bank, comment, flags)."
+    },
+    {
+      "key": "cross_slot_map",
+      "rule": "slot_map",
+      "params": {
+        "between": [
+          "ft3185",
+          "ftx1"
+        ],
+        "skip_unused": "an entry whose `used` is false is converted like any other entry (it keeps used false) and gives no note of its own",
+        "channels": {
+          "lists": [
+            "channels"
+          ],
+          "ft3185_first_slot": 0,
+          "ft3185_count": 200,
+          "ftx1_first_slot": 0,
+          "ft3185_number": "{slot}",
+          "ftx1_number_offset": 1,
+          "ftx1_number": "the FTX-1 channel number, slot + ftx1_number_offset, as text"
+        },
+        "pms": {
+          "lists": [
+            "pms"
+          ],
+          "ft3185_first_slot": 200,
+          "ft3185_count": 20,
+          "ftx1_first_slot": 999,
+          "index": "i = slot - first_slot; the pair is i // 2, the edge is low for an even i and high for an odd i",
+          "low_prefix": "L",
+          "high_prefix": "U",
+          "ft3185_pair_base": 0,
+          "ftx1_pair_base": 1
+        },
+        "notes": {
+          "slot": "channel in slot 200 or above dropped (the FT-3185 has channels 0-199)",
+          "pms_index": "PMS pair beyond the FT-3185's 10 band-edge pairs dropped"
+        }
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-file",
+        "vendor-program"
+      ],
+      "doc": "Which slot of one radio is which slot of the other. Channels: FT-3185 slot n is FTX-1 slot n, the FTX-1 channel number n + 1 (`channels.ftx1_number_offset`); the FT-3185 number is the slot as text. PMS: FT-3185 slots 200..219 (labels L0, U0 ... L9, U9) are the FTX-1 PMS slots 999..1018 by index i = slot - first_slot, with the labels L1, U1 ... counting from 1 (`pms.*_pair_base`). Converting from the FTX-1, a channel of slot 200 or above is dropped with the note `slot` and a PMS index of 20 or more with the note `pms_index`; an FT-3185 has no slot 999 or higher in `channels`, no 5 MHz, EMG or WX channels. Entries that are not used are skipped without a note (`skip_unused`). The correspondence of frequency, offset, direction, name and CTCSS between the two radios' files is 1:1 [E, vendor-file]; the slot numbering is the design of the conversion, not a vendor fact. Evaluated by tools/normalise.py apply_cross, which reads this data."
+    },
+    {
+      "key": "cross_home",
+      "rule": "home_rule",
+      "params": {
+        "applies": "when the document has a `home` key",
+        "ft3185_home_index": 0,
+        "ftx1_band": "144MHz",
+        "ftx1_band_index": 3,
+        "ft3185_to_ftx1": {
+          "not_exported_when": "the FT-3185 HOME has freq_hz 0 (then the 144 MHz band gets its default like the other bands)",
+          "defaults": [
+            {
+              "band": "HF",
+              "index": 0,
+              "freq_hz": 29300000,
+              "mode": "FM"
+            },
+            {
+              "band": "50MHz",
+              "index": 1,
+              "freq_hz": 51000000,
+              "mode": "FM"
+            },
+            {
+              "band": "AIR",
+              "index": 2,
+              "freq_hz": 118000000,
+              "mode": "AM"
+            },
+            {
+              "band": "144MHz",
+              "index": 3,
+              "freq_hz": 145500000,
+              "mode": "FM"
+            },
+            {
+              "band": "430MHz",
+              "index": 4,
+              "freq_hz": 433000000,
+              "mode": "FM"
+            }
+          ],
+          "default_entry": "cross_ft3185_to_ftx1.ftx1_defaults without the keys of `omit_keys`, with name, freq_hz and mode of the default",
+          "omit_keys": [],
+          "note_defaults": "HOME bands the FT-3185 does not have get ADMS-19 defaults",
+          "note_always": "the note is given by every conversion to the FTX-1, also when the document has no `home` key"
+        },
+        "ftx1_to_ft3185": {
+          "uses_band": "144MHz",
+          "accept": "the same range and modes as the channels (cross_ftx1_to_ft3185 `accept`); only the 144 MHz HOME is looked at, and when it is refused its filter note (range or mode) is given like a channel's, followed by `note_missing`",
+          "output": {
+            "index": 0,
+            "used": true,
+            "scan_skip": false
+          },
+          "note_missing": "no 2 m HOME channel: the HOME comes from the template",
+          "note_always": "the note is given whenever the document has no usable 144 MHz HOME, also when it has no `home` key"
+        }
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The HOME channel. The FT-3185 has one HOME (index 0); it is the FTX-1 144 MHz HOME (band index 3). FT-3185 -> FTX-1: the FTX-1 `home` list gets all five bands, always in index order; band 3 is the converted FT-3185 HOME unless its freq_hz is 0, and every other band (and band 3 when the FT-3185 HOME is 0) gets the fixed default of `defaults`, which are the defaults of the vendor ADMS program (HF 29.300 MHz FM, 50 MHz 51.000 MHz FM, AIR 118.000 MHz AM, 430 MHz 433.000 MHz FM, 144 MHz 145.500 MHz FM) [E: given by the reference design, not seen on a radio]; the note `note_defaults` is given every time the list is written. FTX-1 -> FT-3185: only the 144 MHz HOME is used and only when it passes the same filter as a channel (136-174 MHz inclusive, mode FM or FM-N); it becomes the FT-3185 `home` list of one entry (index 0, used true, scan_skip false). Otherwise (also when the 144 MHz HOME is refused by the range or mode filter, which gives its filter note) the fragment has no `home` key and the note `note_missing` is given: the HOME comes from the template (cross_template). The HOME notes belong to the whole conversion: note_defaults is given by every conversion to the FTX-1 and note_missing by every conversion to the FT-3185 without a usable 2 m HOME, whether or not the document has a `home` key. The converted FT-3185 HOME entry keeps the keys used, scan_skip and mgrp in the FTX-1 HOME entries."
+    },
+    {
+      "key": "cross_name_filter",
+      "rule": "name",
+      "params": {
+        "target": "ft3185",
+        "upper_case": true,
+        "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/&_*+()<>=?!#$%@'\",:",
+        "charset_size": 58,
+        "max_chars": 6,
+        "order": [
+          "upper_case",
+          "remove_characters_outside_charset",
+          "cut_to_max_chars"
+        ],
+        "show_name": "true when the resulting name is not empty",
+        "note": "names upper-cased, cut to 6 characters and limited to the radio's character set",
+        "note_when": "the resulting name differs from the name before"
+      },
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The name rule of a conversion from the FTX-1 to the FT-3185 (the FTX-1 name has up to 12 characters, the FT-3185 name 6). The name is upper-cased, every character outside `charset` is removed, then it is cut to `max_chars`, in the order of `order`. The note is given once when any name changed. `charset` has 58 characters (A-Z, 0-9, space and - / & _ * + ( ) < > = ? ! # $ % @ ' \" , :); it is narrower than the vendor program's editing grid (63 characters, ft3185_rt_name `vendor_grid_charset`, which adds backslash, bar, brackets and caret): a deliberate decision of the project, so the choice is [?] and a name that the vendor grid accepts may lose a character here. FT-3185 -> FTX-1 keeps the name as it is (it has 6 characters at most). `show_name` of the FT-3185 entry is true when the converted name is not empty."
+    },
+    {
+      "key": "cross_ft3185_to_ftx1",
+      "rule": "channel_convert",
+      "params": {
+        "from": "ft3185",
+        "to": "ftx1",
+        "target": "ftx1",
+        "uses": {
+          "slots": "cross_slot_map",
+          "home": "cross_home"
+        },
+        "lists": [
+          "channels",
+          "pms",
+          "home"
+        ],
+        "copy": [
+          "used",
+          "scan_skip",
+          "name",
+          "freq_hz",
+          "ctcss_hz",
+          "dcs"
+        ],
+        "mode": {
+          "keep": [
+            "FM",
+            "FM-N"
+          ],
+          "otherwise": "FM"
+        },
+        "tone": {
+          "keep": [
+            "OFF",
+            "ENC",
+            "TSQ",
+            "DCS",
+            "REV TONE"
+          ],
+          "otherwise": "OFF",
+          "note": "tone {tone} has no FTX-1 equivalent, written as OFF"
+        },
+        "decode": {
+          "checks": [
+            {
+              "decode_key": "ctcss_dec_hz",
+              "encode_key": "ctcss_hz"
+            },
+            {
+              "decode_key": "dcs_dec",
+              "encode_key": "dcs"
+            }
+          ],
+          "note": "separate decode tone/DCS code dropped (the FTX-1 has one tone per channel)",
+          "when": "a decode tone or code that differs from the encode one, whatever the tone (the entry counts once)"
+        },
+        "dcs_invert": {
+          "key": "dcs_invert",
+          "note": "DCS invert dropped"
+        },
+        "offset": {
+          "standard_offset_hz": 600000,
+          "split": {
+            "tx_key": "tx_freq_hz",
+            "set": {
+              "split": true,
+              "rpt": "SIMP"
+            },
+            "tx_into": "tx_freq_hz"
+          },
+          "directions": {
+            "-": -1,
+            "+": 1
+          },
+          "non_standard": {
+            "set": {
+              "split": true,
+              "rpt": "SIMP"
+            },
+            "tx_into": "tx_freq_hz",
+            "tx": "freq_hz + sign * offset_hz",
+            "note": "offset other than 600 kHz written as split with the TX frequency"
+          },
+          "otherwise": {
+            "rpt_keep": [
+              "SIMP",
+              "-",
+              "+"
+            ],
+            "rpt_default": "SIMP"
+          }
+        },
+        "power": {
+          "key": "tx_power",
+          "kept": "HIGH",
+          "note": "per-channel TX power dropped (the FTX-1 has none)"
+        },
+        "not_carried": [
+          "offset_hz",
+          "step",
+          "bell",
+          "clock_shift",
+          "show_name",
+          "priority",
+          "auto_step",
+          "step_change",
+          "reference",
+          "ctcss_dec_hz",
+          "dcs_dec",
+          "dcs_invert",
+          "tx_power"
+        ],
+        "ftx1_defaults": {
+          "used": true,
+          "scan_skip": false,
+          "mgrp": false,
+          "name": "",
+          "freq_hz": 0,
+          "tx_freq_hz": 0,
+          "mode": "FM",
+          "ipo": "AMP1",
+          "att": false,
+          "sdx": false,
+          "tuner": false,
+          "ant": false,
+          "tag": false,
+          "rpt": "SIMP",
+          "rpt_freq_raw": 0,
+          "split": false,
+          "tone": "OFF",
+          "ctcss_hz": "100.0",
+          "dcs": "023",
+          "dg_id_rx": 0,
+          "dg_id_tx": 0,
+          "dnr": 0,
+          "nb": 0,
+          "clar_raw": 0,
+          "narrow": {
+            "ssb": false,
+            "cw": false,
+            "rtty": false,
+            "data": false,
+            "digi": false
+          },
+          "modes": {
+            "SSB": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 3000,
+              "shift_hz": 0
+            },
+            "CW": {
+              "notch": false,
+              "cont": false,
+              "apf": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 500,
+              "shift_hz": 0
+            },
+            "RTTY": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 500,
+              "shift_hz": 0
+            },
+            "DATA": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500,
+              "width_hz": 3200,
+              "shift_hz": 0
+            },
+            "AM": {
+              "notch": false,
+              "cont": false,
+              "agc": "AUTO",
+              "bkin": false,
+              "dnf": false,
+              "cont_hz": 1500,
+              "notch_hz": 1500
+            },
+            "FM": {
+              "agc": "AUTO",
+              "bkin": false
+            }
+          }
+        },
+        "document_notes": [
+          {
+            "key": "weather",
+            "note": "weather channels not carried over",
+            "sections": [
+              "special.wx"
+            ],
+            "when": "content"
+          },
+          {
+            "key": "carried",
+            "note": "{section} not carried over (radio-specific)",
+            "sections": [
+              "settings",
+              "vfo",
+              "pmg",
+              "band_stack",
+              "qmb",
+              "other"
+            ],
+            "when": "non_empty"
+          }
+        ],
+        "content": "a list has content when one of its entries has `used` true or a non-empty `name`; a section other than a list is non_empty when it is a non-empty list or object (or any other value that is not null); one note per such section",
+        "notes_given": "a note that concerns N entries (N >= 2) gets the suffix ' (N entries)'; an entry counts once for a note text, however often it triggers it; notes that concern the document, not an entry, carry no count",
+        "conversion_notes": "the notes are those of the whole conversion of the document: every note a section, entry or HOME rule gives is listed, also when the case is about another rule",
+        "note_order": "sorted by text (Unicode code point order), the counted text included"
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-file",
+        "vendor-program"
+      ],
+      "doc": "Conversion of a fragment of an FT-3185 radio document to an FTX-1 fragment (`channels`, `pms`, `home`), evaluated by tools/normalise.py apply_cross('cross_ft3185_to_ftx1', ...). Slots, labels and the HOME follow cross_slot_map and cross_home. Per entry: `copy` keys are copied (the name as it is, up to 6 characters, FM / FM-N kept and any other mode written as FM without a note); the tone keeps the five shared values and writes every other one (PAGER, D CODE, T DCS, D TONE, ...) as OFF with the note `tone.note`. The FTX-1 has one tone per channel: a decode tone (`ctcss_dec_hz`, compared with `ctcss_hz`) that differs while the tone is TSQ or REV TONE, or a decode code (`dcs_dec`, compared with `dcs`) that differs while the tone is DCS, is dropped with the note `decode.note`; a `dcs_invert` of true is dropped with `dcs_invert.note`. (The decode values are looked at only for the tones that use them: the FT-3185 stores a decode tone for every channel and an OFF channel with another decode tone is not a loss.) Offset: a split FT-3185 entry (`split` true, its TX frequency in the `offset_hz` word) is an FTX-1 split with `tx_freq_hz` = that word and rpt SIMP; otherwise an entry with rpt - or + and an `offset_hz` that is not 0 and not 600 kHz is an FTX-1 split with `tx_freq_hz` = freq_hz minus (-) or plus (+) offset_hz, rpt SIMP and the note `offset.non_standard.note`; any other entry keeps its rpt (SIMP, -, +; the FTX-1 applies its own 2 m shift of 600 kHz); the `offset_hz` value is not carried. A `tx_power` other than HIGH is dropped with the note `power.note`; the other keys of `not_carried` are dropped without a note. The FTX-1 keys the FT-3185 does not have get `ftx1_defaults` (per-mode filters: AGC AUTO everywhere, widths SSB 3000, CW 500, RTTY 500, DATA 3200 Hz, AM none, contour and notch positions 1500 Hz, flags false; FM agc AUTO, bkin false; shift_hz 0, rpt_freq_raw 0 and tone OFF are not stated by the reference and chosen here). Document notes: `document_notes` (weather names, and settings / vfo / pmg / band_stack / qmb / other when the document has them); none of these sections is carried. The values of `ftx1_defaults` are what the reference design writes [E]; they are not facts about a radio. Notes: each distinct text once, in the order of `note_order`. Counting: a note that concerns N >= 2 entries gets the suffix \" (N entries)\"; the notes are sorted by text. The decode note is given for any entry whose decode tone or code differs from the encode one. A split FT-3185 entry (rpt SIMP, split true) carries its TX frequency as tx_freq_hz and gives the FTX-1 split with that frequency. An entry that is not used is converted like the others."
+    },
+    {
+      "key": "cross_ftx1_to_ft3185",
+      "rule": "channel_convert",
+      "params": {
+        "from": "ftx1",
+        "to": "ft3185",
+        "target": "ft3185",
+        "uses": {
+          "slots": "cross_slot_map",
+          "home": "cross_home",
+          "name": "cross_name_filter",
+          "template": "cross_template"
+        },
+        "lists": [
+          "channels",
+          "pms",
+          "home"
+        ],
+        "accept": {
+          "freq_min_hz": 136000000,
+          "freq_max_hz": 174000000,
+          "bounds": "inclusive",
+          "modes": [
+            "FM",
+            "FM-N"
+          ],
+          "order": [
+            "slot",
+            "pms_index",
+            "range",
+            "mode"
+          ]
+        },
+        "copy": [
+          "used",
+          "scan_skip",
+          "freq_hz",
+          "mode",
+          "ctcss_hz",
+          "dcs"
+        ],
+        "tone": {
+          "keep": [
+            "OFF",
+            "ENC",
+            "TSQ",
+            "DCS",
+            "REV TONE"
+          ],
+          "otherwise": "OFF",
+          "note": "tone {tone} has no FT-3185 equivalent, written as OFF",
+          "decode_equals_encode": {
+            "ctcss_dec_hz": "ctcss_hz",
+            "dcs_dec": "dcs"
+          }
+        },
+        "tx": {
+          "order": [
+            "split: tx_freq_hz",
+            "tx_hz when not 0",
+            "freq_hz minus (rpt -) or plus (rpt +) standard_offset_hz",
+            "freq_hz"
+          ],
+          "standard_offset_hz": 600000,
+          "directions": {
+            "-": -1,
+            "+": 1
+          },
+          "split": {
+            "set": {
+              "split": true,
+              "rpt": "SIMP",
+              "offset_hz": 0
+            },
+            "tx_into": "tx_freq_hz"
+          },
+          "different": {
+            "rpt_below": "-",
+            "rpt_above": "+",
+            "offset": "|freq_hz - tx|",
+            "split": false
+          },
+          "same": {
+            "rpt": "SIMP",
+            "offset_hz": 600000,
+            "split": false
+          }
+        },
+        "ft3185_defaults": {
+          "used": true,
+          "scan_skip": false,
+          "show_name": false,
+          "priority": false,
+          "name": "",
+          "freq_hz": 0,
+          "offset_hz": 600000,
+          "mode": "FM",
+          "rpt": "SIMP",
+          "split": false,
+          "tone": "OFF",
+          "ctcss_hz": "100.0",
+          "ctcss_dec_hz": "100.0",
+          "dcs": "023",
+          "dcs_dec": "023",
+          "step": "12.5k",
+          "tx_power": "HIGH",
+          "step_change": false,
+          "clock_shift": false,
+          "auto_step": true,
+          "dcs_invert": false,
+          "reference": 0,
+          "bell": 0
+        },
+        "document_notes": [
+          {
+            "key": "five_emg",
+            "note": "5 MHz and EMG channels dropped (not on the FT-3185)",
+            "sections": [
+              "special.five_mhz",
+              "special.emg"
+            ],
+            "when": "content"
+          },
+          {
+            "key": "carried",
+            "note": "{section} not carried over (radio-specific)",
+            "sections": [
+              "settings",
+              "vfo",
+              "pmg",
+              "band_stack",
+              "qmb",
+              "other"
+            ],
+            "when": "non_empty"
+          }
+        ],
+        "notes": {
+          "range": "channel outside 136-174 MHz dropped",
+          "mode": "channel with mode {mode} dropped (the FT-3185 has FM / FM-N only)"
+        },
+        "content": "a list has content when one of its entries has `used` true or a non-empty `name`; a section other than a list is non_empty when it is a non-empty list or object (or any other value that is not null); one note per such section",
+        "notes_given": "a note that concerns N entries (N >= 2) gets the suffix ' (N entries)'; an entry counts once for a note text, however often it triggers it; notes that concern the document, not an entry, carry no count",
+        "conversion_notes": "the notes are those of the whole conversion of the document: every note a section, entry or HOME rule gives is listed, also when the case is about another rule",
+        "note_order": "sorted by text (Unicode code point order), the counted text included"
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-file",
+        "vendor-program"
+      ],
+      "doc": "Conversion of a fragment of an FTX-1 radio document to an FT-3185 fragment (`channels`, `pms`, `home`), evaluated by tools/normalise.py apply_cross('cross_ftx1_to_ft3185', ...) and only with a template (cross_template). Slots, labels and the HOME follow cross_slot_map and cross_home. Filters, in the order of `accept.order` (the first that applies drops the entry and gives its note): slot 200 or above (channels; note from cross_slot_map), PMS index 20 or more, a receive frequency outside `freq_min_hz`..`freq_max_hz` inclusive (136-174 MHz, the FT-3185 receive range; 144-148 MHz is the amateur TX band) with the note `notes.range`, a mode other than FM or FM-N with the note `notes.mode` (`{mode}` is the mode name, or the number for an unknown code). The range and the standard offset are decisions of the project [?], the correspondence of frequency, offset, direction and CTCSS in real files is 1:1 [E, vendor-file]. The name follows cross_name_filter. The tone keeps the five shared values and writes every other one (PR FREQ, ...) as OFF with the note `tone.note`; the decode tone and code are set equal to the encode ones. Transmit frequency, by `tx.order`: the FTX-1 `tx_freq_hz` for a split entry, else the informational `tx_hz` when present and not 0, else freq_hz minus or plus 600 kHz for rpt - or +, else freq_hz (an ARS entry therefore uses its derived tx_hz). A split entry becomes `split` true with rpt SIMP and the TX frequency in the `offset_hz` word (the form of the FT-3185 document: a split channel stores its TX frequency where a repeater channel stores the offset); a TX frequency different from freq_hz becomes rpt - (TX below) or + (TX above) with offset_hz = |freq_hz - TX|; the same frequency becomes SIMP with the standard offset 600 kHz (the value the vendor write keeps). The FT-3185-only keys get `ft3185_defaults` (step 12.5k, tx_power HIGH, step_change false, clock_shift false, auto_step true, dcs_invert false, reference 0, bell 0, priority false); `show_name` is set by cross_name_filter. FTX-1-only keys (`modes`, `narrow`, `mgrp`, `ipo`, `att`, `dg_id_*`, `tag`, `tuner`, `ant`, `sdx`, `dnr`, `nb`, `clar_raw`, `rpt_freq_raw`, `tx_hz`, `tx_derived_by`) are not carried. Document notes: 5 MHz / EMG channels, weather channels and settings-like sections when the document has them. The derived keys `tx_hz` and `tx_derived_by` are never written (the FT-3185 rule tx_derivation derives them on export). Notes: each distinct text once, in the order of `note_order`. Counting and order as in cross_ft3185_to_ftx1. A split entry becomes split true, rpt SIMP, tx_freq_hz = the TX frequency and offset_hz 0. The FTX-1 weather channels give no note in this direction; the other sections give one note each `{section} not carried over (radio-specific)` when non-empty."
+    },
+    {
+      "key": "cross_template",
+      "rule": "template_requirement",
+      "params": {
+        "direction": "ftx1_to_ft3185",
+        "requires_template": true,
+        "template_is": "an FT-3185 image or radio document",
+        "supplies": [
+          "settings",
+          "pmg",
+          "vfo",
+          "special.wx",
+          "home (when the converted fragment has none)",
+          "other",
+          "unknown_hex"
+        ],
+        "replaced_by_conversion": [
+          "channels",
+          "pms"
+        ],
+        "template_slots_not_listed": "dropped",
+        "refusal": "converting to the FT-3185 needs an FT-3185 image or radio document as template (settings, PMG, VFO, weather names, HOME and the undecoded bytes come from it)",
+        "ft3185_to_ftx1": "the fragment is converted without a template; what an FTX-1 target starts from is not decided here"
+      },
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "An FTX-1 document does not carry what an FT-3185 image has to contain (settings, PMG, VFO, weather names, the HOME when the 2 m HOME does not qualify, the bytes no field decodes), so a conversion to the FT-3185 needs a template, an FT-3185 image or radio document, as the base [?: the design of the reference converter, with the requirement stated here as the project's own]. The converted `channels` and `pms` replace those of the template; template slots the fragment does not list are dropped (empty); the template supplies `supplies`. Without a template apply_cross raises TemplateRequired with the text `refusal`, before anything is converted; the conformance cases state this with `template` false and `refusal`. FT-3185 -> FTX-1 has no such requirement in this rule."
+    },
+    {
+      "key": "ft3185_undecoded_listing",
+      "rule": "undecoded_listing",
+      "params": {
+        "min_zero_run": 32,
+        "entry_records": [
+          "ft3185.channel_record",
+          "ft3185.mem_info",
+          "ft3185.name",
+          "ft3185_rt.document_record"
+        ],
+        "names": "the doc_name of the region, in every FT-3185 document (image:<vendor name>; RS copy ranges of an RT document: rs:<vendor name>)",
+        "padding_uniform": "none: the FT-3185 file has no padding behind the image"
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "unknown_hex of an FT-3185 document lists the bytes that no decoded field covers, by the rule rt_undecoded_listing (zero runs of at least min_zero_run bytes are zero pieces, a range that is zero all through is one piece). The unnamed bits of a channel record and of a flag byte are exported as the entry keys unknown_0, unknown_4, unknown_1_123, unknown_1_7 and info_unknown, not here. In an RT document the offsets are file offsets and the ranges are the three reserved ranges of the RadioSpecific set-mode copy and the thirteen of the embedded image."
+    },
+    {
+      "key": "ft3185_rt_image_set_mode",
+      "rule": "value_map",
+      "params": {
+        "names": {
+          "apo": "auto_power_off",
+          "ar_mod": "arts_beep",
+          "ar_int": "arts_interval",
+          "beep": "beep",
+          "dimmer": "lcd_dimmer",
+          "dtmf": "dtmf_auto",
+          "dtmf_selection": "dtmf_selection",
+          "dtmf_edit": "dtmf_edit",
+          "dt_dly": "dtmf_delay",
+          "dt_spd": "dtmf_speed",
+          "mcgain": "mic_gain",
+          "pag_cdr": "pager_rx_code",
+          "pag_cdt": "pager_tx_code",
+          "rpt_ars": "auto_repeater_shift",
+          "scn_rsm": "scan_resume",
+          "dw_rvt": "priority_revert",
+          "sql_exp": "squelch_expansion",
+          "ts_mut": "tone_search_mute",
+          "ts_spd": "tone_search_speed",
+          "tot": "time_out_timer",
+          "wx_alt": "wx_alert_enable",
+          "wx_vol": "wx_alert_volume",
+          "bclo": "busy_channel_lockout",
+          "memory_mode_list": "memory_mode_list",
+          "last_func_key": "last_func_key"
+        },
+        "order": [
+          "apo",
+          "ar_mod",
+          "ar_int",
+          "beep",
+          "dimmer",
+          "dtmf",
+          "dtmf_selection",
+          "dtmf_edit",
+          "dt_dly",
+          "dt_spd",
+          "mcgain",
+          "prg_keys",
+          "pag_cdr",
+          "pag_cdt",
+          "rpt_ars",
+          "scn_rsm",
+          "dw_rvt",
+          "sql_exp",
+          "ts_mut",
+          "ts_spd",
+          "tot",
+          "wx_alt",
+          "wx_vol",
+          "bclo",
+          "memory_mode_list",
+          "last_func_key",
+          "function_list"
+        ],
+        "mic_keys": {
+          "name": "mic_keys",
+          "items": [
+            "prg_p1",
+            "prg_p2",
+            "prg_p3",
+            "prg_p4"
+          ]
+        },
+        "booleans": [
+          "rpt_ars",
+          "dw_rvt",
+          "sql_exp",
+          "ts_mut",
+          "wx_alt",
+          "bclo"
+        ],
+        "texts": {
+          "keep": [
+            "OFF"
+          ],
+          "unit_spacing": {
+            "pattern": "^([0-9]+(?:\\.[0-9]+)?)(MS|SEC|MIN|H)$",
+            "units": {
+              "MS": "ms",
+              "SEC": "s",
+              "MIN": "min",
+              "H": "h"
+            }
+          },
+          "title_case": true,
+          "overrides": {
+            "ar_int": {
+              "30 SEC": "15 s",
+              "1 MIN": "25 s"
+            },
+            "wx_vol": {
+              "NOR.VOL": "Normal",
+              "MAX.VOL": "Max"
+            }
+          }
+        },
+        "function_list": "as settings.function_list (rule menu function list of menu_ft3185.json)"
+      },
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The set-mode block of the image embedded in an RT document, shown under vendor.rtsystems.image.set_mode in the vendor program's names and value texts (the radio sections hold the menu form in settings). Names: `names`; the four key assignments prg_p1..p4 form the list `mic_keys`; the items of `booleans` are true or false; the other items are the menu text of the value with the vendor spelling of `texts` (OFF stays, a number and unit get a space and a lower-case unit, everything else is written with a capital first letter and lower-case rest, `overrides` replace single values). A value the menu cannot show stays the raw number. The forms are known only for the values the dialog was seen with; the others follow the same rule and are a guess [?]."
     }
   ]
 }

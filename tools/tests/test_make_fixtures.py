@@ -12,7 +12,7 @@ import make_fixtures as mf  # noqa: E402
 import rt_fixtures  # noqa: E402
 
 REAL = pathlib.Path(__file__).resolve().parents[2]
-CASE_NAMES = ['empty', 'basic', 'categories', 'values', 'unknown_bits', 'comments']
+CASE_NAMES = ['empty', 'basic', 'categories', 'values', 'unknown_bits', 'comments', 'extra_bits', 'band_shifts', 'country_uk']
 
 
 @pytest.fixture(scope='module')
@@ -30,12 +30,12 @@ def test_manifest_shape(corpus):
     d, manifest = corpus
     on_disk = json.loads((d / 'MANIFEST.json').read_text(encoding='utf-8'))
     assert on_disk == manifest
-    assert list(manifest) == ['generator', 'spec_version', 'files']
+    assert list(manifest) == ['generator', 'files']
     assert manifest['generator'] == 'tools/make_fixtures.py'
-    version = json.loads((REAL / 'spec' / 'dictionary' / 'version.json').read_text(encoding='utf-8'))['spec_version']
-    assert manifest['spec_version'] == version
     assert list(manifest['files']) == sorted(manifest['files'])
-    assert len(manifest['files']) == 4 * (len(CASE_NAMES) + len(rt_fixtures.CASES))
+    fixture_files = [f for f in manifest['files'] if f.startswith('files/')]
+    assert len(fixture_files) == 4 * (len(CASE_NAMES) + len(rt_fixtures.CASES))
+    assert any(f.startswith('check/') for f in manifest['files']) and any(f.startswith('normalisation/') for f in manifest['files'])
     for rel, digest in manifest['files'].items():
         assert mf.sha256((d / rel).read_bytes()) == digest
 
@@ -202,9 +202,9 @@ def test_encoder_roundtrip(corpus, make):
     info = regions['ftx1_image.mem_ch_info']
     mi = img[info['offset']:info['offset'] + info['size']]
     used = bitmap_slots(mi[4:145])
-    assert used == sorted(case.slots)
-    assert bitmap_slots(mi[145:286]) == sorted(s for s, v in case.slots.items() if v['scan_skip'])
-    assert bitmap_slots(mi[286:427]) == sorted(s for s, v in case.slots.items() if v['mgrp'])
+    assert used == sorted(list(case.slots) + case.extra_bits.get('used', []))
+    assert bitmap_slots(mi[145:286]) == sorted([s for s, v in case.slots.items() if v['scan_skip']] + case.extra_bits.get('scan_skip', []))
+    assert bitmap_slots(mi[286:427]) == sorted([s for s, v in case.slots.items() if v['mgrp']] + case.extra_bits.get('mgrp', []))
     assert struct.unpack('>HH', mi[:4]) == (case.memory_info['vfo_l_ch_no'], case.memory_info['vfo_r_ch_no'])
     for slot, s in case.slots.items():
         doc, residual = decode_record(fields, enums, 'ftx1.channel_record', rec_at(slot))
@@ -249,7 +249,7 @@ def test_info_files(corpus):
     d, _ = corpus
     info = json.loads((d / 'files' / 'synthetic_ftx1_adms_basic.info.json').read_text(encoding='utf-8'))
     assert list(info) == ['format', 'radio', 'layout', 'model_code', 'file_size', 'image_offset', 'image_length',
-                          'slots_used', 'home_count', 'comments_non_empty', 'spec_version']
+                          'slots_used', 'home_count', 'comments_non_empty']
     assert info['slots_used'] == {'normal': 3, 'pms': 2, 'five_mhz': 0, 'emg': 1, 'wx': 10}
     assert info['home_count'] == 5
 

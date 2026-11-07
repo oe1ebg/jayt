@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/normalisation.schema.json",
-  "spec_version": "0.4.0",
+  "spec_version": "0.5.0",
   "countries": [
     {
       "key": "rt_country_1",
@@ -210,6 +210,7 @@
       "key": "rt_country_6",
       "number": 6,
       "name": "extra table",
+      "label": "X6",
       "ars": [
         {
           "low_hz": 431000000,
@@ -231,13 +232,20 @@
       "rule": "country",
       "params": {
         "fallback": 1,
-        "assumed": 4
+        "recorded_in": "vendor.rtsystems.conversion.radio_country",
+        "named_by": "user",
+        "override": "user",
+        "missing": {
+          "code": "missing-country",
+          "severity": "warning",
+          "import": "refused until the user names the country"
+        }
       },
-      "evidence": "?",
+      "evidence": "E",
       "source": [
         "vendor-program"
       ],
-      "doc": "RadioCountry is a setting of the vendor program and is not stored in a document. A number outside the tables of `countries` uses the table of `fallback`. The conformance corpus and an import without a vendor section assume the country in `assumed` (EU)."
+      "doc": "RadioCountry is a setting of the vendor program that selects one of the tables of `countries`; a document does not store it. No country is assumed: the user names it (a number 1 to 6, or the table's `label`) when an RT file is converted to a radio document, and the document records the number in `recorded_in`. Import uses the recorded number unless the user names another one. A document that has a `vendor.rtsystems` section but no recorded country is incomplete: `check` reports the warning `missing-country` and an import must be refused until the user names the country. Different files may carry different countries; the number says which ARS table the conversion used. A number outside the tables uses the table of `fallback`."
     },
     {
       "key": "rt_band_shifts",
@@ -648,7 +656,132 @@
       "source": [
         "vendor-program"
       ],
-      "doc": "unknown_hex lists the bytes of a file that no decoded field covers. A record of `entry_records` is decoded as a whole (its unnamed bits are the `unknown_hex` of its entry); every other record contributes the bytes of its fields of kind unknown or zero. A listed run is split at zero runs of at least `min_zero_run` bytes; a run that is zero all through is one zero piece."
+      "doc": "unknown_hex lists the bytes of a file that no decoded field covers. A record of `entry_records` is decoded as a whole (its unnamed bits are the `unknown_hex` of its entry); every other record contributes the bytes of its fields of kind unknown or zero. A listed run is split at zero runs of at least `min_zero_run` bytes; a run that is zero all through is one zero piece. The same listing applies to every format whose document has `unknown_hex`, the ADMS-19 file included (its undecoded blocks)."
+    },
+    {
+      "key": "tx_derivation",
+      "rule": "tx_derivation",
+      "params": {
+        "applies_to": [
+          "channels",
+          "pms",
+          "special.five_mhz",
+          "special.emg",
+          "home"
+        ],
+        "excluded": [
+          "special.wx",
+          "band_stack",
+          "vfo",
+          "qmb",
+          "pmg",
+          "vendor"
+        ],
+        "needs": "freq_hz",
+        "steps": [
+          {
+            "key": "split",
+            "when": "split is true",
+            "tx": "tx_freq_hz (0 when the entry has none)",
+            "derived_by": "split"
+          },
+          {
+            "key": "simplex",
+            "when": "rpt is SIMP",
+            "tx": "freq_hz",
+            "derived_by": "simplex"
+          },
+          {
+            "key": "band_shift",
+            "when": "rpt is - or +",
+            "tx": "freq_hz minus (rpt -) or plus (rpt +) the shift of the band that contains freq_hz",
+            "derived_by": "band-shift, or band-shift:factory when the shifts are the factory shifts"
+          },
+          {
+            "key": "ars",
+            "when": "every other rpt value (ARS)",
+            "tx": "freq_hz minus (direction minus) or plus (direction plus) the ARS offset of the country table at freq_hz; freq_hz when the table has no range for it",
+            "derived_by": "ars:<label of the country table>, or ambiguous when the table has no range for freq_hz"
+          }
+        ],
+        "shift_sources": {
+          "rtsystems": {
+            "from": "vendor.rtsystems.conversion.rpt_shifts_hz",
+            "clamped": false,
+            "factory_fallback": false
+          },
+          "adms19": {
+            "from": "the four RPT SHIFT items of rt_band_shifts, read from the radio image of the file",
+            "clamped": false,
+            "factory_fallback": true,
+            "factory_when": "all four stored shifts are 0 (the ADMS-19 file does not carry the menu block)"
+          }
+        },
+        "country_sources": {
+          "rtsystems": "vendor.rtsystems.conversion.radio_country",
+          "without_record": 4,
+          "adms19": {
+            "named_by": "the user on export (US, JP, UK, EU, AU or a number 1 to 6)",
+            "recorded": false,
+            "default_number": "without_record"
+          }
+        },
+        "keys": {
+          "hz": "tx_hz",
+          "by": "tx_derived_by"
+        },
+        "placement": "directly after tx_freq_hz when the entry has that key, else last in the entry"
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "tx_hz (Hz, integer) and tx_derived_by are informational keys of an entry of the lists in `applies_to`; they are derived on export, never stored in a file, and ignored on import. Neither key is written when freq_hz is absent or 0. Otherwise the first matching step decides: (1) split: tx_hz is the entry's tx_freq_hz (0 if absent), tx_derived_by `split`; (2) rpt `SIMP`: tx_hz = freq_hz, `simplex`; (3) rpt `-` or `+`: the shift is the stored shift of the first band of rt_band_shifts whose range (both edges inclusive) contains freq_hz, else 0, and a shift equal to `none_marker_hz` of rt_band_shifts counts as 0; tx_hz = freq_hz - shift for `-`, freq_hz + shift for `+`; tx_derived_by `band-shift`; (4) every other rpt value is treated as ARS: the offset and direction come from the country table at freq_hz (both table edges inclusive); with no range the offset is 0, tx_hz = freq_hz and tx_derived_by `ambiguous`; otherwise tx_hz = freq_hz - offset for direction minus and freq_hz + offset for plus, tx_derived_by `ars:` followed by the table's `label` (its `name` when it has no label). Shifts: an RT document uses the shifts it records (`shift_sources`, as stored, no clamp, tag `band-shift` even when all four are 0). A document of a file without such a record (ADMS-19) reads the four stored RPT SHIFT items of its radio image; when all four are 0 (the file does not carry the menu block) the factory shifts of rt_band_shifts are used and the tag is `band-shift:factory`. Country: the recorded country of an RT document. For an ADMS-19 document the user may name a country on export (`country_sources.adms19`, the same values as for an RT conversion); it is not recorded in the document, the tag `ars:<label>` says which table was used. Without a named country the table of `without_record` (EU) is used (evidence [?]: a default, not a vendor fact)."
+    },
+    {
+      "key": "rt_filter_limits",
+      "rule": "nearest_value",
+      "params": {
+        "target": "rtsystems",
+        "applies": "when an RT file is built from a document that has no vendor.rtsystems section",
+        "lists": [
+          "channels",
+          "pms",
+          "special.five_mhz",
+          "special.emg",
+          "home"
+        ],
+        "values": [
+          {
+            "group": "modes.*",
+            "key": "cont_hz",
+            "unit": "Hz",
+            "min": 50,
+            "max": 3200,
+            "zero_stays": true
+          },
+          {
+            "group": "modes.*",
+            "key": "notch_hz",
+            "unit": "Hz",
+            "min": 10,
+            "max": 3200,
+            "zero_stays": true
+          }
+        ],
+        "note": "{group} {key} {old} {unit} is outside the list of {program}, written as {new} {unit} ({count} {entries})",
+        "note_entries": [
+          "entry",
+          "entries"
+        ],
+        "note_order": "one note per distinct (group, key, old, new), sorted by those four",
+        "program": "RT"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The RT program lists contour positions from 50 Hz to 3200 Hz and notch positions from 10 Hz to 3200 Hz, and its table lookup fails (its export of the file is empty) on any other non-zero value; the radio and ADMS-19 accept 10 Hz to 3200 Hz for both. When an RT file is built from a document without an RT vendor part, every non-zero value of the keys in `values` (found under `modes.<group>` of each entry of `lists`) that is below `min` becomes `min` and one above `max` becomes `max`; 0 stays (the program shows an empty cell). Each distinct change gives one note, in the order of `note_order`, from the template `note` (`{group}` is the mode group name, `{program}` is `program`, `{entries}` is `note_entries[0]` for a count of 1 and `note_entries[1]` otherwise)."
     }
   ]
 }

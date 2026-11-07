@@ -76,6 +76,7 @@ class Model:
         self.enums_doc = load('enums.json')
         self.version = load('version.json')
         self.norm = load('normalisation.json') if (SPEC / 'dictionary' / 'normalisation.json').is_file() else None
+        self.check = load('check.json') if (SPEC / 'dictionary' / 'check.json').is_file() else None
         d = self.fields_doc
         self.spec_version = d['spec_version']
         self.formats = d['formats']
@@ -470,6 +471,8 @@ class Site:
         s.append('<h4>Reference</h4><a href="%senums.html"%s>Enums</a>' % (prefix, ' class="cur"' if path == 'enums.html' else ''))
         if self.m.norm:
             s.append('<a href="%snormalisation.html"%s>Conversion rules</a>' % (prefix, ' class="cur"' if path == 'normalisation.html' else ''))
+        if self.m.check:
+            s.append('<a href="%scheck.html"%s>Check codes</a>' % (prefix, ' class="cur"' if path == 'check.html' else ''))
         s.append('</nav>')
         return ''.join(s)
 
@@ -537,14 +540,16 @@ class Site:
     def normalisation_page(self):
         nd = self.m.norm
         nav = ['<nav class="nav"><h4>Conversion rules</h4><a href="#countries">ARS country tables</a>']
-        body = ['<h1>Conversion rules</h1><p class="lead">Rules that turn an RT Systems document channel into a radio channel and back '
+        body = ['<h1>Conversion rules</h1><p class="lead">Rules that turn an RT Systems document channel into a radio channel and back, derive the '
+                'informational transmit frequency and give the nearest value a program accepts '
                 '(spec/dictionary/normalisation.json). The data of each rule is in its parameters; the code implements the rules from them.</p>',
                 '<h2 id="countries">ARS country tables</h2><p class="muted">The automatic repeater shift by receive frequency; both edges inclusive.</p>']
         for c in nd['countries']:
             rows = ''.join('<tr><td class="num">%s</td><td class="num">%s</td><td class="num">%s</td><td>%s</td></tr>'
                            % (format(e['low_hz'], ','), format(e['high_hz'], ','), format(e['offset_hz'], ','), esc(e['direction'])) for e in c['ars'])
             body.append('<section id="%s"><h3>%d &ndash; %s %s</h3><p>%s</p><div class="tw"><table><thead><tr><th>From Hz</th><th>To Hz</th><th>Offset Hz</th><th>Direction</th></tr></thead><tbody>%s</tbody></table></div></section>'
-                        % (esc(c['key']), c['number'], esc(c['name']), evidence_badge(c), esc(c.get('doc', '')), rows))
+                        % (esc(c['key']), c['number'], esc(c['name']) + (' <small>(label %s)</small>' % esc(c['label']) if c.get('label') else ''),
+                           evidence_badge(c), esc(c.get('doc', '')), rows))
         body.append('<h2 id="rules">Rules</h2>')
         for r in nd['rules']:
             nav.append('<a href="#rule-%s">%s</a>' % (esc(r['key']), esc(r['key'])))
@@ -553,6 +558,52 @@ class Site:
                            esc(json.dumps(r['params'], indent=2, ensure_ascii=False))))
         nav.append('</nav>')
         self.write('normalisation.html', self.page('normalisation.html', 'Conversion rules', ''.join(body), nav=''.join(nav)))
+
+    # -- check
+    def use_link(self, u):
+        """A `uses` entry of a check rule as a link to the page that documents the object (plain code when it is a pattern)."""
+        m, label = self.m, '%s %s' % (u['kind'], u['key'])
+        try:
+            if u['key'] == '*':
+                return '<code>%s: every %s the rule names</code>' % (esc(u['file']), esc(u['kind']))
+            if u['file'] == 'normalisation.json':
+                return '<a href="normalisation.html#rule-%s">normalisation rule %s</a>' % (esc(u['key']), esc(u['key']))
+            if u['kind'] == 'format':
+                return '<a href="formats/%s.html">format %s</a>' % (esc(u['key']), esc(u['key']))
+            if u['kind'] in ('region', 'record', 'field'):
+                return '<a href="%s#%s-%s">%s</a>' % (esc(m.page_of(u['kind'], u['key'])), u['kind'], esc(u['key']), esc(label))
+            if u['kind'] == 'enum':
+                return '<a href="enums.html#enum-%s">enum %s</a>' % (esc(u['key']), esc(u['key']))
+        except KeyError:
+            pass
+        return '<code>%s</code>' % esc(label)
+
+    def check_page(self):
+        cj = self.m.check
+        nav = ['<nav class="nav"><h4>Check codes</h4><a href="#conventions">Conventions</a><a href="#codes">Codes</a><a href="#rules">Rules</a>']
+        body = ['<h1>Check codes</h1><p class="lead">What strict check mode (<code>jayt check</code>, SPEC R10) reports, from '
+                'spec/dictionary/check.json. A finding has a code, a severity, an offset, a region and a message; each rule below says which spec '
+                'data it reads, so an implementation takes the rules from the spec. The conformance mutants in <code>conformance/check/</code> '
+                'carry the expected findings.</p>']
+        body.append('<h2 id="conventions">Conventions</h2><table class="kv">%s</table>'
+                    % ''.join('<tr><th>%s</th><td>%s</td></tr>' % (esc(k), esc(v)) for k, v in cj['conventions'].items()))
+        body.append('<h2 id="codes">Codes</h2><div class="tw"><table><thead><tr><th>Code</th><th>Severity</th><th>Meaning</th><th>Evidence</th></tr></thead><tbody>')
+        for c in cj['codes']:
+            body.append('<tr id="code-%s"><td><code>%s</code></td><td>%s</td><td>%s<br><small class="muted">%s</small></td><td>%s</td></tr>'
+                        % (esc(c['key']), esc(c['key']), esc(' / '.join(c['severities'])), esc(c['summary']), esc(c['doc']), evidence_badge(c)))
+        body.append('</tbody></table></div><h2 id="rules">Rules</h2>')
+        for r in cj['rules']:
+            nav.append('<a class="sub" href="#rule-%s">%s</a>' % (esc(r['key']), esc(r['key'])))
+            uses = ', '.join(self.use_link(u) for u in r['uses']) or '<span class="muted">none</span>'
+            params = '<pre>%s</pre>' % esc(json.dumps(r['params'], indent=2, ensure_ascii=False)) if r.get('params') else ''
+            body.append('<section id="rule-%s"><h3>%s <small><a href="#code-%s">%s</a> &middot; %s%s</small></h3><p>%s %s</p>'
+                        '<table class="kv"><tr><th>formats</th><td>%s</td><th>input</th><td>%s</td></tr>'
+                        '<tr><th>offset</th><td colspan="3">%s</td></tr><tr><th>uses</th><td colspan="3">%s</td></tr></table>%s</section>'
+                        % (esc(r['key']), esc(r['key']), esc(r['code']), esc(r['code']), esc(r['severity']),
+                           ' &middot; ends the check' if r['fatal'] else '', evidence_badge(r), esc(r['doc']),
+                           esc(', '.join(r['formats'])), esc(r['input']), esc(r['offset']), uses, params))
+        nav.append('</nav>')
+        self.write('check.html', self.page('check.html', 'Check codes', ''.join(body), nav=''.join(nav)))
 
     # -- formats
     def layout_regions(self, fkey, layout):
@@ -984,6 +1035,8 @@ class Site:
         self.enums_page()
         if self.m.norm:
             self.normalisation_page()
+        if self.m.check:
+            self.check_page()
         for f in self.m.formats:
             self.format_page(f)
         for slug in sorted(self.m.menus):

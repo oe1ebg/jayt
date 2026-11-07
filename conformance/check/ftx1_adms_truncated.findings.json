@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_adms_truncated",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "the file ends 100 bytes before the end of the radio image",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "adms_declared_length",
+      "offset": 129452,
+      "region": "ftx1_adms.image",
+      "message": "the byte array declares 129011 bytes, the file holds 128911"
+    }
+  ]
+}

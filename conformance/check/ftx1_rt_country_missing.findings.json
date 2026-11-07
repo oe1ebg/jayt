@@ -1,0 +1,18 @@
+{
+  "case": "ftx1_rt_country_missing",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "document",
+  "mutation": "the radio document of the file with vendor.rtsystems.conversion.radio_country removed",
+  "findings": [
+    {
+      "code": "missing-country",
+      "severity": "warning",
+      "rule": "rt_country_recorded",
+      "offset": null,
+      "region": "ftx1_rt",
+      "message": "the document does not record the RadioCountry used for the conversion; name it before importing",
+      "path": "$.vendor.rtsystems.conversion.radio_country"
+    }
+  ]
+}

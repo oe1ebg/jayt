@@ -71,6 +71,8 @@ MIN_ZERO_RUN = _UL['min_zero_run']
 # keys of the document that are not values of an entry (structure of radio.schema.json)
 RESIDUAL_KEYS = ('unknown_hex', 'record_hex', 'df_unknown_hex', 'df_hex')
 DERIVED_KEYS = ('tx_hz', 'tx_derived_by')
+# RadioCountry the fixtures were converted with: made up, since the file does not store it (rule rt_country)
+FIXTURE_COUNTRY = 4
 ENTRY_HEAD = ('slot', 'number', 'used', 'scan_skip', 'mgrp', 'category', 'band', 'index', 'level')
 DEGREE = {0xDF: '°'}
 INTS = {'u8': ('B', 1), 's8': ('b', 1), 'u16le': ('<H', 2), 'u32le': ('<I', 4), 'u16be': ('>H', 2), 's16be': ('>h', 2),
@@ -490,7 +492,7 @@ def detect_layout(data):
 class Ctx:
     """Conversion parameters: the program's RadioCountry (not stored in the file) and the stored band shifts."""
 
-    def __init__(self, shifts, country=cv.DEFAULT_COUNTRY):
+    def __init__(self, shifts, country=FIXTURE_COUNTRY):
         self.shifts, self.country = tuple(shifts), country
 
     @property
@@ -615,7 +617,7 @@ def utf16_text(b):
 class Reader:
     """Everything that is read from the bytes of one RT file (fixture) in the shape of the radio document."""
 
-    def __init__(self, spec, menu, data, country=cv.DEFAULT_COUNTRY):
+    def __init__(self, spec, menu, data, country=FIXTURE_COUNTRY):
         self.spec, self.menu, self.data = spec, menu, bytes(data)
         self.layout = detect_layout(self.data)
         self.g = Geo(spec, self.layout)
@@ -923,7 +925,17 @@ class Reader:
             v['rebuild'] = {'header_b64': base64.b64encode(bytes(data[:HDR_SIZE])).decode('ascii'),
                             'note': 'raw StdHeader; reused verbatim by the builder while the header fields above are unchanged'}
         out['vendor'] = {'rtsystems': v}
+        self.add_tx(out)
         return out
+
+    def add_tx(self, out):
+        """tx_hz / tx_derived_by on the entries of the lists of rule tx_derivation (the document's recorded shifts and country)."""
+        for path in cv.TX_LISTS:
+            parent = out
+            *head, last = path.split('.')
+            for h in head:
+                parent = parent[h]
+            parent[last] = [cv.add_tx(e, self.ctx.shifts, self.ctx.country) for e in parent[last]]
 
     def header(self):
         d = decode_doc(self.spec, 'ftx1_rt.header', self.data[0:HDR_SIZE])
@@ -1031,32 +1043,8 @@ class Reader:
     # ---- undecoded bytes
     @staticmethod
     def segment(buf, start, end, min_zero=MIN_ZERO_RUN):
-        """Split buf[start:end] into (offset, length, is_zero): zero runs of at least min_zero bytes are zero pieces; a
-        range that is zero all through is one zero piece."""
-        if end <= start:
-            return []
-        if not any(buf[start:end]):
-            return [(start, end - start, True)]
-        runs, i = [], start
-        while i < end:
-            if buf[i] == 0:
-                j = i
-                while j < end and buf[j] == 0:
-                    j += 1
-                if j - i >= min_zero:
-                    runs.append((i, j))
-                i = j
-            else:
-                i += 1
-        out, pos = [], start
-        for a, b in runs:
-            if a > pos:
-                out.append((pos, a - pos, False))
-            out.append((a, b - a, True))
-            pos = b
-        if pos < end:
-            out.append((pos, end - pos, False))
-        return out
+        """Split buf[start:end] into (offset, length, is_zero): zero runs of at least min_zero bytes are zero pieces."""
+        return mf.segment(buf, start, end, min_zero)
 
     def block_raw(self, rk, base):
         """Absolute (start, end) runs of the bytes of a block record that no decoded field covers."""
@@ -1187,6 +1175,7 @@ class RtCase:
         self.qmb_rs, self.vfo_rs = {}, {}
         self.extra_bits = {}               # 'scan_skip' / 'mgrp' -> extra slot numbers to set in the bitmaps
         self.no_home = False
+        self.country = FIXTURE_COUNTRY     # RadioCountry named when the file is converted to the document
 
     # ---- RT side
     def ch(self, slot, name, rx, mode='FM', tx=None, df=None, clar=0, df_res=None, **rt):
@@ -1472,6 +1461,19 @@ def case_padded_old():
     """An old-layout document that the new program re-saved: 559,460 bytes, the marker still at the old position."""
     c = base_case('padded_old', 'old', tail=TOTAL['new'] - TOTAL['old'])
     fill_basic(c)
+    return c
+
+
+def case_country_us():
+    """The same kind of document converted with another RadioCountry (US): ARS tables differ, so the directions do."""
+    c = base_case('country_us', 'new')
+    c.country = 1
+    c.ch(0, 'ARS US', 145300000, tx=144700000, direction='ARS', offset=600000)
+    c.ch(1, 'ARS EU ONLY', 145700000, tx=145100000, direction='ARS', offset=600000)
+    c.rpt(2, 'RPT PLUS', 146000000, 600000, minus=False)
+    c.rpt(3, 'RPT MINUS', 146800000, 600000, minus=True)
+    c.rpt(4, 'UK ONLY', 433100000, 1600000, minus=False)
+    c.ch(5, 'SIMPLEX', 145500000)
     return c
 
 
@@ -1792,7 +1794,7 @@ def case_unknown_bits():
 
 
 CASES = [case_empty, case_basic_old, case_basic_new, case_padded_old, case_categories, case_values, case_settings,
-         case_image_blocks, case_unknown_bits]
+         case_image_blocks, case_unknown_bits, case_country_us]
 
 
 # ================================================================================================ corpus output
@@ -1805,12 +1807,12 @@ def check_case_text(c):
         CHECK_TEXT('%s image slot %d name' % (c.name, slot), s['rec']['name'])
 
 
-def build_case(c, version):
+def build_case(c):
     """-> (file bytes, plain document, lossless document, info)."""
     check_case_text(c)
     spec, menu = env(c.layout)
     data = build(c, spec, menu)
-    rd = Reader(spec, menu, data)
+    rd = Reader(spec, menu, data, c.country)
     plain = rd.export(lossless=False)
     lossless = rd.export(lossless=True)
     g = rd.g
@@ -1820,6 +1822,5 @@ def build_case(c, version):
             'image_offset': g.o_img, 'image_length': IMAGE_SIZE[c.layout], 'tail_length': len(data) - g.o_tail,
             'slots_used': {k: sum(1 for s in used if g.category(s)[0] == k) for k in CATS[:4]},
             'vfo_used': sum(1 for i in range(VFO_COUNT) if data[g.r['vfo']['offset'] + i * DR_SIZE] & 1),
-            'home_count': 5, 'image_slots_used': {k: len([1 for s in c.image_ch if g.category(s)[0] == k]) for k in CATS},
-            'spec_version': version}
+            'home_count': 5, 'image_slots_used': {k: len([1 for s in c.image_ch if g.category(s)[0] == k]) for k in CATS}}
     return data, plain, lossless, info

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://jayt.invalid/spec/schema/normalisation.schema.json",
   "title": "spec/dictionary/normalisation.json: conversion rules between a vendor document and the radio",
-  "description": "Facts the conversion between an RT Systems document channel and a radio channel needs (SPEC R6): the ARS country tables, the band shifts and their clamp, the direction rules, the mode and tone maps, name truncation, the 5 MHz USB adjustment and the bits and bytes that cross unnamed. Each rule states its data in `params` and its meaning in `doc`; code implements the rules from the data. Not yet covered (next slice): the derived transmit frequency tx_hz and the nearest value for values a program cannot represent.",
+  "description": "Facts the conversion between an RT Systems document channel and a radio channel needs (SPEC R6): the ARS country tables, the country rule (named by the user, recorded in the document), the band shifts and their clamp, the direction rules, the mode and tone maps, name truncation, the 5 MHz USB adjustment and the bits and bytes that cross unnamed; the derivation of the informational transmit frequency tx_hz; and the nearest value a program accepts for a value it cannot represent. Each rule states its data in `params` and its meaning in `doc`; code implements the rules from the data. Not yet covered: the cross-radio (FTX-1 <-> FT-3185) nearest-value rules.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -58,6 +58,10 @@
         },
         "name": {
           "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Short text used in the tx_derived_by tag `ars:<label>`; the name when absent."
         },
         "ars": {
           "type": "array",
@@ -129,7 +133,9 @@
             "vendor_keys",
             "header_constants",
             "layout_detection",
-            "undecoded_listing"
+            "undecoded_listing",
+            "tx_derivation",
+            "nearest_value"
           ]
         },
         "params": {

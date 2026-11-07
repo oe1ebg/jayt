@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_rt_tail_nonzero",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "four non-zero bytes follow the end of the layout",
+  "findings": [
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "zero_range_nonzero",
+      "offset": 559460,
+      "region": "ftx1_rt.tail_new",
+      "message": "non-zero byte 0x01 in a range that is zero in every file seen"
+    }
+  ]
+}

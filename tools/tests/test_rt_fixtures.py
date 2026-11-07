@@ -20,7 +20,7 @@ def built():
     out = {}
     for make in rf.CASES:
         c = make()
-        out[c.name] = (c,) + rf.build_case(c, 'test')
+        out[c.name] = (c,) + rf.build_case(c)
     return out
 
 
@@ -145,8 +145,8 @@ def test_plain_equals_lossless_minus_rebuild(built, name):
 
 
 def test_deterministic():
-    a = rf.build_case(rf.case_basic_new(), 'x')
-    b = rf.build_case(rf.case_basic_new(), 'x')
+    a = rf.build_case(rf.case_basic_new())
+    b = rf.build_case(rf.case_basic_new())
     assert a[0] == b[0] and a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
 
 
@@ -254,14 +254,15 @@ def test_generator_rejects_bad_input():
     bad = rf.base_case('bad', 'new')
     bad.ch(0, 'N0CALL', 7000000)
     with pytest.raises(mf.GeneratorError):
-        rf.build_case(bad, 'x')
+        rf.build_case(bad)
 
 
 def test_conversion_data_comes_from_the_spec():
     nd = json.loads((REAL / 'spec' / 'dictionary' / 'normalisation.json').read_text(encoding='utf-8'))
     eu = next(c for c in nd['countries'] if c['name'] == 'EU')
     assert cv.ARS_TABLES[eu['number']][0] == (145600000, 145799999, 600000, 'minus')
-    assert cv.DEFAULT_COUNTRY == 4 and cv.COUNTRY_FALLBACK == 1
+    assert cv.COUNTRY_FALLBACK == 1 and cv.TX_COUNTRY_WITHOUT_RECORD == 4 and rf.FIXTURE_COUNTRY == 4
+    assert cv.COUNTRY_LABEL[4] == 'EU' and cv.COUNTRY_LABEL[6] == 'X6'
     assert cv.FACTORY_SHIFTS == (100000, 500000, 600000, 5000000)
     assert (cv.SIMPLEX, cv.MINUS, cv.PLUS, cv.SPLIT, cv.ARS) == (0, 1, 2, 5, 6)
     # country outside the tables uses the fallback table

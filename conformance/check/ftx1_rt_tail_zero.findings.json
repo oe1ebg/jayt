@@ -1,0 +1,8 @@
+{
+  "case": "ftx1_rt_tail_zero",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "one hundred zero bytes follow the end of the layout: a valid file (the tail is a zero region)",
+  "findings": []
+}

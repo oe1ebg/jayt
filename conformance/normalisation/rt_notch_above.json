@@ -1,0 +1,42 @@
+{
+  "rule": "rt_filter_limits",
+  "target": "rtsystems",
+  "description": "A notch position above the RT list becomes the highest RT position; the lowest RT notch position is 10 Hz and stays.",
+  "document": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "DATA": {
+            "cont_hz": 1500,
+            "notch_hz": 4000
+          },
+          "RTTY": {
+            "cont_hz": 1500,
+            "notch_hz": 10
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "DATA": {
+            "cont_hz": 1500,
+            "notch_hz": 3200
+          },
+          "RTTY": {
+            "cont_hz": 1500,
+            "notch_hz": 10
+          }
+        }
+      }
+    ]
+  },
+  "notes": [
+    "DATA notch_hz 4000 Hz is outside the list of RT, written as 3200 Hz (1 entry)"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_adms_bitmap_mag_unused",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "the MAG-ALL bitmap has the bit of slot 50, which is not used",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "warning",
+      "rule": "bitmap_mag_unused",
+      "offset": 9428,
+      "region": "ftx1_image.mem_ch_info",
+      "message": "bit of unused slot 50 is set in the mag_all bitmap"
+    }
+  ]
+}

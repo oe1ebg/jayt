@@ -5212,11 +5212,11 @@
         "tx_hz": {
           "type": "integer",
           "minimum": 0,
-          "description": "Hz. Informational TX frequency derived from the repeater direction, split and band shifts; not stored in the image. fields: none (derived) Optional until the derivation rules are in normalisation.json."
+          "description": "Hz. Informational transmit frequency derived on export (rule tx_derivation of normalisation.json): present on entries of channels, pms, special.five_mhz, special.emg and home whose freq_hz is not 0; ignored on import. fields: none (derived)"
         },
         "tx_derived_by": {
           "type": "string",
-          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<country>. Informational; not stored. fields: none (derived)"
+          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<label of the country table> (rule tx_derivation). Informational; not stored. fields: none (derived)"
         },
         "mode": {
           "description": "Operating mode name (image code, not CAT code); integer when the raw code is not in the table. fields: ftx1.channel_record.mode",
@@ -6091,11 +6091,11 @@
         "tx_hz": {
           "type": "integer",
           "minimum": 0,
-          "description": "Hz. Informational TX frequency derived from the repeater direction, split and band shifts; not stored in the image. fields: none (derived) Optional until the derivation rules are in normalisation.json."
+          "description": "Hz. Informational transmit frequency derived on export (rule tx_derivation of normalisation.json): present on entries of channels, pms, special.five_mhz, special.emg and home whose freq_hz is not 0; ignored on import. fields: none (derived)"
         },
         "tx_derived_by": {
           "type": "string",
-          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<country>. Informational; not stored. fields: none (derived)"
+          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<label of the country table> (rule tx_derivation). Informational; not stored. fields: none (derived)"
         },
         "mode": {
           "description": "Operating mode name (image code, not CAT code); integer when the raw code is not in the table. fields: ftx1.channel_record.mode",
@@ -7306,6 +7306,43 @@
                   }
                 }
               }
+            },
+            "extra_bits": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Bits of the used, scan-skip and mgrp bitmaps that no listed entry carries: scan-skip and mgrp bits of slots that are not listed (unused slots) and any bit at the padding positions 1125 to 1127 (used, scan_skip, mgrp). A used bit of a listed slot is the entry's, so `used` lists padding positions only. Absent when there are none. fields: ftx1.mem_ch_info",
+              "properties": {
+                "used": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order (bit g of the bitmap = slot g, 1125 to 1127 are the padding bits)."
+                },
+                "scan_skip": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order (bit g of the bitmap = slot g, 1125 to 1127 are the padding bits)."
+                },
+                "mgrp": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order (bit g of the bitmap = slot g, 1125 to 1127 are the padding bits)."
+                }
+              }
             }
           }
         },
@@ -7451,11 +7488,11 @@
         "tx_hz": {
           "type": "integer",
           "minimum": 0,
-          "description": "Hz. Informational TX frequency derived from the repeater direction, split and band shifts; not stored in the image. fields: none (derived) Optional until the derivation rules are in normalisation.json."
+          "description": "Hz. Informational transmit frequency derived on export (rule tx_derivation of normalisation.json): present on entries of channels, pms, special.five_mhz, special.emg and home whose freq_hz is not 0; ignored on import. fields: none (derived)"
         },
         "tx_derived_by": {
           "type": "string",
-          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<country>. Informational; not stored. fields: none (derived)"
+          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<label of the country table> (rule tx_derivation). Informational; not stored. fields: none (derived)"
         },
         "mode": {
           "description": "Operating mode name (image code, not CAT code); integer when the raw code is not in the table. fields: ftx1.channel_record.mode",
@@ -8309,11 +8346,11 @@
         "tx_hz": {
           "type": "integer",
           "minimum": 0,
-          "description": "Hz. Informational TX frequency derived from the repeater direction, split and band shifts; not stored in the image. fields: none (derived) Optional until the derivation rules are in normalisation.json."
+          "description": "Hz. Informational transmit frequency derived on export (rule tx_derivation of normalisation.json): present on entries of channels, pms, special.five_mhz, special.emg and home whose freq_hz is not 0; ignored on import. fields: none (derived)"
         },
         "tx_derived_by": {
           "type": "string",
-          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<country>. Informational; not stored. fields: none (derived)"
+          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<label of the country table> (rule tx_derivation). Informational; not stored. fields: none (derived)"
         },
         "mode": {
           "description": "Operating mode name (image code, not CAT code); integer when the raw code is not in the table. fields: ftx1.channel_record.mode",
@@ -10876,9 +10913,8 @@
         "conversion": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Parameters of the conversion between the document records and the radio sections.",
+          "description": "Parameters of the conversion between the document records and the radio sections. fields: none (rule rt_country, rt_band_shifts of normalisation.json)",
           "required": [
-            "radio_country",
             "rpt_shifts_hz"
           ],
           "properties": {
@@ -10886,7 +10922,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 6,
-              "description": "The program's RadioCountry setting (1 US, 2 JP, 3 UK, 4 EU, 5 AU, 6 other) that picked the ARS table. It is not stored in the file; the fixtures assume 4."
+              "description": "The program's RadioCountry setting (1 US, 2 JP, 3 UK, 4 EU, 5 AU, 6 other) that picked the ARS table when the file was converted to this document. The file does not store it; the user names it (rule rt_country in normalisation.json). Import uses it unless the user names another one; a document without it gets the check warning missing-country. The conformance documents record a made-up value."
             },
             "rpt_shifts_hz": {
               "type": "array",
@@ -11038,28 +11074,37 @@
                 "extra_bits": {
                   "type": "object",
                   "additionalProperties": false,
-                  "description": "Bits set for slots that no listed entry owns (beyond slot 1124, or for unused slots). fields: ftx1.mem_ch_info",
+                  "description": "Bits of the used, scan-skip and mgrp bitmaps that no listed entry carries: scan-skip and mgrp bits of slots that are not listed (unused slots) and any bit at the padding positions 1125 to 1127 (used, scan_skip, mgrp). A used bit of a listed slot is the entry's, so `used` lists padding positions only. Absent when there are none. fields: ftx1.mem_ch_info",
                   "properties": {
                     "used": {
                       "type": "array",
                       "items": {
                         "type": "integer",
-                        "minimum": 0
-                      }
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order (bit g of the bitmap = slot g, 1125 to 1127 are the padding bits)."
                     },
                     "scan_skip": {
                       "type": "array",
                       "items": {
                         "type": "integer",
-                        "minimum": 0
-                      }
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order (bit g of the bitmap = slot g, 1125 to 1127 are the padding bits)."
                     },
                     "mgrp": {
                       "type": "array",
                       "items": {
                         "type": "integer",
-                        "minimum": 0
-                      }
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order (bit g of the bitmap = slot g, 1125 to 1127 are the padding bits)."
                     }
                   }
                 }

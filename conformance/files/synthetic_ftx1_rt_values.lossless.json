@@ -100,6 +100,8 @@
       "freq_hz": 7000000,
       "name": "MODE 0",
       "tx_freq_hz": 0,
+      "tx_hz": 7000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -193,6 +195,8 @@
       "freq_hz": 7100000,
       "name": "MODE 1",
       "tx_freq_hz": 0,
+      "tx_hz": 7100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -286,6 +290,8 @@
       "freq_hz": 7200000,
       "name": "MODE 2",
       "tx_freq_hz": 0,
+      "tx_hz": 7200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -379,6 +385,8 @@
       "freq_hz": 7300000,
       "name": "MODE 3",
       "tx_freq_hz": 0,
+      "tx_hz": 7300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -472,6 +480,8 @@
       "freq_hz": 7400000,
       "name": "MODE 4",
       "tx_freq_hz": 0,
+      "tx_hz": 7400000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -565,6 +575,8 @@
       "freq_hz": 7500000,
       "name": "MODE 5",
       "tx_freq_hz": 0,
+      "tx_hz": 7500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -658,6 +670,8 @@
       "freq_hz": 7600000,
       "name": "MODE 6",
       "tx_freq_hz": 0,
+      "tx_hz": 7600000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -751,6 +765,8 @@
       "freq_hz": 7700000,
       "name": "MODE 7",
       "tx_freq_hz": 0,
+      "tx_hz": 7700000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -844,6 +860,8 @@
       "freq_hz": 7800000,
       "name": "MODE 8",
       "tx_freq_hz": 0,
+      "tx_hz": 7800000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -937,6 +955,8 @@
       "freq_hz": 7900000,
       "name": "MODE 9",
       "tx_freq_hz": 0,
+      "tx_hz": 7900000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1030,6 +1050,8 @@
       "freq_hz": 8000000,
       "name": "MODE 10",
       "tx_freq_hz": 0,
+      "tx_hz": 8000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1123,6 +1145,8 @@
       "freq_hz": 8100000,
       "name": "MODE 11",
       "tx_freq_hz": 0,
+      "tx_hz": 8100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1216,6 +1240,8 @@
       "freq_hz": 8200000,
       "name": "MODE 12",
       "tx_freq_hz": 0,
+      "tx_hz": 8200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1309,6 +1335,8 @@
       "freq_hz": 8300000,
       "name": "MODE 13",
       "tx_freq_hz": 0,
+      "tx_hz": 8300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1402,6 +1430,8 @@
       "freq_hz": 8400000,
       "name": "MODE 14",
       "tx_freq_hz": 0,
+      "tx_hz": 8400000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1495,6 +1525,8 @@
       "freq_hz": 8500000,
       "name": "MODE 15",
       "tx_freq_hz": 0,
+      "tx_hz": 8500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1588,6 +1620,8 @@
       "freq_hz": 8600000,
       "name": "MODE 16",
       "tx_freq_hz": 0,
+      "tx_hz": 8600000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1681,6 +1715,8 @@
       "freq_hz": 8700000,
       "name": "MODE 17",
       "tx_freq_hz": 0,
+      "tx_hz": 8700000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1774,6 +1810,8 @@
       "freq_hz": 8800000,
       "name": "MODE 18",
       "tx_freq_hz": 0,
+      "tx_hz": 8800000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1867,6 +1905,8 @@
       "freq_hz": 8900000,
       "name": "MODE 19",
       "tx_freq_hz": 0,
+      "tx_hz": 8900000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -1960,6 +2000,8 @@
       "freq_hz": 9000000,
       "name": "MODE 20",
       "tx_freq_hz": 0,
+      "tx_hz": 9000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2053,6 +2095,8 @@
       "freq_hz": 9100000,
       "name": "MODE 21",
       "tx_freq_hz": 0,
+      "tx_hz": 9100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2146,6 +2190,8 @@
       "freq_hz": 9200000,
       "name": "MODE 22",
       "tx_freq_hz": 0,
+      "tx_hz": 9200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2239,6 +2285,8 @@
       "freq_hz": 9300000,
       "name": "MODE 23",
       "tx_freq_hz": 0,
+      "tx_hz": 9300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2332,6 +2380,8 @@
       "freq_hz": 9400000,
       "name": "MODE 24",
       "tx_freq_hz": 0,
+      "tx_hz": 9400000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2425,6 +2475,8 @@
       "freq_hz": 9500000,
       "name": "MODE 25",
       "tx_freq_hz": 0,
+      "tx_hz": 9500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2518,6 +2570,8 @@
       "freq_hz": 9600000,
       "name": "MODE 26",
       "tx_freq_hz": 0,
+      "tx_hz": 9600000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2611,6 +2665,8 @@
       "freq_hz": 9700000,
       "name": "MODE 27",
       "tx_freq_hz": 0,
+      "tx_hz": 9700000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2704,6 +2760,8 @@
       "freq_hz": 9800000,
       "name": "MODE 28",
       "tx_freq_hz": 0,
+      "tx_hz": 9800000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2797,6 +2855,8 @@
       "freq_hz": 9900000,
       "name": "MODE 29",
       "tx_freq_hz": 0,
+      "tx_hz": 9900000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2890,6 +2950,8 @@
       "freq_hz": 10000000,
       "name": "MODE 30",
       "tx_freq_hz": 0,
+      "tx_hz": 10000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -2983,6 +3045,8 @@
       "freq_hz": 10100000,
       "name": "MODE 31",
       "tx_freq_hz": 0,
+      "tx_hz": 10100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3076,6 +3140,8 @@
       "freq_hz": 10200000,
       "name": "MODE 32",
       "tx_freq_hz": 0,
+      "tx_hz": 10200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3169,6 +3235,8 @@
       "freq_hz": 10300000,
       "name": "MODE 33",
       "tx_freq_hz": 0,
+      "tx_hz": 10300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3262,6 +3330,8 @@
       "freq_hz": 10400000,
       "name": "MODE 34",
       "tx_freq_hz": 0,
+      "tx_hz": 10400000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3355,6 +3425,8 @@
       "freq_hz": 10500000,
       "name": "MODE 35",
       "tx_freq_hz": 0,
+      "tx_hz": 10500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3448,6 +3520,8 @@
       "freq_hz": 12000000,
       "name": "MODE 50",
       "tx_freq_hz": 0,
+      "tx_hz": 12000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3541,6 +3615,8 @@
       "freq_hz": 7000000,
       "name": "MODE 40",
       "tx_freq_hz": 0,
+      "tx_hz": 7000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3634,6 +3710,8 @@
       "freq_hz": 145000000,
       "name": "TONE 0",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3727,6 +3805,8 @@
       "freq_hz": 145000000,
       "name": "TONE 1",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3820,6 +3900,8 @@
       "freq_hz": 145000000,
       "name": "TONE 2",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -3913,6 +3995,8 @@
       "freq_hz": 145000000,
       "name": "TONE 3",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4006,6 +4090,8 @@
       "freq_hz": 145000000,
       "name": "TONE 4",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4099,6 +4185,8 @@
       "freq_hz": 145000000,
       "name": "TONE 5",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4192,6 +4280,8 @@
       "freq_hz": 145000000,
       "name": "TONE 6",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4285,6 +4375,8 @@
       "freq_hz": 145000000,
       "name": "TONE 7",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4378,6 +4470,8 @@
       "freq_hz": 145000000,
       "name": "TONE 8",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4471,6 +4565,8 @@
       "freq_hz": 145000000,
       "name": "TONE 9",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4564,6 +4660,8 @@
       "freq_hz": 145000000,
       "name": "TONE 10",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4657,6 +4755,8 @@
       "freq_hz": 145000000,
       "name": "TONE 11",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4750,6 +4850,8 @@
       "freq_hz": 145000000,
       "name": "TONE 12",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4843,6 +4945,8 @@
       "freq_hz": 145000000,
       "name": "TONE 13",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -4936,6 +5040,8 @@
       "freq_hz": 145000000,
       "name": "TONE 14",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5029,6 +5135,8 @@
       "freq_hz": 145000000,
       "name": "TONE 20",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5122,6 +5230,8 @@
       "freq_hz": 145000000,
       "name": "TONE 31",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5215,6 +5325,8 @@
       "freq_hz": 145100000,
       "name": "CTCSS 0",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5308,6 +5420,8 @@
       "freq_hz": 145100000,
       "name": "CTCSS 49",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5401,6 +5515,8 @@
       "freq_hz": 145100000,
       "name": "CTCSS 50",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5494,6 +5610,8 @@
       "freq_hz": 145100000,
       "name": "CTCSS 77",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5587,6 +5705,8 @@
       "freq_hz": 145100000,
       "name": "CTCSS 255",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5680,6 +5800,8 @@
       "freq_hz": 145100000,
       "name": "DEC 0",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5773,6 +5895,8 @@
       "freq_hz": 145100000,
       "name": "DEC 1",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5866,6 +5990,8 @@
       "freq_hz": 145100000,
       "name": "DEC 49",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -5959,6 +6085,8 @@
       "freq_hz": 145100000,
       "name": "DEC 50",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6052,6 +6180,8 @@
       "freq_hz": 145100000,
       "name": "DEC 255",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6145,6 +6275,8 @@
       "freq_hz": 145200000,
       "name": "DCS 0",
       "tx_freq_hz": 0,
+      "tx_hz": 145200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6238,6 +6370,8 @@
       "freq_hz": 145200000,
       "name": "DCS 103",
       "tx_freq_hz": 0,
+      "tx_hz": 145200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6331,6 +6465,8 @@
       "freq_hz": 145200000,
       "name": "DCS 104",
       "tx_freq_hz": 0,
+      "tx_hz": 145200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6424,6 +6560,8 @@
       "freq_hz": 145200000,
       "name": "DCS 255",
       "tx_freq_hz": 0,
+      "tx_hz": 145200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6517,6 +6655,8 @@
       "freq_hz": 145200000,
       "name": "DCS HIGH 1",
       "tx_freq_hz": 0,
+      "tx_hz": 145200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6610,6 +6750,8 @@
       "freq_hz": 145200000,
       "name": "DCS HIGH 2",
       "tx_freq_hz": 0,
+      "tx_hz": 145200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6703,6 +6845,8 @@
       "freq_hz": 145200000,
       "name": "DCS HIGH 3",
       "tx_freq_hz": 0,
+      "tx_hz": 145200000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6796,6 +6940,8 @@
       "freq_hz": 145500000,
       "name": "SIMPLEX",
       "tx_freq_hz": 0,
+      "tx_hz": 145500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6889,6 +7035,8 @@
       "freq_hz": 145600000,
       "name": "MINUS",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "ars:EU",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -6982,6 +7130,8 @@
       "freq_hz": 145600000,
       "name": "PLUS",
       "tx_freq_hz": 0,
+      "tx_hz": 146200000,
+      "tx_derived_by": "band-shift",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7075,6 +7225,8 @@
       "freq_hz": 145600000,
       "name": "MINUS ODD",
       "tx_freq_hz": 145100000,
+      "tx_hz": 145100000,
+      "tx_derived_by": "split",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7168,6 +7320,8 @@
       "freq_hz": 145600000,
       "name": "PLUS ODD",
       "tx_freq_hz": 146100000,
+      "tx_hz": 146100000,
+      "tx_derived_by": "split",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7261,6 +7415,8 @@
       "freq_hz": 145600000,
       "name": "DUP MINUS",
       "tx_freq_hz": 0,
+      "tx_hz": 145000000,
+      "tx_derived_by": "band-shift",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7354,6 +7510,8 @@
       "freq_hz": 145600000,
       "name": "DUP PLUS",
       "tx_freq_hz": 0,
+      "tx_hz": 146200000,
+      "tx_derived_by": "band-shift",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7447,6 +7605,8 @@
       "freq_hz": 145500000,
       "name": "SPLIT",
       "tx_freq_hz": 147500000,
+      "tx_hz": 147500000,
+      "tx_derived_by": "split",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7540,6 +7700,8 @@
       "freq_hz": 145700000,
       "name": "ARS IN",
       "tx_freq_hz": 0,
+      "tx_hz": 145100000,
+      "tx_derived_by": "ars:EU",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7633,6 +7795,8 @@
       "freq_hz": 438800000,
       "name": "ARS UHF",
       "tx_freq_hz": 0,
+      "tx_hz": 431200000,
+      "tx_derived_by": "ars:EU",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7726,6 +7890,8 @@
       "freq_hz": 145500000,
       "name": "ARS OUT",
       "tx_freq_hz": 0,
+      "tx_hz": 145500000,
+      "tx_derived_by": "ambiguous",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7819,6 +7985,8 @@
       "freq_hz": 145500000,
       "name": "ARS OUT MINU",
       "tx_freq_hz": 0,
+      "tx_hz": 144900000,
+      "tx_derived_by": "band-shift",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -7912,6 +8080,8 @@
       "freq_hz": 145500000,
       "name": "ARS OUT PLUS",
       "tx_freq_hz": 0,
+      "tx_hz": 146100000,
+      "tx_derived_by": "band-shift",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8005,6 +8175,8 @@
       "freq_hz": 145500000,
       "name": "NO TX",
       "tx_freq_hz": 0,
+      "tx_hz": 145500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8098,6 +8270,8 @@
       "freq_hz": 145500000,
       "name": "DIR 9",
       "tx_freq_hz": 0,
+      "tx_hz": 145500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8191,6 +8365,8 @@
       "freq_hz": 145500000,
       "name": "REV",
       "tx_freq_hz": 0,
+      "tx_hz": 145500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8284,6 +8460,8 @@
       "freq_hz": 438500000,
       "name": "MINUS 430",
       "tx_freq_hz": 0,
+      "tx_hz": 433500000,
+      "tx_derived_by": "band-shift",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8377,6 +8555,8 @@
       "freq_hz": 51000000,
       "name": "MINUS 50",
       "tx_freq_hz": 0,
+      "tx_hz": 50500000,
+      "tx_derived_by": "band-shift",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8470,6 +8650,8 @@
       "freq_hz": 29600000,
       "name": "MINUS 28",
       "tx_freq_hz": 0,
+      "tx_hz": 29500000,
+      "tx_derived_by": "band-shift",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8563,6 +8745,8 @@
       "freq_hz": 12000000,
       "name": "PLUS NO BAND",
       "tx_freq_hz": 12100000,
+      "tx_hz": 12100000,
+      "tx_derived_by": "split",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8656,6 +8840,8 @@
       "freq_hz": 145300000,
       "name": "SKIP 0",
       "tx_freq_hz": 0,
+      "tx_hz": 145300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8749,6 +8935,8 @@
       "freq_hz": 145300000,
       "name": "SKIP 1",
       "tx_freq_hz": 0,
+      "tx_hz": 145300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8842,6 +9030,8 @@
       "freq_hz": 145300000,
       "name": "SKIP 2",
       "tx_freq_hz": 0,
+      "tx_hz": 145300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -8935,6 +9125,8 @@
       "freq_hz": 145300000,
       "name": "SKIP 3",
       "tx_freq_hz": 0,
+      "tx_hz": 145300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -9028,6 +9220,8 @@
       "freq_hz": 14000000,
       "name": "IPO 0",
       "tx_freq_hz": 0,
+      "tx_hz": 14000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -9121,6 +9315,8 @@
       "freq_hz": 14000000,
       "name": "IPO 1",
       "tx_freq_hz": 0,
+      "tx_hz": 14000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -9214,6 +9410,8 @@
       "freq_hz": 14000000,
       "name": "IPO 2",
       "tx_freq_hz": 0,
+      "tx_hz": 14000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -9307,6 +9505,8 @@
       "freq_hz": 14000000,
       "name": "IPO 3",
       "tx_freq_hz": 0,
+      "tx_hz": 14000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -9400,6 +9600,8 @@
       "freq_hz": 14100000,
       "name": "FLAGS",
       "tx_freq_hz": 0,
+      "tx_hz": 14100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0,
       "unknown_hex": "0018000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
@@ -9494,6 +9696,8 @@
       "freq_hz": 14150000,
       "name": "DNR NB",
       "tx_freq_hz": 0,
+      "tx_hz": 14150000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -9587,6 +9791,8 @@
       "freq_hz": 14160000,
       "name": "DNR NB MAX",
       "tx_freq_hz": 0,
+      "tx_hz": 14160000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -9680,6 +9886,8 @@
       "freq_hz": 145300000,
       "name": "DGID",
       "tx_freq_hz": 0,
+      "tx_hz": 145300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 99,
       "dg_id_tx": 0
     },
@@ -9773,6 +9981,8 @@
       "freq_hz": 145310000,
       "name": "DGID 2",
       "tx_freq_hz": 0,
+      "tx_hz": 145310000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 99
     },
@@ -9866,6 +10076,8 @@
       "freq_hz": 145310000,
       "name": "RPT FREQ",
       "tx_freq_hz": 0,
+      "tx_hz": 145310000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -9959,6 +10171,8 @@
       "freq_hz": 7170000,
       "name": "ABCDEFGHIJKL",
       "tx_freq_hz": 0,
+      "tx_hz": 7170000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10052,6 +10266,8 @@
       "freq_hz": 7171000,
       "name": "ABCDEFGHIJKL",
       "tx_freq_hz": 0,
+      "tx_hz": 7171000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10145,6 +10361,8 @@
       "freq_hz": 7172000,
       "name": "TRAILING",
       "tx_freq_hz": 0,
+      "tx_hz": 7172000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10238,6 +10456,8 @@
       "freq_hz": 7173000,
       "name": "ÄÖÜß°",
       "tx_freq_hz": 0,
+      "tx_hz": 7173000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10331,6 +10551,8 @@
       "freq_hz": 7174000,
       "name": "©¬",
       "tx_freq_hz": 0,
+      "tx_hz": 7174000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10424,6 +10646,8 @@
       "freq_hz": 7175000,
       "name": "",
       "tx_freq_hz": 0,
+      "tx_hz": 7175000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10517,6 +10741,8 @@
       "freq_hz": 7176000,
       "name": "COMMENT 81",
       "tx_freq_hz": 0,
+      "tx_hz": 7176000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10610,6 +10836,8 @@
       "freq_hz": 7177000,
       "name": "COMMENT UTF",
       "tx_freq_hz": 0,
+      "tx_hz": 7177000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10703,6 +10931,8 @@
       "freq_hz": 7180000,
       "name": "RT BOOLS",
       "tx_freq_hz": 0,
+      "tx_hz": 7180000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10796,6 +11026,8 @@
       "freq_hz": 7181000,
       "name": "RT INTS",
       "tx_freq_hz": 0,
+      "tx_hz": 7181000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10889,6 +11121,8 @@
       "freq_hz": 7182000,
       "name": "RT ZERO",
       "tx_freq_hz": 0,
+      "tx_hz": 7182000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -10982,6 +11216,8 @@
       "freq_hz": 7190000,
       "name": "FILTERS",
       "tx_freq_hz": 0,
+      "tx_hz": 7190000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -11075,6 +11311,8 @@
       "freq_hz": 14300000,
       "name": "USB MEM",
       "tx_freq_hz": 0,
+      "tx_hz": 14300000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     }
@@ -11172,6 +11410,8 @@
         "freq_hz": 5330500,
         "name": "FIVE FM",
         "tx_freq_hz": 0,
+        "tx_hz": 5330500,
+        "tx_derived_by": "simplex",
         "dg_id_rx": 0,
         "dg_id_tx": 0
       },
@@ -11265,6 +11505,8 @@
         "freq_hz": 5330500,
         "name": "FIVE USB",
         "tx_freq_hz": 0,
+        "tx_hz": 5330500,
+        "tx_derived_by": "simplex",
         "dg_id_rx": 0,
         "dg_id_tx": 0
       },
@@ -11358,6 +11600,8 @@
         "freq_hz": 5345000,
         "name": "FIVE USB 2",
         "tx_freq_hz": 0,
+        "tx_hz": 5345000,
+        "tx_derived_by": "simplex",
         "dg_id_rx": 0,
         "dg_id_tx": 0
       }
@@ -11733,6 +11977,8 @@
       "freq_hz": 7100000,
       "name": "",
       "tx_freq_hz": 0,
+      "tx_hz": 7100000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -11823,6 +12069,8 @@
       "freq_hz": 50500000,
       "name": "",
       "tx_freq_hz": 0,
+      "tx_hz": 50500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -11913,6 +12161,8 @@
       "freq_hz": 118000000,
       "name": "",
       "tx_freq_hz": 0,
+      "tx_hz": 118000000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -12003,6 +12253,8 @@
       "freq_hz": 145500000,
       "name": "",
       "tx_freq_hz": 0,
+      "tx_hz": 145500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     },
@@ -12093,6 +12345,8 @@
       "freq_hz": 433500000,
       "name": "",
       "tx_freq_hz": 0,
+      "tx_hz": 433500000,
+      "tx_derived_by": "simplex",
       "dg_id_rx": 0,
       "dg_id_tx": 0
     }
@@ -22125,7 +22379,9 @@
       "auto_beacon": {
         "interval_time": "30sec /",
         "proportional": "OFF",
-        "decay": "OFF"
+        "decay": "OFF",
+        "auto_low_speed": 1,
+        "beacon_delay": 5
       },
       "smartbeac": {
         "smart_low_speed": 2,
@@ -26493,9 +26749,7 @@
         "03-07-08": 0,
         "03-07-09": 0,
         "03-07-10": 0,
-        "03-07-11": 0,
-        "07-02-04": 0,
-        "07-02-05": 0
+        "03-07-11": 0
       },
       "function_raw": {
         "tx.amc_output_level": 0,

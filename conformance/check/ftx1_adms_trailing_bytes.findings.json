@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_adms_trailing_bytes",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "four bytes follow the MessageEnd record",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "adms_end",
+      "offset": 136969,
+      "region": "ftx1_adms.trailer",
+      "message": "4 bytes after the end of the stream"
+    }
+  ]
+}

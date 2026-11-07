@@ -1,0 +1,124 @@
+{
+  "rule": "rt_filter_limits",
+  "target": "rtsystems",
+  "description": "The same change in several entries of different lists gives one note with the number of entries.",
+  "document": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "SSB": {
+            "cont_hz": 10,
+            "notch_hz": 1500
+          }
+        }
+      },
+      {
+        "slot": 1,
+        "modes": {
+          "SSB": {
+            "cont_hz": 10,
+            "notch_hz": 1500
+          }
+        }
+      }
+    ],
+    "pms": [
+      {
+        "slot": 999,
+        "modes": {
+          "SSB": {
+            "cont_hz": 10,
+            "notch_hz": 1500
+          }
+        }
+      }
+    ],
+    "special": {
+      "five_mhz": [
+        {
+          "slot": 1099,
+          "modes": {
+            "SSB": {
+              "cont_hz": 10,
+              "notch_hz": 1500
+            }
+          }
+        }
+      ],
+      "emg": [],
+      "wx": [
+        {
+          "slot": 1115,
+          "modes": {
+            "SSB": {
+              "cont_hz": 10,
+              "notch_hz": 1500
+            }
+          }
+        }
+      ]
+    }
+  },
+  "expected": {
+    "channels": [
+      {
+        "slot": 0,
+        "modes": {
+          "SSB": {
+            "cont_hz": 50,
+            "notch_hz": 1500
+          }
+        }
+      },
+      {
+        "slot": 1,
+        "modes": {
+          "SSB": {
+            "cont_hz": 50,
+            "notch_hz": 1500
+          }
+        }
+      }
+    ],
+    "pms": [
+      {
+        "slot": 999,
+        "modes": {
+          "SSB": {
+            "cont_hz": 50,
+            "notch_hz": 1500
+          }
+        }
+      }
+    ],
+    "special": {
+      "five_mhz": [
+        {
+          "slot": 1099,
+          "modes": {
+            "SSB": {
+              "cont_hz": 50,
+              "notch_hz": 1500
+            }
+          }
+        }
+      ],
+      "emg": [],
+      "wx": [
+        {
+          "slot": 1115,
+          "modes": {
+            "SSB": {
+              "cont_hz": 10,
+              "notch_hz": 1500
+            }
+          }
+        }
+      ]
+    }
+  },
+  "notes": [
+    "SSB cont_hz 10 Hz is outside the list of RT, written as 50 Hz (4 entries)"
+  ]
+}

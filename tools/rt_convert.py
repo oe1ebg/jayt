@@ -6,7 +6,7 @@ record). The vendor program's library converts one into the other when it reads 
 radio document of an RT file is the document channel run through that conversion (SPEC R4, `Radio document`).
 
 Every table and number of the rules (ARS country tables, band shifts and their clamp, direction numbers and the
-mapping of directions, the default country) is read from normalisation.json; this module only evaluates them.
+mapping of directions, the derivation of tx_hz) is read from normalisation.json; this module only evaluates them.
 """
 import json
 import pathlib
@@ -24,7 +24,10 @@ DOC, RULES = load_rules()
 # Country tables of the automatic repeater shift: country number -> [(low Hz, high Hz, offset Hz, 'minus'/'plus')]
 ARS_TABLES = {c['number']: [(e['low_hz'], e['high_hz'], e['offset_hz'], e['direction']) for e in c['ars']] for c in DOC['countries']}
 COUNTRY_FALLBACK = RULES['rt_country']['fallback']
-DEFAULT_COUNTRY = RULES['rt_country']['assumed']
+COUNTRY_LABEL = {c['number']: c.get('label', c['name']) for c in DOC['countries']}
+_TX = RULES['tx_derivation']
+TX_COUNTRY_WITHOUT_RECORD = _TX['country_sources']['without_record']
+TX_LISTS = tuple(_TX['applies_to'])
 _BANDS = RULES['rt_band_shifts']['bands']
 BAND_RANGES = tuple((b['low_hz'], b['high_hz']) for b in _BANDS)
 FACTORY_SHIFTS = tuple(b['factory_shift_hz'] for b in _BANDS)
@@ -96,3 +99,49 @@ def radio_direction(rx, tx, offset, rt_dir, shifts, country):
             name = 'split'
     t = TO_RADIO[name]
     return t['direction'], t['split'], (tx if t['split'] else 0)
+
+
+def tx_of_entry(entry, shifts, country):
+    """Entry of a radio document -> (tx_hz, tx_derived_by) by the rule tx_derivation, or None without a receive frequency.
+
+    shifts: the four stored band shifts in Hz to use; None means the file carries none (all four stored shifts were 0):
+    the factory shifts apply and the tag is `band-shift:factory`."""
+    rx = entry.get('freq_hz')
+    if not rx:
+        return None
+    tag = 'band-shift'
+    if shifts is None:
+        shifts, tag = FACTORY_SHIFTS, 'band-shift:factory'
+    if entry.get('split'):
+        return entry.get('tx_freq_hz', 0), 'split'
+    rpt = entry.get('rpt')
+    if rpt == 'SIMP':
+        return rx, 'simplex'
+    if rpt in ('-', '+'):
+        off = band_offset(rx, shifts)
+        if off == NONE_MARKER:
+            off = 0
+        return (rx - off if rpt == '-' else rx + off), tag
+    off, adir = ars(rx, country)
+    if not off:
+        return rx, 'ambiguous'
+    label = COUNTRY_LABEL.get(country, str(country))
+    return (rx - off if adir == 'minus' else rx + off), 'ars:' + label
+
+
+def add_tx(entry, shifts, country):
+    """Copy of the entry with tx_hz and tx_derived_by (placed directly after tx_freq_hz, else last); the entry itself
+    when no receive frequency is known."""
+    t = tx_of_entry(entry, shifts, country)
+    if t is None:
+        return entry
+    out = {}
+    for k, v in entry.items():
+        if k in ('tx_hz', 'tx_derived_by'):
+            continue
+        out[k] = v
+        if k == 'tx_freq_hz':
+            out['tx_hz'], out['tx_derived_by'] = t
+    if 'tx_hz' not in out:
+        out['tx_hz'], out['tx_derived_by'] = t
+    return out

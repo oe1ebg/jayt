@@ -1,0 +1,18 @@
+{
+  "case": "ftx1_adms_version_bumped",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "the version in the library name of the container is 1.0.2.0 instead of 1.0.1.0",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "adms_library",
+      "offset": 23,
+      "region": "ftx1_adms.prefix",
+      "message": "library name \"ADMS19, Version=1.0.2.0, Culture=neutral, PublicKeyToken=null\" is not a known program version",
+      "path": "$.vendor.adms19.container.library"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/menu.schema.json",
-  "spec_version": "0.4.0",
+  "spec_version": "0.5.0",
   "radio": "FTX-1",
   "manual_rows": 427,
   "bases": {
@@ -16139,11 +16139,6 @@
       "storage": {
         "image": {
           "encoding": "u8",
-          "transform": {
-            "remap": {
-              "2": 3
-            }
-          },
           "cells": [
             {
               "offset": 14078,
@@ -16188,11 +16183,12 @@
           "vendor-program"
         ]
       },
-      "evidence": "C",
+      "evidence": "E",
       "source": [
-        "cat-manual"
+        "cat-manual",
+        "radio"
       ],
-      "doc": "The manual prints mph as 3, the radio’s own code is 2. RT sends a stored 2 as 3, so the document leaves a stored 2 without a value (program data); which code the radio expects is open."
+      "doc": "The manual prints mph as 3; the radio uses 0 km/h, 1 knot, 2 mph and answers with these codes."
     },
     {
       "key": "04-02-04",
@@ -20032,6 +20028,9 @@
       "storage": {
         "image": {
           "encoding": "u8",
+          "transform": {
+            "add": 1
+          },
           "cells": [
             {
               "offset": 14571,
@@ -20079,7 +20078,8 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "doc": "The program stores the value minus the minimum of the range (1), so the stored byte is the shown value minus 1; the radio's own answers equal the stored byte plus 1."
     },
     {
       "key": "07-02-05",
@@ -20098,6 +20098,9 @@
       "storage": {
         "image": {
           "encoding": "u8",
+          "transform": {
+            "add": 5
+          },
           "cells": [
             {
               "offset": 14572,
@@ -20145,7 +20148,8 @@
       "evidence": "C",
       "source": [
         "cat-manual"
-      ]
+      ],
+      "doc": "The program stores the value minus the minimum of the range (5), so the stored byte is the shown value minus 5; the radio's own answers equal the stored byte plus 5."
     },
     {
       "key": "07-03-01",

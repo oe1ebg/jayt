@@ -1,0 +1,43 @@
+{
+  "scenario": "ftx1_read_no_answer",
+  "radio": "ftx1",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [],
+  "doc": "Baud search against a radio that answers at no listed rate: VE0 is tried at the five rates, then the read aborts.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {
+      "plan": "rt",
+      "baud": "auto"
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "line_baud": 1200
+  },
+  "outcome": {
+    "status": "aborted",
+    "reason": "no_answer",
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {}
+  },
+  "frames_sha256": {
+    "h2r": "fb90d8b2ece47539251aa5f52d3076856bcb1875d2b4be91b51e772fe4a08bca",
+    "r2h": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "events": [
+    {"dir": "h2r", "label": "baud search VE0 at 115200", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "h2r", "label": "baud search VE0 at 38400", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "h2r", "label": "baud search VE0 at 19200", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "h2r", "label": "baud search VE0 at 9600", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "h2r", "label": "baud search VE0 at 4800", "entry": "R2", "hex": "56 45 30 3b"}
+  ]
+}

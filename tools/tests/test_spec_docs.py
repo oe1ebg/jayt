@@ -162,3 +162,99 @@ def test_sd_pages_show_the_codec_and_the_image_copies(site):
     assert 'id="assembly"' in body and 'Copies in layout <code>memlist</code>' in body and 'Copies in layout <code>menu</code>' in body
     assert 'href="../formats/ftx1_image.html#region-ftx1_image.mem_ch_info"' in body and '0x70D6' in body and '0x2C3D' in body
     assert 'id="codec"' not in (out / 'formats' / 'ftx1_image.html').read_text(encoding='utf-8')
+
+
+# ---------------------------------------------------------------------------------------------- protocol pages
+
+def test_protocol_pages_exist_and_have_safety_anchors(site):
+    out, model = site
+    for slug, doc in model.protocols.items():
+        text = (out / 'protocol' / ('%s.html' % slug)).read_text(encoding='utf-8')
+        for sec in ('read_allowlist', 'write_set', 'deny'):
+            for e in doc[sec]:
+                assert 'id="%s"' % e['id'] in text, (slug, e['id'])
+        for o in doc.get('opt_ins') or []:
+            assert 'id="optin-%s"' % o['key'] in text
+        # safety lists come before the protocol description
+        assert text.index('id="read-allowlist"') < text.index('id="gates"') < text.index('id="frames"') < text.index('id="sequences"')
+    index = (out / 'index.html').read_text(encoding='utf-8')
+    assert 'protocol/ft3185.html' in index and 'protocol/ftx1.html' in index
+
+
+def test_protocol_ex_keys_collapsed(site):
+    out, _ = site
+    text = (out / 'protocol/ftx1.html').read_text(encoding='utf-8')
+    assert '<details class="keys">' in text
+
+
+def test_mermaid_sequence_text_is_safe():
+    assert spec_docs.mm_text('PS9;') == 'PS9#59;'
+    assert spec_docs.mm_text('a#b') == 'a#35;b'
+
+
+SYNTH = {
+    'spec_version': '0.0.0', 'radio': 'FT-3185',
+    'read_allowlist': [{'id': 'R1', 'label': 'ack', 'match': {'kind': 'literal_hex', 'frames': ['06 01 07']}, 'approved': '2026-01-01', 'evidence': 'C', 'source': ['capture']}],
+    'write_set': [{'id': 'W1', 'label': 'ack', 'match': {'kind': 'literal', 'frames': ['PS9;']}, 'opt_in': 'extra', 'approved': '2026-01-01', 'evidence': 'C', 'source': ['capture']}],
+    'deny': [{'id': 'D1', 'match': {'kind': 'regex', 'pattern': '.*'}, 'except': ['W1'], 'reason': 'all', 'approved': '2026-01-01', 'evidence': 'C', 'source': ['capture']}],
+    'opt_ins': [{'key': 'extra', 'doc': 'x', 'evidence': 'E', 'source': ['radio']}],
+    'gates': {'dry_run_default': True, 'live_opt_in': 'live', 'backup': {'dir_outside_repository': True, 'full_read_before_write': True},
+              'identity': {'model_code': 'X'}, 'read_back': {'compare': 'all'}, 'approved': '2026-01-01', 'evidence': 'C', 'source': ['radio']},
+    'link': {'baud': 115200, 'evidence': 'C', 'source': ['capture'], 'flow': 'none'},
+    'frames': [{'key': 'data', 'name': 'Data', 'ksy': 'ft3185_wire::data_frame', 'direction': 'radio_to_host', 'evidence': 'C', 'source': ['capture']},
+               {'key': 'fixed', 'ksy': 'zz_frame::zz_frame', 'evidence': 'E', 'source': ['radio']}],
+    'commands': [{'command': 'PS', 'documented': True, 'evidence': 'C', 'source': ['operating-manual'], 'form': 'PS9;'},
+                 {'command': 'A0', 'documented': False, 'evidence': 'C', 'source': ['vendor-program']}],
+    'address_map': [{'name': 'home', 'start': 8283, 'end': 9307, 'read_by': 'both', 'evidence': 'E', 'source': ['capture']}],
+    'sequences': [{'key': 'write', 'name': 'Write', 'doc': 'd', 'evidence': 'E', 'source': ['capture'], 'steps': [
+        {'send': 'ID;'}, {'expect': 'ID0840;', 'timeout_ms': 500, 'on_error': 'abort'},
+        {'loop': True, 'repeat': 'per chunk', 'steps': [{'send': 'A0W..'}, {'expect': 'ACK'}, {'wait': '100 ms'}]},
+        {'note': 'no answer for PS9;'}]}],
+}
+
+ZZ_KSY = """meta:
+  id: zz_frame
+  endian: be
+seq:
+  - id: magic
+    contents: [0x53, 0x03]
+  - id: count
+    type: u2
+  - id: rest
+    size-eos: true
+"""
+
+
+def test_protocol_descriptive_sections_render(tmp_path, monkeypatch):
+    import shutil
+    fake = tmp_path / 'spec'
+    shutil.copytree(REAL / 'spec' / 'dictionary', fake / 'dictionary')
+    (fake / 'ksy').mkdir()
+    (fake / 'ksy' / 'zz_frame.ksy').write_text(ZZ_KSY, encoding='utf-8')
+    (fake / 'dictionary' / 'protocol_zz.json').write_text(json.dumps(SYNTH), encoding='utf-8')
+    monkeypatch.setattr(spec_docs, 'SPEC', fake)
+    out = tmp_path / 'site'
+    model = spec_docs.build(out)
+    assert spec_docs.check_links(out.resolve(), model) == []
+    text = (out / 'protocol/zz.html').read_text(encoding='utf-8')
+    pk = [html.unescape(x) for x in re.findall(r'<pre class="mermaid">(.*?)</pre>', text, re.S)]
+    packets = [x for x in pk if x.startswith('packet-beta')]
+    assert len(packets) == 2
+    assert '0-7: "length"' in packets[0]
+    assert packets[1].splitlines()[1:] == ['0-15: "magic"', '16-31: "count"']  # variable tail dropped
+    seq = next(x for x in pk if x.startswith('sequenceDiagram'))
+    assert 'host->>radio: ID#59;' in seq and 'radio-->>host: ID0840#59;' in seq
+    assert 'loop per chunk' in seq and seq.count('\n    end') == 1
+    assert 'Note right of radio: timeout 500 ms' in seq and 'on error: abort' in seq
+    assert 'Note over host,radio: wait 100 ms' in seq
+    assert 'undocumented' in text and 'id="cmd-A0"' in text and '0x205B' in text
+    assert 'id="optin-extra"' in text and 'href="#W1"' in text
+
+
+def test_protocol_descriptive_sections_absent_note(site):
+    out, model = site
+    for slug, doc in model.protocols.items():
+        text = (out / 'protocol' / ('%s.html' % slug)).read_text(encoding='utf-8')
+        for sec in ('link', 'frames', 'commands', 'address_map', 'sequences'):
+            if not doc.get(sec):
+                assert 'has no <code>%s</code>' % sec in text

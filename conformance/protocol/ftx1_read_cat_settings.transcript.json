@@ -1,0 +1,140 @@
+{
+  "scenario": "ftx1_read_cat_settings",
+  "radio": "ftx1",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [
+    "cat_settings"
+  ],
+  "doc": "Field radio, no image: identity and the 22 settings reads, admitted only by the cat_settings opt-in.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {
+      "plan": "none",
+      "cat": true
+    }
+  },
+  "radio_config": {
+    "image": "base"
+  },
+  "outcome": {
+    "status": "completed",
+    "reason": null,
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {
+      "id": "0840",
+      "ve": {
+        "0": "0113",
+        "1": "0110",
+        "2": "0106",
+        "3": "0110",
+        "4": null,
+        "5": null
+      },
+      "variant": "field",
+      "model": "AH084M",
+      "usage": 129011,
+      "covered": [],
+      "ex": {},
+      "cat": {
+        "DA;": "00101010",
+        "PL;": "050",
+        "PR1;": "0",
+        "AO;": "050",
+        "KM1;": "CQ TEST",
+        "KM2;": "",
+        "KM3;": "",
+        "KM4;": "",
+        "KM5;": "",
+        "KR;": "1",
+        "KS;": "020",
+        "KP;": "40",
+        "SD;": "04",
+        "SS00;": "30000",
+        "SS01;": "10000",
+        "SS02;": "10000",
+        "SS03;": "10000",
+        "SS05;": "10000",
+        "SS06;": "00000",
+        "VX;": "0",
+        "VG;": "050",
+        "VD;": "08"
+      }
+    }
+  },
+  "frames_sha256": {
+    "h2r": "18f2dd2e05d22ad0521ffc53a9a43989cf84a12c479af267264cdf326fd1473a",
+    "r2h": "b79b0c2851fae46c99ba18b7d7d13172de50c1bab7dabe612e3867ca4f0148fe"
+  },
+  "events": [
+    {"dir": "h2r", "label": "ID request", "entry": "R1", "hex": "49 44 3b"},
+    {"dir": "r2h", "label": "ID answer", "hex": "49 44 30 38 34 30 3b"},
+    {"dir": "h2r", "label": "VE0 request", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 30 30 31 31 33 3b"},
+    {"dir": "h2r", "label": "VE1 request", "entry": "R2", "hex": "56 45 31 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 31 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE2 request", "entry": "R2", "hex": "56 45 32 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 32 30 31 30 36 3b"},
+    {"dir": "h2r", "label": "VE3 request", "entry": "R2", "hex": "56 45 33 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 33 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE4 request", "entry": "R2", "hex": "56 45 34 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "VE5 request", "entry": "R2", "hex": "56 45 35 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "A2 request", "entry": "R3", "hex": "41 32 73 3b"},
+    {"dir": "r2h", "label": "A2 answer", "hex": "41 32 23 64 6b 53 5b 57 70 23 23 20 3b"},
+    {"dir": "h2r", "label": "A1 request", "entry": "R3", "hex": "41 31 72 3b"},
+    {"dir": "r2h", "label": "A1 answer", "hex": "41 31 92 93 89 85 a5 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "44 41 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "44 41 30 30 31 30 31 30 31 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "50 4c 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "50 4c 30 35 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "50 52 31 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "50 52 31 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "41 4f 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "41 4f 30 35 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "4b 4d 31 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "4b 4d 31 43 51 20 54 45 53 54 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "4b 4d 32 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "4b 4d 32 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "4b 4d 33 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "4b 4d 33 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "4b 4d 34 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "4b 4d 34 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "4b 4d 35 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "4b 4d 35 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "4b 52 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "4b 52 31 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "4b 53 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "4b 53 30 32 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "4b 50 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "4b 50 34 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "53 44 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "53 44 30 34 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "53 53 30 30 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "53 53 30 30 33 30 30 30 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "53 53 30 31 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "53 53 30 31 31 30 30 30 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "53 53 30 32 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "53 53 30 32 31 30 30 30 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "53 53 30 33 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "53 53 30 33 31 30 30 30 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "53 53 30 35 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "53 53 30 35 31 30 30 30 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "53 53 30 36 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "53 53 30 36 30 30 30 30 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "56 58 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "56 58 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "56 47 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "56 47 30 35 30 3b"},
+    {"dir": "h2r", "label": "CAT read", "entry": "R6", "hex": "56 44 3b"},
+    {"dir": "r2h", "label": "CAT answer", "hex": "56 44 30 38 3b"}
+  ]
+}

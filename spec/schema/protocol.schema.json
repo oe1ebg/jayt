@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/protocol.schema.json",
+  "title": "spec/dictionary/protocol_<radio>.json: a radio's protocol",
+  "description": "Link, frames, commands, address map and sequences of one radio's protocol, and the safety lists: read_allowlist (everything the read path may send), write_set (everything the write path may send in addition), deny (frames that are always refused, named for tests) and the gates every write passes. Code reads the lists from here only; no flag, configuration, client or environment variable widens them at run time. Every entry of the safety lists records the date the owner approved it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec_version", "radio", "read_allowlist", "write_set", "deny", "gates"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "spec_version": {"type": "string"},
+    "radio": {"$ref": "common.schema.json#/$defs/radio"},
+    "link": {"$ref": "#/$defs/link"},
+    "frames": {"type": "array", "description": "The frame forms of the protocol (ASCII commands and binary frames).", "items": {"$ref": "#/$defs/frame"}},
+    "commands": {"type": "array", "description": "Command table with documented true/false and the ids of the safety-list entries that admit a command.", "items": {"$ref": "#/$defs/command"}},
+    "address_map": {"type": "array", "description": "Image ranges and which program reads or writes them.", "items": {"$ref": "#/$defs/address_row"}},
+    "sequences": {"type": "array", "description": "Read, write and settings sequences as ordered steps with timing and error handling.", "items": {"$ref": "#/$defs/sequence"}},
+    "opt_ins": {
+      "type": "array",
+      "description": "The explicit opt-ins an entry may require. An opt-in only enables an entry that is already listed; it never adds one.",
+      "items": {
+        "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+        "type": "object",
+        "unevaluatedProperties": false,
+        "required": ["key", "doc", "evidence", "source"],
+        "properties": {
+          "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "evidence": true, "source": true, "doc": true
+        }
+      }
+    },
+    "read_allowlist": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/entry"}},
+    "write_set": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/entry"}},
+    "deny": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/deny_entry"}},
+    "gates": {"$ref": "#/$defs/gates"}
+  },
+  "$defs": {
+    "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "radio_key": {"type": "string", "pattern": "^\\d{2}-\\d{2}-\\d{2}$"},
+    "hex_frame": {"type": "string", "pattern": "^[0-9a-f]{2}( [0-9a-f]{2})*$", "description": "Bytes as lower-case hex pairs separated by single spaces."},
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "start", "end"],
+      "properties": {
+        "name": {"type": "string"},
+        "start": {"type": "integer", "minimum": 0, "description": "First image offset (inclusive)."},
+        "end": {"type": "integer", "minimum": 1, "description": "End image offset (exclusive)."},
+        "opt_in": {"type": "string", "description": "Key of the opt-in that enables this range; absent = always."}
+      }
+    },
+    "entry": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["id", "label", "match", "approved", "evidence", "source"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[RW][0-9]+$", "description": "R<n> in read_allowlist, W<n> in write_set."},
+        "label": {"type": "string"},
+        "match": {"$ref": "#/$defs/match"},
+        "opt_in": {"type": "string", "description": "Key of the opt-in this entry needs; absent = always enabled on its path."},
+        "approved": {"$ref": "#/$defs/date", "description": "Date the owner approved the entry."},
+        "evidence": true, "source": true, "doc": true
+      }
+    },
+    "match": {
+      "description": "How a whole outgoing frame is matched. Matching is exact: the frame must be exactly one admitted form, byte for byte; a prefix, a trailing byte or a second frame is refused.",
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["kind", "frames"],
+         "properties": {"kind": {"const": "literal"}, "frames": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}},
+         "description": "One of the given ASCII frames."},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "frames"],
+         "properties": {"kind": {"const": "literal_hex"}, "frames": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/hex_frame"}}},
+         "description": "One of the given byte frames."},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "pattern"],
+         "properties": {"kind": {"const": "regex"}, "pattern": {"type": "string"}},
+         "description": "A full match of the pattern over the whole frame read as Latin-1 text, with dot-all (a dot also matches a line feed). Patterns use only the portable subset shared by Python re, Rust regex and JavaScript: no lookaround, no backreferences, no inline flags."},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "keys"],
+         "properties": {"kind": {"const": "ex_read"}, "keys": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/radio_key"}}},
+         "description": "The read form `EX` + the six digits of one of the radio keys + `;`."},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "keys", "value_rule"],
+         "properties": {
+           "kind": {"const": "ex_set"},
+           "keys": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/radio_key"}},
+           "value_rule": {"type": "string", "description": "Where the admitted values of each key are defined."},
+           "gated_keys": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["keys", "opt_in"],
+             "properties": {"keys": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/radio_key"}}, "opt_in": {"type": "string"}}}}},
+         "description": "The set form `EX` + six digits + a value + `;` of one of the keys, with a value the item admits."},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "command", "frame_size", "min_len", "max_len", "end_limit"],
+         "properties": {"kind": {"const": "block_read"}, "command": {"type": "string"}, "frame_size": {"type": "integer"}, "min_len": {"type": "integer"}, "max_len": {"type": "integer"}, "end_limit": {"type": "integer", "description": "address + length must not exceed this."}},
+         "description": "A keyed block-read request: exact size, correct checksum, length and address within the limits; any key."},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "command", "frame_size", "min_len", "max_len", "regions"],
+         "properties": {"kind": {"const": "block_write"}, "command": {"type": "string"}, "frame_size": {"type": "integer", "description": "Every write frame is padded to this size."}, "min_len": {"type": "integer"}, "max_len": {"type": "integer"},
+           "regions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/range"}, "description": "The block must lie wholly inside one enabled region."}},
+         "description": "A keyed, padded block-write frame with correct checksum whose block lies wholly inside one enabled region."},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "forms"],
+         "properties": {"kind": {"const": "set_forms"},
+           "forms": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false, "required": ["command", "pattern"], "properties": {"command": {"type": "string"}, "pattern": {"type": "string"}}}}},
+         "description": "A full match of one of the per-command patterns over the frame read as Latin-1 text."},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "max_len", "image_size", "equals_target", "forbidden"],
+         "properties": {"kind": {"const": "clone_data"}, "max_len": {"type": "integer"}, "image_size": {"type": "integer"}, "equals_target": {"type": "boolean"},
+           "forbidden": {"type": "array", "items": {"$ref": "#/$defs/range"}, "description": "A requested range touching one of these is not answered and ends the session."}},
+         "description": "A host data frame answering the radio's request: correct framing and checksum, the requested address and length, inside the image, outside the forbidden ranges, carrying the target image's bytes."}
+      ]
+    },
+    "program": {"enum": ["jayt", "adms19", "rt", "vendor"], "description": "Who runs a sequence: jayt, the two FTX-1 vendor programs (adms19, rt), or the FT-3185 vendor program (vendor)."},
+    "link": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["transport", "serial", "evidence", "source"],
+      "properties": {
+        "transport": {"type": "object", "description": "How the radio is reached (USB ids, ports and what each is for)."},
+        "serial": {"type": "object", "description": "Serial parameters: baud, data bits, parity, stop bits, flow control, RTS and DTR, per program where they differ."},
+        "baud_search": {"type": "object", "description": "How a program finds the baud rate."},
+        "quirks": {"type": "array", "items": {"$ref": "#/$defs/note"}, "description": "Behaviours of the link a host must know."},
+        "evidence": true, "source": true, "doc": true
+      }
+    },
+    "note": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["key", "doc", "evidence", "source"],
+      "properties": {"key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "evidence": true, "source": true, "doc": true}
+    },
+    "frame": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["key", "direction", "encoding", "delimited_by", "doc", "evidence", "source"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "direction": {"enum": ["host_to_radio", "radio_to_host"]},
+        "encoding": {"enum": ["ascii", "binary"]},
+        "template": {"type": "string", "description": "The frame in words: letters as they are, parameters as P1.. or names, K the key, BCC the checksum."},
+        "size": {"type": "integer", "minimum": 1, "description": "Total size of a fixed-size frame."},
+        "bytes_hex": {"$ref": "#/$defs/hex_frame"},
+        "delimited_by": {"enum": ["terminator", "length"], "description": "How a receiver finds the end of the frame: the ; terminator (ASCII), or the fixed length (binary; the payload may contain 0x3B)."},
+        "record": {"type": "string", "description": "Record key in fields.json that describes the frame bytes."},
+        "layout": {"type": "string", "description": "Layout name of the format in fields.json."},
+        "format": {"type": "string", "description": "Format key in fields.json."},
+        "commands": {"type": "array", "items": {"type": "string"}, "description": "Codes of the command table that use this frame."},
+        "evidence": true, "source": true, "doc": true
+      }
+    },
+    "command": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["code", "documented", "doc", "evidence", "source"],
+      "properties": {
+        "code": {"type": "string", "pattern": "^[A-Za-z0-9]+$"},
+        "documented": {"type": "boolean", "description": "True when the manual describes the command; false for commands only the vendor programs or the firmware use."},
+        "name": {"type": "string"},
+        "flags": {"type": "object", "additionalProperties": false, "properties": {"set": {"type": "boolean"}, "read": {"type": "boolean"}, "answer": {"type": "boolean"}, "ai": {"type": "boolean"}}, "description": "Set, read, answer and auto-information availability as the manual lists them."},
+        "read_form": {"type": ["string", "null"]},
+        "set_form": {"type": ["string", "null"]},
+        "answer_form": {"type": ["string", "null"]},
+        "used_by": {"type": "array", "items": {"$ref": "#/$defs/program"}},
+        "read_entries": {"type": "array", "items": {"type": "string", "pattern": "^R[0-9]+$"}, "description": "Ids of read_allowlist entries that admit a form of this command."},
+        "write_entries": {"type": "array", "items": {"type": "string", "pattern": "^W[0-9]+$"}, "description": "Ids of write_set entries that admit a form of this command."},
+        "deny_entries": {"type": "array", "items": {"type": "string", "pattern": "^D[0-9]+$"}, "description": "Ids of deny entries that name this command."},
+        "evidence": true, "source": true, "doc": true
+      }
+    },
+    "address_row": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["start", "end", "region", "read_by", "written_by", "evidence", "source"],
+      "properties": {
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 1, "description": "Exclusive."},
+        "region": {"type": "string"},
+        "read_by": {"type": "array", "items": {"$ref": "#/$defs/program"}},
+        "written_by": {"type": "array", "items": {"type": "string"}, "description": "A program, or a program with its condition, e.g. jayt (opt-in rt_extra)."},
+        "write_entry": {"type": "string", "pattern": "^W[0-9]+$", "description": "write_set entry whose regions admit blocks here."},
+        "evidence": true, "source": true, "doc": true
+      }
+    },
+    "sequence": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["key", "program", "direction", "steps", "ends_when", "doc", "evidence", "source"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "program": {"$ref": "#/$defs/program"},
+        "direction": {"enum": ["read", "write", "settings_read", "settings_write"]},
+        "name": {"type": "string"},
+        "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+        "timing": {"type": "array", "items": {"$ref": "#/$defs/timing"}},
+        "ends_when": {"type": "string"},
+        "evidence": true, "source": true, "doc": true
+      }
+    },
+    "timing": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["name", "value", "unit", "evidence", "source"],
+      "properties": {
+        "name": {"type": "string"},
+        "value": {"type": ["number", "string"]},
+        "unit": {"type": "string"},
+        "doc": true, "evidence": true, "source": true
+      }
+    },
+    "on_error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action"],
+      "properties": {
+        "action": {"enum": ["abort", "skip", "retry", "resync", "ignore", "report"]},
+        "retries": {"type": "integer", "minimum": 0},
+        "doc": {"type": "string"}
+      }
+    },
+    "step": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "description": "One step: exactly one of open, send, expect, wait, drain, check, repeat, close.",
+      "oneOf": [
+        {"required": ["open"]}, {"required": ["send"]}, {"required": ["expect"]}, {"required": ["wait"]},
+        {"required": ["drain"]}, {"required": ["check"]}, {"required": ["repeat"]}, {"required": ["close"]}
+      ],
+      "properties": {
+        "open": {"type": "object", "description": "Open the port: port, baud, stop_bits, rts, dtr."},
+        "send": {
+          "type": "object", "additionalProperties": false, "required": ["command", "frame"],
+          "properties": {
+            "command": {"type": "string", "description": "A code of the command table."},
+            "frame": {"type": "string", "description": "The frame in words (see frames[].template)."},
+            "entry": {"type": "string", "pattern": "^[RW][0-9]+$", "description": "The safety-list entry that admits the frame."},
+            "opt_in": {"type": "string"},
+            "examples": {"type": "array", "items": {"oneOf": [{"type": "string"}, {"type": "object", "additionalProperties": false, "required": ["addr", "len", "key"], "properties": {"addr": {"type": "integer"}, "len": {"type": "integer"}, "key": {"type": "integer"}}}]},
+              "description": "Concrete frames the entry must admit: an ASCII string, a hex string for a literal_hex entry, or {addr, len, key} for a block frame."}
+          }
+        },
+        "expect": {
+          "type": "object", "additionalProperties": false, "required": ["command"],
+          "properties": {
+            "command": {"type": "string"},
+            "frame": {"type": "string"},
+            "size": {"type": "integer"},
+            "timeout_s": {"type": "number"},
+            "optional": {"type": "boolean", "description": "A missing answer does not abort."},
+            "none": {"type": "boolean", "description": "No answer is read (an accepted set gets none)."},
+            "checks": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "wait": {"type": "object", "additionalProperties": false, "required": ["seconds"], "properties": {"seconds": {"type": "number"}, "reason": {"type": "string"}}},
+        "drain": {"type": "object", "additionalProperties": false, "required": ["seconds"], "properties": {"seconds": {"type": "number"}, "reason": {"type": "string"}}},
+        "check": {"type": "object", "additionalProperties": false, "required": ["rule"], "properties": {"rule": {"type": "string"}, "gate": {"type": "string", "description": "Gate that refuses before any frame is sent (identity, backup, ...)."}}},
+        "repeat": {"type": "object", "additionalProperties": false, "required": ["for_each", "steps"],
+          "properties": {"for_each": {"type": "string"}, "count": {"type": "integer"}, "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}}}},
+        "close": {"type": "object", "properties": {"doc": {"type": "string"}}},
+        "id": {"type": "string"},
+        "on_error": {"$ref": "#/$defs/on_error"},
+        "doc": {"type": "string"},
+        "evidence": {"$ref": "common.schema.json#/$defs/evidence"},
+        "source": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/source"}}
+      }
+    },
+    "deny_entry": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["id", "match", "reason", "approved", "evidence", "source"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^D[0-9]+$"},
+        "match": {"$ref": "#/$defs/match"},
+        "except": {"type": "array", "items": {"type": "string"}, "description": "Ids of read_allowlist or write_set entries. A frame this entry matches is still admitted when it is admitted on the current path and every entry admitting it is named here (e.g. the single PS9; of W2 after a write); otherwise the deny entry wins."},
+        "reason": {"type": "string"},
+        "approved": {"$ref": "#/$defs/date"},
+        "evidence": true, "source": true, "doc": true
+      }
+    },
+    "gates": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["dry_run_default", "live_opt_in", "backup", "identity", "read_back", "approved", "evidence", "source"],
+      "properties": {
+        "dry_run_default": {"const": true},
+        "live_opt_in": {"type": "string", "description": "The explicit flag a live write needs."},
+        "backup": {"type": "object", "additionalProperties": false, "required": ["dir_outside_repository", "full_read_before_write"],
+          "properties": {"dir_outside_repository": {"const": true}, "full_read_before_write": {"const": true}}},
+        "identity": {"type": "object", "description": "What must match before a write; a mismatch refuses the write before any write frame.",
+          "additionalProperties": {"type": ["string", "integer", "boolean", "array"]}},
+        "read_back": {"type": "object", "additionalProperties": false, "required": ["compare"], "properties": {"compare": {"type": "string"}, "ignore": {"type": "array", "items": {"$ref": "#/$defs/range"}}}},
+        "approved": {"$ref": "#/$defs/date"},
+        "evidence": true, "source": true, "doc": true
+      }
+    }
+  }
+}

@@ -1,0 +1,5623 @@
+{
+  "$schema": "../schema/protocol.schema.json",
+  "spec_version": "0.9.0",
+  "radio": "FTX-1",
+  "link": {
+    "transport": {
+      "kind": "usb_serial",
+      "bridge": "Silicon Labs CP2105-type dual UART bridge, one USB cable, two virtual COM ports",
+      "vid": "10c4",
+      "pid": "ea70",
+      "ports": [
+        {
+          "key": "cat1",
+          "name": "CAT-1 Enhanced",
+          "usb_interface": 0,
+          "programming": true,
+          "default_baud": 38400,
+          "doc": "Bulk endpoint pair 1. The programming port; both vendor programs and jayt use it.",
+          "evidence": "C",
+          "source": [
+            "cat-manual",
+            "vendor-program"
+          ]
+        },
+        {
+          "key": "cat2",
+          "name": "CAT-2 Standard",
+          "usb_interface": 1,
+          "programming": false,
+          "default_baud": 4800,
+          "doc": "Endpoint pair 2: TX control (PTT, CW keying, digital modes); 1 stop bit fixed. It also answers CAT but no vendor program programs through it.",
+          "evidence": "C",
+          "source": [
+            "cat-manual",
+            "radio"
+          ]
+        },
+        {
+          "key": "cat3",
+          "name": "CAT-3",
+          "usb_interface": null,
+          "programming": false,
+          "default_baud": 38400,
+          "doc": "Rear TUNER/LINEAR jack, 5 V CMOS UART, only when the menu item TUN/LIN PORT SELECT = CAT-3; not a programming path.",
+          "evidence": "C",
+          "source": [
+            "cat-manual"
+          ]
+        }
+      ],
+      "port_choice": {
+        "adms19": "any listed port; shipped default Enhanced",
+        "rt": "only the Enhanced port (USB interface 0); ports whose name contains debug, (Dial-In) or HRI are skipped",
+        "doc": "How the vendor programs pick the port.",
+        "evidence": "C",
+        "source": [
+          "vendor-program"
+        ]
+      },
+      "menu_items": {
+        "keys": [
+          "03-01-05",
+          "03-01-06",
+          "03-01-07"
+        ],
+        "doc": "CAT-1 RATE (4800/9600/19200/38400/115200), CAT-1 TIME OUT TIMER (10/100/1000/3000 ms), CAT-1 CAT-3 STOP BIT (1 or 2). Changing one mid-session cuts the connection, so a writer sends them last and only on request (opt-in link_change) and never reads them back.",
+        "evidence": "C",
+        "source": [
+          "cat-manual",
+          "radio"
+        ]
+      },
+      "doc": "One USB cable to the radio; the programming protocol runs on CAT-1.",
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ]
+    },
+    "serial": {
+      "data_bits": 8,
+      "parity": "none",
+      "flow_control": "none",
+      "baud": {
+        "default": 38400,
+        "allowed": [
+          4800,
+          9600,
+          19200,
+          38400,
+          115200
+        ],
+        "doc": "The radio menu offers these five rates; jayt accepts auto (the baud search) or one of them.",
+        "evidence": "C",
+        "source": [
+          "cat-manual",
+          "vendor-program"
+        ]
+      },
+      "stop_bits": {
+        "default": 1,
+        "allowed": [
+          1,
+          2
+        ],
+        "doc": "One vendor program uses 1 stop bit (seen); the other passes the 2-stop-bit constant (read from its code, not seen on a wire). jayt defaults to 1 and offers 2; only 1 has been run against the real radio.",
+        "evidence": "E",
+        "source": [
+          "vendor-program",
+          "capture"
+        ]
+      },
+      "programs": {
+        "adms19": {
+          "baud": "search over 115200, 38400, 19200, 9600, 4800",
+          "stop_bits": 1,
+          "rts": "on",
+          "dtr": "off",
+          "purge": "clears the receive buffer before each command",
+          "doc": "ADMS-19 settings.",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        },
+        "rt": {
+          "baud": "the saved rate (default 38400), then an ID; loop over 4800, 9600, 19200, 38400, 115200 (up to 5 retries)",
+          "stop_bits": 2,
+          "rts": "on",
+          "dtr": "on",
+          "purge": "read all, flush and sleep 250 ms after open and after each baud change",
+          "doc": "RT Systems settings: DTR then RTS asserted.",
+          "evidence": "C",
+          "source": [
+            "vendor-program"
+          ]
+        },
+        "jayt": {
+          "baud": "auto or fixed",
+          "stop_bits": 1,
+          "rts": "reader: as the OS has it; writer: on",
+          "dtr": "reader: as the OS has it; writer: off",
+          "purge": "the reader drains 50 ms before the first command",
+          "doc": "jayt settings. The writer matches ADMS-19 (RTS on, DTR off). On Linux DTR is raised briefly at open before the writer drops it; the radio ignored that.",
+          "evidence": "E",
+          "source": [
+            "capture",
+            "radio"
+          ]
+        }
+      },
+      "timeouts": {
+        "radio_menu": "CAT-1 TIME OUT TIMER 10/100/1000/3000 ms; a capture session ran with 10 ms.",
+        "adms19": "13 s per A command (system-information reads and every A0 chunk), 5 s per EX read item, polling 50 ms",
+        "rt": "read ends after 100 ms without new bytes; ReadComm waits up to 500 ms in 70 ms steps; 4096/4096 byte buffers",
+        "evidence": "C",
+        "source": [
+          "vendor-program"
+        ]
+      },
+      "doc": "8 data bits, no parity, no flow control.",
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ]
+    },
+    "baud_search": {
+      "order": [
+        115200,
+        38400,
+        19200,
+        9600,
+        4800
+      ],
+      "adms19": "Up to 3 passes; per candidate: set rate, open, send VE0;, wait 50 ms, alive if any byte arrived; a candidate must answer in every pass; the last survivor in list order wins. Seen: VE0; at all five rates, only 38400 answered (about 70 ms per try).",
+      "jayt": "For each rate in order: open, drain 50 ms, send VE0;, wait 0.3 s plus 16 byte times for a well-formed answer (VE0 prefix, ; terminated); the first rate that answers wins; none: error. Only the allowlisted VE0; is sent.",
+      "doc": "Finding the baud rate without sending anything outside the read allowlist.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture"
+      ]
+    },
+    "quirks": [
+      {
+        "key": "late_host",
+        "doc": "A virtual machine with one CPU delayed a vendor program's requests by seconds so that it timed out although the radio answered every request in under 80 ms. Not a radio property: no host-side timing below about 100 ms may be assumed in fixtures.",
+        "evidence": "E",
+        "source": [
+          "capture"
+        ]
+      },
+      {
+        "key": "modemmanager",
+        "doc": "On Linux ModemManager probes the ports with AT commands; stop it before the radio is plugged in.",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ]
+      },
+      {
+        "key": "restart_after_ps9",
+        "doc": "After PS9; the radio restarts. The USB bridge stays on the bus (no re-enumeration) but the radio ignores traffic during the restart.",
+        "evidence": "E",
+        "source": [
+          "capture",
+          "radio"
+        ]
+      },
+      {
+        "key": "usb_chunking",
+        "doc": "The bridge delivers a long answer in USB packets of at most 256 bytes; a 1035-byte answer reaches a host in two chunks (512+523 and 448+587 seen). Receivers reassemble by length, never by chunk.",
+        "evidence": "E",
+        "source": [
+          "capture"
+        ]
+      },
+      {
+        "key": "radio_latency",
+        "doc": "From one capture (MAIN V01-13, 38400 bps, time-out timer 10 ms): VE, A1 and A2 answer in about 10 ms, an EX read in about 11 ms (max 16), a 1024-byte A0R in about 80 ms (1035 bytes take 270 ms on the wire at 38400 bps), an A0W block is acknowledged within about 0.34 s overall. Guides only, not limits.",
+        "evidence": "E",
+        "source": [
+          "capture"
+        ]
+      },
+      {
+        "key": "stray_answers",
+        "doc": "A stray or late answer (for example a ?; right after a radio restart) shifts every later answer by one unless the reader resyncs by prefix; see sequence jayt_read.",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ]
+      }
+    ],
+    "evidence": "C",
+    "source": [
+      "cat-manual",
+      "vendor-program"
+    ],
+    "doc": "The FTX-1 programming link: one USB cable, CAT-1, 8N1 at 38400 bps by default."
+  },
+  "frames": [
+    {
+      "key": "ascii_set",
+      "direction": "host_to_radio",
+      "encoding": "ascii",
+      "template": "XX<params>;",
+      "delimited_by": "terminator",
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "capture"
+      ],
+      "doc": "Set form: two letters, fixed-width parameters, ; An accepted set gets no answer; a rejected set gets ?; within about 10-30 ms."
+    },
+    {
+      "key": "ascii_read",
+      "direction": "host_to_radio",
+      "encoding": "ascii",
+      "template": "XX[<selector>];",
+      "delimited_by": "terminator",
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Read form: XX; or XX + selector + ;"
+    },
+    {
+      "key": "ascii_answer",
+      "direction": "radio_to_host",
+      "encoding": "ascii",
+      "template": "XX<params>;",
+      "delimited_by": "terminator",
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Answer: the prefix of the set form, then the values, ; An answer is matched to a request by its prefix."
+    },
+    {
+      "key": "ascii_error",
+      "direction": "radio_to_host",
+      "encoding": "ascii",
+      "size": 2,
+      "bytes_hex": "3f 3b",
+      "template": "?;",
+      "delimited_by": "terminator",
+      "evidence": "E",
+      "source": [
+        "cat-manual",
+        "radio"
+      ],
+      "doc": "Error answer: ?; Seen for EX keys that do not exist on this radio, rejected sets and unknown commands."
+    },
+    {
+      "key": "ex_read",
+      "direction": "host_to_radio",
+      "encoding": "ascii",
+      "size": 9,
+      "template": "EX<P1P2P3>;",
+      "delimited_by": "terminator",
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "radio"
+      ],
+      "doc": "EX read: EX + six digits + ; (9 bytes). An EX set with an empty value is the same frame."
+    },
+    {
+      "key": "ex_set",
+      "direction": "host_to_radio",
+      "encoding": "ascii",
+      "template": "EX<P1P2P3><value>;",
+      "delimited_by": "terminator",
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "radio"
+      ],
+      "doc": "EX set: EX + six digits + value + ; The value width depends on the item (menu_ftx1.json)."
+    },
+    {
+      "key": "ps9",
+      "direction": "host_to_radio",
+      "encoding": "ascii",
+      "size": 4,
+      "template": "PS9;",
+      "delimited_by": "terminator",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ],
+      "doc": "PS9; (4 bytes); sent once after a write; no answer."
+    },
+    {
+      "key": "a0r_request",
+      "direction": "host_to_radio",
+      "encoding": "binary",
+      "size": 11,
+      "layout": "a0r_request",
+      "format": "cat_block_frame",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Block read request. Read by its fixed length, never by ; because the keyed payload may contain 0x3B. Layout, keying and checksum: format cat_block_frame."
+    },
+    {
+      "key": "a0r_answer",
+      "direction": "radio_to_host",
+      "encoding": "binary",
+      "size": 1035,
+      "layout": "a0r_answer",
+      "format": "cat_block_frame",
+      "delimited_by": "length",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ],
+      "doc": "Block read answer; always 1035 bytes from the real radio, data zero-padded to 1024. Read by its fixed length, never by ; because the keyed payload may contain 0x3B. Layout, keying and checksum: format cat_block_frame."
+    },
+    {
+      "key": "a0w_request",
+      "direction": "host_to_radio",
+      "encoding": "binary",
+      "size": 1035,
+      "layout": "a0w_request",
+      "format": "cat_block_frame",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Block write request, data zero-padded to 1024 before keying. Read by its fixed length, never by ; because the keyed payload may contain 0x3B. Layout, keying and checksum: format cat_block_frame."
+    },
+    {
+      "key": "a0w_answer",
+      "direction": "radio_to_host",
+      "encoding": "binary",
+      "size": 7,
+      "layout": "a0w_answer",
+      "format": "cat_block_frame",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Write acknowledgement. Read by its fixed length, never by ; because the keyed payload may contain 0x3B. Layout, keying and checksum: format cat_block_frame."
+    },
+    {
+      "key": "a1_request",
+      "direction": "host_to_radio",
+      "encoding": "binary",
+      "size": 4,
+      "layout": "a1_request",
+      "format": "cat_block_frame",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Memory usage request. Read by its fixed length, never by ; because the keyed payload may contain 0x3B. Layout, keying and checksum: format cat_block_frame.",
+      "bytes_hex": "41 31 72 3b"
+    },
+    {
+      "key": "a1_answer",
+      "direction": "radio_to_host",
+      "encoding": "binary",
+      "size": 8,
+      "layout": "a1_answer",
+      "format": "cat_block_frame",
+      "delimited_by": "length",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ],
+      "doc": "Memory usage answer. Read by its fixed length, never by ; because the keyed payload may contain 0x3B. Layout, keying and checksum: format cat_block_frame."
+    },
+    {
+      "key": "a2_request",
+      "direction": "host_to_radio",
+      "encoding": "binary",
+      "size": 4,
+      "layout": "a2_request",
+      "format": "cat_block_frame",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Model code request. Read by its fixed length, never by ; because the keyed payload may contain 0x3B. Layout, keying and checksum: format cat_block_frame.",
+      "bytes_hex": "41 32 73 3b"
+    },
+    {
+      "key": "a2_answer",
+      "direction": "radio_to_host",
+      "encoding": "binary",
+      "size": 13,
+      "layout": "a2_answer",
+      "format": "cat_block_frame",
+      "delimited_by": "length",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ],
+      "doc": "Model code answer. Read by its fixed length, never by ; because the keyed payload may contain 0x3B. Layout, keying and checksum: format cat_block_frame."
+    }
+  ],
+  "commands": [
+    {
+      "code": "AB",
+      "documented": true,
+      "name": "MAIN-side to SUB-side",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: MAIN-side to SUB-side). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "AC",
+      "documented": true,
+      "name": "antenna tuner control",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "deny_entries": [
+        "D5"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: antenna tuner control). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "AG",
+      "documented": true,
+      "name": "AF gain",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: AF gain). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "AI",
+      "documented": true,
+      "name": "auto information",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: auto information). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "AM",
+      "documented": true,
+      "name": "MAIN-side to memory channel",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: MAIN-side to memory channel). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "AO",
+      "documented": true,
+      "name": "AMC output level",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "AO;",
+      "set_form": "AO<001-100>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: AMC output level). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "BA",
+      "documented": true,
+      "name": "SUB-side to MAIN-side",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: SUB-side to MAIN-side). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "BC",
+      "documented": true,
+      "name": "auto notch (DNF)",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: auto notch (DNF)). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "BD",
+      "documented": true,
+      "name": "band down",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: band down). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "BI",
+      "documented": true,
+      "name": "break-in",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "deny_entries": [
+        "D6"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: break-in). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "BM",
+      "documented": true,
+      "name": "SUB-side to memory channel",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: SUB-side to memory channel). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "BP",
+      "documented": true,
+      "name": "manual notch",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: manual notch). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "BS",
+      "documented": true,
+      "name": "band select",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: band select). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "BU",
+      "documented": true,
+      "name": "band up",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: band up). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "CF",
+      "documented": true,
+      "name": "clarifier",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: clarifier). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "CH",
+      "documented": true,
+      "name": "channel up/down",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: channel up/down). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "CN",
+      "documented": true,
+      "name": "CTCSS tone frequency / DCS code",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: CTCSS tone frequency / DCS code). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "CO",
+      "documented": true,
+      "name": "contour/APF",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: contour/APF). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "CS",
+      "documented": true,
+      "name": "CW spot",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: CW spot). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "CT",
+      "documented": true,
+      "name": "CTCSS",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: CTCSS). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "DA",
+      "documented": true,
+      "name": "LCD contrast/dimmer",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "read_form": "DA;",
+      "set_form": "DA00<P2><P3><P4>;",
+      "answer_form": "DA00<P2><P3><P4>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: LCD contrast/dimmer). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "DN",
+      "documented": true,
+      "name": "down",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: down). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "DT",
+      "documented": true,
+      "name": "date and time",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: date and time). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "EX",
+      "documented": true,
+      "name": "menu",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "EX<P1P2P3>;",
+      "set_form": "EX<P1P2P3><value>;",
+      "answer_form": "EX<P1P2P3><value>;",
+      "used_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R5",
+        "R7"
+      ],
+      "write_entries": [
+        "W3"
+      ],
+      "deny_entries": [
+        "D9",
+        "D10",
+        "D11"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: menu). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "FA",
+      "documented": true,
+      "name": "frequency MAIN/SUB",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "FA;",
+      "set_form": "FA<9 digits>;",
+      "answer_form": "FA<9 digits>;",
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: frequency MAIN/SUB). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "FB",
+      "documented": true,
+      "name": "frequency MAIN/SUB",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: frequency MAIN/SUB). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "FN",
+      "documented": true,
+      "name": "fine tuning",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: fine tuning). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "FR",
+      "documented": true,
+      "name": "function RX/TX",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: function RX/TX). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "FT",
+      "documented": true,
+      "name": "function RX/TX",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: function RX/TX). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "GP",
+      "documented": true,
+      "name": "GP OUT A/B/C/D",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: GP OUT A/B/C/D). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "GT",
+      "documented": true,
+      "name": "AGC function",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: AGC function). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "ID",
+      "documented": true,
+      "name": "identification (MAIN side)",
+      "flags": {
+        "set": false,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "read_form": "ID;",
+      "answer_form": "ID0840;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R1"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: identification (MAIN side)). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "IF",
+      "documented": true,
+      "name": "information VFO MAIN-side",
+      "flags": {
+        "set": false,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: information VFO MAIN-side). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "IS",
+      "documented": true,
+      "name": "IF shift",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: IF shift). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "KM",
+      "documented": true,
+      "name": "keyer memory",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "read_form": "KM<1-5>;",
+      "set_form": "KM<1-5><text up to 50>;",
+      "answer_form": "KM<n><text>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: keyer memory). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "KP",
+      "documented": true,
+      "name": "key pitch",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "KP;",
+      "set_form": "KP<00-75>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: key pitch). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "KR",
+      "documented": true,
+      "name": "keyer",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "KR;",
+      "set_form": "KR<0|1>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: keyer). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "KS",
+      "documented": true,
+      "name": "key speed",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "KS;",
+      "set_form": "KS<004-060>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: key speed). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "KY",
+      "documented": true,
+      "name": "CW keying memory play",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D7"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: CW keying memory play). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "LK",
+      "documented": true,
+      "name": "lock",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: lock). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "LM",
+      "documented": true,
+      "name": "load message",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: load message). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "MA",
+      "documented": true,
+      "name": "memory channel to VFO MAIN/SUB",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: memory channel to VFO MAIN/SUB). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "MB",
+      "documented": true,
+      "name": "memory channel to VFO MAIN/SUB",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: memory channel to VFO MAIN/SUB). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "MC",
+      "documented": true,
+      "name": "memory channel",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: memory channel). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "MD",
+      "documented": true,
+      "name": "mode",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: mode). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "MG",
+      "documented": true,
+      "name": "mic gain",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: mic gain). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "ML",
+      "documented": true,
+      "name": "monitor level",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: monitor level). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "MR",
+      "documented": true,
+      "name": "memory channel read",
+      "flags": {
+        "set": false,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "deny_entries": [
+        "D3"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: memory channel read). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "MS",
+      "documented": true,
+      "name": "meter switch",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: meter switch). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "MT",
+      "documented": true,
+      "name": "memory channel tag write",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "deny_entries": [
+        "D3"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: memory channel tag write). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "MW",
+      "documented": true,
+      "name": "memory channel write",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D3"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: memory channel write). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "MX",
+      "documented": true,
+      "name": "MOX set",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: MOX set). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "MZ",
+      "documented": true,
+      "name": "split memory",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: split memory). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "NA",
+      "documented": true,
+      "name": "narrow",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: narrow). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "NL",
+      "documented": true,
+      "name": "noise blanker level",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: noise blanker level). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "OI",
+      "documented": true,
+      "name": "opposite band information (SUB side)",
+      "flags": {
+        "set": false,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: opposite band information (SUB side)). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "OS",
+      "documented": true,
+      "name": "offset (repeater shift)",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: offset (repeater shift)). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "PA",
+      "documented": true,
+      "name": "pre-amp (IPO)",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: pre-amp (IPO)). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "PB",
+      "documented": true,
+      "name": "play back",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: play back). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "PC",
+      "documented": true,
+      "name": "power control",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: power control). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "PL",
+      "documented": true,
+      "name": "speech processor level",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "PL;",
+      "set_form": "PL<000-100>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "deny_entries": [
+        "D13"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: speech processor level). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "PR",
+      "documented": true,
+      "name": "speech processor",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "PR1;",
+      "set_form": "PR1<0|1>;",
+      "answer_form": "PR1<n>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "deny_entries": [
+        "D12"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: speech processor). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "PS",
+      "documented": true,
+      "name": "power switch",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "read_form": "PS;",
+      "set_form": "PS0;",
+      "deny_entries": [
+        "D1"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: power switch). Flags set/read/answer/ai as the manual lists them. The manual defines only PS0; (power off) and PS; (read); PS9; is a separate, undocumented command."
+    },
+    {
+      "code": "QI",
+      "documented": true,
+      "name": "QMB store",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: QMB store). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "QR",
+      "documented": true,
+      "name": "QMB recall",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: QMB recall). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "RA",
+      "documented": true,
+      "name": "RF attenuator",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: RF attenuator). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "RG",
+      "documented": true,
+      "name": "RF gain",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: RF gain). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "RI",
+      "documented": true,
+      "name": "radio information",
+      "flags": {
+        "set": false,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: radio information). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "RL",
+      "documented": true,
+      "name": "noise reduction (DNR) level",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: noise reduction (DNR) level). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "RM",
+      "documented": true,
+      "name": "read meter",
+      "flags": {
+        "set": false,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: read meter). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "SC",
+      "documented": true,
+      "name": "scan",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: scan). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "SD",
+      "documented": true,
+      "name": "semi break-in delay time",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "SD;",
+      "set_form": "SD<00-33>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: semi break-in delay time). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "SF",
+      "documented": true,
+      "name": "sub dial",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: sub dial). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "SH",
+      "documented": true,
+      "name": "width",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: width). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "SM",
+      "documented": true,
+      "name": "S meter",
+      "flags": {
+        "set": false,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: S meter). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "SQ",
+      "documented": true,
+      "name": "squelch level",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: squelch level). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "SS",
+      "documented": true,
+      "name": "spectrum scope",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "SS0<n>;",
+      "set_form": "SS0<P2><P3>0000;",
+      "answer_form": "SS0<n><5 digits>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: spectrum scope). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "ST",
+      "documented": true,
+      "name": "split",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: split). Flags set/read/answer/ai as the manual lists them. Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "SV",
+      "documented": true,
+      "name": "swap VFO",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: swap VFO). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "TS",
+      "documented": true,
+      "name": "TXW",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: TXW). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "TX",
+      "documented": true,
+      "name": "TX set",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "deny_entries": [
+        "D2"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: TX set). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "UP",
+      "documented": true,
+      "name": "up",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "deny_entries": [
+        "D4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: up). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "VD",
+      "documented": true,
+      "name": "VOX delay time",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "VD;",
+      "set_form": "VD<00-33>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: VOX delay time). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "VE",
+      "documented": true,
+      "name": "firmware version",
+      "flags": {
+        "set": false,
+        "read": true,
+        "answer": true,
+        "ai": false
+      },
+      "read_form": "VE<unit 0-5>;",
+      "answer_form": "VE<unit>MMmm;",
+      "used_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R2"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: firmware version). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "VG",
+      "documented": true,
+      "name": "VOX gain",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "VG;",
+      "set_form": "VG<000-100>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: VOX gain). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "VM",
+      "documented": true,
+      "name": "V/M(MW) key function",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: V/M(MW) key function). Flags set/read/answer/ai as the manual lists them. Two forms: the short set form VM; and the extended form VM P1 P2 (P1 0 MAIN, 1 SUB; P2 00 VFO, 10 MT, 11 Memory, 20 PMS, 21 P-01L..P-50U, 51 5 MHz band memory, 91 EMG). Not used by either vendor program (helpers without callers exist)."
+    },
+    {
+      "code": "VS",
+      "documented": true,
+      "name": "VFO select",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: VFO select). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "VX",
+      "documented": true,
+      "name": "VOX",
+      "flags": {
+        "set": true,
+        "read": true,
+        "answer": true,
+        "ai": true
+      },
+      "read_form": "VX;",
+      "set_form": "VX<0|1>;",
+      "used_by": [
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R6"
+      ],
+      "write_entries": [
+        "W4"
+      ],
+      "deny_entries": [
+        "D13"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ],
+      "doc": "Documented CAT command (manual wording: VOX). Flags set/read/answer/ai as the manual lists them. Sent by a programming sequence."
+    },
+    {
+      "code": "ZI",
+      "documented": true,
+      "name": "zero in",
+      "flags": {
+        "set": true,
+        "read": false,
+        "answer": false,
+        "ai": false
+      },
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ],
+      "doc": "Documented CAT command (manual wording: zero in). Flags set/read/answer/ai as the manual lists them."
+    },
+    {
+      "code": "A0R",
+      "documented": false,
+      "name": "block read",
+      "read_form": "binary: 41 30 52 K enc(addr:3, len:2) BCC 3B",
+      "set_form": null,
+      "answer_form": "A0R answer, 1035 bytes",
+      "used_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "read_entries": [
+        "R4"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Undocumented binary block read of the radio image; see format cat_block_frame."
+    },
+    {
+      "code": "A0W",
+      "documented": false,
+      "name": "block write",
+      "read_form": null,
+      "set_form": "binary: 41 30 57 K enc(addr:3, len:2, data) BCC 3B",
+      "answer_form": "A0W acknowledgement, 7 bytes",
+      "used_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "write_entries": [
+        "W1"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Undocumented binary block write of the radio image; see format cat_block_frame. The write path admits blocks only inside the regions of write_set W1."
+    },
+    {
+      "code": "A1",
+      "documented": false,
+      "name": "memory usage",
+      "read_form": "41 31 72 3B",
+      "set_form": null,
+      "answer_form": "A1 answer, 8 bytes",
+      "used_by": [
+        "adms19",
+        "jayt"
+      ],
+      "read_entries": [
+        "R3"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Undocumented: asks for the memory usage, 129,011 on the radio (the image size)."
+    },
+    {
+      "code": "A2",
+      "documented": false,
+      "name": "model code",
+      "read_form": "41 32 73 3B",
+      "set_form": null,
+      "answer_form": "A2 answer, 13 bytes",
+      "used_by": [
+        "adms19",
+        "jayt"
+      ],
+      "read_entries": [
+        "R3"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Undocumented: asks for the model code AH084M and mtx_ptn."
+    },
+    {
+      "code": "PS9",
+      "documented": false,
+      "name": "save and restart",
+      "read_form": null,
+      "set_form": "PS9;",
+      "answer_form": null,
+      "used_by": [
+        "adms19",
+        "jayt"
+      ],
+      "write_entries": [
+        "W2"
+      ],
+      "deny_entries": [
+        "D1"
+      ],
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ],
+      "doc": "Undocumented form of PS (P1 = 9): sent after the last acknowledged A0W; the radio restarts and applies the written data. No answer is read; the device stays on the bus but the radio ignores traffic during the restart."
+    },
+    {
+      "code": "DGDP",
+      "documented": false,
+      "name": "DP-ID callsign list (read)",
+      "read_form": "DGDP;",
+      "set_form": null,
+      "answer_form": "DGDP + 4-byte header (meaning unknown) + 24 entries of 10 ASCII bytes + ;  (249 bytes)",
+      "used_by": [
+        "adms19"
+      ],
+      "deny_entries": [
+        "D8"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Undocumented read used only by the vendor settings dialog; jayt never sends it and refuses it."
+    },
+    {
+      "code": "DP",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    },
+    {
+      "code": "SP",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    },
+    {
+      "code": "EO",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    },
+    {
+      "code": "FD",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    },
+    {
+      "code": "KT",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    },
+    {
+      "code": "PE",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    },
+    {
+      "code": "ZZ",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    },
+    {
+      "code": "JP",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Hidden; parameter SPA1; answers a model word of the SPA-1 as hex, only while the SPA-1 flag is set. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    },
+    {
+      "code": "SW",
+      "documented": false,
+      "evidence": "E",
+      "source": [
+        "firmware"
+      ],
+      "doc": "Two-letter code found in the radio firmware command tables, not in the manual and not used by any program. Whether it belongs to the first or the second firmware table is unreconciled between two descriptions."
+    }
+  ],
+  "address_map": [
+    {
+      "start": 0,
+      "end": 8283,
+      "region": "management, adjustment, model/spec select, band stacks",
+      "read_by": [
+        "rt",
+        "jayt"
+      ],
+      "written_by": [],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Read by RT, never written by block."
+    },
+    {
+      "start": 8283,
+      "end": 8313,
+      "region": "start of the flag arrays (30 bytes before MEM-CH INFO)",
+      "read_by": [
+        "rt",
+        "jayt"
+      ],
+      "written_by": [
+        "rt",
+        "jayt (opt-in rt_extra)"
+      ],
+      "write_entry": "W1",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "RT writes it in its three tail blocks; jayt only with the opt-in rt_extra (restores after an RT write test)."
+    },
+    {
+      "start": 8313,
+      "end": 10432,
+      "region": "MEM-CH INFO: current channel numbers (0x2079 sub, 0x207B main), 15 bit arrays of 141 bytes",
+      "read_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "written_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "write_entry": "W1",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Radio-owned bit: 0x2108 bit 2 (EMG used) is cleared by the radio after a write."
+    },
+    {
+      "start": 10432,
+      "end": 10877,
+      "region": "HOME (5 x 89)",
+      "read_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "written_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "write_entry": "W1",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "RT writes an extra block at 10432 first (twice in all)."
+    },
+    {
+      "start": 10877,
+      "end": 11325,
+      "region": "PMG (count, PMGData at 0x2A7F, 5 records)",
+      "read_by": [
+        "rt",
+        "jayt"
+      ],
+      "written_by": [
+        "rt",
+        "jayt"
+      ],
+      "write_entry": "W1",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The write gate always admits it; the planner writes it only on request."
+    },
+    {
+      "start": 11325,
+      "end": 11456,
+      "region": "head of QMB (131 bytes; factory values)",
+      "read_by": [
+        "rt",
+        "jayt"
+      ],
+      "written_by": [
+        "rt",
+        "jayt (opt-in rt_extra)"
+      ],
+      "write_entry": "W1",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "RT writes blocks up to 0x2CC0; jayt only with the opt-in rt_extra."
+    },
+    {
+      "start": 11456,
+      "end": 13634,
+      "region": "rest of QMB, text message, internal tuner",
+      "read_by": [
+        "rt",
+        "jayt"
+      ],
+      "written_by": [],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Read only."
+    },
+    {
+      "start": 13634,
+      "end": 28886,
+      "region": "menu arrays, STATUS (0x3DF0, 13,030 bytes), accessory flags 0x3CA3..0x3CA5",
+      "read_by": [
+        "rt",
+        "jayt"
+      ],
+      "written_by": [],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Reaches the radio only through EX sets. Accessory flags: 0x3CA3 SPA-1, 0x3CA4 FC-80."
+    },
+    {
+      "start": 28886,
+      "end": 129011,
+      "region": "MEM-CH: 1125 x 89 (999 normal, 100 PMS/limit, 15 five-MHz, 1 emergency, 10 WX)",
+      "read_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "written_by": [
+        "adms19",
+        "rt",
+        "jayt"
+      ],
+      "write_entry": "W1",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "RT's last block runs 13 bytes past the image end."
+    },
+    {
+      "start": 129011,
+      "end": 129024,
+      "region": "padding (0xFF)",
+      "read_by": [
+        "rt",
+        "jayt"
+      ],
+      "written_by": [],
+      "evidence": "E",
+      "source": [
+        "capture"
+      ],
+      "doc": "The radio answers A0R up to 129,024 (126 x 1024); the last 13 bytes are 0xFF. jayt's read gate admits address + length up to 0x1F800."
+    }
+  ],
+  "sequences": [
+    {
+      "key": "jayt_read",
+      "program": "jayt",
+      "direction": "read",
+      "name": "jayt read: identify, image, EX, optional CAT and P1 05 reads",
+      "steps": [
+        {
+          "open": {
+            "port": "CAT-1",
+            "baud": "auto or fixed (38400 default)",
+            "stop_bits": 1,
+            "rts": "as the OS has it",
+            "dtr": "as the OS has it"
+          },
+          "doc": "Opening sends nothing."
+        },
+        {
+          "repeat": {
+            "for_each": "baud candidate 115200, 38400, 19200, 9600, 4800 (only when baud is auto)",
+            "steps": [
+              {
+                "open": {
+                  "baud": "candidate"
+                }
+              },
+              {
+                "drain": {
+                  "seconds": 0.05,
+                  "reason": "before the test command"
+                }
+              },
+              {
+                "send": {
+                  "command": "VE",
+                  "frame": "VE0;",
+                  "entry": "R2",
+                  "examples": [
+                    "VE0;"
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "VE",
+                  "frame": "VE0MMmm;",
+                  "timeout_s": 0.3,
+                  "checks": [
+                    "a well-formed answer (VE0 prefix, ; terminated)",
+                    "the first rate that answers wins"
+                  ]
+                },
+                "on_error": {
+                  "action": "skip",
+                  "doc": "next candidate; none answers: error no answer to VE0"
+                }
+              }
+            ]
+          },
+          "doc": "The baud search; the test command is VE0;."
+        },
+        {
+          "drain": {
+            "seconds": 0.05,
+            "reason": "before the first command"
+          }
+        },
+        {
+          "send": {
+            "command": "ID",
+            "frame": "ID;",
+            "entry": "R1",
+            "examples": [
+              "ID;"
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "ID",
+            "frame": "ID0840;",
+            "timeout_s": 1.0,
+            "optional": true,
+            "checks": [
+              "an answer other than 0840 aborts (wrong radio)"
+            ]
+          },
+          "on_error": {
+            "action": "abort",
+            "doc": "only a present, wrong answer aborts; a missing one does not"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "unit 0..5",
+            "steps": [
+              {
+                "send": {
+                  "command": "VE",
+                  "frame": "VE<unit>;",
+                  "entry": "R2",
+                  "examples": [
+                    "VE0;",
+                    "VE3;",
+                    "VE5;"
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "VE",
+                  "frame": "VE<unit>MMmm;",
+                  "timeout_s": 1.0,
+                  "optional": true
+                },
+                "doc": "A unit that does not answer (VE5; answers ?;) only leaves its version unset and never aborts. VE4 answering decides the variant: Optima; ?; Field."
+              }
+            ],
+            "count": 6
+          }
+        },
+        {
+          "drain": {
+            "seconds": 0.05,
+            "reason": "before the system-information reads"
+          }
+        },
+        {
+          "send": {
+            "command": "A2",
+            "frame": "A2 request",
+            "entry": "R3",
+            "examples": [
+              "41 32 73 3b"
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "A2",
+            "frame": "A2 answer",
+            "size": 13,
+            "timeout_s": 1.0,
+            "checks": [
+              "BCC valid",
+              "model code is AH084M"
+            ]
+          }
+        },
+        {
+          "drain": {
+            "seconds": 0.05,
+            "reason": "between frames"
+          }
+        },
+        {
+          "send": {
+            "command": "A1",
+            "frame": "A1 request",
+            "entry": "R3",
+            "examples": [
+              "41 31 72 3b"
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "A1",
+            "frame": "A1 answer",
+            "size": 8,
+            "timeout_s": 1.0,
+            "checks": [
+              "BCC valid",
+              "usage is 129011"
+            ]
+          }
+        },
+        {
+          "drain": {
+            "seconds": 0.05,
+            "reason": "between frames"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "block of the plan (rt: 126 x 1024 at 0, 1024, .. 128000; adms: 102 requests over MEM-CH, MEM-CH INFO and HOME)",
+            "steps": [
+              {
+                "send": {
+                  "command": "A0R",
+                  "frame": "A0R request: addr, len (1..1024)",
+                  "entry": "R4",
+                  "examples": [
+                    {
+                      "addr": 0,
+                      "len": 1024,
+                      "key": 48
+                    },
+                    {
+                      "addr": 28886,
+                      "len": 1024,
+                      "key": 238
+                    },
+                    {
+                      "addr": 128000,
+                      "len": 1024,
+                      "key": 48
+                    }
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0R",
+                  "frame": "A0R answer",
+                  "size": 1035,
+                  "timeout_s": 1.0,
+                  "checks": [
+                    "exactly one frame of 1035 bytes (a request shorter than 1024 keeps reading up to 1035 bytes until no byte arrives for max(0.15 s, 30 character times))",
+                    "BCC valid",
+                    "echoed address and length equal the request"
+                  ]
+                },
+                "on_error": {
+                  "action": "abort",
+                  "retries": 0,
+                  "doc": "no retry in a read; the writer's backup uses 1 retry with a 0.3 s drain between attempts"
+                }
+              },
+              {
+                "wait": {
+                  "seconds": 0.01,
+                  "reason": "between blocks"
+                }
+              }
+            ]
+          },
+          "doc": "Bytes beyond 129,011 are dropped; the image is returned only after all blocks succeeded."
+        },
+        {
+          "repeat": {
+            "for_each": "EX key of the read key set (optional: --ex-all or --ex KEY)",
+            "steps": [
+              {
+                "send": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3>;",
+                  "entry": "R5",
+                  "examples": [
+                    "EX010203;",
+                    "EX040205;"
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3><value>;",
+                  "timeout_s": 1.0,
+                  "checks": [
+                    "an answer starting with the expected prefix and ending with ; is the answer",
+                    "a ?; ends the wait with an error",
+                    "any other answer is skipped and logged (resync); at timeout the first skipped answer, or empty, is the error"
+                  ]
+                },
+                "on_error": {
+                  "action": "resync",
+                  "doc": "a stray or late answer costs at most one value instead of shifting every later answer"
+                }
+              }
+            ]
+          },
+          "doc": "Only keys of the read allowlist entry R5."
+        },
+        {
+          "repeat": {
+            "for_each": "CAT settings command (optional: opt-in cat_settings)",
+            "steps": [
+              {
+                "send": {
+                  "command": "DA",
+                  "frame": "DA;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "DA;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "PL",
+                  "frame": "PL;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "PL;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "PR",
+                  "frame": "PR1;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "PR1;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "AO",
+                  "frame": "AO;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "AO;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "KM",
+                  "frame": "KM<1-5>;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "KM1;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "KR",
+                  "frame": "KR;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "KR;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "KS",
+                  "frame": "KS;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "KS;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "KP",
+                  "frame": "KP;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "KP;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "SD",
+                  "frame": "SD;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "SD;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "SS",
+                  "frame": "SS0<0|1|2|3|5|6>;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "SS06;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "VX",
+                  "frame": "VX;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "VX;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "VG",
+                  "frame": "VG;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "VG;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "VD",
+                  "frame": "VD;",
+                  "entry": "R6",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "VD;"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "P1 05 key (optional: opt-in p105, open for one call only)",
+            "steps": [
+              {
+                "send": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3>;",
+                  "entry": "R7",
+                  "opt_in": "p105",
+                  "examples": [
+                    "EX050101;",
+                    "EX050203;"
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3><value>;",
+                  "timeout_s": 1.0,
+                  "checks": [
+                    "DAY..MINUTE (05-01-02..06) answer ?; because their width is 0"
+                  ]
+                },
+                "on_error": {
+                  "action": "resync"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "check": {
+            "rule": "if the covered ranges include 0x3CA3 and 0x3CA4, the accessory flags of the image agree with the VE4 variant"
+          }
+        }
+      ],
+      "timing": [
+        {
+          "name": "answer wait, identity commands",
+          "value": 1.0,
+          "unit": "s",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "answer wait, A0R",
+          "value": "1.0 s + line time",
+          "unit": "s",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "pause between blocks",
+          "value": 10,
+          "unit": "ms",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "drain before first command",
+          "value": 50,
+          "unit": "ms",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "timing is a choice of jayt",
+          "value": "no fixture asserts wall-clock timing",
+          "unit": "text",
+          "doc": "Only the radio-latency figures in link.quirks come from a recording.",
+          "evidence": "E",
+          "source": [
+            "capture"
+          ]
+        }
+      ],
+      "ends_when": "every block succeeded and the image is complete, or the first failure aborts without retry",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ],
+      "doc": "The read sequence jayt runs. A live run needs a device and an explicit flag; the default is a dry run that runs every frame through the read allowlist and opens nothing. Output inside a repository is refused. Only frames of the read allowlist are sent."
+    },
+    {
+      "key": "jayt_write",
+      "program": "jayt",
+      "direction": "write",
+      "name": "jayt write: dry run, backup, identity, block writes, PS9, restart, read-back, EX and CAT sets",
+      "steps": [
+        {
+          "check": {
+            "rule": "dry run is the default: plan the frames and run every one through the gate; send nothing",
+            "gate": "dry_run_default"
+          }
+        },
+        {
+          "check": {
+            "rule": "a live run needs the explicit live flag and a backup directory outside any repository",
+            "gate": "live_opt_in"
+          }
+        },
+        {
+          "open": {
+            "port": "CAT-1",
+            "baud": "auto or fixed",
+            "stop_bits": 1,
+            "rts": "on",
+            "dtr": "off"
+          }
+        },
+        {
+          "send": {
+            "command": "ID",
+            "frame": "ID;",
+            "entry": "R1",
+            "examples": [
+              "ID;"
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "ID",
+            "frame": "ID0840;",
+            "timeout_s": 2.0,
+            "optional": true,
+            "checks": [
+              "an answer other than 0840 aborts (wrong radio)"
+            ]
+          },
+          "on_error": {
+            "action": "abort",
+            "doc": "only a present, wrong answer aborts; a missing one does not"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "unit 0..5",
+            "steps": [
+              {
+                "send": {
+                  "command": "VE",
+                  "frame": "VE<unit>;",
+                  "entry": "R2",
+                  "examples": [
+                    "VE0;",
+                    "VE3;",
+                    "VE5;"
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "VE",
+                  "frame": "VE<unit>MMmm;",
+                  "timeout_s": 2.0,
+                  "optional": true
+                },
+                "doc": "A unit that does not answer (VE5; answers ?;) only leaves its version unset and never aborts. VE4 answering decides the variant: Optima; ?; Field."
+              }
+            ],
+            "count": 6
+          }
+        },
+        {
+          "drain": {
+            "seconds": 0.05,
+            "reason": "before the system-information reads"
+          }
+        },
+        {
+          "send": {
+            "command": "A2",
+            "frame": "A2 request",
+            "entry": "R3",
+            "examples": [
+              "41 32 73 3b"
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "A2",
+            "frame": "A2 answer",
+            "size": 13,
+            "timeout_s": 2.0,
+            "checks": [
+              "BCC valid",
+              "model code is AH084M"
+            ]
+          }
+        },
+        {
+          "drain": {
+            "seconds": 0.05,
+            "reason": "between frames"
+          }
+        },
+        {
+          "send": {
+            "command": "A1",
+            "frame": "A1 request",
+            "entry": "R3",
+            "examples": [
+              "41 31 72 3b"
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "A1",
+            "frame": "A1 answer",
+            "size": 8,
+            "timeout_s": 2.0,
+            "checks": [
+              "BCC valid",
+              "usage is 129011"
+            ]
+          }
+        },
+        {
+          "drain": {
+            "seconds": 0.05,
+            "reason": "between frames"
+          }
+        },
+        {
+          "check": {
+            "rule": "refuse unless VE0 answered, the A2 model code is AH084M and the A1 usage is 129011; the VE0 version equals the backup's and is at least V01-10 (no frame is sent before this check passes)",
+            "gate": "identity"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "block of the full backup (plan rt, key 0x30)",
+            "steps": [
+              {
+                "send": {
+                  "command": "A0R",
+                  "frame": "A0R request: addr, len",
+                  "entry": "R4",
+                  "examples": [
+                    {
+                      "addr": 0,
+                      "len": 1024,
+                      "key": 48
+                    }
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0R",
+                  "frame": "A0R answer",
+                  "size": 1035,
+                  "timeout_s": 2.0
+                },
+                "on_error": {
+                  "action": "retry",
+                  "retries": 1,
+                  "doc": "0.3 s drain between attempts"
+                }
+              },
+              {
+                "wait": {
+                  "seconds": 0.01,
+                  "reason": "between blocks"
+                }
+              }
+            ]
+          },
+          "doc": "The backup is saved outside any repository before the first write frame."
+        },
+        {
+          "repeat": {
+            "for_each": "EX key of the read key set (backup of the settings)",
+            "steps": [
+              {
+                "send": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3>;",
+                  "entry": "R5",
+                  "examples": [
+                    "EX010203;",
+                    "EX040205;"
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3><value>;",
+                  "timeout_s": 1.0,
+                  "checks": [
+                    "an answer starting with the expected prefix and ending with ; is the answer",
+                    "a ?; ends the wait with an error",
+                    "any other answer is skipped and logged (resync); at timeout the first skipped answer, or empty, is the error"
+                  ]
+                },
+                "on_error": {
+                  "action": "resync",
+                  "doc": "a stray or late answer costs at most one value instead of shifting every later answer"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "check": {
+            "rule": "the backup is saved before the first write frame",
+            "gate": "backup"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "block of MEM-CH, MEM-CH INFO and HOME (opt-in: PMG, rt_extra); skipped where the radio already holds the bytes",
+            "steps": [
+              {
+                "wait": {
+                  "seconds": 0.01,
+                  "reason": "before each block"
+                }
+              },
+              {
+                "send": {
+                  "command": "A0W",
+                  "frame": "A0W request: addr, len (data padded to 1024)",
+                  "entry": "W1",
+                  "examples": [
+                    {
+                      "addr": 28886,
+                      "len": 1024,
+                      "key": 85
+                    },
+                    {
+                      "addr": 10432,
+                      "len": 445,
+                      "key": 200
+                    },
+                    {
+                      "addr": 8313,
+                      "len": 71,
+                      "key": 17
+                    }
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0W",
+                  "frame": "A0W acknowledgement",
+                  "size": 7,
+                  "timeout_s": 2.0,
+                  "checks": [
+                    "a valid A0W acknowledgement"
+                  ]
+                },
+                "on_error": {
+                  "action": "abort",
+                  "doc": "no valid ACK: PS9 is NOT sent"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "wait": {
+            "seconds": 0.15,
+            "reason": "after the last acknowledgement"
+          }
+        },
+        {
+          "send": {
+            "command": "PS9",
+            "frame": "PS9;",
+            "entry": "W2",
+            "examples": [
+              "PS9;"
+            ]
+          }
+        },
+        {
+          "wait": {
+            "seconds": 3.0,
+            "reason": "restart; the radio ignores traffic"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "until a VE0 answer, at most 60 s",
+            "steps": [
+              {
+                "drain": {
+                  "seconds": 0.05,
+                  "reason": "before the probe"
+                }
+              },
+              {
+                "send": {
+                  "command": "VE",
+                  "frame": "VE0;",
+                  "entry": "R2",
+                  "examples": [
+                    "VE0;"
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "VE",
+                  "frame": "VE0MMmm;",
+                  "timeout_s": 1.0
+                },
+                "on_error": {
+                  "action": "skip",
+                  "doc": "did not answer within 60 s after PS9 is the failure"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "written block",
+            "steps": [
+              {
+                "send": {
+                  "command": "A0R",
+                  "frame": "A0R request: addr, len",
+                  "entry": "R4",
+                  "examples": [
+                    {
+                      "addr": 28886,
+                      "len": 1024,
+                      "key": 99
+                    }
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0R",
+                  "frame": "A0R answer",
+                  "size": 1035,
+                  "timeout_s": 2.0,
+                  "checks": [
+                    "compare with the target; the EMG used bit 0x2108 bit 2 is radio-owned and ignored"
+                  ]
+                }
+              }
+            ]
+          },
+          "doc": "The read-back."
+        },
+        {
+          "repeat": {
+            "for_each": "EX item whose target differs from the backup (ascending key order, link items last and only with opt-in link_change)",
+            "steps": [
+              {
+                "send": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3><value>;",
+                  "entry": "W3",
+                  "examples": [
+                    "EX0402051;",
+                    "EX0101011;"
+                  ]
+                }
+              },
+              {
+                "drain": {
+                  "seconds": 0.03,
+                  "reason": "plus the line time of the frame; any ? in the drained bytes means rejected (reported, not retried, not read back)"
+                }
+              },
+              {
+                "send": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3>;",
+                  "entry": "R5",
+                  "examples": [
+                    "EX040205;"
+                  ]
+                }
+              },
+              {
+                "expect": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3><value>;",
+                  "timeout_s": 1.0,
+                  "checks": [
+                    "equals the target ignoring trailing NUL and space"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "CAT settings value that differs from the backup (optional: opt-in cat_settings)",
+            "steps": [
+              {
+                "wait": {
+                  "seconds": 0.05,
+                  "reason": "before each set"
+                }
+              },
+              {
+                "send": {
+                  "command": "KR",
+                  "frame": "KR<0|1>;",
+                  "entry": "W4",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "KR0;",
+                    "KR1;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "KS",
+                  "frame": "KS<004-060>;",
+                  "entry": "W4",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "KS020;"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "SD",
+                  "frame": "SD<00-33>;",
+                  "entry": "W4",
+                  "opt_in": "cat_settings",
+                  "examples": [
+                    "SD04;"
+                  ]
+                }
+              },
+              {
+                "drain": {
+                  "seconds": 0.03,
+                  "reason": "a short drain for ?;"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "timing": [
+        {
+          "name": "pause between blocks",
+          "value": 10,
+          "unit": "ms",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "answer wait per block",
+          "value": "2.0 s + line time",
+          "unit": "s",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "after the last ACK before PS9;",
+          "value": 0.15,
+          "unit": "s",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "restart wait",
+          "value": 3.0,
+          "unit": "s",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "restart probe limit",
+          "value": 60,
+          "unit": "s",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        },
+        {
+          "name": "drain after each EX set",
+          "value": "0.03 s + line time",
+          "unit": "s",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture",
+            "radio"
+          ]
+        }
+      ],
+      "ends_when": "every block acknowledged, the radio restarted, the read-back compared; exit refused, written and verified, or written but different",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ],
+      "doc": "The write sequence jayt runs. Dry run by default; PS9 only after every block was acknowledged; no transaction (a failed write may leave the radio half written, which the backup repairs). Until the Rust write path has produced the same frames as the vendor programs and a live write of an unchanged backup has read back identical with the owner present, a write to a real radio goes through the owner's existing tools."
+    },
+    {
+      "key": "adms19_read",
+      "program": "adms19",
+      "direction": "read",
+      "name": "ADMS-19 data receive",
+      "steps": [
+        {
+          "open": {
+            "port": "CAT-1",
+            "baud": "search",
+            "stop_bits": 1,
+            "rts": "on",
+            "dtr": "off"
+          }
+        },
+        {
+          "send": {
+            "command": "A1",
+            "frame": "A1 request"
+          }
+        },
+        {
+          "expect": {
+            "command": "A1",
+            "frame": "A1 answer",
+            "size": 8,
+            "timeout_s": 13,
+            "checks": [
+              "expected usage 129011"
+            ]
+          }
+        },
+        {
+          "send": {
+            "command": "A2",
+            "frame": "A2 request"
+          }
+        },
+        {
+          "expect": {
+            "command": "A2",
+            "frame": "A2 answer",
+            "size": 13,
+            "timeout_s": 13,
+            "checks": [
+              "first read of a session: model equals AH084M (CPU type error otherwise)"
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "chunk of MEM-CH, MEM-CH INFO and HOME (102 requests: 98 + 3 + 1)",
+            "steps": [
+              {
+                "wait": {
+                  "seconds": 0.01,
+                  "reason": "before each chunk"
+                }
+              },
+              {
+                "send": {
+                  "command": "A0R",
+                  "frame": "A0R request: addr, len"
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0R",
+                  "frame": "A0R answer",
+                  "size": 1035,
+                  "timeout_s": 13,
+                  "checks": [
+                    "BCC valid",
+                    "echoed address"
+                  ]
+                },
+                "on_error": {
+                  "action": "abort"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "timing": [
+        {
+          "name": "timer per A command",
+          "value": 13,
+          "unit": "s",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        },
+        {
+          "name": "sleep before each chunk",
+          "value": 10,
+          "unit": "ms",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        }
+      ],
+      "ends_when": "the image is updated only after all chunks of all regions succeeded; any error aborts without retry",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Seen in a capture: 218 frames, none bad, about 58 s. After one successful read the program checks model != received AND usage != received (a logical AND, so a mismatch of only one passes: probable bug)."
+    },
+    {
+      "key": "adms19_write",
+      "program": "adms19",
+      "direction": "write",
+      "name": "ADMS-19 data send",
+      "steps": [
+        {
+          "open": {
+            "port": "CAT-1",
+            "baud": "search",
+            "stop_bits": 1,
+            "rts": "on",
+            "dtr": "off"
+          }
+        },
+        {
+          "send": {
+            "command": "A1",
+            "frame": "A1 request"
+          }
+        },
+        {
+          "expect": {
+            "command": "A1",
+            "frame": "A1 answer",
+            "size": 8,
+            "timeout_s": 13
+          }
+        },
+        {
+          "send": {
+            "command": "A2",
+            "frame": "A2 request"
+          }
+        },
+        {
+          "expect": {
+            "command": "A2",
+            "frame": "A2 answer",
+            "size": 13,
+            "timeout_s": 13
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "chunk of MEM-CH, MEM-CH INFO and HOME (102 blocks)",
+            "steps": [
+              {
+                "send": {
+                  "command": "A0W",
+                  "frame": "A0W request: addr, len (1035 bytes)"
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0W",
+                  "frame": "A0W acknowledgement",
+                  "size": 7,
+                  "timeout_s": 13,
+                  "checks": [
+                    "compared byte for byte with A0W + the answer's key + enc(0x06 with that key) + BCC + ;"
+                  ]
+                },
+                "on_error": {
+                  "action": "abort",
+                  "retries": 0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "wait": {
+            "seconds": 0.1,
+            "reason": "after the last ACK"
+          }
+        },
+        {
+          "send": {
+            "command": "PS9",
+            "frame": "PS9;"
+          }
+        },
+        {
+          "expect": {
+            "command": "PS9",
+            "none": true
+          }
+        }
+      ],
+      "ends_when": "PS9; sent after the last acknowledgement; the radio restarts",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Seen: 102 A0W, 102 ACKs, 35 s, PS9; 154 ms after the last ACK. No read-back. The program normalises the document when it opens a file, so what it writes is not the bytes of the file. The radio clears the EMG used bit again itself."
+    },
+    {
+      "key": "adms19_settings",
+      "program": "adms19",
+      "direction": "settings_write",
+      "name": "ADMS-19 Setting dialog (read and write)",
+      "steps": [
+        {
+          "send": {
+            "command": "DGDP",
+            "frame": "DGDP;"
+          }
+        },
+        {
+          "expect": {
+            "command": "DGDP",
+            "frame": "DGDP answer",
+            "size": 249,
+            "timeout_s": 5
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "control group",
+            "steps": [
+              {
+                "send": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3>;"
+                }
+              },
+              {
+                "expect": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3><value>;",
+                  "timeout_s": 5
+                }
+              }
+            ]
+          },
+          "doc": "91 distinct items per dialog read; the answer takes about 11 ms; some answer with an empty value."
+        },
+        {
+          "repeat": {
+            "for_each": "changed control (write)",
+            "steps": [
+              {
+                "send": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3><value NUL-padded to the item width>;"
+                }
+              },
+              {
+                "expect": {
+                  "command": "EX",
+                  "none": true
+                }
+              }
+            ]
+          },
+          "doc": "About 30 ms apart; no PS9, no restart; the next read shows the new value at once."
+        }
+      ],
+      "ends_when": "the dialog closes",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The vendor settings dialog; jayt never sends DGDP;."
+    },
+    {
+      "key": "rt_read",
+      "program": "rt",
+      "direction": "read",
+      "name": "RT Systems read from radio",
+      "steps": [
+        {
+          "open": {
+            "port": "CAT-1 Enhanced",
+            "baud": "saved rate (default 38400)",
+            "stop_bits": 2,
+            "rts": "on",
+            "dtr": "on"
+          }
+        },
+        {
+          "drain": {
+            "seconds": 0.25,
+            "reason": "read all, flush and sleep after open and after each baud change"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "baud 4800, 9600, 19200, 38400, 115200 (up to 5 retries)",
+            "steps": [
+              {
+                "send": {
+                  "command": "ID",
+                  "frame": "ID;"
+                }
+              },
+              {
+                "expect": {
+                  "command": "ID",
+                  "frame": "ID0840;",
+                  "checks": [
+                    "up to 20 bytes ending in ;",
+                    "success only if it parses to 840"
+                  ]
+                },
+                "on_error": {
+                  "action": "retry",
+                  "doc": "next baud; the found baud is stored; failure messages No Response From Radio / Incorrect Radio Connected"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "send": {
+            "command": "VE",
+            "frame": "VE0;"
+          }
+        },
+        {
+          "expect": {
+            "command": "VE",
+            "frame": "VE0MMmm;",
+            "checks": [
+              "value MM*100+mm below 1.08 aborts; below 1.10 selects an old image layout of 117,248 bytes"
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "offset 0, 1024, .. below 129024 (126 requests)",
+            "steps": [
+              {
+                "send": {
+                  "command": "A0R",
+                  "frame": "A0R request: addr, len 1024 (key 0x30)"
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0R",
+                  "frame": "A0R answer",
+                  "size": 1035,
+                  "checks": [
+                    "BCC computed but not compared",
+                    "address echo not checked"
+                  ]
+                },
+                "on_error": {
+                  "action": "ignore",
+                  "doc": "return value ignored; no retry"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "close": {
+            "doc": "No EX, MR or CN is sent during a read."
+          }
+        }
+      ],
+      "timing": [
+        {
+          "name": "read timeout",
+          "value": 100,
+          "unit": "ms",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        },
+        {
+          "name": "ReadComm wait",
+          "value": "500 ms in 70 ms steps",
+          "unit": "text",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        }
+      ],
+      "ends_when": "all 126 blocks requested",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Seen in its own wire log: 256 frames; each A0R answer arrives in 2 chunks; 0 unexplained frames."
+    },
+    {
+      "key": "rt_write",
+      "program": "rt",
+      "direction": "write",
+      "name": "RT Systems write to radio",
+      "steps": [
+        {
+          "open": {
+            "port": "CAT-1 Enhanced",
+            "baud": "saved rate",
+            "stop_bits": 2,
+            "rts": "on",
+            "dtr": "on"
+          }
+        },
+        {
+          "send": {
+            "command": "ID",
+            "frame": "ID;"
+          }
+        },
+        {
+          "expect": {
+            "command": "ID",
+            "frame": "ID0840;"
+          }
+        },
+        {
+          "send": {
+            "command": "VE",
+            "frame": "VE0;"
+          }
+        },
+        {
+          "expect": {
+            "command": "VE",
+            "frame": "VE0MMmm;"
+          }
+        },
+        {
+          "send": {
+            "command": "A0R",
+            "frame": "A0R 1024 bytes at 10432 (handshake, result discarded)"
+          }
+        },
+        {
+          "expect": {
+            "command": "A0R",
+            "frame": "A0R answer",
+            "size": 1035
+          }
+        },
+        {
+          "send": {
+            "command": "A0W",
+            "frame": "A0W 1024 bytes at 10432 (start of HOME, key 0xFF)"
+          }
+        },
+        {
+          "expect": {
+            "command": "A0W",
+            "frame": "A0W acknowledgement",
+            "size": 7
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "1024-byte step from 28886 to 129011 (last block 810 bytes, 13 past the image end)",
+            "steps": [
+              {
+                "send": {
+                  "command": "A0W",
+                  "frame": "A0W request: addr, len"
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0W",
+                  "frame": "A0W acknowledgement",
+                  "size": 7
+                }
+              }
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "block at 8283, 9307, 10331",
+            "steps": [
+              {
+                "send": {
+                  "command": "A0W",
+                  "frame": "A0W request: addr, len 1024"
+                }
+              },
+              {
+                "expect": {
+                  "command": "A0W",
+                  "frame": "A0W acknowledgement",
+                  "size": 7
+                }
+              }
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "EX item of the 389 RT writes, ascending key order",
+            "steps": [
+              {
+                "send": {
+                  "command": "EX",
+                  "frame": "EX<P1P2P3><value>;"
+                }
+              },
+              {
+                "expect": {
+                  "command": "EX",
+                  "frame": "up to 20 bytes",
+                  "timeout_s": 0.5,
+                  "optional": true
+                },
+                "doc": "Only a ? answer is printed; an empty text makes the read form."
+              }
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "the 22 settings commands (DA, PL, PR, AO, KM1-5, KR, KS, KP, SD, SS, VX, VG, VD)",
+            "steps": [
+              {
+                "send": {
+                  "command": "DA",
+                  "frame": "DA00<P2><P3><P4>;"
+                }
+              },
+              {
+                "expect": {
+                  "command": "DA",
+                  "none": true
+                }
+              }
+            ]
+          },
+          "doc": "50 ms sleeps before most; no answer read; an empty KM text sends the read form KMn;."
+        },
+        {
+          "close": {
+            "doc": "The user is told to power-cycle the radio. RT sends no PS9."
+          }
+        }
+      ],
+      "ends_when": "the program closes the port",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Seen: 644 frames; 102 A0W requests (101 of 1035 bytes, 1 of 821), 101 ACKs (the last short request has no logged acknowledgement); 389 EX sets of which 6 answered ?; 19 set + 3 bare KMn; of the 22 commands. Firmware below 1.10 converts to the old layout first."
+    }
+  ],
+  "opt_ins": [
+    {
+      "key": "cat_settings",
+      "doc": "Admits the 22 non-EX settings reads (R6) and their set forms (W4).",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "p105",
+      "doc": "Admits the ten P1 05 value reads (R7) for the duration of one read and closes again; truthy values other than an explicit true do not open it; never on the write path.",
+      "evidence": "C",
+      "source": [
+        "firmware",
+        "radio"
+      ]
+    },
+    {
+      "key": "link_change",
+      "doc": "Admits EX sets of the CAT link items 03-01-05..07 (they change the serial link; never read back).",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "rt_extra",
+      "doc": "Admits block writes to the two ranges only RT writes (factory values; restores after an RT write).",
+      "evidence": "E",
+      "source": [
+        "capture",
+        "radio"
+      ]
+    }
+  ],
+  "read_allowlist": [
+    {
+      "id": "R1",
+      "label": "ID",
+      "match": {
+        "kind": "literal",
+        "frames": [
+          "ID;"
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "Radio identity; the FTX-1 answers ID0840;.",
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "radio"
+      ]
+    },
+    {
+      "id": "R2",
+      "label": "VE",
+      "match": {
+        "kind": "regex",
+        "pattern": "VE[0-5];"
+      },
+      "approved": "2026-11-07",
+      "doc": "Unit versions 0 MAIN, 1 DISPLAY, 2 SDR, 3 DSP, 4 SPA-1, 5 FC-80; VE4 answers only with an SPA-1 attached (Optima), else ?;.",
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "firmware",
+        "radio"
+      ]
+    },
+    {
+      "id": "R3",
+      "label": "A1/A2",
+      "match": {
+        "kind": "literal_hex",
+        "frames": [
+          "41 31 72 3b",
+          "41 32 73 3b"
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "Memory usage (A1) and model code (A2) requests, checksum included.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ]
+    },
+    {
+      "id": "R4",
+      "label": "A0R",
+      "match": {
+        "kind": "block_read",
+        "command": "A0R",
+        "frame_size": 11,
+        "min_len": 1,
+        "max_len": 1024,
+        "end_limit": 129024
+      },
+      "approved": "2026-11-07",
+      "doc": "Keyed block read of the radio image, any key, correct checksum.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ]
+    },
+    {
+      "id": "R5",
+      "label": "EX read",
+      "match": {
+        "kind": "ex_read",
+        "keys": [
+          "01-01-01",
+          "01-01-02",
+          "01-01-03",
+          "01-01-04",
+          "01-01-05",
+          "01-01-06",
+          "01-01-07",
+          "01-01-08",
+          "01-01-09",
+          "01-01-10",
+          "01-01-11",
+          "01-01-12",
+          "01-01-13",
+          "01-01-14",
+          "01-01-15",
+          "01-01-16",
+          "01-01-17",
+          "01-02-01",
+          "01-02-02",
+          "01-02-03",
+          "01-02-04",
+          "01-02-05",
+          "01-02-06",
+          "01-02-07",
+          "01-02-08",
+          "01-02-09",
+          "01-02-10",
+          "01-02-11",
+          "01-02-12",
+          "01-02-13",
+          "01-02-14",
+          "01-02-15",
+          "01-03-01",
+          "01-03-02",
+          "01-03-03",
+          "01-03-04",
+          "01-03-05",
+          "01-03-06",
+          "01-03-07",
+          "01-03-08",
+          "01-03-09",
+          "01-03-10",
+          "01-03-11",
+          "01-03-12",
+          "01-03-13",
+          "01-03-14",
+          "01-03-15",
+          "01-03-16",
+          "01-03-17",
+          "01-03-18",
+          "01-03-19",
+          "01-03-20",
+          "01-03-21",
+          "01-03-22",
+          "01-03-23",
+          "01-03-24",
+          "01-03-25",
+          "01-03-26",
+          "01-03-27",
+          "01-03-28",
+          "01-03-29",
+          "01-03-30",
+          "01-03-31",
+          "01-03-32",
+          "01-03-33",
+          "01-03-34",
+          "01-03-35",
+          "01-03-36",
+          "01-03-37",
+          "01-04-01",
+          "01-04-02",
+          "01-04-03",
+          "01-04-04",
+          "01-04-05",
+          "01-04-06",
+          "01-04-07",
+          "01-04-08",
+          "01-04-09",
+          "01-04-10",
+          "01-04-11",
+          "01-04-12",
+          "01-04-13",
+          "01-04-14",
+          "01-04-15",
+          "01-04-16",
+          "01-04-17",
+          "01-04-18",
+          "01-05-01",
+          "01-05-02",
+          "01-05-03",
+          "01-05-04",
+          "01-05-05",
+          "01-05-06",
+          "01-05-07",
+          "01-05-08",
+          "01-05-09",
+          "01-05-10",
+          "01-05-11",
+          "01-05-12",
+          "01-05-13",
+          "01-05-14",
+          "01-05-15",
+          "01-05-16",
+          "01-06-01",
+          "01-06-02",
+          "01-06-03",
+          "02-01-01",
+          "02-01-02",
+          "02-01-03",
+          "02-01-04",
+          "02-01-05",
+          "02-01-06",
+          "02-01-07",
+          "02-01-08",
+          "02-01-09",
+          "02-01-10",
+          "02-01-11",
+          "02-01-12",
+          "02-01-13",
+          "02-01-14",
+          "02-01-15",
+          "02-01-16",
+          "02-01-17",
+          "02-01-18",
+          "02-02-01",
+          "02-02-02",
+          "02-02-03",
+          "02-02-04",
+          "02-02-05",
+          "02-02-06",
+          "02-02-07",
+          "02-02-08",
+          "02-02-09",
+          "02-02-10",
+          "02-02-11",
+          "03-01-01",
+          "03-01-02",
+          "03-01-03",
+          "03-01-04",
+          "03-01-05",
+          "03-01-06",
+          "03-01-07",
+          "03-01-08",
+          "03-01-09",
+          "03-01-10",
+          "03-01-11",
+          "03-01-12",
+          "03-01-13",
+          "03-01-14",
+          "03-01-15",
+          "03-01-16",
+          "03-01-17",
+          "03-02-01",
+          "03-02-02",
+          "03-02-03",
+          "03-02-04",
+          "03-03-01",
+          "03-03-02",
+          "03-03-03",
+          "03-03-04",
+          "03-03-05",
+          "03-03-06",
+          "03-04-01",
+          "03-04-02",
+          "03-04-03",
+          "03-04-04",
+          "03-04-05",
+          "03-04-06",
+          "03-04-07",
+          "03-04-08",
+          "03-04-09",
+          "03-04-10",
+          "03-04-11",
+          "03-04-12",
+          "03-04-13",
+          "03-04-14",
+          "03-04-15",
+          "03-04-16",
+          "03-04-17",
+          "03-04-18",
+          "03-04-19",
+          "03-05-01",
+          "03-05-02",
+          "03-05-03",
+          "03-05-04",
+          "03-05-05",
+          "03-05-06",
+          "03-05-07",
+          "03-05-08",
+          "03-05-09",
+          "03-05-10",
+          "03-05-11",
+          "03-05-12",
+          "03-05-13",
+          "03-06-01",
+          "03-06-02",
+          "03-06-03",
+          "03-06-04",
+          "03-06-05",
+          "03-06-06",
+          "03-06-07",
+          "03-06-08",
+          "03-06-09",
+          "03-06-10",
+          "03-06-11",
+          "03-06-12",
+          "03-06-13",
+          "03-06-14",
+          "03-07-01",
+          "03-07-02",
+          "03-07-03",
+          "03-07-04",
+          "03-07-05",
+          "03-07-06",
+          "03-07-07",
+          "03-07-08",
+          "03-07-09",
+          "03-07-10",
+          "03-07-11",
+          "03-07-12",
+          "03-07-13",
+          "03-07-14",
+          "04-01-01",
+          "04-01-02",
+          "04-01-03",
+          "04-01-04",
+          "04-01-05",
+          "04-01-06",
+          "04-01-07",
+          "04-01-08",
+          "04-02-01",
+          "04-02-02",
+          "04-02-03",
+          "04-02-04",
+          "04-02-05",
+          "04-02-06",
+          "04-02-07",
+          "04-03-01",
+          "04-03-02",
+          "04-03-03",
+          "04-03-04",
+          "04-03-05",
+          "04-04-01",
+          "04-04-02",
+          "04-04-03",
+          "06-01-01",
+          "06-01-02",
+          "06-01-03",
+          "06-01-04",
+          "06-01-05",
+          "06-01-06",
+          "06-02-01",
+          "06-02-02",
+          "06-02-03",
+          "06-02-04",
+          "06-02-05",
+          "06-02-06",
+          "06-02-07",
+          "06-02-08",
+          "06-03-01",
+          "06-03-02",
+          "06-03-03",
+          "06-03-04",
+          "06-03-05",
+          "06-04-01",
+          "07-01-01",
+          "07-01-02",
+          "07-01-03",
+          "07-01-04",
+          "07-01-05",
+          "07-01-06",
+          "07-02-01",
+          "07-02-02",
+          "07-02-03",
+          "07-02-04",
+          "07-02-05",
+          "07-03-01",
+          "07-03-02",
+          "07-03-03",
+          "07-03-04",
+          "07-03-05",
+          "07-03-06",
+          "07-03-07",
+          "07-04-01",
+          "07-04-02",
+          "07-04-03",
+          "07-04-04",
+          "07-04-05",
+          "07-04-06",
+          "07-04-07",
+          "07-04-08",
+          "07-07-01",
+          "07-07-02",
+          "07-07-03",
+          "08-01-01",
+          "08-02-01",
+          "08-02-02",
+          "08-02-03",
+          "08-02-04",
+          "08-02-05",
+          "08-02-06",
+          "08-02-07",
+          "08-02-08",
+          "08-03-01",
+          "08-03-02",
+          "08-03-03",
+          "08-04-01",
+          "08-04-02",
+          "08-04-03",
+          "08-04-04",
+          "08-04-05",
+          "08-05-01",
+          "08-05-02",
+          "08-05-03",
+          "08-05-04",
+          "08-05-05",
+          "08-05-06",
+          "08-05-07",
+          "08-05-08",
+          "08-05-09",
+          "09-01-01",
+          "09-01-02",
+          "09-01-03",
+          "09-01-04",
+          "09-01-05",
+          "09-01-06",
+          "09-01-07",
+          "09-01-08",
+          "09-01-09",
+          "09-01-10",
+          "09-01-11",
+          "09-01-12",
+          "09-01-13",
+          "09-01-14",
+          "09-01-15",
+          "09-01-16",
+          "09-02-01",
+          "09-02-02",
+          "09-02-03",
+          "09-02-04",
+          "09-02-05",
+          "09-02-06",
+          "09-02-07",
+          "09-02-08",
+          "09-02-09",
+          "09-02-10",
+          "09-02-11",
+          "09-02-12",
+          "09-02-13",
+          "09-02-14",
+          "09-02-15",
+          "09-02-16",
+          "09-03-01",
+          "09-03-02",
+          "09-03-03",
+          "09-03-04",
+          "09-03-05",
+          "09-03-06",
+          "09-03-07",
+          "09-03-08",
+          "09-03-09",
+          "09-03-10",
+          "09-03-11",
+          "09-03-12",
+          "09-03-13",
+          "09-03-14",
+          "09-03-15",
+          "09-03-16",
+          "09-04-01",
+          "09-04-02",
+          "09-04-03",
+          "09-04-04",
+          "09-04-05",
+          "09-04-06",
+          "09-04-07",
+          "09-04-08",
+          "09-04-09",
+          "09-04-10",
+          "09-04-11",
+          "09-04-12",
+          "09-04-13",
+          "09-04-14",
+          "09-04-15",
+          "09-04-16",
+          "09-05-01",
+          "09-05-02",
+          "09-05-03",
+          "09-05-04",
+          "09-05-05",
+          "09-05-06",
+          "09-05-07",
+          "09-05-08",
+          "09-05-09",
+          "09-05-10",
+          "09-05-11",
+          "09-05-12",
+          "09-05-13",
+          "09-05-14",
+          "09-05-15",
+          "09-05-16",
+          "11-01-01",
+          "11-01-04"
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "Read forms of the 402 radio keys whose item carries a value; no P1 05 key and no action or display item (a bare read of an action might run it).",
+      "evidence": "C",
+      "source": [
+        "firmware",
+        "radio",
+        "vendor-program"
+      ]
+    },
+    {
+      "id": "R6",
+      "label": "CAT settings read",
+      "match": {
+        "kind": "literal",
+        "frames": [
+          "DA;",
+          "PL;",
+          "PR1;",
+          "AO;",
+          "KM1;",
+          "KM2;",
+          "KM3;",
+          "KM4;",
+          "KM5;",
+          "KR;",
+          "KS;",
+          "KP;",
+          "SD;",
+          "SS00;",
+          "SS01;",
+          "SS02;",
+          "SS03;",
+          "SS05;",
+          "SS06;",
+          "VX;",
+          "VG;",
+          "VD;"
+        ]
+      },
+      "opt_in": "cat_settings",
+      "approved": "2026-11-07",
+      "doc": "Read forms of the 22 non-EX settings RT writes.",
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ]
+    },
+    {
+      "id": "R7",
+      "label": "EX read P1 05",
+      "match": {
+        "kind": "ex_read",
+        "keys": [
+          "05-01-01",
+          "05-01-02",
+          "05-01-03",
+          "05-01-04",
+          "05-01-05",
+          "05-01-06",
+          "05-01-07",
+          "05-02-01",
+          "05-02-02",
+          "05-02-03"
+        ]
+      },
+      "opt_in": "p105",
+      "approved": "2026-11-07",
+      "doc": "The ten P1 05 value items (DATE & TIME, MY POSITION); every other EX05 form stays refused.",
+      "evidence": "E",
+      "source": [
+        "firmware",
+        "radio"
+      ]
+    }
+  ],
+  "write_set": [
+    {
+      "id": "W1",
+      "label": "A0W",
+      "match": {
+        "kind": "block_write",
+        "command": "A0W",
+        "frame_size": 1035,
+        "min_len": 1,
+        "max_len": 1024,
+        "regions": [
+          {
+            "name": "MEM-CH",
+            "start": 28886,
+            "end": 129011
+          },
+          {
+            "name": "MEM-CH INFO",
+            "start": 8313,
+            "end": 10432
+          },
+          {
+            "name": "HOME",
+            "start": 10432,
+            "end": 10877
+          },
+          {
+            "name": "PMG",
+            "start": 10877,
+            "end": 11325
+          },
+          {
+            "name": "BAND-STACK TAIL",
+            "start": 8283,
+            "end": 8313,
+            "opt_in": "rt_extra"
+          },
+          {
+            "name": "QMB HEAD",
+            "start": 11325,
+            "end": 11456,
+            "opt_in": "rt_extra"
+          }
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "Keyed block write, always padded to 1,024 data bytes; the block lies wholly inside one enabled region. An unpadded or straddling block is refused.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ]
+    },
+    {
+      "id": "W2",
+      "label": "PS9",
+      "match": {
+        "kind": "literal",
+        "frames": [
+          "PS9;"
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "Sent once, 0.15 s after the last block write, and only when every block was acknowledged; the radio restarts.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ]
+    },
+    {
+      "id": "W3",
+      "label": "EX set",
+      "match": {
+        "kind": "ex_set",
+        "keys": [
+          "01-01-01",
+          "01-01-02",
+          "01-01-03",
+          "01-01-04",
+          "01-01-05",
+          "01-01-06",
+          "01-01-07",
+          "01-01-08",
+          "01-01-09",
+          "01-01-10",
+          "01-01-11",
+          "01-01-12",
+          "01-01-13",
+          "01-01-14",
+          "01-01-15",
+          "01-01-16",
+          "01-01-17",
+          "01-02-01",
+          "01-02-02",
+          "01-02-03",
+          "01-02-04",
+          "01-02-05",
+          "01-02-06",
+          "01-02-07",
+          "01-02-08",
+          "01-02-09",
+          "01-02-10",
+          "01-02-11",
+          "01-02-12",
+          "01-02-13",
+          "01-02-14",
+          "01-02-15",
+          "01-03-01",
+          "01-03-02",
+          "01-03-03",
+          "01-03-04",
+          "01-03-05",
+          "01-03-06",
+          "01-03-07",
+          "01-03-08",
+          "01-03-09",
+          "01-03-10",
+          "01-03-11",
+          "01-03-12",
+          "01-03-13",
+          "01-03-14",
+          "01-03-16",
+          "01-03-17",
+          "01-03-18",
+          "01-03-19",
+          "01-03-28",
+          "01-03-29",
+          "01-03-30",
+          "01-03-31",
+          "01-03-32",
+          "01-03-33",
+          "01-03-34",
+          "01-03-35",
+          "01-03-36",
+          "01-04-01",
+          "01-04-02",
+          "01-04-03",
+          "01-04-04",
+          "01-04-05",
+          "01-04-06",
+          "01-04-07",
+          "01-04-08",
+          "01-04-09",
+          "01-04-10",
+          "01-04-11",
+          "01-04-12",
+          "01-04-13",
+          "01-04-14",
+          "01-04-15",
+          "01-04-16",
+          "01-04-17",
+          "01-04-18",
+          "01-05-01",
+          "01-05-02",
+          "01-05-03",
+          "01-05-04",
+          "01-05-05",
+          "01-05-06",
+          "01-05-07",
+          "01-05-08",
+          "01-05-09",
+          "01-05-10",
+          "01-05-11",
+          "01-05-12",
+          "01-05-13",
+          "01-05-14",
+          "01-05-15",
+          "01-05-16",
+          "01-06-01",
+          "01-06-02",
+          "01-06-03",
+          "02-01-01",
+          "02-01-02",
+          "02-01-03",
+          "02-01-04",
+          "02-01-05",
+          "02-01-06",
+          "02-01-07",
+          "02-01-08",
+          "02-01-09",
+          "02-01-10",
+          "02-01-11",
+          "02-01-12",
+          "02-01-13",
+          "02-01-14",
+          "02-01-15",
+          "02-01-16",
+          "02-01-17",
+          "02-01-18",
+          "02-02-01",
+          "02-02-02",
+          "02-02-03",
+          "02-02-04",
+          "02-02-05",
+          "02-02-06",
+          "02-02-07",
+          "02-02-08",
+          "02-02-09",
+          "02-02-10",
+          "02-02-11",
+          "03-01-01",
+          "03-01-02",
+          "03-01-03",
+          "03-01-04",
+          "03-01-05",
+          "03-01-06",
+          "03-01-07",
+          "03-01-08",
+          "03-01-09",
+          "03-01-10",
+          "03-01-11",
+          "03-01-12",
+          "03-01-13",
+          "03-01-14",
+          "03-01-15",
+          "03-01-16",
+          "03-01-17",
+          "03-02-01",
+          "03-02-02",
+          "03-02-03",
+          "03-02-04",
+          "03-03-01",
+          "03-03-02",
+          "03-03-03",
+          "03-03-04",
+          "03-03-05",
+          "03-03-06",
+          "03-04-01",
+          "03-04-02",
+          "03-04-03",
+          "03-04-04",
+          "03-04-05",
+          "03-04-06",
+          "03-04-07",
+          "03-04-08",
+          "03-04-09",
+          "03-04-10",
+          "03-04-11",
+          "03-04-12",
+          "03-04-13",
+          "03-04-14",
+          "03-04-15",
+          "03-04-16",
+          "03-04-17",
+          "03-04-18",
+          "03-04-19",
+          "03-05-01",
+          "03-05-02",
+          "03-05-03",
+          "03-05-04",
+          "03-05-05",
+          "03-05-06",
+          "03-05-07",
+          "03-05-08",
+          "03-05-09",
+          "03-05-10",
+          "03-05-11",
+          "03-05-12",
+          "03-05-13",
+          "03-06-01",
+          "03-06-02",
+          "03-06-03",
+          "03-06-04",
+          "03-06-05",
+          "03-06-06",
+          "03-06-07",
+          "03-06-08",
+          "03-06-09",
+          "03-06-10",
+          "03-06-11",
+          "03-06-12",
+          "03-06-13",
+          "03-06-14",
+          "03-07-01",
+          "03-07-02",
+          "03-07-03",
+          "03-07-05",
+          "03-07-06",
+          "03-07-07",
+          "03-07-08",
+          "03-07-09",
+          "03-07-10",
+          "03-07-11",
+          "03-07-12",
+          "03-07-13",
+          "03-07-14",
+          "04-01-01",
+          "04-01-02",
+          "04-01-03",
+          "04-01-04",
+          "04-01-05",
+          "04-01-06",
+          "04-01-07",
+          "04-01-08",
+          "04-02-01",
+          "04-02-02",
+          "04-02-03",
+          "04-02-04",
+          "04-02-05",
+          "04-02-06",
+          "04-02-07",
+          "04-03-01",
+          "04-03-02",
+          "04-03-03",
+          "04-03-04",
+          "04-03-05",
+          "04-04-01",
+          "04-04-02",
+          "04-04-03",
+          "06-01-01",
+          "06-01-02",
+          "06-01-03",
+          "06-01-04",
+          "06-01-05",
+          "06-02-01",
+          "06-02-02",
+          "06-02-03",
+          "06-02-04",
+          "06-02-05",
+          "06-02-06",
+          "06-02-07",
+          "06-02-08",
+          "06-03-01",
+          "06-03-02",
+          "06-03-03",
+          "06-03-04",
+          "06-03-05",
+          "06-04-01",
+          "07-01-01",
+          "07-01-02",
+          "07-01-03",
+          "07-01-04",
+          "07-01-05",
+          "07-01-06",
+          "07-02-01",
+          "07-02-02",
+          "07-02-03",
+          "07-02-04",
+          "07-02-05",
+          "07-03-01",
+          "07-03-02",
+          "07-03-03",
+          "07-03-04",
+          "07-03-05",
+          "07-03-06",
+          "07-03-07",
+          "07-04-01",
+          "07-04-02",
+          "07-04-03",
+          "07-04-04",
+          "07-04-05",
+          "07-04-06",
+          "07-04-07",
+          "07-04-08",
+          "08-02-01",
+          "08-02-02",
+          "08-02-03",
+          "08-02-04",
+          "08-02-05",
+          "08-02-06",
+          "08-02-07",
+          "08-02-08",
+          "08-03-01",
+          "08-03-02",
+          "08-03-03",
+          "08-04-01",
+          "08-04-02",
+          "08-04-03",
+          "08-04-04",
+          "08-04-05",
+          "08-05-01",
+          "08-05-02",
+          "08-05-03",
+          "08-05-04",
+          "08-05-05",
+          "08-05-06",
+          "08-05-07",
+          "08-05-08",
+          "08-05-09",
+          "09-01-01",
+          "09-01-02",
+          "09-01-03",
+          "09-01-04",
+          "09-01-05",
+          "09-01-06",
+          "09-01-07",
+          "09-01-08",
+          "09-01-09",
+          "09-01-10",
+          "09-01-11",
+          "09-01-12",
+          "09-01-13",
+          "09-01-14",
+          "09-01-15",
+          "09-01-16",
+          "09-02-01",
+          "09-02-02",
+          "09-02-03",
+          "09-02-04",
+          "09-02-05",
+          "09-02-06",
+          "09-02-07",
+          "09-02-08",
+          "09-02-09",
+          "09-02-10",
+          "09-02-11",
+          "09-02-12",
+          "09-02-13",
+          "09-02-14",
+          "09-02-15",
+          "09-02-16",
+          "09-03-01",
+          "09-03-02",
+          "09-03-03",
+          "09-03-04",
+          "09-03-05",
+          "09-03-06",
+          "09-03-07",
+          "09-03-08",
+          "09-03-09",
+          "09-03-10",
+          "09-03-11",
+          "09-03-12",
+          "09-03-13",
+          "09-03-14",
+          "09-03-15",
+          "09-03-16",
+          "09-04-01",
+          "09-04-02",
+          "09-04-03",
+          "09-04-04",
+          "09-04-05",
+          "09-04-06",
+          "09-04-07",
+          "09-04-08",
+          "09-04-09",
+          "09-04-10",
+          "09-04-11",
+          "09-04-12",
+          "09-04-13",
+          "09-04-14",
+          "09-04-15",
+          "09-04-16",
+          "09-05-01",
+          "09-05-02",
+          "09-05-03",
+          "09-05-04",
+          "09-05-05",
+          "09-05-06",
+          "09-05-07",
+          "09-05-08",
+          "09-05-09",
+          "09-05-10",
+          "09-05-11",
+          "09-05-12",
+          "09-05-13",
+          "09-05-14",
+          "09-05-15",
+          "09-05-16"
+        ],
+        "value_rule": "menu_ftx1.json: the item's radio width and value spec; a value outside them is refused",
+        "gated_keys": [
+          {
+            "keys": [
+              "03-01-05",
+              "03-01-06",
+              "03-01-07"
+            ],
+            "opt_in": "link_change"
+          }
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "Set forms of the 384 radio keys RT writes, never P1 05.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ]
+    },
+    {
+      "id": "W4",
+      "label": "CAT settings set",
+      "match": {
+        "kind": "set_forms",
+        "forms": [
+          {
+            "command": "DA",
+            "pattern": "DA00(?:0\\d|1\\d|20)(?:0\\d|1\\d|20)(?:0\\d|1\\d|20);"
+          },
+          {
+            "command": "PL",
+            "pattern": "PL(?:0\\d[1-9]|0[1-9]\\d|100);"
+          },
+          {
+            "command": "AO",
+            "pattern": "AO(?:00[1-9]|0[1-9]\\d|100);"
+          },
+          {
+            "command": "KR",
+            "pattern": "KR[01];"
+          },
+          {
+            "command": "KS",
+            "pattern": "KS0(?:0[4-9]|[1-5]\\d|60);"
+          },
+          {
+            "command": "KP",
+            "pattern": "KP(?:[0-6]\\d|7[0-5]);"
+          },
+          {
+            "command": "SD",
+            "pattern": "SD(?:[0-2]\\d|3[0-3]);"
+          },
+          {
+            "command": "SS00",
+            "pattern": "SS00[0-5]0000;"
+          },
+          {
+            "command": "SS01",
+            "pattern": "SS01[0-4]0000;"
+          },
+          {
+            "command": "SS02",
+            "pattern": "SS02[01]0000;"
+          },
+          {
+            "command": "SS03",
+            "pattern": "SS03[0-9A]0000;"
+          },
+          {
+            "command": "SS05",
+            "pattern": "SS05[2-9]0000;"
+          },
+          {
+            "command": "SS06",
+            "pattern": "SS06[01247A]0000;"
+          },
+          {
+            "command": "VX",
+            "pattern": "VX0;"
+          },
+          {
+            "command": "VG",
+            "pattern": "VG(?:0\\d\\d|100);"
+          },
+          {
+            "command": "VD",
+            "pattern": "VD(?:[0-2]\\d|3[0-3]);"
+          },
+          {
+            "command": "KM1",
+            "pattern": "KM1[\\x20-\\x3a\\x3c-\\x7e]{1,50};"
+          },
+          {
+            "command": "KM2",
+            "pattern": "KM2[\\x20-\\x3a\\x3c-\\x7e]{1,50};"
+          },
+          {
+            "command": "KM3",
+            "pattern": "KM3[\\x20-\\x3a\\x3c-\\x7e]{1,50};"
+          },
+          {
+            "command": "KM4",
+            "pattern": "KM4[\\x20-\\x3a\\x3c-\\x7e]{1,50};"
+          },
+          {
+            "command": "KM5",
+            "pattern": "KM5[\\x20-\\x3a\\x3c-\\x7e]{1,50};"
+          }
+        ]
+      },
+      "opt_in": "cat_settings",
+      "approved": "2026-11-07",
+      "doc": "Set forms of the non-EX settings RT writes, within the values the radio accepts.",
+      "evidence": "E",
+      "source": [
+        "cat-manual",
+        "vendor-program",
+        "radio"
+      ]
+    }
+  ],
+  "deny": [
+    {
+      "id": "D1",
+      "match": {
+        "kind": "regex",
+        "pattern": "PS.*"
+      },
+      "reason": "power commands; only W2 may send its single PS9; after a completed write",
+      "approved": "2026-11-07",
+      "except": [
+        "W2"
+      ],
+      "evidence": "C",
+      "source": [
+        "cat-manual",
+        "vendor-program"
+      ]
+    },
+    {
+      "id": "D2",
+      "match": {
+        "kind": "regex",
+        "pattern": "TX.*"
+      },
+      "reason": "transmit",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ]
+    },
+    {
+      "id": "D3",
+      "match": {
+        "kind": "regex",
+        "pattern": "M[WTR].*"
+      },
+      "reason": "memory write, tag and recall commands",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ]
+    },
+    {
+      "id": "D4",
+      "match": {
+        "kind": "regex",
+        "pattern": "(?:FA|FB|FS|MA|MB|SV|AB|BA|BS|UP|DN|CH|EU|ED).*"
+      },
+      "reason": "frequency, VFO and band sets",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ]
+    },
+    {
+      "id": "D5",
+      "match": {
+        "kind": "regex",
+        "pattern": "AC.*"
+      },
+      "reason": "antenna tuner control",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ]
+    },
+    {
+      "id": "D6",
+      "match": {
+        "kind": "regex",
+        "pattern": "BI.*"
+      },
+      "reason": "break-in",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ]
+    },
+    {
+      "id": "D7",
+      "match": {
+        "kind": "regex",
+        "pattern": "KY.*"
+      },
+      "reason": "keyer send",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "cat-manual"
+      ]
+    },
+    {
+      "id": "D8",
+      "match": {
+        "kind": "literal",
+        "frames": [
+          "DGDP;"
+        ]
+      },
+      "reason": "undocumented command",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "id": "D9",
+      "match": {
+        "kind": "regex",
+        "pattern": "EX05\\d{4}.+;"
+      },
+      "reason": "every P1 05 set (SD card, resets, clock, position)",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "firmware"
+      ]
+    },
+    {
+      "id": "D10",
+      "match": {
+        "kind": "regex",
+        "pattern": "EX05(?:0[3-7]\\d{2}|010[89]|0110|020[4-9]).*"
+      },
+      "reason": "P1 05 action, display and manual-key forms (read or set)",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "firmware",
+        "radio"
+      ]
+    },
+    {
+      "id": "D11",
+      "match": {
+        "kind": "regex",
+        "pattern": "EX(?:060109|080407|0806\\d\\d).*"
+      },
+      "reason": "manual-key variants the radio does not use",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "id": "D12",
+      "match": {
+        "kind": "regex",
+        "pattern": "PR\\d.+;"
+      },
+      "reason": "MIC EQ / PR set forms (the radio rejects them); the read PR1; stays admitted by R6",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "id": "D13",
+      "match": {
+        "kind": "literal",
+        "frames": [
+          "VX1;",
+          "PL000;"
+        ]
+      },
+      "reason": "values the radio rejects or that enable VOX",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ]
+    },
+    {
+      "id": "D14",
+      "match": {
+        "kind": "regex",
+        "pattern": "AS.*|AV.*|BY.*|EK.*|RC.*|RD.*|RS.*|RT.*|RU.*|XT.*"
+      },
+      "reason": "codes the MAIN firmware routes to its unsupported handler",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "firmware"
+      ]
+    }
+  ],
+  "gates": {
+    "dry_run_default": true,
+    "live_opt_in": "live",
+    "backup": {
+      "dir_outside_repository": true,
+      "full_read_before_write": true
+    },
+    "identity": {
+      "ve0_answers": true,
+      "model_code": "AH084M",
+      "memory_usage": 129011,
+      "firmware": "VE0 at write time equals the backup's VE0 and is at least V01-10 (the image layout the spec knows)"
+    },
+    "read_back": {
+      "compare": "every written range against the target",
+      "ignore": [
+        {
+          "name": "EMG used bit (radio-owned), 0x2108 bit 2",
+          "start": 8456,
+          "end": 8457
+        }
+      ]
+    },
+    "approved": "2026-11-07",
+    "doc": "Every live write: dry run unless the live flag is given, backup read immediately before into a directory outside any repository, identity and firmware checked, read-back compared after.",
+    "evidence": "C",
+    "source": [
+      "vendor-program",
+      "radio"
+    ]
+  }
+}

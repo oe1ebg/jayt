@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/normalisation.schema.json",
-  "spec_version": "0.8.1",
+  "spec_version": "0.9.0",
   "countries": [
     {
       "key": "rt_country_1",

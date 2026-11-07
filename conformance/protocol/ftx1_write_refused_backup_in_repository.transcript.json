@@ -1,0 +1,45 @@
+{
+  "scenario": "ftx1_write_refused_backup_in_repository",
+  "radio": "ftx1",
+  "sequence": "jayt_write",
+  "path": "write",
+  "opt_ins": [],
+  "doc": "The backup directory lies inside a repository: refused before any frame.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    },
+    "target": {
+      "path": "protocol/ftx1_target.bin",
+      "sha256": "e8083026ad6ac23a5048bce212c08aeb08b760743697955df6c4a6c6cffb095f"
+    }
+  },
+  "host": {
+    "call": "write",
+    "args": {
+      "live": true,
+      "target": {
+        "$image": "target"
+      },
+      "backup_dir": "inside_repository"
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "restart_s": 1.0,
+    "forbid_writes": true
+  },
+  "outcome": {
+    "status": "refused",
+    "reason": "backup_in_repository",
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {}
+  },
+  "frames_sha256": {
+    "h2r": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "r2h": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "events": []
+}

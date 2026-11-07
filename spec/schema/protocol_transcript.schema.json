@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/protocol_transcript.schema.json",
+  "title": "conformance/protocol/<scenario>.transcript.json: one recorded protocol exchange",
+  "description": "An ordered exchange between a host and a (fake) radio: every frame the host sent and every frame the radio put on the wire, with the opt-ins in force and the outcome the host must reach (SPEC R8, R22). An implementation replays it by running its host driver against a scripted radio: a radio event is released once every host event before it in `events` has been sent; the driver must send exactly the host events, in order, and end with `outcome`. Nothing in a transcript is a wall-clock time: a timeout is a host that finds nothing released (a late answer is a radio event listed after a later host event). `lost` marks a host write that failed because the radio had gone; a radio event with `event: disconnect` has no bytes and makes every later read and write fail. A frame is `hex`, or a `block` the reader rebuilds with the keyed-frame rules of cat_block_frame.ksy from a named image (so a 1035-byte block is not repeated as hex). No transcript is a recording of a real radio; they come from tools/make_fixtures.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scenario",
+    "radio",
+    "sequence",
+    "path",
+    "opt_ins",
+    "doc",
+    "images",
+    "host",
+    "radio_config",
+    "events",
+    "outcome",
+    "frames_sha256"
+  ],
+  "properties": {
+    "scenario": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "Also the file name stem."
+    },
+    "radio": {
+      "enum": [
+        "ftx1",
+        "ft3185"
+      ]
+    },
+    "sequence": {
+      "type": "string",
+      "description": "Key of the sequence of protocol_<radio>.json the host runs (jayt_read or jayt_write)."
+    },
+    "path": {
+      "enum": [
+        "read",
+        "write"
+      ],
+      "description": "The gate path every host frame must be admitted on."
+    },
+    "opt_ins": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "The opt-ins in force; each is a key of opt_ins in protocol_<radio>.json."
+    },
+    "doc": {
+      "type": "string"
+    },
+    "images": {
+      "type": "object",
+      "description": "The named images the events and the host arguments refer to.",
+      "additionalProperties": {
+        "$ref": "#/$defs/image"
+      }
+    },
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call",
+        "args"
+      ],
+      "properties": {
+        "call": {
+          "enum": [
+            "read",
+            "write"
+          ]
+        },
+        "args": {
+          "type": "object",
+          "description": "Keyword arguments of the call. {\"$image\": name} stands for the bytes of a named image; \"$backup_dir\" is \"outside\" (a directory outside any repository) or \"inside_repository\"."
+        }
+      }
+    },
+    "radio_config": {
+      "type": "object",
+      "description": "How the fake radio was configured (informative: a replay uses the events, not the fake)."
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/event"
+      }
+    },
+    "outcome": {
+      "$ref": "#/$defs/outcome"
+    },
+    "frames_sha256": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "h2r",
+        "r2h"
+      ],
+      "properties": {
+        "h2r": {
+          "$ref": "#/$defs/sha"
+        },
+        "r2h": {
+          "$ref": "#/$defs/sha"
+        }
+      },
+      "description": "sha256 of the concatenation of all host-to-radio, and of all radio-to-host, frame bytes in event order (blocks expanded): a byte-exact check for an implementation that rebuilds blocks."
+    }
+  },
+  "$defs": {
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path of the image file relative to conformance/."
+        },
+        "from": {
+          "type": "string",
+          "description": "Name of the image this one is derived from."
+        },
+        "patches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "offset",
+              "hex"
+            ],
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "hex": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2})+$"
+              }
+            }
+          }
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "path"
+          ]
+        },
+        {
+          "required": [
+            "from",
+            "patches"
+          ]
+        }
+      ]
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dir",
+        "label"
+      ],
+      "properties": {
+        "dir": {
+          "enum": [
+            "h2r",
+            "r2h"
+          ],
+          "description": "h2r: host to radio, r2h: radio to host."
+        },
+        "label": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "string",
+          "description": "h2r: the id of the entry of the gate list that admitted the frame (read_allowlist or write_set)."
+        },
+        "hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2} ?)*$"
+        },
+        "block": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "frame",
+            "addr",
+            "len",
+            "key",
+            "data"
+          ],
+          "properties": {
+            "frame": {
+              "enum": [
+                "a0r_answer",
+                "a0w_request"
+              ]
+            },
+            "addr": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "len": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "key": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "data": {
+              "type": "string",
+              "description": "Name of the image whose bytes at addr (padded with 0xFF past the end of the image, with zeros to the block size) are the data."
+            }
+          }
+        },
+        "lost": {
+          "const": true,
+          "description": "h2r only: the write failed because the radio had gone."
+        },
+        "event": {
+          "const": "disconnect",
+          "description": "r2h only: no bytes; the radio goes away."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "hex"
+          ]
+        },
+        {
+          "required": [
+            "block"
+          ]
+        },
+        {
+          "required": [
+            "event"
+          ]
+        }
+      ]
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reason",
+        "image_sha256",
+        "radio_image_sha256",
+        "details"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "completed",
+            "aborted",
+            "refused",
+            "dry_run",
+            "written_different"
+          ],
+          "description": "completed: the sequence ran to its end (written and verified for a write); aborted: stopped by a failure, with the reason; refused: the host would not start or continue (gate, identity, firmware, backup, target) - for a write, before any write frame; dry_run: planned and gated, nothing sent; written_different: the write finished but the read-back or an EX/CAT read-back differs outside the ignored ranges."
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "backup_dir_missing",
+                "backup_in_repository",
+                "backup_model",
+                "bad_address",
+                "bad_checksum",
+                "bad_frame",
+                "bad_request",
+                "block_bcc",
+                "block_echo",
+                "block_short",
+                "block_timeout",
+                "disconnect",
+                "firmware_mismatch",
+                "firmware_too_old",
+                "incomplete",
+                "link_change",
+                "model_mismatch",
+                "no_ack",
+                "no_answer",
+                "no_backup",
+                "no_ve0",
+                "not_admitted",
+                "radio_in_transmit_mode",
+                "readback_failed",
+                "request_in_gap",
+                "restart_timeout",
+                "target_size",
+                "timeout",
+                "truncated",
+                "unexpected_frame",
+                "usage_mismatch",
+                "wrong_model",
+                "wrong_radio"
+              ]
+            }
+          ]
+        },
+        "image_sha256": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha"
+            }
+          ],
+          "description": "The image the host assembled (a read), else null."
+        },
+        "radio_image_sha256": {
+          "$ref": "#/$defs/sha",
+          "description": "The fake radio's image after the exchange: the resulting image of a write."
+        },
+        "details": {
+          "type": "object",
+          "description": "Facts the host reports (identity, variant, baud, EX answers, counts); an implementation compares the keys it reports."
+        }
+      }
+    }
+  }
+}

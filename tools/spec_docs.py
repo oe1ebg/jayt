@@ -5,7 +5,7 @@
 
 Standard library only; the generator itself does no network access. Output is deterministic (no
 timestamps, sorted iteration), uses only relative links and works from file://. Pages: index.html,
-enums.html, formats/<format>.html, menu/<radio>.html, assets/style.css, assets/site.js, and assets/mermaid.min.js when
+enums.html, formats/<format>.html, menu/<radio>.html, protocol/<radio>.html, assets/style.css, assets/site.js, and assets/mermaid.min.js when
 --mermaid names the pinned copy fetched by tools/fetch_build_deps.py (`just docs` and CI do that). Byte
 maps and packet diagrams are inline SVG drawn here; record diagrams are also emitted as Mermaid
 `packet-beta` source, rendered in the browser when Mermaid is included.
@@ -119,6 +119,10 @@ class Model:
             for sec, _, _ in MENU_SECTIONS:
                 for it in doc.get(sec, []):
                     self.menu_items[(slug, it['key'])] = it
+        # protocols: radio slug -> protocol document
+        self.protocols = {}
+        for path in sorted((SPEC / 'dictionary').glob('protocol_*.json')):
+            self.protocols[path.stem[len('protocol_'):]] = load(path.name)
         for f in self.fields:
             for k in self.field_menu_keys(f):
                 slug = self.field_menu_radio(f, k)
@@ -469,6 +473,11 @@ class Site:
         for slug in sorted(self.m.menus):
             p = 'menu/%s.html' % slug
             s.append('<a href="%s%s"%s>%s menu</a>' % (prefix, p, ' class="cur"' if p == path else '', esc(self.m.menus[slug]['radio'])))
+        if self.m.protocols:
+            s.append('<h4>Protocols</h4>')
+            for slug in sorted(self.m.protocols):
+                p = 'protocol/%s.html' % slug
+                s.append('<a href="%s%s"%s>%s protocol</a>' % (prefix, p, ' class="cur"' if p == path else '', esc(self.m.protocols[slug]['radio'])))
         s.append('<h4>Reference</h4><a href="%senums.html"%s>Enums</a>' % (prefix, ' class="cur"' if path == 'enums.html' else ''))
         if self.m.norm:
             s.append('<a href="%snormalisation.html"%s>Conversion rules</a>' % (prefix, ' class="cur"' if path == 'normalisation.html' else ''))
@@ -502,6 +511,16 @@ class Site:
             mrows.append('<tr><td><a href="menu/%s.html">%s menu</a></td><td>%s</td><td>%s</td></tr>'
                          % (esc(slug), esc(d['radio']), d['manual_rows'], esc(counts)))
         body.append('<h2 id="menus">Menus</h2><div class="tw"><table><thead><tr><th>Menu</th><th>Manual rows</th><th>Items</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(mrows))
+        if m.protocols:
+            prow = []
+            for slug in sorted(m.protocols):
+                d = m.protocols[slug]
+                described = ', '.join(esc(k) for k in ('link', 'frames', 'commands', 'address_map', 'sequences') if d.get(k))
+                prow.append('<tr><td><a href="protocol/%s.html">%s protocol</a></td><td>%d / %d / %d</td><td>%s</td></tr>'
+                            % (esc(slug), esc(d['radio']), len(d['read_allowlist']), len(d['write_set']), len(d['deny']),
+                               described or '<span class="muted">safety lists only</span>'))
+            body.append('<h2 id="protocols">Protocols</h2><div class="tw"><table><thead><tr><th>Protocol</th>'
+                        '<th>Read allowlist / write set / deny entries</th><th>Described</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(prow))
         body.append('<h2 id="legend">Legend</h2><div class="two"><div><h3>Region and field kinds</h3>%s</div><div><h3>Evidence</h3>%s</div></div>' % (legend(), evidence_legend()))
         body.append('<h2 id="reading">Reading a format page</h2><ul>'
                     '<li><b>Byte map</b>: upper strip is strictly to scale; the lower strip gives every region a minimum width so small regions stay visible.</li>'
@@ -1106,6 +1125,476 @@ class Site:
             self.format_page(f)
         for slug in sorted(self.m.menus):
             self.menu_page(slug)
+        ProtocolDocs(self).build()
+
+
+# ---------------------------------------------------------------------------------------------- protocols
+
+def anchor_id(prefix, s):
+    return prefix + re.sub(r'[^A-Za-z0-9_.-]', '_', str(s))
+
+
+def hex_range(start, end):
+    """`[start, end)` as an inclusive hex range with its byte count."""
+    if end - start == 1:
+        return '%s <small class="muted">(1 byte)</small>' % hx(start)
+    return '%s&ndash;%s <small class="muted">(%s bytes)</small>' % (hx(start), hx(end - 1), format(end - start, ','))
+
+
+def key_list(keys, label='keys'):
+    """The keys themselves when few; a count and a <details> with all of them otherwise."""
+    codes = ' '.join(code(k) for k in keys)
+    if len(keys) <= 4:
+        return codes
+    return '%d %s <details class="keys"><summary>list</summary>%s</details>' % (len(keys), label, codes)
+
+
+def val_html(v):
+    """Generic rendering of a JSON value of a descriptive section."""
+    if v is None:
+        return ''
+    if isinstance(v, bool):
+        return '<b>%s</b>' % ('true' if v else 'false')
+    if isinstance(v, (int, float, str)):
+        return esc(v)
+    if isinstance(v, list):
+        if all(not isinstance(x, (dict, list)) for x in v):
+            return ', '.join(val_html(x) for x in v)
+        return '<ul>%s</ul>' % ''.join('<li>%s</li>' % val_html(x) for x in v)
+    if isinstance(v, dict):
+        return '<table class="kv">%s</table>' % ''.join('<tr><th>%s</th><td>%s</td></tr>' % (esc(k), val_html(x)) for k, x in v.items())
+    return esc(v)
+
+
+def mm_text(s, n=90):
+    """Text safe inside a Mermaid sequenceDiagram line (`;` and `#` are special there)."""
+    s = re.sub(r'[#;]', lambda m: '#%d;' % ord(m.group()), ' '.join(str(s).split()))
+    return s if len(s) <= n else s[:n - 1] + '…'
+
+
+KSY_SIZES = {'u1': 1, 's1': 1, 'u2': 2, 's2': 2, 'u4': 4, 's4': 4, 'u8': 8, 's8': 8, 'f4': 4, 'f8': 8}
+
+
+def _ksy_type_size(types, name, depth=0):
+    """Fixed byte size of a ksy type, or None when it depends on content."""
+    if depth > 8 or name not in types:
+        return None
+    total = 0
+    for it in types[name].get('seq', []):
+        n = _ksy_item_size(types, it, depth)
+        if n is None:
+            return None
+        total += n
+    return total
+
+
+def _ksy_item_size(types, it, depth=0):
+    if it.get('repeat') or it.get('if'):
+        return None
+    if 'contents' in it:
+        c = it['contents']
+        return len(c) if isinstance(c, (list, str)) else None
+    t = it.get('type')
+    if isinstance(t, str):
+        base = re.sub(r'(be|le)$', '', t)
+        if t in KSY_SIZES or base in KSY_SIZES:
+            return KSY_SIZES.get(t, KSY_SIZES.get(base))
+        t = re.sub(r'\(.*\)$', '', t)
+        if t in types:
+            return _ksy_type_size(types, t, depth + 1)
+        return None
+    if isinstance(it.get('size'), int):
+        return it['size']
+    return None
+
+
+def ksy_layout(ref):
+    """Leading fixed-size items of a `stem::type` ksy reference as ([(id, bytes)], variable_tail).
+    None when the .ksy is missing or unreadable or yaml is unavailable (a fallback; fields.json comes first)."""
+    stem, _, tname = ref.partition('::')
+    p = SPEC / 'ksy' / (stem + '.ksy')
+    try:
+        import yaml
+        doc = yaml.safe_load(p.read_text(encoding='utf-8'))
+        types = doc.get('types') or {}
+        seq = (doc if tname in ('', stem) else types.get(tname) or {}).get('seq')
+    except Exception:  # missing file, no yaml, bad yaml: the caller prints a note
+        return None
+    if seq is None:
+        return None
+    items, tail = [], False
+    for it in seq:
+        n = _ksy_item_size(types, it)
+        if n is None:
+            tail = True
+            break
+        items.append((str(it.get('id', '?')), n))
+    return items, tail
+
+
+def mermaid_packet_items(items):
+    lines, pos = ['packet-beta'], 0
+    for name, n in items:
+        if n < 1:
+            continue
+        lines.append('%d-%d: "%s"' % (pos * 8, (pos + n) * 8 - 1, name.replace('"', "'")))
+        pos += n
+    return '\n'.join(lines)
+
+
+STEP_KINDS = ('send', 'expect', 'wait', 'loop', 'note')
+STEP_NOTE_KEYS = (('timeout_ms', 'timeout %s ms'), ('timeout', 'timeout %s'), ('delay_ms', 'delay %s ms'), ('timing', '%s'),
+                  ('retry', 'retry: %s'), ('on_error', 'on error: %s'), ('error', 'error: %s'))
+
+
+def step_kind(st):
+    k = st.get('kind') or st.get('op') or st.get('type')
+    if isinstance(k, str):
+        return k
+    for k in STEP_KINDS + ('sleep',):
+        if k in st:
+            return k
+    return 'note'
+
+
+def step_text(st, kind):
+    v = st.get(kind)
+    if isinstance(v, dict):
+        st, v = v, None
+    if isinstance(v, (str, int, float)) and not isinstance(v, bool):
+        return str(v)
+    for k in ('frame', 'command', 'label', 'name', 'text', 'what', 'summary'):
+        if isinstance(st.get(k), str):
+            return st[k]
+    return ''
+
+
+def step_notes(st):
+    out = []
+    for k, fmt in STEP_NOTE_KEYS:
+        if st.get(k) not in (None, '', False):
+            v = st[k]
+            out.append(fmt % (json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v))
+    return out
+
+
+def sequence_mermaid(seq):
+    """Mermaid sequenceDiagram of a sequence: send = host to radio, expect = radio to host, wait and timing as notes, loops as loop blocks."""
+    lines = ['sequenceDiagram', '    participant host as Host', '    participant radio as Radio']
+
+    def walk(steps, ind):
+        pad = '    ' * ind
+        for st in steps:
+            if not isinstance(st, dict):
+                lines.append('%sNote over host,radio: %s' % (pad, mm_text(st)))
+                continue
+            kind = step_kind(st)
+            text = step_text(st, kind)
+            notes = step_notes(st)
+            if kind == 'send':
+                lines.append('%shost->>radio: %s' % (pad, mm_text(text or 'send')))
+            elif kind == 'expect':
+                lines.append('%sradio-->>host: %s' % (pad, mm_text(text or 'answer')))
+            elif kind in ('wait', 'sleep'):
+                lines.append('%sNote over host,radio: wait %s' % (pad, mm_text(text or (notes.pop(0) if notes else ''))))
+            elif kind == 'loop':
+                label = st.get('repeat') or st.get('count') or st.get('until') or st.get('label') or text or 'repeat'
+                lines.append('%sloop %s' % (pad, mm_text(label)))
+                walk(st.get('steps') or [], ind + 1)
+                lines.append('%send' % pad)
+            else:
+                lines.append('%sNote over host,radio: %s' % (pad, mm_text(text or st.get('doc', '') or kind)))
+            for n in notes if kind != 'loop' else []:
+                lines.append('%sNote right of radio: %s' % (pad, mm_text(n)))
+
+    walk(seq.get('steps') or [], 1)
+    return '\n'.join(lines)
+
+
+class ProtocolDocs:
+    """One page per spec/dictionary/protocol_<radio>.json: the safety lists first, then the protocol description.
+
+    The descriptive sections (link, frames, commands, address_map, sequences) are rendered when present and skipped with a
+    note when absent; their entries are rendered tolerantly (unknown keys appear in the tables), so the page works before and
+    after those sections are filled."""
+
+    def __init__(self, site):
+        self.site = site
+        self.m = site.m
+
+    def mm_block(self, src, title):
+        return ('<details class="mm" open><summary>%s%s</summary><pre class="mermaid">%s</pre></details>'
+                % (title, '' if self.site.mermaid else ' <small class="muted">– rendered when built with --mermaid (just docs)</small>', esc(src)))
+
+    # -- safety lists
+    @staticmethod
+    def optin_link(key):
+        return '<a href="#%s">%s</a>' % (esc(anchor_id('optin-', key)), esc(key))
+
+    def match_html(self, mt):
+        k = mt['kind']
+        if k == 'literal':
+            return '<b>literal</b> %s' % ' '.join(code(f) for f in mt['frames'])
+        if k == 'literal_hex':
+            return '<b>bytes</b> %s' % ' '.join(code(f) for f in mt['frames'])
+        if k == 'regex':
+            return '<b>regex</b> %s' % code(mt['pattern'])
+        if k == 'ex_read':
+            return '<b>EX read</b> %s' % key_list(mt['keys'])
+        if k == 'ex_set':
+            s = '<b>EX set</b> %s<br><small class="muted">values: %s</small>' % (key_list(mt['keys']), esc(mt['value_rule']))
+            for g in mt.get('gated_keys') or []:
+                s += '<br><small>needs opt-in %s: %s</small>' % (self.optin_link(g['opt_in']), key_list(g['keys']))
+            return s
+        if k == 'block_read':
+            return ('<b>block read</b> %s, frame %d bytes, length %d&ndash;%d, address + length &le; %s'
+                    % (code(mt['command']), mt['frame_size'], mt['min_len'], mt['max_len'], hx(mt['end_limit'])))
+        if k == 'block_write':
+            rows = ''.join('<li>%s %s%s</li>' % (esc(r['name']), hex_range(r['start'], r['end']),
+                                                  (' &middot; opt-in ' + self.optin_link(r['opt_in'])) if r.get('opt_in') else '')
+                           for r in mt['regions'])
+            return ('<b>block write</b> %s, frame padded to %d bytes, length %d&ndash;%d, block wholly inside one region:<ul>%s</ul>'
+                    % (code(mt['command']), mt['frame_size'], mt['min_len'], mt['max_len'], rows))
+        if k == 'set_forms':
+            return '<b>set forms</b><ul>%s</ul>' % ''.join('<li>%s %s</li>' % (code(f['command']), code(f['pattern'])) for f in mt['forms'])
+        if k == 'clone_data':
+            rows = ''.join('<li>%s %s</li>' % (esc(r['name']), hex_range(r['start'], r['end'])) for r in mt['forbidden'])
+            return ('<b>clone data</b> up to %d bytes, image %s bytes, %s<br><small class="muted">never touching:</small><ul>%s</ul>'
+                    % (mt['max_len'], format(mt['image_size'], ','), 'carrying the target image bytes' if mt['equals_target'] else 'any bytes', rows))
+        return '<pre>%s</pre>' % esc(json.dumps(mt, ensure_ascii=False))
+
+    def entry_table(self, doc, sec, title, anchor):
+        rows = []
+        for e in doc[sec]:
+            optin = self.optin_link(e['opt_in']) if e.get('opt_in') else '<span class="muted">always</span>'
+            rows.append('<tr id="%s"><td><b>%s</b></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>'
+                        % (esc(e['id']), esc(e['id']), esc(e['label']), self.match_html(e['match']), optin,
+                           esc(e['approved']), evidence_badge(e), esc(e.get('doc', ''))))
+        return ('<h3 id="%s">%s <small>%d entries</small></h3><div class="tw"><table><thead><tr><th>Id</th><th>Label</th><th>Match</th><th>Opt-in</th>'
+                '<th>Approved</th><th>Evidence</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div>' % (anchor, title, len(doc[sec]), ''.join(rows)))
+
+    def deny_table(self, doc):
+        rows = []
+        for e in doc['deny']:
+            exc = ', '.join('<a href="#%s">%s</a>' % (esc(x), esc(x)) for x in e.get('except') or []) or '<span class="muted">none</span>'
+            rows.append('<tr id="%s"><td><b>%s</b></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>'
+                        % (esc(e['id']), esc(e['id']), self.match_html(e['match']), esc(e['reason']), exc, esc(e['approved']), evidence_badge(e)))
+        return ('<h3 id="deny">Deny list <small>%d entries</small></h3><p class="muted">Frames that are always refused; &ldquo;except&rdquo; names the '
+                'write-set entries that admit a frame the pattern also matches.</p>'
+                '<div class="tw"><table><thead><tr><th>Id</th><th>Match</th><th>Reason</th><th>Except</th><th>Approved</th><th>Evidence</th></tr></thead>'
+                '<tbody>%s</tbody></table></div>' % (len(doc['deny']), ''.join(rows)))
+
+    def optins_section(self, doc):
+        used = {}
+        for sec in ('read_allowlist', 'write_set'):
+            for e in doc[sec]:
+                mt = e['match']
+                keys = [e.get('opt_in')] + [g['opt_in'] for g in mt.get('gated_keys') or []] + [r.get('opt_in') for r in mt.get('regions') or []]
+                for k in keys:
+                    if k:
+                        used.setdefault(k, set()).add(e['id'])
+        rows = []
+        for o in doc.get('opt_ins') or []:
+            u = ', '.join('<a href="#%s">%s</a>' % (esc(i), esc(i)) for i in sorted(used.get(o['key'], ())))
+            rows.append('<tr id="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>'
+                        % (esc(anchor_id('optin-', o['key'])), code(o['key']), esc(o['doc']), u or '<span class="muted">none</span>', evidence_badge(o)))
+        if not rows:
+            return '<h3 id="opt-ins">Opt-ins</h3><p class="muted">None.</p>'
+        return ('<h3 id="opt-ins">Opt-ins <small>%d</small></h3><p class="muted">An opt-in only enables an entry that is already listed; it never adds one.</p>'
+                '<div class="tw"><table><thead><tr><th>Key</th><th>Doc</th><th>Enables</th><th>Evidence</th></tr></thead><tbody>%s</tbody></table></div>'
+                % (len(rows), ''.join(rows)))
+
+    def gates_section(self, doc):
+        g = doc['gates']
+        ident = ''.join('<tr><th>%s</th><td>%s</td></tr>' % (esc(k), val_html(v)) for k, v in g['identity'].items())
+        ign = ''.join('<li>%s %s</li>' % (esc(r['name']), hex_range(r['start'], r['end'])) for r in g['read_back'].get('ignore') or [])
+        return ('<h3 id="gates">Gates <small>every write passes all of them</small></h3><p>%s %s</p>'
+                '<div class="tw"><table class="kv">'
+                '<tr><th>dry run by default</th><td>%s</td></tr>'
+                '<tr><th>live write needs</th><td>the explicit flag %s</td></tr>'
+                '<tr><th>backup</th><td>directory outside any repository: %s; full read immediately before the write: %s</td></tr>'
+                '<tr><th>identity</th><td><table class="kv">%s</table><small class="muted">a mismatch refuses the write before any write frame</small></td></tr>'
+                '<tr><th>read-back</th><td>compare: %s%s</td></tr>'
+                '<tr><th>approved</th><td>%s</td></tr></table></div>'
+                % (evidence_badge(g), esc(g.get('doc', '')), val_html(g['dry_run_default']), code(g['live_opt_in']),
+                   val_html(g['backup']['dir_outside_repository']), val_html(g['backup']['full_read_before_write']), ident,
+                   esc(g['read_back']['compare']), ('<br>ignored:<ul>%s</ul>' % ign) if ign else '', esc(g['approved'])))
+
+    # -- descriptive sections
+    @staticmethod
+    def absent(sec, fname):
+        return '<p class="muted">Not yet described in the spec (<code>%s</code> has no <code>%s</code>).</p>' % (esc(fname), esc(sec))
+
+    def link_section(self, doc, fname):
+        if not doc.get('link'):
+            return self.absent('link', fname)
+        link = {k: v for k, v in doc['link'].items() if k not in ('evidence', 'source')}
+        return '<p>%s</p>%s' % (evidence_badge(doc['link']), val_html(link))
+
+    def frame_diagram(self, ref, page):
+        """Packet diagram and field table for a ksy reference: from fields.json first, from the .ksy when fields.json has no such record."""
+        m = self.m
+        key = ref.replace('::', '.')
+        rec = m.records.get(key)
+        if rec is not None:
+            fields = [f for f in m.fields_by_record.get(key, []) if not f.get('derived')]
+            note = ''
+            if rec.get('variable'):
+                note = '<p class="muted">Content-dependent layout drawn at its canonical size (%d bytes); the .ksy is the layout authority.</p>' % rec['size']
+            rows = ''.join('<tr><td class="num">%s</td><td class="num">%d</td><td><a href="%s">%s</a></td><td>%s</td><td>%s</td></tr>'
+                           % (hx(f['offset'], 2), f['size'], esc(link_to(page, m.page_of('field', f['key']), 'field-' + f['key'])),
+                              esc(field_label(f)), evidence_badge(f), esc(f.get('doc', ''))) for f in fields)
+            return (note + self.mm_block(mermaid_packet(rec, fields), 'Packet diagram (Mermaid packet-beta)')
+                    + '<div class="tw"><table><thead><tr><th>Offset</th><th>Size</th><th>Field</th><th>Evidence</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div>' % rows
+                    + '<p class="muted">Record: <a href="%s">%s</a></p>' % (esc(link_to(page, m.page_of('record', key), 'record-' + key)), esc(key)))
+        lay = ksy_layout(ref) if '::' in ref else None
+        if lay and lay[0]:
+            items, tail = lay
+            return (self.mm_block(mermaid_packet_items(items), 'Packet diagram (Mermaid packet-beta)')
+                    + ('<p class="muted">Drawn from <code>%s</code> up to the first content-dependent item; the rest of the frame is variable.</p>' if tail
+                       else '<p class="muted">Drawn from <code>%s</code>.</p>') % esc(ref))
+        return '<p class="muted">No byte layout available for <code>%s</code> (not in fields.json, .ksy missing, or content-dependent from the first byte).</p>' % esc(ref)
+
+    def frames_section(self, doc, fname, page, nav):
+        frames = doc.get('frames')
+        if not frames:
+            return self.absent('frames', fname)
+        out, seen = [], set()
+        for i, f in enumerate(frames):
+            ref = f.get('ksy') or f.get('ref') or f.get('record') or ''
+            key = f.get('key') or f.get('id') or ref or 'frame%d' % (i + 1)
+            aid = anchor_id('frame-', key)
+            while aid in seen:
+                aid += '_'
+            seen.add(aid)
+            nav.append('<a class="sub" href="#%s">%s</a>' % (esc(aid), esc(key)))
+            meta = ['%s %s' % (esc(k.replace('_', ' ')), code(f[k])) for k in ('direction', 'first_byte_hex') if f.get(k)]
+            extra = {k: v for k, v in f.items() if k not in ('key', 'id', 'name', 'ksy', 'ref', 'record', 'direction', 'first_byte_hex', 'doc', 'evidence', 'source')}
+            out.append('<section class="frame"><h3 id="%s">%s <small>%s</small></h3><p>%s %s</p><p>%s</p>%s%s</section>'
+                       % (esc(aid), esc(f.get('name') or key), code(ref) if ref else '', evidence_badge(f),
+                          '<span class="muted">%s</span>' % ' &middot; '.join(meta) if meta else '', esc(f.get('doc', '')),
+                          val_html(extra) if extra else '', self.frame_diagram(ref, page) if ref else ''))
+        return ''.join(out)
+
+    @staticmethod
+    def generic_table(rows, idkeys, prefix, hexkeys=('start', 'end', 'offset', 'address')):
+        skip = set(idkeys) | {'doc', 'evidence', 'source', 'documented'}
+        cols = []
+        for r in rows:
+            for k in r:
+                if k not in skip and k not in cols:
+                    cols.append(k)
+        has_doc = any('documented' in r for r in rows)
+        head = '<th>%s</th>%s%s<th>Evidence</th><th>Doc</th>' % (esc(idkeys[0]), '<th>Documented</th>' if has_doc else '', ''.join('<th>%s</th>' % esc(c) for c in cols))
+        body, seen = [], set()
+        for i, r in enumerate(rows):
+            ident = next((r[k] for k in idkeys if r.get(k) not in (None, '')), '#%d' % (i + 1))
+            aid = anchor_id(prefix, ident)
+            while aid in seen:
+                aid += '_'
+            seen.add(aid)
+            cells = []
+            for c in cols:
+                v = r.get(c)
+                if c in hexkeys and isinstance(v, int) and not isinstance(v, bool):
+                    cells.append('<td class="num">%s <small class="muted">%d</small></td>' % (hx(v), v))
+                else:
+                    cells.append('<td>%s</td>' % val_html(v))
+            doc_cell = ('<td>%s</td>' % ('<b>yes</b>' if r.get('documented') else '<b>no</b> <small class="muted">undocumented</small>')) if has_doc else ''
+            body.append('<tr id="%s"><td>%s</td>%s%s<td>%s</td><td>%s</td></tr>' % (esc(aid), code(ident), doc_cell, ''.join(cells), evidence_badge(r), esc(r.get('doc', ''))))
+        return '<div class="tw"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, ''.join(body))
+
+    def commands_section(self, doc, fname):
+        cmds = doc.get('commands')
+        if not cmds:
+            return self.absent('commands', fname)
+        n = sum(1 for c in cmds if not c.get('documented', True))
+        return ('<p class="muted">%d commands: %d documented, %d undocumented (known from the vendor program or a capture only).</p>%s'
+                % (len(cmds), len(cmds) - n, n, self.generic_table(cmds, ('command', 'key', 'id', 'name'), 'cmd-')))
+
+    def address_section(self, doc, fname):
+        am = doc.get('address_map')
+        if not am:
+            return self.absent('address_map', fname)
+        return '<p class="muted">Offsets are image offsets, in hex and decimal.</p>' + self.generic_table(am, ('name', 'key', 'id'), 'addr-')
+
+    def steps_list(self, steps):
+        def li(st):
+            if not isinstance(st, dict):
+                return '<li>%s</li>' % esc(st)
+            kind = step_kind(st)
+            text = step_text(st, kind)
+            notes = step_notes(st)
+            s = '<li><span class="kind k-structure-bg">%s</span> %s%s%s' % (
+                esc(kind), code(text) if text else '', (' <small class="muted">%s</small>' % esc('; '.join(notes))) if notes else '',
+                (' ' + evidence_badge(st)) if st.get('evidence') else '')
+            if st.get('doc'):
+                s += '<br><small>%s</small>' % esc(st['doc'])
+            if kind == 'loop' and st.get('steps'):
+                s += '<ol>%s</ol>' % ''.join(li(x) for x in st['steps'])
+            return s + '</li>'
+        return '<details class="mm"><summary>Steps</summary><ol>%s</ol></details>' % ''.join(li(x) for x in steps)
+
+    def sequences_section(self, doc, fname, nav):
+        seqs = doc.get('sequences')
+        if not seqs:
+            return self.absent('sequences', fname)
+        out, seen = [], set()
+        for i, s in enumerate(seqs):
+            key = s.get('key') or s.get('id') or s.get('name') or 'sequence%d' % (i + 1)
+            aid = anchor_id('seq-', key)
+            while aid in seen:
+                aid += '_'
+            seen.add(aid)
+            nav.append('<a class="sub" href="#%s">%s</a>' % (esc(aid), esc(key)))
+            steps = s.get('steps') or []
+            extra = {k: v for k, v in s.items() if k not in ('key', 'id', 'name', 'doc', 'steps', 'evidence', 'source')}
+            out.append('<section class="sequence"><h3 id="%s">%s <small>%s</small></h3><p>%s</p><p>%s</p>%s%s%s</section>'
+                       % (esc(aid), esc(s.get('name') or key), code(key), evidence_badge(s), esc(s.get('doc', '')),
+                          val_html(extra) if extra else '',
+                          self.mm_block(sequence_mermaid(s), 'Sequence diagram (Mermaid sequenceDiagram)') if steps else '<p class="muted">No steps.</p>',
+                          self.steps_list(steps) if steps else ''))
+        return ''.join(out)
+
+    # -- the page
+    SECTIONS = [('safety', 'Safety lists', 0), ('read-allowlist', 'Read allowlist', 1), ('write-set', 'Write set', 1), ('deny', 'Deny list', 1),
+                ('opt-ins', 'Opt-ins', 1), ('gates', 'Gates', 1), ('link', 'Link', 0), ('frames', 'Frames', 0), ('commands', 'Commands', 0),
+                ('address-map', 'Address map', 0), ('sequences', 'Sequences', 0)]
+
+    def page_for(self, slug):
+        doc = self.m.protocols[slug]
+        path = 'protocol/%s.html' % slug
+        fname = 'protocol_%s.json' % slug
+        frame_nav, seq_nav = [], []
+        body = ['<h1>%s protocol</h1><p class="lead">Generated from <code>spec/dictionary/%s</code>. The safety lists come first: they are the only '
+                'frames this tool may send, approved by the owner; no flag, configuration, client or environment variable widens them. '
+                'Ranges are image offsets in hex, end inclusive.</p>' % (esc(doc['radio']), esc(fname)),
+                '<h2 id="safety">Safety lists</h2>',
+                self.entry_table(doc, 'read_allowlist', 'Read allowlist', 'read-allowlist'),
+                self.entry_table(doc, 'write_set', 'Write set', 'write-set'),
+                self.deny_table(doc), self.optins_section(doc), self.gates_section(doc),
+                '<h2 id="link">Link</h2>', self.link_section(doc, fname),
+                '<h2 id="frames">Frames</h2>', self.frames_section(doc, fname, path, frame_nav),
+                '<h2 id="commands">Commands</h2>', self.commands_section(doc, fname),
+                '<h2 id="address-map">Address map</h2>', self.address_section(doc, fname),
+                '<h2 id="sequences">Sequences</h2>', self.sequences_section(doc, fname, seq_nav)]
+        nav = ['<nav class="nav"><h4>%s protocol</h4>' % esc(doc['radio'])]
+        for a, t, lvl in self.SECTIONS:
+            nav.append('<a%s href="#%s">%s</a>' % (' class="sub"' if lvl else '', a, t))
+            nav += frame_nav if a == 'frames' else seq_nav if a == 'sequences' else []
+        nav.append('</nav>')
+        self.site.write(path, self.site.page(path, '%s protocol' % doc['radio'], ''.join(body), nav=''.join(nav)))
+
+    def build(self):
+        for slug in sorted(self.m.protocols):
+            self.page_for(slug)
+
+    @classmethod
+    def needed_anchors(cls, doc):
+        ids = [a for a, _, _ in cls.SECTIONS]
+        ids += [e['id'] for sec in ('read_allowlist', 'write_set', 'deny') for e in doc[sec]]
+        ids += [anchor_id('optin-', o['key']) for o in doc.get('opt_ins') or []]
+        return ids
 
 
 # ---------------------------------------------------------------------------------------------- assets
@@ -1288,6 +1777,9 @@ def check_links(out, model):
                 errors.append('field %s: menu item %s not found' % (f['key'], k))
             elif 'menu-%s-%s' % (slug, k) not in all_ids:
                 errors.append('field %s: no anchor for menu item %s' % (f['key'], k))
+    for slug, d in sorted(model.protocols.items()):
+        have = pages['protocol/%s.html' % slug].ids if 'protocol/%s.html' % slug in pages else set()
+        errors += ['missing anchor: protocol/%s.html#%s' % (slug, n) for n in ProtocolDocs.needed_anchors(d) if n not in have]
     for n in need:
         if n not in all_ids:
             errors.append('missing anchor: %s' % n)

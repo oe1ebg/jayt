@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/fields.schema.json",
-  "spec_version": "0.8.1",
+  "spec_version": "0.9.0",
   "formats": [
     {
       "key": "ftx1_image",
@@ -612,6 +612,316 @@
             "doc": "The full reader checks that the stream is start, data frames, end, that every length and checksum is right, that no two frames overlap and that no frame reaches beyond the image (6,356 bytes)."
           }
         ]
+      }
+    },
+    {
+      "key": "cat_block_frame",
+      "name": "FTX-1 keyed block frames (A0R, A0W, A1, A2)",
+      "radio": "FTX-1",
+      "ksy": "cat_block_frame::cat_block_frame",
+      "layouts": [
+        {
+          "name": "a0r_request",
+          "size": 11,
+          "doc": "Host to radio: block read request."
+        },
+        {
+          "name": "a0r_answer",
+          "size": 1035,
+          "doc": "Radio to host: block read answer. Always 1035 bytes from the real radio, the data area zero-padded to 1024 even for a shorter request; len echoes the request. One program also accepts exactly 11 + len bytes."
+        },
+        {
+          "name": "a0w_request",
+          "size": 1035,
+          "doc": "Host to radio: block write request, the data area zero-padded to 1024 before keying (len = number of valid bytes). One program sends 11 + len bytes instead (1035 for a full block)."
+        },
+        {
+          "name": "a0w_answer",
+          "size": 7,
+          "doc": "Radio to host: write acknowledgement, one keyed byte 0x06."
+        },
+        {
+          "name": "a1_request",
+          "size": 4,
+          "doc": "Host to radio: memory usage request, the fixed bytes 41 31 72 3B."
+        },
+        {
+          "name": "a1_answer",
+          "size": 8,
+          "doc": "Radio to host: memory usage, 3 keyed bytes."
+        },
+        {
+          "name": "a2_request",
+          "size": 4,
+          "doc": "Host to radio: model code request, the fixed bytes 41 32 73 3B."
+        },
+        {
+          "name": "a2_answer",
+          "size": 13,
+          "doc": "Radio to host: model code (6 ASCII characters) and mtx_ptn (2 bytes), keyed."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The keyed binary frames of the FTX-1 programming protocol: block read and write of the radio image, memory usage and model code. Not a file format; frames of one transfer are described by the protocol dictionary. The payload is keyed ((b + K) mod 256) and every frame ends with a checksum and ;.",
+      "wire": {
+        "evidence": "C",
+        "source": [
+          "vendor-program",
+          "capture"
+        ],
+        "doc": "The keyed binary frames of the FTX-1 programming protocol (CAT-1) next to its ASCII commands: block read A0R, block write A0W with its acknowledgement, and the system-information reads A1 and A2. A reader takes the checksum, the keying, the frame table, the receive rule and the block-to-image assembly from here; the .ksy gives the byte layout of one frame.",
+        "checksum": {
+          "kind": "sum_mod_256",
+          "width": 1,
+          "covers": "every byte of the frame before BCC: the command letters, the kind letter, the key K and all keyed payload bytes; the terminator ; is excluded",
+          "doc": "BCC is the low 8 bits of the sum of every earlier byte of the frame. It is computed over the bytes as they are on the wire (keyed), so a checker needs no key. A request with a wrong BCC, a wrong size or an unkeyed length outside 1..1024 is bad. The 4-byte A1 and A2 requests are fixed: 0x41 + 0x31 = 0x72, 0x41 + 0x32 = 0x73.",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        },
+        "address": {
+          "byte_order": "be",
+          "width_bytes": 3,
+          "is": "image_offset",
+          "doc": "The 3-byte address of A0R and A0W is an offset into the radio image (format ftx1_image). It is keyed like the rest of the payload. The length is 2 bytes, big endian, also keyed.",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        },
+        "keying": {
+          "kind": "add_key_mod_256",
+          "encode": "sent = (plain + K) mod 256",
+          "decode": "plain = (sent - K) mod 256",
+          "key_position": "the byte after the command letters, in clear: after the kind letter (R or W) in an A0 frame, after the digit in an A1 or A2 answer",
+          "keyed": [
+            "address",
+            "length",
+            "data",
+            "acknowledgement byte",
+            "A1 usage",
+            "A2 model code",
+            "A2 mtx_ptn"
+          ],
+          "not_keyed": [
+            "command letters",
+            "kind letter",
+            "key byte",
+            "BCC",
+            "terminator"
+          ],
+          "data_padding": "A0W data is padded with zero bytes to 1024 before keying; the zero bytes become the value of K on the wire. len is the number of valid bytes.",
+          "acknowledgement_plain": 6,
+          "keys": [
+            {
+              "program": "vendor programs",
+              "key": "a random byte 0..255 per frame in one program (85 distinct keys in 102 requests seen); a fixed 0x30 for reads and 0xFF for writes in the other",
+              "doc": "0xFF has not been seen on a wire.",
+              "evidence": "E",
+              "source": [
+                "vendor-program",
+                "capture"
+              ]
+            },
+            {
+              "program": "radio",
+              "key": "its own key in every answer",
+              "doc": "The radio accepts at least random keys and 0x30 in requests.",
+              "evidence": "E",
+              "source": [
+                "radio"
+              ]
+            },
+            {
+              "program": "jayt",
+              "key": "0x30 by default or random for reads; random 1..255 for writes",
+              "doc": "Chosen by jayt; not a property of the radio.",
+              "evidence": "E",
+              "source": [
+                "radio"
+              ]
+            }
+          ],
+          "doc": "Every payload byte after the key is sent as (b + K) mod 256, K being the key byte of the frame. Kaitai Struct cannot unkey a run of bytes, so the .ksy keeps the payload raw with the key exposed and computes the fixed header fields and the unkeyed data run by indexing; a reader implements the keying from this entry.",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        },
+        "receive": {
+          "rule": "by_length",
+          "doc": "A frame of this format is read by its fixed length (see the layouts), never by the terminator: the keyed payload may contain 0x3B. The ASCII CAT answers of the same port end at ; instead. A long answer may arrive in several USB packets (at most 256 bytes each: 512 + 523 and 448 + 587 seen for a 1035-byte answer), so a receiver reassembles by length, never by chunk. A reading host checks BCC, the echoed address and the echoed length; the answer to a short request (len < 1024) is still 1035 bytes, so a receiver keeps reading up to 1035 bytes. Where a request is shorter than its padded form, the candidate size whose BCC verifies wins, the padded size first.",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        },
+        "limits": {
+          "block_data_max": 1024,
+          "length_min": 1,
+          "length_max": 1024,
+          "image_size": 129011,
+          "address_plus_length_max_read": 129024,
+          "doc": "At most 1024 data bytes per frame. A radio answers a read of every address up to 129,024 (126 x 1024); the last 13 bytes beyond the image (129,011) are 0xFF. The safety lists of the protocol dictionary (protocol_ftx1.json) hold the limits a host may send.",
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "capture"
+          ]
+        },
+        "frames": [
+          {
+            "key": "a0r_request",
+            "first_byte_hex": "41",
+            "name": "A0R request",
+            "direction": "host_to_radio",
+            "in_saved_stream": false,
+            "size": 11,
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "capture"
+            ],
+            "record": "cat_block_frame.block_body",
+            "doc": "41 30 52 K enc(addr:3, len:2) BCC 3B. Key K: a random byte, or a fixed 0x30 (see keying)."
+          },
+          {
+            "key": "a0r_answer",
+            "first_byte_hex": "41",
+            "name": "A0R answer",
+            "direction": "radio_to_host",
+            "in_saved_stream": false,
+            "size": 1035,
+            "evidence": "E",
+            "source": [
+              "vendor-program",
+              "capture",
+              "radio"
+            ],
+            "record": "cat_block_frame.block_body",
+            "doc": "41 30 52 K enc(addr:3, len:2, data[1024]) BCC 3B. The radio chooses its own key. The data area is always 1024 bytes, zero-padded after len; the request address and length are echoed."
+          },
+          {
+            "key": "a0w_request",
+            "first_byte_hex": "41",
+            "name": "A0W request",
+            "direction": "host_to_radio",
+            "in_saved_stream": false,
+            "size": 1035,
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "capture"
+            ],
+            "record": "cat_block_frame.block_body",
+            "doc": "41 30 57 K enc(addr:3, len:2, data[1024]) BCC 3B. The data is zero-padded to 1024 before keying; the padding therefore appears on the wire as the value of K."
+          },
+          {
+            "key": "a0w_answer",
+            "first_byte_hex": "41",
+            "name": "A0W answer (ACK)",
+            "direction": "radio_to_host",
+            "in_saved_stream": false,
+            "size": 7,
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "capture"
+            ],
+            "record": "cat_block_frame.block_body",
+            "doc": "41 30 57 K enc(0x06) BCC 3B. A host compares it byte for byte with the frame built from the answer's own key."
+          },
+          {
+            "key": "a1_request",
+            "first_byte_hex": "41",
+            "name": "A1 request",
+            "direction": "host_to_radio",
+            "in_saved_stream": false,
+            "size": 4,
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "capture"
+            ],
+            "bytes_hex": "4131723b",
+            "record": "cat_block_frame.info_body",
+            "doc": "No key, no payload; the last byte before 3B is the checksum 0x72."
+          },
+          {
+            "key": "a1_answer",
+            "first_byte_hex": "41",
+            "name": "A1 answer",
+            "direction": "radio_to_host",
+            "in_saved_stream": false,
+            "size": 8,
+            "evidence": "E",
+            "source": [
+              "vendor-program",
+              "capture",
+              "radio"
+            ],
+            "record": "cat_block_frame.info_body",
+            "doc": "41 31 K enc(usage:3) BCC 3B; the usage is the size of the radio image in bytes (129,011 on the radio)."
+          },
+          {
+            "key": "a2_request",
+            "first_byte_hex": "41",
+            "name": "A2 request",
+            "direction": "host_to_radio",
+            "in_saved_stream": false,
+            "size": 4,
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "capture"
+            ],
+            "bytes_hex": "4132733b",
+            "record": "cat_block_frame.info_body",
+            "doc": "No key, no payload; the last byte before 3B is the checksum 0x73."
+          },
+          {
+            "key": "a2_answer",
+            "first_byte_hex": "41",
+            "name": "A2 answer",
+            "direction": "radio_to_host",
+            "in_saved_stream": false,
+            "size": 13,
+            "evidence": "E",
+            "source": [
+              "vendor-program",
+              "capture",
+              "radio"
+            ],
+            "record": "cat_block_frame.info_body",
+            "doc": "41 32 K enc(model:6 ASCII, mtx_ptn:2 BE) BCC 3B; the model code is AH084M on the radio."
+          }
+        ],
+        "assembly": {
+          "doc": "The data of A0R answers (and A0W requests) is placed in the radio image by address: a block of len data bytes at address a sets image[a .. a+len-1]. The bytes after len in the data area are padding and are dropped; bytes beyond the image size are dropped.",
+          "target_format": "ftx1_image",
+          "image_size": 129011,
+          "fill_hex": "00",
+          "rules": [
+            "a block with len data bytes at address a sets image[a .. a+len-1]; the padding after len is ignored",
+            "a block whose echoed address or length differs from the request is an error",
+            "a frame with a wrong BCC or a missing terminator is an error",
+            "an image is complete only when every requested block was answered; a partial image is not returned"
+          ],
+          "evidence": "E",
+          "source": [
+            "capture",
+            "radio"
+          ]
+        }
       }
     }
   ],
@@ -4260,6 +4570,368 @@
         "radio"
       ],
       "doc": "The run of frames; the data frames carry the radio image by address (format field wire.assembly)."
+    },
+    {
+      "key": "cat_block_frame.magic",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0r_request",
+        "a0r_answer",
+        "a0w_request",
+        "a0w_answer",
+        "a1_request",
+        "a1_answer",
+        "a2_request",
+        "a2_answer"
+      ],
+      "offset": 0,
+      "size": 1,
+      "kind": "structure",
+      "name": "Command letter",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The letter 'A' (0x41). Carries the ksy reference of the root, whose single element is the whole frame.",
+      "ksy": "cat_block_frame::cat_block_frame.frame"
+    },
+    {
+      "key": "cat_block_frame.command",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0r_request",
+        "a0r_answer",
+        "a0w_request",
+        "a0w_answer",
+        "a1_request",
+        "a1_answer",
+        "a2_request",
+        "a2_answer"
+      ],
+      "offset": 1,
+      "size": 1,
+      "kind": "structure",
+      "name": "Command digit",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The ASCII digit 0, 1 or 2 after the letter: A0 block, A1 usage, A2 model code."
+    },
+    {
+      "key": "cat_block_frame.bcc_short",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a1_request",
+        "a2_request"
+      ],
+      "offset": 2,
+      "size": 1,
+      "kind": "structure",
+      "name": "Checksum",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "BCC of a 4-byte request."
+    },
+    {
+      "key": "cat_block_frame.terminator_short",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a1_request",
+        "a2_request"
+      ],
+      "offset": 3,
+      "size": 1,
+      "kind": "structure",
+      "name": "Terminator",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The terminator ; of a 4-byte request."
+    },
+    {
+      "key": "cat_block_frame.body_a0w_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0w_answer"
+      ],
+      "offset": 2,
+      "size": 3,
+      "kind": "decoded",
+      "name": "Block write acknowledgement body",
+      "record": "cat_block_frame.block_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Kind letter, key and keyed payload (A0), or key and keyed payload (A1, A2 answer): 3 bytes."
+    },
+    {
+      "key": "cat_block_frame.bcc_a0w_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0w_answer"
+      ],
+      "offset": 5,
+      "size": 1,
+      "kind": "structure",
+      "name": "Checksum",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "BCC of a 7-byte frame."
+    },
+    {
+      "key": "cat_block_frame.terminator_a0w_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0w_answer"
+      ],
+      "offset": 6,
+      "size": 1,
+      "kind": "structure",
+      "name": "Terminator",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The terminator ; of a 7-byte frame."
+    },
+    {
+      "key": "cat_block_frame.body_a1_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a1_answer"
+      ],
+      "offset": 2,
+      "size": 4,
+      "kind": "decoded",
+      "name": "Memory usage body",
+      "record": "cat_block_frame.info_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Kind letter, key and keyed payload (A0), or key and keyed payload (A1, A2 answer): 4 bytes."
+    },
+    {
+      "key": "cat_block_frame.bcc_a1_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a1_answer"
+      ],
+      "offset": 6,
+      "size": 1,
+      "kind": "structure",
+      "name": "Checksum",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "BCC of a 8-byte frame."
+    },
+    {
+      "key": "cat_block_frame.terminator_a1_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a1_answer"
+      ],
+      "offset": 7,
+      "size": 1,
+      "kind": "structure",
+      "name": "Terminator",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The terminator ; of a 8-byte frame."
+    },
+    {
+      "key": "cat_block_frame.body_a0r_request",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0r_request"
+      ],
+      "offset": 2,
+      "size": 7,
+      "kind": "decoded",
+      "name": "Block read request body",
+      "record": "cat_block_frame.block_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Kind letter, key and keyed payload (A0), or key and keyed payload (A1, A2 answer): 7 bytes."
+    },
+    {
+      "key": "cat_block_frame.bcc_a0r_request",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0r_request"
+      ],
+      "offset": 9,
+      "size": 1,
+      "kind": "structure",
+      "name": "Checksum",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "BCC of a 11-byte frame."
+    },
+    {
+      "key": "cat_block_frame.terminator_a0r_request",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0r_request"
+      ],
+      "offset": 10,
+      "size": 1,
+      "kind": "structure",
+      "name": "Terminator",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The terminator ; of a 11-byte frame."
+    },
+    {
+      "key": "cat_block_frame.body_a2_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a2_answer"
+      ],
+      "offset": 2,
+      "size": 9,
+      "kind": "decoded",
+      "name": "Model code body",
+      "record": "cat_block_frame.info_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Kind letter, key and keyed payload (A0), or key and keyed payload (A1, A2 answer): 9 bytes."
+    },
+    {
+      "key": "cat_block_frame.bcc_a2_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a2_answer"
+      ],
+      "offset": 11,
+      "size": 1,
+      "kind": "structure",
+      "name": "Checksum",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "BCC of a 13-byte frame."
+    },
+    {
+      "key": "cat_block_frame.terminator_a2_answer",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a2_answer"
+      ],
+      "offset": 12,
+      "size": 1,
+      "kind": "structure",
+      "name": "Terminator",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The terminator ; of a 13-byte frame."
+    },
+    {
+      "key": "cat_block_frame.body_block_1035",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0r_answer",
+        "a0w_request"
+      ],
+      "offset": 2,
+      "size": 1031,
+      "kind": "decoded",
+      "name": "Block body with 1024 bytes of data",
+      "record": "cat_block_frame.block_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Kind letter, key and keyed payload (A0), or key and keyed payload (A1, A2 answer): 1031 bytes."
+    },
+    {
+      "key": "cat_block_frame.bcc_block_1035",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0r_answer",
+        "a0w_request"
+      ],
+      "offset": 1033,
+      "size": 1,
+      "kind": "structure",
+      "name": "Checksum",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "BCC of a 1035-byte frame."
+    },
+    {
+      "key": "cat_block_frame.terminator_block_1035",
+      "format": "cat_block_frame",
+      "layouts": [
+        "a0r_answer",
+        "a0w_request"
+      ],
+      "offset": 1034,
+      "size": 1,
+      "kind": "structure",
+      "name": "Terminator",
+      "record": "cat_block_frame.frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The terminator ; of a 1035-byte frame."
     }
   ],
   "records": [
@@ -5425,6 +6097,89 @@
         "radio"
       ],
       "doc": "The host acknowledgement 06 01 07."
+    },
+    {
+      "key": "cat_block_frame.frame",
+      "name": "Frame",
+      "size": 7,
+      "byte_order": "be",
+      "ksy": "cat_block_frame::frame",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "One whole frame: 'A', the command digit, the body, BCC and ;. Offsets are those of a write acknowledgement (7 bytes); the body size is the frame size minus four."
+    },
+    {
+      "key": "cat_block_frame.sum_byte",
+      "name": "Frame byte with running sum",
+      "size": 1,
+      "byte_order": "be",
+      "ksy": "cat_block_frame::sum_byte",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "One byte of the frame before BCC with the running checksum up to and including it."
+    },
+    {
+      "key": "cat_block_frame.keyed_byte",
+      "name": "Keyed payload byte",
+      "size": 1,
+      "byte_order": "be",
+      "ksy": "cat_block_frame::keyed_byte",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "One keyed payload byte and the byte it stands for."
+    },
+    {
+      "key": "cat_block_frame.block_body",
+      "name": "A0 body",
+      "size": 1031,
+      "byte_order": "be",
+      "ksy": "cat_block_frame::block_body",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Kind letter (R or W), key, keyed address and length, keyed data. Offsets are those of a frame with a 1024-byte data area; a read request has no data and a write acknowledgement has neither header nor data area but one keyed byte."
+    },
+    {
+      "key": "cat_block_frame.info_body",
+      "name": "A1 or A2 body",
+      "size": 9,
+      "byte_order": "be",
+      "ksy": "cat_block_frame::info_body",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Key and keyed payload of an A1 (3 bytes) or A2 (8 bytes) answer; empty in the request. Offsets are those of an A2 answer."
+    },
+    {
+      "key": "cat_block_frame.unknown_body",
+      "name": "Unknown body",
+      "size": 1,
+      "byte_order": "be",
+      "ksy": "cat_block_frame::unknown_body",
+      "variable": true,
+      "evidence": "?",
+      "source": [
+        "capture"
+      ],
+      "doc": "The body of a frame whose command digit is not 0, 1 or 2."
     }
   ],
   "fields": [
@@ -29804,6 +30559,547 @@
         "radio"
       ],
       "doc": "The three fixed bytes 06 01 07."
+    },
+    {
+      "key": "cat_block_frame.frame.magic",
+      "record": "cat_block_frame.frame",
+      "offset": 0,
+      "size": 1,
+      "type": "bytes",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::frame.magic",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The command letter 'A' (0x41)."
+    },
+    {
+      "key": "cat_block_frame.frame.command",
+      "record": "cat_block_frame.frame",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::frame.command",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The ASCII digit after the letter: 0x30 A0 block frames, 0x31 A1 memory usage, 0x32 A2 model code. Selects the body."
+    },
+    {
+      "key": "cat_block_frame.frame.body",
+      "record": "cat_block_frame.frame",
+      "offset": 2,
+      "size": 3,
+      "type": "bytes",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::frame.body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Everything between the digit and BCC: the frame size minus four bytes; the record block_body for 0x30, info_body for 0x31 and 0x32, unknown_body otherwise."
+    },
+    {
+      "key": "cat_block_frame.frame.bcc",
+      "record": "cat_block_frame.frame",
+      "offset": 5,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::frame.bcc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Checksum: low 8 bits of the sum of every earlier byte of the frame (wire.checksum)."
+    },
+    {
+      "key": "cat_block_frame.frame.terminator",
+      "record": "cat_block_frame.frame",
+      "offset": 6,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::frame.terminator",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The terminator ; (0x3B)."
+    },
+    {
+      "key": "cat_block_frame.frame.sum_run",
+      "record": "cat_block_frame.frame",
+      "offset": 0,
+      "size": 5,
+      "type": "record",
+      "kind": "structure",
+      "derived": true,
+      "count": 5,
+      "element": "cat_block_frame.sum_byte",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::frame.sum_run",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Every byte before BCC with its running sum."
+    },
+    {
+      "key": "cat_block_frame.frame.expected_bcc",
+      "record": "cat_block_frame.frame",
+      "offset": 5,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::frame.expected_bcc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The checksum the frame should carry."
+    },
+    {
+      "key": "cat_block_frame.frame.valid",
+      "record": "cat_block_frame.frame",
+      "offset": 5,
+      "size": 1,
+      "type": "flag",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::frame.valid",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "True when BCC is right and the frame ends with ;."
+    },
+    {
+      "key": "cat_block_frame.sum_byte.value",
+      "record": "cat_block_frame.sum_byte",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::sum_byte.value",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The frame byte."
+    },
+    {
+      "key": "cat_block_frame.sum_byte.total",
+      "record": "cat_block_frame.sum_byte",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::sum_byte.total",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "Running sum including this byte, modulo 256."
+    },
+    {
+      "key": "cat_block_frame.keyed_byte.keyed",
+      "record": "cat_block_frame.keyed_byte",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::keyed_byte.keyed",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The byte as it is on the wire: (b + K) mod 256."
+    },
+    {
+      "key": "cat_block_frame.keyed_byte.plain",
+      "record": "cat_block_frame.keyed_byte",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::keyed_byte.plain",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The unkeyed byte (keyed - K) mod 256."
+    },
+    {
+      "key": "cat_block_frame.block_body.kind",
+      "record": "cat_block_frame.block_body",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.kind",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The kind letter: 0x52 'R' block read, 0x57 'W' block write."
+    },
+    {
+      "key": "cat_block_frame.block_body.key",
+      "record": "cat_block_frame.block_body",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.key",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The key byte K, in clear."
+    },
+    {
+      "key": "cat_block_frame.block_body.keyed_address",
+      "record": "cat_block_frame.block_body",
+      "offset": 2,
+      "size": 3,
+      "type": "bytes",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.keyed_address",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The image offset of the first data byte, big endian, each byte keyed."
+    },
+    {
+      "key": "cat_block_frame.block_body.keyed_length",
+      "record": "cat_block_frame.block_body",
+      "offset": 5,
+      "size": 2,
+      "type": "bytes",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.keyed_length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The number of valid data bytes (1..1024), big endian, each byte keyed."
+    },
+    {
+      "key": "cat_block_frame.block_body.keyed_data",
+      "record": "cat_block_frame.block_body",
+      "offset": 7,
+      "size": 1024,
+      "type": "bytes",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.keyed_data",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The keyed data area: empty in a read request, 1024 bytes in an answer or a write request (zero padding after len, before keying), one keyed byte (0x06) in a write acknowledgement."
+    },
+    {
+      "key": "cat_block_frame.block_body.has_header",
+      "record": "cat_block_frame.block_body",
+      "offset": 0,
+      "size": 1,
+      "type": "flag",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.has_header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "True when the body carries address and length (7 or more bytes)."
+    },
+    {
+      "key": "cat_block_frame.block_body.address",
+      "record": "cat_block_frame.block_body",
+      "offset": 2,
+      "size": 3,
+      "type": "bytes",
+      "kind": "decoded",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.address",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The unkeyed address (a 3-byte big endian offset into the radio image)."
+    },
+    {
+      "key": "cat_block_frame.block_body.length",
+      "record": "cat_block_frame.block_body",
+      "offset": 5,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The unkeyed length."
+    },
+    {
+      "key": "cat_block_frame.block_body.plain_data",
+      "record": "cat_block_frame.block_body",
+      "offset": 7,
+      "size": 1024,
+      "type": "record",
+      "kind": "decoded",
+      "derived": true,
+      "count": 1024,
+      "element": "cat_block_frame.keyed_byte",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.plain_data",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The data area with the unkeyed value of each byte."
+    },
+    {
+      "key": "cat_block_frame.block_body.ack",
+      "record": "cat_block_frame.block_body",
+      "offset": 2,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::block_body.ack",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The unkeyed acknowledgement byte of a write answer: 0x06."
+    },
+    {
+      "key": "cat_block_frame.info_body.key",
+      "record": "cat_block_frame.info_body",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::info_body.key",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The key byte K, in clear; chosen by the radio."
+    },
+    {
+      "key": "cat_block_frame.info_body.keyed_payload",
+      "record": "cat_block_frame.info_body",
+      "offset": 1,
+      "size": 8,
+      "type": "bytes",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::info_body.keyed_payload",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "A1: the memory usage (3 bytes). A2: the model code (6 ASCII characters) and mtx_ptn (2 bytes). Each byte keyed."
+    },
+    {
+      "key": "cat_block_frame.info_body.is_answer",
+      "record": "cat_block_frame.info_body",
+      "offset": 0,
+      "size": 1,
+      "type": "flag",
+      "kind": "structure",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::info_body.is_answer",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "True for an answer; the request has no body."
+    },
+    {
+      "key": "cat_block_frame.info_body.plain_payload",
+      "record": "cat_block_frame.info_body",
+      "offset": 1,
+      "size": 8,
+      "type": "record",
+      "kind": "decoded",
+      "derived": true,
+      "count": 8,
+      "element": "cat_block_frame.keyed_byte",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::info_body.plain_payload",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "The payload with the unkeyed value of each byte."
+    },
+    {
+      "key": "cat_block_frame.info_body.usage",
+      "record": "cat_block_frame.info_body",
+      "offset": 1,
+      "size": 3,
+      "type": "bytes",
+      "kind": "decoded",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::info_body.usage",
+      "evidence": "E",
+      "source": [
+        "capture",
+        "radio"
+      ],
+      "doc": "A1 answer: the unkeyed memory usage, a 3-byte big endian count (129,011 = the radio image size)."
+    },
+    {
+      "key": "cat_block_frame.info_body.mtx_ptn",
+      "record": "cat_block_frame.info_body",
+      "offset": 7,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::info_body.mtx_ptn",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "capture"
+      ],
+      "doc": "A2 answer: the two unkeyed bytes after the model code. Meaning unknown; never used."
+    },
+    {
+      "key": "cat_block_frame.unknown_body.rest",
+      "record": "cat_block_frame.unknown_body",
+      "offset": 0,
+      "size": 1,
+      "type": "bytes",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "cat_block_frame::unknown_body.rest",
+      "evidence": "?",
+      "source": [
+        "capture"
+      ],
+      "doc": "The body bytes of a frame with an unknown command digit, kept as they are."
     }
   ]
 }

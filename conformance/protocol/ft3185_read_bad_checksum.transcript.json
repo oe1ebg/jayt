@@ -1,0 +1,54 @@
+{
+  "scenario": "ft3185_read_bad_checksum",
+  "radio": "ft3185",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [],
+  "doc": "The fifth frame carries a wrong checksum: the host stops without acknowledging it, nothing is sent afterwards.",
+  "images": {
+    "base": {
+      "path": "files/synthetic_ft3185_image_basic.bin",
+      "sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {}
+  },
+  "radio_config": {
+    "image": "base",
+    "mode": "read",
+    "faults": [
+      {
+        "at": 5,
+        "mode": "bad_checksum"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "aborted",
+    "reason": "bad_checksum",
+    "image_sha256": null,
+    "radio_image_sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab",
+    "details": {
+      "discarded": 0
+    }
+  },
+  "frames_sha256": {
+    "h2r": "585e3942ca70df588bf22a1af1fbeb78506ad1535cf44eb64c7767adac3b2e8d",
+    "r2h": "eecdbdab39c17a338ff012f072dad3861bafbebbf79afc1b4822e834e4d7dd2a"
+  },
+  "events": [
+    {"dir": "r2h", "label": "start", "hex": "53 03 00 56"},
+    {"dir": "h2r", "label": "ACK start", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 13 00 00 41 48 30 38 37 4e 00 46 54 2d 33 31 38 35 00 00 75"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 a7"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 50 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 c7"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 70 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 e7"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data (bad checksum)", "hex": "54 23 00 90 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 f8"}
+  ]
+}

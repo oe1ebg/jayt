@@ -1,0 +1,83 @@
+{
+  "scenario": "ftx1_read_block_timeout",
+  "radio": "ftx1",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [],
+  "doc": "No answer to the fifth block read: a read does not retry, it aborts.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {
+      "plan": "rt"
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "faults": [
+      {
+        "on": "A0R",
+        "nth": 5,
+        "mode": "timeout"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "aborted",
+    "reason": "block_timeout",
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {
+      "id": "0840",
+      "ve": {
+        "0": "0113",
+        "1": "0110",
+        "2": "0106",
+        "3": "0110",
+        "4": null,
+        "5": null
+      },
+      "variant": "field",
+      "model": "AH084M",
+      "usage": 129011
+    }
+  },
+  "frames_sha256": {
+    "h2r": "c675ee07f9e038818e78781fc4d09d7d50cd82340d85ba584c383df2a41c4505",
+    "r2h": "9057792e0a678559c8d1582d149b063e798ce5362b82476dd0b655c1f39bcc70"
+  },
+  "events": [
+    {"dir": "h2r", "label": "ID request", "entry": "R1", "hex": "49 44 3b"},
+    {"dir": "r2h", "label": "ID answer", "hex": "49 44 30 38 34 30 3b"},
+    {"dir": "h2r", "label": "VE0 request", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 30 30 31 31 33 3b"},
+    {"dir": "h2r", "label": "VE1 request", "entry": "R2", "hex": "56 45 31 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 31 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE2 request", "entry": "R2", "hex": "56 45 32 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 32 30 31 30 36 3b"},
+    {"dir": "h2r", "label": "VE3 request", "entry": "R2", "hex": "56 45 33 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 33 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE4 request", "entry": "R2", "hex": "56 45 34 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "VE5 request", "entry": "R2", "hex": "56 45 35 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "A2 request", "entry": "R3", "hex": "41 32 73 3b"},
+    {"dir": "r2h", "label": "A2 answer", "hex": "41 32 23 64 6b 53 5b 57 70 23 23 20 3b"},
+    {"dir": "h2r", "label": "A1 request", "entry": "R3", "hex": "41 31 72 3b"},
+    {"dir": "r2h", "label": "A1 answer", "hex": "41 31 92 93 89 85 a5 3b"},
+    {"dir": "h2r", "label": "A0R request", "entry": "R4", "hex": "41 30 52 30 30 30 30 34 30 e7 3b"},
+    {"dir": "r2h", "label": "A0R answer", "block": {"frame": "a0r_answer", "addr": 0, "len": 1024, "key": 217, "data": "base"}},
+    {"dir": "h2r", "label": "A0R request", "entry": "R4", "hex": "41 30 52 30 30 34 30 34 30 eb 3b"},
+    {"dir": "r2h", "label": "A0R answer", "block": {"frame": "a0r_answer", "addr": 1024, "len": 1024, "key": 206, "data": "base"}},
+    {"dir": "h2r", "label": "A0R request", "entry": "R4", "hex": "41 30 52 30 30 38 30 34 30 ef 3b"},
+    {"dir": "r2h", "label": "A0R answer", "block": {"frame": "a0r_answer", "addr": 2048, "len": 1024, "key": 196, "data": "base"}},
+    {"dir": "h2r", "label": "A0R request", "entry": "R4", "hex": "41 30 52 30 30 3c 30 34 30 f3 3b"},
+    {"dir": "r2h", "label": "A0R answer", "block": {"frame": "a0r_answer", "addr": 3072, "len": 1024, "key": 17, "data": "base"}},
+    {"dir": "h2r", "label": "A0R request", "entry": "R4", "hex": "41 30 52 30 30 40 30 34 30 f7 3b"}
+  ]
+}

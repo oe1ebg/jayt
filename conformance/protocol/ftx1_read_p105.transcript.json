@@ -1,0 +1,104 @@
+{
+  "scenario": "ftx1_read_p105",
+  "radio": "ftx1",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [
+    "p105"
+  ],
+  "doc": "The ten P1 05 value reads with the p105 opt-in: the DAY..MINUTE items have width 0 and answer `?;`.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {
+      "plan": "none",
+      "p105": true
+    }
+  },
+  "radio_config": {
+    "image": "base"
+  },
+  "outcome": {
+    "status": "completed",
+    "reason": null,
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {
+      "id": "0840",
+      "ve": {
+        "0": "0113",
+        "1": "0110",
+        "2": "0106",
+        "3": "0110",
+        "4": null,
+        "5": null
+      },
+      "variant": "field",
+      "model": "AH084M",
+      "usage": 129011,
+      "covered": [],
+      "ex": {},
+      "p105": {
+        "05-01-01": "+000",
+        "05-01-02": null,
+        "05-01-03": null,
+        "05-01-04": null,
+        "05-01-05": null,
+        "05-01-06": null,
+        "05-01-07": "0",
+        "05-02-01": "0",
+        "05-02-02": "TEST           ",
+        "05-02-03": "TEST           "
+      }
+    }
+  },
+  "frames_sha256": {
+    "h2r": "97b8d14976ad30e5ad47c1d6b3aaa4e8a813f1031483a8790c6d60d65c9e0cbd",
+    "r2h": "e314ce82f5ca942029b0702b0c773483041b9e940f13f67e01e238995f6f908c"
+  },
+  "events": [
+    {"dir": "h2r", "label": "ID request", "entry": "R1", "hex": "49 44 3b"},
+    {"dir": "r2h", "label": "ID answer", "hex": "49 44 30 38 34 30 3b"},
+    {"dir": "h2r", "label": "VE0 request", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 30 30 31 31 33 3b"},
+    {"dir": "h2r", "label": "VE1 request", "entry": "R2", "hex": "56 45 31 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 31 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE2 request", "entry": "R2", "hex": "56 45 32 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 32 30 31 30 36 3b"},
+    {"dir": "h2r", "label": "VE3 request", "entry": "R2", "hex": "56 45 33 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 33 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE4 request", "entry": "R2", "hex": "56 45 34 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "VE5 request", "entry": "R2", "hex": "56 45 35 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "A2 request", "entry": "R3", "hex": "41 32 73 3b"},
+    {"dir": "r2h", "label": "A2 answer", "hex": "41 32 23 64 6b 53 5b 57 70 23 23 20 3b"},
+    {"dir": "h2r", "label": "A1 request", "entry": "R3", "hex": "41 31 72 3b"},
+    {"dir": "r2h", "label": "A1 answer", "hex": "41 31 92 93 89 85 a5 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 31 30 31 3b"},
+    {"dir": "r2h", "label": "EX answer", "hex": "45 58 30 35 30 31 30 31 2b 30 30 30 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 31 30 32 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 31 30 33 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 31 30 34 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 31 30 35 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 31 30 36 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 31 30 37 3b"},
+    {"dir": "r2h", "label": "EX answer", "hex": "45 58 30 35 30 31 30 37 30 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 32 30 31 3b"},
+    {"dir": "r2h", "label": "EX answer", "hex": "45 58 30 35 30 32 30 31 30 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 32 30 32 3b"},
+    {"dir": "r2h", "label": "EX answer", "hex": "45 58 30 35 30 32 30 32 54 45 53 54 20 20 20 20 20 20 20 20 20 20 20 3b"},
+    {"dir": "h2r", "label": "P1 05 read", "entry": "R7", "hex": "45 58 30 35 30 32 30 33 3b"},
+    {"dir": "r2h", "label": "EX answer", "hex": "45 58 30 35 30 32 30 33 54 45 53 54 20 20 20 20 20 20 20 20 20 20 20 3b"}
+  ]
+}

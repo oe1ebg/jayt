@@ -1,0 +1,81 @@
+{
+  "scenario": "ftx1_read_short_answer",
+  "radio": "ftx1",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [],
+  "doc": "A complete but shorter answer (512 data bytes) to a request for 1024: the echoed length differs, the read aborts.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {
+      "plan": "rt"
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "faults": [
+      {
+        "on": "A0R",
+        "nth": 3,
+        "mode": "short",
+        "n": 512
+      }
+    ]
+  },
+  "outcome": {
+    "status": "aborted",
+    "reason": "block_echo",
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {
+      "id": "0840",
+      "ve": {
+        "0": "0113",
+        "1": "0110",
+        "2": "0106",
+        "3": "0110",
+        "4": null,
+        "5": null
+      },
+      "variant": "field",
+      "model": "AH084M",
+      "usage": 129011
+    }
+  },
+  "frames_sha256": {
+    "h2r": "a2399c91cbf07986ea73f6df870323f15fb6d139de8e0c7818321653ebcb18b0",
+    "r2h": "603c52cdc648dada492d8f4aa74852287813911c8105cbfc7a38efbdfe0c4d9a"
+  },
+  "events": [
+    {"dir": "h2r", "label": "ID request", "entry": "R1", "hex": "49 44 3b"},
+    {"dir": "r2h", "label": "ID answer", "hex": "49 44 30 38 34 30 3b"},
+    {"dir": "h2r", "label": "VE0 request", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 30 30 31 31 33 3b"},
+    {"dir": "h2r", "label": "VE1 request", "entry": "R2", "hex": "56 45 31 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 31 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE2 request", "entry": "R2", "hex": "56 45 32 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 32 30 31 30 36 3b"},
+    {"dir": "h2r", "label": "VE3 request", "entry": "R2", "hex": "56 45 33 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 33 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE4 request", "entry": "R2", "hex": "56 45 34 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "VE5 request", "entry": "R2", "hex": "56 45 35 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "A2 request", "entry": "R3", "hex": "41 32 73 3b"},
+    {"dir": "r2h", "label": "A2 answer", "hex": "41 32 23 64 6b 53 5b 57 70 23 23 20 3b"},
+    {"dir": "h2r", "label": "A1 request", "entry": "R3", "hex": "41 31 72 3b"},
+    {"dir": "r2h", "label": "A1 answer", "hex": "41 31 92 93 89 85 a5 3b"},
+    {"dir": "h2r", "label": "A0R request", "entry": "R4", "hex": "41 30 52 30 30 30 30 34 30 e7 3b"},
+    {"dir": "r2h", "label": "A0R answer", "block": {"frame": "a0r_answer", "addr": 0, "len": 1024, "key": 217, "data": "base"}},
+    {"dir": "h2r", "label": "A0R request", "entry": "R4", "hex": "41 30 52 30 30 34 30 34 30 eb 3b"},
+    {"dir": "r2h", "label": "A0R answer", "block": {"frame": "a0r_answer", "addr": 1024, "len": 1024, "key": 206, "data": "base"}},
+    {"dir": "h2r", "label": "A0R request", "entry": "R4", "hex": "41 30 52 30 30 38 30 34 30 ef 3b"},
+    {"dir": "r2h", "label": "A0R answer (short)", "hex": "413052c4c4ccc4c6c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4653b"}
+  ]
+}

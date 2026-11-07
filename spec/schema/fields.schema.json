@@ -673,6 +673,18 @@
         "address": {
           "type": "object"
         },
+        "keying": {
+          "type": "object",
+          "description": "How the payload bytes of a frame are keyed (the FTX-1 block frames: sent = (plain + K) mod 256) and which key each program picks."
+        },
+        "receive": {
+          "type": "object",
+          "description": "How a receiver delimits a frame (by fixed length, not by the terminator)."
+        },
+        "limits": {
+          "type": "object",
+          "description": "Size and range limits of the frames."
+        },
         "frames": {
           "type": "array",
           "minItems": 1,

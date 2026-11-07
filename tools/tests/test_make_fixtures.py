@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import make_fixtures as mf  # noqa: E402
+import rt_fixtures  # noqa: E402
 
 REAL = pathlib.Path(__file__).resolve().parents[2]
 CASE_NAMES = ['empty', 'basic', 'categories', 'values', 'unknown_bits', 'comments']
@@ -34,7 +35,7 @@ def test_manifest_shape(corpus):
     version = json.loads((REAL / 'spec' / 'dictionary' / 'version.json').read_text(encoding='utf-8'))['spec_version']
     assert manifest['spec_version'] == version
     assert list(manifest['files']) == sorted(manifest['files'])
-    assert len(manifest['files']) == 4 * len(CASE_NAMES)
+    assert len(manifest['files']) == 4 * (len(CASE_NAMES) + len(rt_fixtures.CASES))
     for rel, digest in manifest['files'].items():
         assert mf.sha256((d / rel).read_bytes()) == digest
 

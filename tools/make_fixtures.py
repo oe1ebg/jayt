@@ -67,7 +67,8 @@ class GeneratorError(Exception):
 class Dictionary:
     """fields.json + enums.json + version.json, indexed for the generic encoder."""
 
-    def __init__(self, root=ROOT):
+    def __init__(self, root=ROOT, layout=LAYOUT):
+        self.layout = layout                  # image layout the geometry helpers answer for
         d = root / 'spec' / 'dictionary'
         self.fields_doc = json.loads((d / 'fields.json').read_text(encoding='utf-8'))
         self.enums_doc = json.loads((d / 'enums.json').read_text(encoding='utf-8'))
@@ -90,7 +91,7 @@ class Dictionary:
 
     # layout geometry -------------------------------------------------------------------------------------
     def image_size(self):
-        lay = [x for x in self.formats[IMAGE_FORMAT]['layouts'] if x['name'] == LAYOUT][0]
+        lay = [x for x in self.formats[IMAGE_FORMAT]['layouts'] if x['name'] == self.layout][0]
         return lay['size']
 
     def region(self, key):
@@ -98,7 +99,7 @@ class Dictionary:
 
     def categories(self):
         """[(name, offset, count, first_slot)] of the memory channel categories in slot order."""
-        parent = 'ftx1_image.mem_ch_' + LAYOUT
+        parent = 'ftx1_image.mem_ch_' + self.layout
         subs = [r for r in self.regions.values() if r.get('parent') == parent]
         subs.sort(key=lambda r: r['offset'])
         out, first = [], 0
@@ -112,7 +113,7 @@ class Dictionary:
         """Top-level image regions of the layout that the ADMS-19 document keeps undecoded, in image order: regions
         of kind unknown/zero, and regions that are decoded elsewhere but listed raw_in for this container format."""
         regs = [r for r in self.regions.values()
-                if r['format'] == IMAGE_FORMAT and LAYOUT in r['layouts'] and 'parent' not in r
+                if r['format'] == IMAGE_FORMAT and self.layout in r['layouts'] and 'parent' not in r
                 and (r['kind'] in ('unknown', 'zero') or FORMAT in r.get('raw_in', []))]
         regs.sort(key=lambda r: r['offset'])
         return regs
@@ -754,7 +755,7 @@ def build_case(dd, case):
         unknown.append({'name': name.replace('_', '-'), 'offset': r['offset'], 'length': r['size'],
                         'zero': not any(chunk), 'sha256': sha256(chunk)})
         if any(chunk):
-            unknown[-1]['hex'] = chunk.hex()
+            unknown[-1]['unknown_hex'] = chunk.hex()
 
     plain = {
         'radio': 'FTX-1', 'model_code': MODEL_CODE, 'layout': LAYOUT,
@@ -838,6 +839,20 @@ def generate(out_dir):
                     case.name, label, errs[0].message[:200], list(errs[0].absolute_path)))
         base = 'files/synthetic_%s_%s' % (FORMAT, case.name)
         write(base + '.FTX-1', data)
+        write(base + '.json', dump_json(plain))
+        write(base + '.lossless.json', dump_json(lossless))
+        write(base + '.info.json', dump_json(info))
+    import rt_fixtures
+    for make in rt_fixtures.CASES:
+        case = make()
+        data, plain, lossless, info = rt_fixtures.build_case(case, dd.spec_version)
+        for label, doc in (('plain', plain), ('lossless', lossless)):
+            errs = sorted(validator.iter_errors(doc), key=lambda e: list(e.absolute_path))
+            if errs:
+                raise GeneratorError('rt %s (%s) does not validate: %s at %s' % (
+                    case.name, label, errs[0].message[:200], list(errs[0].absolute_path)))
+        base = 'files/synthetic_%s_%s' % (rt_fixtures.FORMAT, case.name)
+        write(base + '.FTX1', data)
         write(base + '.json', dump_json(plain))
         write(base + '.lossless.json', dump_json(lossless))
         write(base + '.info.json', dump_json(info))

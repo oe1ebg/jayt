@@ -373,6 +373,26 @@ def test_menu_cell_outside_field(tmp_path):
     assert has(run_menu(tmp_path, mutated(f)), 'lies outside field')
 
 
+def mirror_fields():
+    """The menu toy plus a second layout whose RadioSpecific region holds a copy of region r at offset 10."""
+    f = menu_fields()
+    f['formats'][0]['layouts'].append({'name': 'b', 'size': 40})
+    f['regions'] += [
+        dict(key='f.radio_specific', format='f', layouts=['b'], offset=0, size=40, kind='decoded', name='RS', **MARK),
+        dict(key='f.rs_r', format='f', layouts=['b'], offset=10, size=4, kind='decoded', name='RS copy of R', record='rec',
+             parent='f.radio_specific', copy_of='r', **MARK)]
+    return f
+
+
+def test_menu_rt_copy_agrees_with_settings_copy_region(tmp_path):
+    rep = run_menu(tmp_path, fields=mirror_fields())
+    assert rep.errors == [], rep.errors
+
+    def f(m):
+        m['items'][0]['storage']['rt_copy']['cells'][0]['offset'] = 12
+    assert has(run_menu(tmp_path, mutated(f), fields=mirror_fields()), 'lies outside field')
+
+
 def test_menu_cell_sizes_must_agree(tmp_path):
     def f(m):
         m['items'][0]['storage']['rt_copy']['cells'][0]['size'] = 1
@@ -416,3 +436,63 @@ def test_check_value_spec_code():
     assert rep.errors == []
     spec_check.check_value_spec('y', {'type': 'code', 'min': 0, 'max': 19, 'step': 50, 'unit': 'Hz'}, rep)
     assert any('needs a scale' in e for e in rep.errors) and any('no step/unit' in e for e in rep.errors)
+
+
+def test_doc_parts_and_copy_of(tmp_path):
+    f = copy.deepcopy(FIELDS)
+    f['fields'][1].update(doc_key='v', doc_part=0, doc_join='.')
+    f['fields'][2].update(doc_key='v', doc_part=1, doc_join='.')
+    assert not any('doc_part' in e for e in run(tmp_path, fields=f).errors)
+    f['fields'][2]['doc_part'] = 0
+    assert has(run(tmp_path, fields=f), 'parts are not 0..1 once each')
+    del f['fields'][2]['doc_join']
+    assert has(run(tmp_path, fields=f), 'doc_part, doc_join and doc_key go together')
+    g = copy.deepcopy(FIELDS)
+    g['regions'][0]['copy_of'] = 'nowhere'
+    assert has(run(tmp_path, fields=g), "dangling region 'nowhere'")
+
+
+# ------------------------------------------------------------------------------------------------ normalisation.json
+
+def norm_tree(tmp_path, mutate=None):
+    """The real spec tree with a mutated normalisation.json."""
+    root = tmp_path
+    shutil.copytree(REAL / 'spec', root / 'spec')
+    path = root / 'spec' / 'dictionary' / 'normalisation.json'
+    doc = json.loads(path.read_text(encoding='utf-8'))
+    if mutate:
+        mutate(doc)
+    path.write_text(json.dumps(doc), encoding='utf-8')
+    return spec_check.check(root, quiet=True, compile=False)
+
+
+def rule(doc, key):
+    return next(r for r in doc['rules'] if r['key'] == key)
+
+
+def test_normalisation_real_passes(tmp_path):
+    assert norm_tree(tmp_path).errors == []
+
+
+def test_normalisation_cross_references(tmp_path):
+    def f(d):
+        rule(d, 'rt_mode_map')['params']['rt_enum'] = 'nope.enum'
+        rule(d, 'rt_clarifier')['params']['pairs'][0]['rt_field'] = 'nope'
+        rule(d, 'rt_country')['params']['assumed'] = 99
+        d['countries'][0]['ars'][0]['low_hz'] = 10 ** 9
+        rule(d, 'rt_band_shifts')['params']['bands'][0]['menu_item'] = '01-01-01'
+        rule(d, 'rt_direction')['params']['to_radio']['plus']['direction'] = 'UP'
+        rule(d, 'rt_vendor_only_keys')['params']['ints'].append('missing_field')
+    rep = norm_tree(tmp_path, f)
+    for text in ("dangling enum 'nope.enum'", 'ftx1_rt.document_record.nope does not exist', 'assumed country 99 has no table',
+                 'is reversed', 'does not have the document key', "'UP' of plus is not in enum", 'missing_field does not exist'):
+        assert any(text in e for e in rep.errors), (text, rep.errors[:5])
+
+
+def test_normalisation_unique_countries_and_schema(tmp_path):
+    def f(d):
+        d['countries'].append(dict(d['countries'][0], key='again'))
+        d['rules'][0]['rule'] = 'nonsense'
+    rep = norm_tree(tmp_path, f)
+    assert any('country numbers are not unique' in e for e in rep.errors)
+    assert any('is not one of' in e for e in rep.errors)

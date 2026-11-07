@@ -1,0 +1,98 @@
+"""Conversion between an RT Systems document channel and a radio channel, implemented from spec/dictionary/normalisation.json.
+
+The `.FTX1` document stores a channel the way the vendor program shows it (295-byte record: receive and transmit
+frequency, offset, direction, its own mode numbers). The radio document stores the radio's own encoding (89-byte image
+record). The vendor program's library converts one into the other when it reads from or writes to a radio, and the
+radio document of an RT file is the document channel run through that conversion (SPEC R4, `Radio document`).
+
+Every table and number of the rules (ARS country tables, band shifts and their clamp, direction numbers and the
+mapping of directions, the default country) is read from normalisation.json; this module only evaluates them.
+"""
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def load_rules(root=ROOT):
+    doc = json.loads((root / 'spec' / 'dictionary' / 'normalisation.json').read_text(encoding='utf-8'))
+    return doc, {r['key']: r['params'] for r in doc['rules']}
+
+
+DOC, RULES = load_rules()
+
+# Country tables of the automatic repeater shift: country number -> [(low Hz, high Hz, offset Hz, 'minus'/'plus')]
+ARS_TABLES = {c['number']: [(e['low_hz'], e['high_hz'], e['offset_hz'], e['direction']) for e in c['ars']] for c in DOC['countries']}
+COUNTRY_FALLBACK = RULES['rt_country']['fallback']
+DEFAULT_COUNTRY = RULES['rt_country']['assumed']
+_BANDS = RULES['rt_band_shifts']['bands']
+BAND_RANGES = tuple((b['low_hz'], b['high_hz']) for b in _BANDS)
+FACTORY_SHIFTS = tuple(b['factory_shift_hz'] for b in _BANDS)
+_VALID_ABOVE = RULES['rt_band_shifts']['valid_above_hz']
+_VALID_MAX = RULES['rt_band_shifts']['valid_max_hz']
+NONE_MARKER = RULES['rt_band_shifts']['none_marker_hz']
+_DIR = RULES['rt_direction']
+NUMBER = _DIR['rt_numbers']
+NAME_OF = {v: k for k, v in NUMBER.items()}
+SIMPLEX, MINUS, PLUS, DUP_MINUS, DUP_PLUS, SPLIT, ARS = (NUMBER[k] for k in ('simplex', 'minus', 'plus', 'dup_minus', 'dup_plus', 'split', 'ars'))
+TO_RADIO = _DIR['to_radio']
+
+
+def ars(rx, country):
+    """-> (offset Hz, 'minus'/'plus'/None) of the automatic repeater shift at `rx`."""
+    for lo, hi, off, d in ARS_TABLES.get(country if country in ARS_TABLES else COUNTRY_FALLBACK):
+        if lo <= rx <= hi:
+            return off, d
+    return 0, None
+
+
+def band_offset(rx, shifts):
+    """The repeater shift of the band that contains `rx` (shifts in the order of the bands), else 0."""
+    for (lo, hi), shift in zip(BAND_RANGES, shifts):
+        if lo <= rx <= hi:
+            return shift
+    return 0
+
+
+def clamp_shifts(shifts):
+    """A stored shift outside (valid_above, valid_max] is replaced by the factory shift of its band."""
+    return tuple(v if _VALID_ABOVE < v <= _VALID_MAX else d for v, d in zip(shifts, FACTORY_SHIFTS))
+
+
+def derive_tx(rx, rpt, split, tx_word, shifts, country):
+    """Radio channel -> (tx Hz, offset Hz, RT direction number).
+
+    rpt: the radio direction name ('-', 'SIMP', '+', 'ARS'); split: the split flag; tx_word: the radio's separate
+    transmit frequency (used only when split is set); shifts: the band shifts to use."""
+    if split:
+        return tx_word, 0, SPLIT
+    if rpt == 'ARS':
+        off, adir = ars(rx, country)
+    else:
+        off, adir = band_offset(rx, shifts), None
+    if off == NONE_MARKER:
+        off = 0
+    if rpt == '-':
+        return rx - off, off, MINUS
+    if rpt == 'SIMP':
+        return rx, 0, SIMPLEX
+    if rpt == '+':
+        return rx + off, off, PLUS
+    return (rx - off if adir == 'minus' else rx + off if adir == 'plus' else rx), off, ARS
+
+
+def radio_direction(rx, tx, offset, rt_dir, shifts, country):
+    """Document channel -> (radio direction name, split flag, tx word) by the rules of rt_direction."""
+    name = NAME_OF.get(rt_dir, 'other')
+    aoff, adir = ars(rx, country)
+    if name == 'ars' and offset != aoff:                       # ars_degrade
+        name = 'simplex' if rx == tx else 'minus' if tx < rx else 'plus'
+        if name == 'simplex':
+            offset = 0
+    if name in ('minus', 'plus'):
+        if offset == aoff and name == adir:                    # ars_promote
+            name = 'ars'
+        elif offset != band_offset(rx, shifts):                # split_promote
+            name = 'split'
+    t = TO_RADIO[name]
+    return t['direction'], t['split'], (tx if t['split'] else 0)

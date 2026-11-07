@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/normalisation.schema.json",
+  "title": "spec/dictionary/normalisation.json: conversion rules between a vendor document and the radio",
+  "description": "Facts the conversion between an RT Systems document channel and a radio channel needs (SPEC R6): the ARS country tables, the band shifts and their clamp, the direction rules, the mode and tone maps, name truncation, the 5 MHz USB adjustment and the bits and bytes that cross unnamed. Each rule states its data in `params` and its meaning in `doc`; code implements the rules from the data. Not yet covered (next slice): the derived transmit frequency tx_hz and the nearest value for values a program cannot represent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "spec_version",
+    "countries",
+    "rules"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "spec_version": {
+      "type": "string"
+    },
+    "countries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/country"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    }
+  },
+  "$defs": {
+    "country": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "key",
+        "number",
+        "name",
+        "ars"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Value of the vendor program's RadioCountry setting."
+        },
+        "name": {
+          "type": "string"
+        },
+        "ars": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "low_hz",
+              "high_hz",
+              "offset_hz",
+              "direction"
+            ],
+            "properties": {
+              "low_hz": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "high_hz": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "offset_hz": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "direction": {
+                "enum": [
+                  "minus",
+                  "plus"
+                ]
+              }
+            }
+          }
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
+      }
+    },
+    "rule": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "key",
+        "rule",
+        "params"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "rule": {
+          "enum": [
+            "country",
+            "band_shifts",
+            "direction",
+            "enum_map",
+            "name",
+            "frequency_adjust",
+            "bit_crossing",
+            "byte_crossing",
+            "filter_to_image",
+            "slots",
+            "vendor_keys",
+            "header_constants",
+            "layout_detection",
+            "undecoded_listing"
+          ]
+        },
+        "params": {
+          "type": "object"
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
+      }
+    }
+  }
+}

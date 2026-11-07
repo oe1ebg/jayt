@@ -1,0 +1,28 @@
+{
+  "format": "ftx1_rt",
+  "radio": "FTX-1",
+  "layout": "new",
+  "file_size": 559460,
+  "image_state": "READIMAGE",
+  "radio_specific_offset": 352934,
+  "radio_specific_size": 77493,
+  "image_offset": 430436,
+  "image_length": 129011,
+  "tail_length": 0,
+  "slots_used": {
+    "normal": 2,
+    "pms": 4,
+    "five_mhz": 2,
+    "emg": 1
+  },
+  "vfo_used": 4,
+  "home_count": 5,
+  "image_slots_used": {
+    "normal": 2,
+    "pms": 4,
+    "five_mhz": 2,
+    "emg": 1,
+    "wx": 2
+  },
+  "spec_version": "0.4.0"
+}

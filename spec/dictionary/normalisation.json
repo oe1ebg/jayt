@@ -1,0 +1,654 @@
+{
+  "$schema": "../schema/normalisation.schema.json",
+  "spec_version": "0.4.0",
+  "countries": [
+    {
+      "key": "rt_country_1",
+      "number": 1,
+      "name": "US",
+      "ars": [
+        {
+          "low_hz": 29610000,
+          "high_hz": 29699999,
+          "offset_hz": 100000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 51625000,
+          "high_hz": 51980000,
+          "offset_hz": 500000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 52500000,
+          "high_hz": 52980000,
+          "offset_hz": 500000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 53500000,
+          "high_hz": 53980000,
+          "offset_hz": 500000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 145200000,
+          "high_hz": 145499999,
+          "offset_hz": 600000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 146000000,
+          "high_hz": 146399999,
+          "offset_hz": 600000,
+          "direction": "plus"
+        },
+        {
+          "low_hz": 146600000,
+          "high_hz": 146999999,
+          "offset_hz": 600000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 147000000,
+          "high_hz": 147399999,
+          "offset_hz": 600000,
+          "direction": "plus"
+        },
+        {
+          "low_hz": 147600000,
+          "high_hz": 147999999,
+          "offset_hz": 600000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 440000000,
+          "high_hz": 444999999,
+          "offset_hz": 5000000,
+          "direction": "plus"
+        },
+        {
+          "low_hz": 445000000,
+          "high_hz": 449999999,
+          "offset_hz": 5000000,
+          "direction": "minus"
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Country table of the automatic repeater shift (ARS) of the vendor program's RadioCountry setting 1. Both edges are inclusive; direction is the shift direction of the receive frequency. The upper edges written as x999999 are the program's \"below the next whole step\" tests."
+    },
+    {
+      "key": "rt_country_2",
+      "number": 2,
+      "name": "JP",
+      "ars": [
+        {
+          "low_hz": 29610000,
+          "high_hz": 29699999,
+          "offset_hz": 100000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 439000000,
+          "high_hz": 439999999,
+          "offset_hz": 5000000,
+          "direction": "minus"
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Country table of the automatic repeater shift (ARS) of the vendor program's RadioCountry setting 2. Both edges are inclusive; direction is the shift direction of the receive frequency. The upper edges written as x999999 are the program's \"below the next whole step\" tests."
+    },
+    {
+      "key": "rt_country_3",
+      "number": 3,
+      "name": "UK",
+      "ars": [
+        {
+          "low_hz": 29660000,
+          "high_hz": 29689999,
+          "offset_hz": 100000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 50720000,
+          "high_hz": 50860000,
+          "offset_hz": 500000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 145600000,
+          "high_hz": 145799999,
+          "offset_hz": 600000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 433000000,
+          "high_hz": 433399999,
+          "offset_hz": 1600000,
+          "direction": "plus"
+        },
+        {
+          "low_hz": 434600000,
+          "high_hz": 434999999,
+          "offset_hz": 1600000,
+          "direction": "minus"
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Country table of the automatic repeater shift (ARS) of the vendor program's RadioCountry setting 3. Both edges are inclusive; direction is the shift direction of the receive frequency. The upper edges written as x999999 are the program's \"below the next whole step\" tests."
+    },
+    {
+      "key": "rt_country_4",
+      "number": 4,
+      "name": "EU",
+      "ars": [
+        {
+          "low_hz": 145600000,
+          "high_hz": 145799999,
+          "offset_hz": 600000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 438200000,
+          "high_hz": 439449999,
+          "offset_hz": 7600000,
+          "direction": "minus"
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Country table of the automatic repeater shift (ARS) of the vendor program's RadioCountry setting 4. Both edges are inclusive; direction is the shift direction of the receive frequency. The upper edges written as x999999 are the program's \"below the next whole step\" tests."
+    },
+    {
+      "key": "rt_country_5",
+      "number": 5,
+      "name": "AU",
+      "ars": [
+        {
+          "low_hz": 146600000,
+          "high_hz": 146999999,
+          "offset_hz": 600000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 147000000,
+          "high_hz": 147399999,
+          "offset_hz": 600000,
+          "direction": "plus"
+        },
+        {
+          "low_hz": 438000000,
+          "high_hz": 438749999,
+          "offset_hz": 500000,
+          "direction": "minus"
+        },
+        {
+          "low_hz": 439750000,
+          "high_hz": 439999999,
+          "offset_hz": 500000,
+          "direction": "minus"
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Country table of the automatic repeater shift (ARS) of the vendor program's RadioCountry setting 5. Both edges are inclusive; direction is the shift direction of the receive frequency. The upper edges written as x999999 are the program's \"below the next whole step\" tests."
+    },
+    {
+      "key": "rt_country_6",
+      "number": 6,
+      "name": "extra table",
+      "ars": [
+        {
+          "low_hz": 431000000,
+          "high_hz": 431999999,
+          "offset_hz": 1600000,
+          "direction": "minus"
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Country table of the automatic repeater shift (ARS) of the vendor program's RadioCountry setting 6. Both edges are inclusive; direction is the shift direction of the receive frequency. The upper edges written as x999999 are the program's \"below the next whole step\" tests."
+    }
+  ],
+  "rules": [
+    {
+      "key": "rt_country",
+      "rule": "country",
+      "params": {
+        "fallback": 1,
+        "assumed": 4
+      },
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "RadioCountry is a setting of the vendor program and is not stored in a document. A number outside the tables of `countries` uses the table of `fallback`. The conformance corpus and an import without a vendor section assume the country in `assumed` (EU)."
+    },
+    {
+      "key": "rt_band_shifts",
+      "rule": "band_shifts",
+      "params": {
+        "bands": [
+          {
+            "band": "28MHz",
+            "low_hz": 28000000,
+            "high_hz": 30000000,
+            "factory_shift_hz": 100000,
+            "menu_item": "01-03-16",
+            "doc_key": "settings.radio_setting.mode_fm.rpt_shift_28mhz"
+          },
+          {
+            "band": "50MHz",
+            "low_hz": 50000000,
+            "high_hz": 54000000,
+            "factory_shift_hz": 500000,
+            "menu_item": "01-03-17",
+            "doc_key": "settings.radio_setting.mode_fm.rpt_shift_50mhz"
+          },
+          {
+            "band": "144MHz",
+            "low_hz": 137000000,
+            "high_hz": 174000000,
+            "factory_shift_hz": 600000,
+            "menu_item": "01-03-18",
+            "doc_key": "settings.radio_setting.mode_fm.rpt_shift_144mhz"
+          },
+          {
+            "band": "430MHz",
+            "low_hz": 400000000,
+            "high_hz": 500000000,
+            "factory_shift_hz": 5000000,
+            "menu_item": "01-03-19",
+            "doc_key": "settings.radio_setting.mode_fm.rpt_shift_430mhz"
+          }
+        ],
+        "valid_above_hz": 0,
+        "valid_max_hz": 100000000,
+        "none_marker_hz": 1
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The repeater shift of a channel is the stored shift (the four RPT SHIFT menu items of the settings copy, converted to Hz) of the first band whose range (both edges inclusive) contains the receive frequency, else 0. The conversion document -> radio replaces a stored shift that is not above `valid_above_hz` or is above `valid_max_hz` by its `factory_shift_hz` (the program does this when it opens a document); the conversion radio -> document uses the stored values unchanged. A shift of `none_marker_hz` (1 Hz) means no shift and is used as 0."
+    },
+    {
+      "key": "rt_direction",
+      "rule": "direction",
+      "params": {
+        "rt_numbers": {
+          "simplex": 0,
+          "minus": 1,
+          "plus": 2,
+          "dup_minus": 3,
+          "dup_plus": 4,
+          "split": 5,
+          "ars": 6
+        },
+        "to_radio": {
+          "simplex": {
+            "direction": "SIMP",
+            "split": false
+          },
+          "minus": {
+            "direction": "-",
+            "split": false
+          },
+          "dup_minus": {
+            "direction": "-",
+            "split": false
+          },
+          "plus": {
+            "direction": "+",
+            "split": false
+          },
+          "dup_plus": {
+            "direction": "+",
+            "split": false
+          },
+          "ars": {
+            "direction": "ARS",
+            "split": false
+          },
+          "split": {
+            "direction": "ARS",
+            "split": true
+          },
+          "other": {
+            "direction": "SIMP",
+            "split": false
+          }
+        },
+        "ars_degrade": {
+          "applies_when": "direction is ars and the offset differs from the ARS offset of the receive frequency (0 outside the table)",
+          "tx_equals_rx": "simplex with offset 0",
+          "tx_below_rx": "minus",
+          "tx_above_rx": "plus"
+        },
+        "ars_promote": {
+          "applies_when": "direction is minus or plus, the offset equals the ARS offset of the receive frequency and the direction equals the ARS direction",
+          "becomes": "ars"
+        },
+        "split_promote": {
+          "applies_when": "direction is minus or plus and it was not promoted to ars and the offset differs from the band shift of the receive frequency",
+          "becomes": "split",
+          "tx_word": "the document transmit frequency goes to the radio channel (split flag set)"
+        },
+        "to_document": {
+          "SIMP": {
+            "direction": "simplex",
+            "offset": "zero",
+            "tx": "rx"
+          },
+          "-": {
+            "direction": "minus",
+            "offset": "shift",
+            "tx": "rx - shift"
+          },
+          "+": {
+            "direction": "plus",
+            "offset": "shift",
+            "tx": "rx + shift"
+          },
+          "ARS": {
+            "direction": "ars",
+            "offset": "ARS offset",
+            "tx": "rx - offset for an ARS minus entry, rx + offset for plus, rx outside the table"
+          },
+          "split": {
+            "direction": "split",
+            "offset": "zero",
+            "tx": "the radio channel's separate transmit frequency"
+          }
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "How the RT direction number and the transmit frequency become the radio's direction (minus, simplex, plus, ARS) and split flag, and back. `shift` is the band shift of rt_band_shifts, the ARS offset and direction come from `countries`. The radio -> document direction uses the unclamped stored shifts; the document -> radio direction uses the clamped ones. The radio -> document transmit frequency is stored as an unsigned 32-bit number."
+    },
+    {
+      "key": "rt_mode_map",
+      "rule": "enum_map",
+      "params": {
+        "rt_enum": "ftx1_rt.mode",
+        "radio_enum": "ftx1.mode",
+        "match": "same name",
+        "unmapped_to_radio": 0,
+        "unmapped_to_rt": 5
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "An RT operating mode converts to the radio mode of the same name in the two enums (the 19 RT modes without the prefix \"RT \" in their name); every other RT mode number becomes radio mode code `unmapped_to_radio` (LSB). A radio mode without an RT mode of the same name becomes RT mode `unmapped_to_rt` (LSB)."
+    },
+    {
+      "key": "rt_tone_map",
+      "rule": "enum_map",
+      "params": {
+        "rt_enum": "ftx1_rt.tone_mode",
+        "radio_enum": "ftx1.sql_type",
+        "match": "same name",
+        "unmapped_to_radio": 0,
+        "unmapped_to_rt": 0
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "An RT tone mode converts to the radio squelch type of the same name (OFF, ENC, TSQ, DCS, PR FREQ, REV TONE); every other number becomes radio code `unmapped_to_radio` (OFF), and a radio type without a same-named RT tone becomes RT tone `unmapped_to_rt` (none)."
+    },
+    {
+      "key": "rt_name",
+      "rule": "name",
+      "params": {
+        "rt_chars": 15,
+        "radio_chars": 12,
+        "to_radio": "the first 12 characters, each kept as its low byte (a character above U+00FF loses its high byte), padded with spaces",
+        "to_document": "low bytes only, trailing whitespace stripped"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The radio holds 12 characters of 8 bits (as UTF-16BE with a zero high byte); the document holds up to 15 UTF-16 characters, read up to the first zero character."
+    },
+    {
+      "key": "rt_five_mhz_usb",
+      "rule": "frequency_adjust",
+      "params": {
+        "first_slot": 1099,
+        "last_slot": 1113,
+        "rt_mode": "USB",
+        "adjust_hz": 1500,
+        "to_radio": "receive frequency minus adjust_hz, not below 0",
+        "to_document": "receive and transmit frequency plus adjust_hz, modulo 2^32"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "On the 15 US 5 MHz channels the document holds the carrier frequency of a USB channel 1.5 kHz above the radio's dial frequency."
+    },
+    {
+      "key": "rt_clarifier",
+      "rule": "bit_crossing",
+      "params": {
+        "pairs": [
+          {
+            "rt_field": "tx_clar",
+            "radio_field": "unnamed_1_0x08"
+          },
+          {
+            "rt_field": "rx_clar",
+            "radio_field": "unnamed_1_0x10"
+          }
+        ],
+        "radio_record": "ftx1.channel_record"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The two clarifier flags of the document record travel through unnamed bits of the radio channel record, so they show as `unknown_hex` of the radio entry and come back from there."
+    },
+    {
+      "key": "rt_noise_blanker_byte",
+      "rule": "byte_crossing",
+      "params": {
+        "rt_field": "nb",
+        "radio_field": "nb",
+        "radio_record": "ftx1.channel_record"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The whole byte of the noise-blanker field crosses in both directions, including its unnamed high nibble (the radio's `unnamed_4_0xf0`, the document's `unnamed_79_0xf0`)."
+    },
+    {
+      "key": "rt_filter_record",
+      "rule": "filter_to_image",
+      "params": {
+        "image_record": "ftx1.channel_record",
+        "map": [
+          {
+            "filter_offset": 0,
+            "size": 36,
+            "image_offset": 5
+          },
+          {
+            "filter_offset": 36,
+            "size": 1,
+            "image_offset": 41,
+            "mask": "0xDF"
+          },
+          {
+            "filter_offset": 37,
+            "size": 4,
+            "image_offset": 42
+          },
+          {
+            "filter_offset": 41,
+            "size": 1,
+            "image_offset": 46,
+            "mask": "0x1E"
+          }
+        ]
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The per-channel filter record (44 bytes) and bytes 5 to 46 of the radio channel record hold the same filter groups. Bytes are copied as listed, ANDed with `mask` when given (the AM and FM flag bytes lose their unnamed bits); the clarifier word of the filter record is not carried (0 towards the radio)."
+    },
+    {
+      "key": "rt_document_slots",
+      "rule": "slots",
+      "params": {
+        "labels": {
+          "normal": "Normal",
+          "pms": "PMS",
+          "five_mhz": "5MHz",
+          "emg": "EMG",
+          "wx": "WX"
+        },
+        "filter_slots": 1114,
+        "home_filter_base": 1114,
+        "image_slots": 1125,
+        "doc": "document slot = memory 0-998, limit 999-1098, 5 MHz 1099-1113, EMG 1114; the weather channels (image slot 1115-1124) exist only in the radio image"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The slot numbers, the category words of the document (`labels`), which document slots own a filter record (slot i < `filter_slots` has filter record i; HOME record h has `home_filter_base` + h) and the number of image slots."
+    },
+    {
+      "key": "rt_vendor_only_keys",
+      "rule": "vendor_keys",
+      "params": {
+        "record": "ftx1_rt.document_record",
+        "flags": [
+          "show_alpha",
+          "tx_inhibit",
+          "offset_reverse",
+          "clock_shift",
+          "tx_narrow",
+          "reverse",
+          "half_deviation",
+          "pager_enable",
+          "auto_step",
+          "tx_clar",
+          "rx_clar"
+        ],
+        "ints": [
+          "offset",
+          "dcs_polarity",
+          "dcs_rx_high",
+          "packet_speed",
+          "step",
+          "ani",
+          "tx_power",
+          "dtmf",
+          "pager_type",
+          "pager_channel",
+          "pager_code",
+          "banks",
+          "channel_index",
+          "bank",
+          "bank_channel_number",
+          "icon",
+          "latlng_position",
+          "tx_step"
+        ],
+        "document_key": {
+          "dcs_rx_high": "dcs_rx_hi"
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The document-record fields that the radio has no place for. Under `vendor.rtsystems.channels[].rt` a flag appears as true and an integer when it is not 0, in this order (flags first); `document_key` names the key where it differs from the field."
+    },
+    {
+      "key": "rt_header",
+      "rule": "header_constants",
+      "params": {
+        "radio_name": "Yaesu FTX-1",
+        "radio_number": "FTX1",
+        "file_version": 5,
+        "groups": {
+          "memory": 1,
+          "limit": 1,
+          "home": 1,
+          "vfo": 2,
+          "dtmf": 16
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The constant values of the header in every file the program writes. Offsets and counts of the sections are those of the regions (a count in the header is per group: the VFO section has 2 groups of 45 records); the checksum is the sum of bytes 0 to 92 modulo 256."
+    },
+    {
+      "key": "rt_layout_detection",
+      "rule": "layout_detection",
+      "params": {
+        "markers": [
+          "READIMAGE",
+          "NEWIMAGE-",
+          "OLDIMAGE-"
+        ],
+        "marker_regions": {
+          "old": "ftx1_rt.image_state_old",
+          "new": "ftx1_rt.image_state_new"
+        },
+        "when_both": "new if the file has the size of the new layout, else old"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The layout is the one whose image-state marker region holds one of `markers` in a file at least as long as that layout; if both do, the size decides. A file with neither is not an RT document."
+    },
+    {
+      "key": "rt_undecoded_listing",
+      "rule": "undecoded_listing",
+      "params": {
+        "min_zero_run": 32,
+        "entry_records": [
+          "ftx1.channel_record",
+          "ftx1.mem_ch_info",
+          "ftx1_rt.document_record",
+          "ftx1_rt.filter_record"
+        ],
+        "padding_uniform": "padding bytes behind the image that all hold one value are not listed; the value is container.image_extra_fill"
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "unknown_hex lists the bytes of a file that no decoded field covers. A record of `entry_records` is decoded as a whole (its unnamed bits are the `unknown_hex` of its entry); every other record contributes the bytes of its fields of kind unknown or zero. A listed run is split at zero runs of at least `min_zero_run` bytes; a run that is zero all through is one zero piece."
+    }
+  ]
+}

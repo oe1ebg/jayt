@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_memlist_truncated",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_memlist_basic",
+  "input": "file",
+  "mutation": "the file is 100 bytes shorter than 101,592",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "sd_size",
+      "offset": 0,
+      "region": "ftx1_sd",
+      "message": "the file has 101492 bytes, an SD file has 101592"
+    }
+  ]
+}

@@ -41,12 +41,32 @@ RT Systems `.FTX1` cases (`synthetic_ftx1_rt_<case>`, extension `.FTX1`, written
 | `country_us` | new | the document converted with RadioCountry 1 (US): the ARS tables differ from the other cases (EU), so directions and `tx_derived_by` (`ars:US`) differ; every other case records country 4 (made up, the file does not store it) |
 | `unknown_bits` | old, `OLDIMAGE-` | every unnamed bit of the document record, of the filter record and of the image record; text after a terminator and an unpaired surrogate (`record_hex`); non-zero bytes in every region that is zero in files seen; non-uniform padding; a non-zero tail |
 
+FTX-1 microSD files (`synthetic_ftx1_sd_<kind>_<case>`, extension `.dat`, written by `tools/sd_fixtures.py`; the lossless document equals the plain
+one because the document holds everything the file has, and the document carries no `spec_version`). The expected `info` facts are the banner words,
+the body header words and the counts of the kind. The bytes of every case are built from a synthetic radio image: the image is made as for the ADMS-19
+cases (channels, HOME, bitmaps), the menu, text and record blocks are filled from the menu dictionary, then the body is assembled by the rule of
+`ftx1_sd_body` (`assembly`), obfuscated and given the CRC-32 of the banner. A test shows that decoding and encoding every fixture is the identity.
+
+| Case | Kind | What it covers |
+|---|---|---|
+| `memlist_empty` | MemList | no channel, HOME at its defaults, every unused slot record `ff`-filled, zero pad |
+| `memlist_basic` | MemList | simplex, repeater, tone squelch, a group and a skip flag, Normal and PMS channels, VFO channel numbers |
+| `memlist_categories` | MemList | slots at every border of the categories; the 5 MHz, EMG and weather slots are used in the image but the file has no record for them (only `extra_bits.used`); padding bits 1125 to 1127; skip and group bits of unlisted slots; a stale unused slot |
+| `memlist_values` | MemList | every operating mode, tone mode, CTCSS and DCS borders, AGC values, narrow bits, repeater directions, split, shifts, widths, contour and notch positions, names of 12 characters, non-ASCII and empty |
+| `memlist_blocks` | MemList | non-default HOME records, the five PMG records with count and data bytes, group and skip flags in Normal and PMS, VFO channel numbers at their limits |
+| `memlist_unknown_bits` | MemList | every unnamed bit of the channel record, a lone bit, a non-zero pad, non-zero reserved header bytes, a non-zero PMG header byte |
+| `menu_empty` | Menu | an image with no menu content (its length field is zero, as in a fresh radio read; the file carries `00 00 10 63`): 21 items are out of range and stay raw (`settings_raw`), zero left-over buffer |
+| `menu_settings` | Menu | every menu item with a non-default value, values the menu cannot show (`settings_raw`, `function_raw`), the left-over buffer is the MemList body of the same image (the default of the assembly rule) |
+| `menu_blocks` | Menu | QMB records, every named field outside the menu (text, counters, presets, function), BAND_SELECT bytes |
+| `menu_firmware` | Menu | a source image like a read of an older firmware: model word set (the prefix follows it, `6b5a`), the previous generation's length field in the image, other bytes at the current position; the file still carries `00 00 10 63` there and the image bytes are not listed as undecoded |
+| `menu_unknown_bits` | Menu | unnamed bits of the QMB records, non-zero bytes in the zero ranges (TUNER, text block, menu block bytes), another prefix (`1234`), an arbitrary left-over buffer |
+
 The expected radio document of an RT file is the document channel run through the vendor program's conversion into the
 radio's encoding (SPEC R4); the rules are in `spec/dictionary/normalisation.json` (`tools/rt_convert.py` evaluates them). The program's
 `RadioCountry` setting is not stored in the file: the user names it and the document records it in `vendor.rtsystems.conversion.radio_country`
 (the corpus uses a made-up 4 except in `country_us`).
 
-Check fixtures (`check/`, SPEC R8, R10): mutants of `synthetic_ftx1_adms_basic` and `synthetic_ftx1_rt_basic_new`, each with the findings that
+Check fixtures (`check/`, SPEC R8, R10): mutants of `synthetic_ftx1_adms_basic`, `synthetic_ftx1_rt_basic_new`, `synthetic_ftx1_sd_memlist_basic` and `synthetic_ftx1_sd_menu_settings`, each with the findings that
 `check` must report (`spec/schema/findings.schema.json`; code, severity, rule, offset, region and path are compared, not the message).
 
 | Case (`ftx1_adms_*` / `ftx1_rt_*`) | Mutation | Findings |
@@ -63,6 +83,26 @@ Check fixtures (`check/`, SPEC R8, R10): mutants of `synthetic_ftx1_adms_basic` 
 | `*_newer_version` | version bumped and one byte of a zero range new (a hypothetical newer program) | `unknown-version` and `unknown-bytes`, both named |
 | `ftx1_rt_country_missing` | (a radio document, `.json`) `vendor.rtsystems.conversion.radio_country` removed | `missing-country` (warning) |
 
+SD mutants (`ftx1_sd_*`; a change inside the body is made in the plain body and the file is obfuscated again with the checksum recomputed, so the file differs from its base in the changed byte and in the eight checksum digits; findings carry file offsets, regions of `ftx1_sd_body` for body bytes):
+
+| Case | Mutation | Findings |
+|---|---|---|
+| `memlist_crc_bad` | one digit of the checksum word on banner line 9 | `structure` (error) `sd_crc` |
+| `menu_banner_kind` | the banner of a Menu file says MemList | `structure` (error) `sd_kind` |
+| `memlist_banner_name` | the banner name is `Memlist` | `unknown-version` (error) `sd_banner_name`, ends the check |
+| `menu_banner_version` | the banner version is 81 | `unknown-version` (error) `sd_banner_version` |
+| `menu_length_field` | the length field is `00 00 00 00` (as in a radio read) | `value` (warning) `sd_menu_length_field` |
+| `menu_length_field_older` | the field stands at the position of an older firmware, zero at the current one | `value` (warning) `sd_menu_length_field` |
+| `memlist_banner_spacing` | banner line 9 has single spaces between the words | `value` (warning) `sd_banner_spacing`; the file still decodes |
+| `memlist_banner_text` | a letter in banner line 2 | `unknown-bytes` (error) `sd_banner_blank` |
+| `memlist_truncated` / `menu_trailing_bytes` | 100 bytes fewer / four bytes more than 101,592 | `structure` (error) `sd_size`, offset 0, ends the check |
+| `memlist_body_version` | the body version word is 81 | `unknown-version` (error) `sd_body_version` |
+| `memlist_zero_region_nonzero` / `menu_zero_region_nonzero` | one byte of the pad / of the TUNER copy is non-zero | `unknown-bytes` (error) |
+| `menu_unknown_range_nonzero` | one byte of the BAND_SELECT copy is non-zero | `known-undecoded` (warning) |
+| `memlist_enum_out_of_range` | the operating mode of channel 1 is code 15 | `value` (error) |
+| `memlist_bitmap_padding` | padding bit 1125 of the used bitmap is set | `value` (warning) |
+| `memlist_newer_version` | body version bumped and one pad byte new | `unknown-version` and `unknown-bytes`, both named |
+
 Normalisation cases (`normalisation/`, SPEC R6): `rt_contour_below`, `rt_contour_above`, `rt_notch_above`, `rt_zero_stays`, `rt_in_range`,
 `rt_counted` apply the rule `rt_filter_limits` (values the RT program cannot show become its nearest value, with a note).
 
@@ -76,3 +116,4 @@ this directory. Agreement with the owner's reference is recorded below as counts
 | 2026-11-07 | 6 (ADMS-19 `.FTX-1`) | 12 / 12 | plain and lossless documents compared key for key; derived `tx_hz`/`tx_derived_by` not yet specified, excluded; lossless rebuild check 6 / 6 |
 | 2026-11-07 | 9 (RT `.FTX1`) + 6 (ADMS-19) | 18 / 18 + 12 / 12 | RT plain and lossless documents compared key for key; derived `tx_hz`/`tx_derived_by` excluded; ARS tables in `normalisation.json` identical |
 | 2026-11-07 | 10 (RT `.FTX1`) + 9 (ADMS-19) | 38 / 38 | plain and lossless documents compared key for key, now including derived `tx_hz`/`tx_derived_by` (one RT and one ADMS-19 case with a named non-default country); FTX-1 menu values in 120 random-byte RT images 48,360 / 48,360 |
+| 2026-11-07 | 11 (microSD `.dat`) + 10 (RT) + 9 (ADMS-19) | 60 / 60 | plain and lossless documents key for key (`b64z` compared decompressed); a decoder written from the spec data alone checks the CRC, removes the key and maps the body to the image identically to the reference for 11 / 11 fixtures |

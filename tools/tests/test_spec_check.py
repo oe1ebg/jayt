@@ -49,8 +49,8 @@ def build(tmp_path, fields=FIELDS, ksy=KSY, enums=ENUMS, undecoded=None):
         shutil.copy(p, tmp_path / 'spec' / 'schema' / p.name)
     for name, doc in (('fields', fields), ('enums', enums), ('version', VERSION), ('undecoded', undecoded)):
         if doc is not None:
-            (tmp_path / 'spec' / 'dictionary' / (name + '.json')).write_text(json.dumps(doc))
-    (tmp_path / 'spec' / 'ksy' / 'm.ksy').write_text(yaml.safe_dump(ksy))
+            (tmp_path / 'spec' / 'dictionary' / (name + '.json')).write_text(json.dumps(doc), encoding='utf-8')
+    (tmp_path / 'spec' / 'ksy' / 'm.ksy').write_text(yaml.safe_dump(ksy), encoding='utf-8')
     return tmp_path
 
 
@@ -138,7 +138,7 @@ def test_schema_and_version(tmp_path):
 
 def test_missing_schema_is_failure(tmp_path):
     root = build(tmp_path)
-    (root / 'spec' / 'dictionary' / 'protocol_ftx1.json').write_text('{}')
+    (root / 'spec' / 'dictionary' / 'protocol_ftx1.json').write_text('{}', encoding='utf-8')
     assert has(spec_check.check(root, quiet=True), 'protocol.schema.json does not exist')
 
 
@@ -298,8 +298,8 @@ def menu_fields():
 
 def run_menu(tmp_path, menu=MENU, fields=None, radio=RADIO_SCHEMA):
     root = build(tmp_path, fields=fields or menu_fields(), enums={'spec_version': '0.1.0', 'enums': []})
-    (root / 'spec' / 'dictionary' / 'menu_ftx1.json').write_text(json.dumps(menu))
-    (root / 'spec' / 'schema' / 'radio.schema.json').write_text(json.dumps(radio))
+    (root / 'spec' / 'dictionary' / 'menu_ftx1.json').write_text(json.dumps(menu), encoding='utf-8')
+    (root / 'spec' / 'schema' / 'radio.schema.json').write_text(json.dumps(radio), encoding='utf-8')
     return spec_check.check(root, quiet=True, compile=False)
 
 
@@ -550,7 +550,7 @@ def write_check_case(cdir, mutate=None, extra_file=None, mutant=b'abc'):
                          'region': 'ftx1_image.tuner', 'message': 'm'}]}
     if mutate:
         mutate(doc)
-    (cdir / 'c1.findings.json').write_text(json.dumps(doc))
+    (cdir / 'c1.findings.json').write_text(json.dumps(doc), encoding='utf-8')
     if mutant is not None:
         (cdir / 'c1.FTX-1').write_bytes(mutant)
     if extra_file:
@@ -590,10 +590,96 @@ def test_normalisation_case_files_are_validated(tmp_path):
     def conf(c):
         (c / 'normalisation').mkdir(parents=True)
         good = {'rule': 'rt_filter_limits', 'target': 'rtsystems', 'description': 'd', 'document': {}, 'expected': {}, 'notes': []}
-        (c / 'normalisation' / 'good.json').write_text(json.dumps(good))
-        (c / 'normalisation' / 'badrule.json').write_text(json.dumps(dict(good, rule='rt_band_shifts')))
-        (c / 'normalisation' / 'bad.json').write_text(json.dumps({'rule': 'rt_filter_limits'}))
+        (c / 'normalisation' / 'good.json').write_text(json.dumps(good), encoding='utf-8')
+        (c / 'normalisation' / 'badrule.json').write_text(json.dumps(dict(good, rule='rt_band_shifts')), encoding='utf-8')
+        (c / 'normalisation' / 'bad.json').write_text(json.dumps({'rule': 'rt_filter_limits'}), encoding='utf-8')
     rep = real_tree(tmp_path, conformance=conf)
     assert any('badrule.json' in e and 'not a nearest_value rule' in e for e in rep.errors)
     assert any('bad.json' in e and 'required property' in e for e in rep.errors)
     assert not any('good.json' in e for e in rep.errors)
+
+
+# ------------------------------------------------------------------------------------------------ container codec (microSD files)
+
+def real_fields_tree(tmp_path, mutate):
+    shutil.copytree(REAL / 'spec', tmp_path / 'spec')
+    path = tmp_path / 'spec' / 'dictionary' / 'fields.json'
+    doc = json.loads(path.read_text(encoding='utf-8'))
+    mutate(doc)
+    path.write_text(json.dumps(doc), encoding='utf-8')
+    return spec_check.check(tmp_path, quiet=True, compile=False)
+
+
+def sd_format(doc):
+    return next(f for f in doc['formats'] if f['key'] == 'ftx1_sd')
+
+
+def test_codec_real_passes(tmp_path):
+    rep = real_fields_tree(tmp_path, lambda d: None)
+    assert rep.errors == [], rep.errors[:5]
+
+
+def test_codec_banner_must_fit_the_banner_region(tmp_path):
+    def f(d):
+        sd_format(d)['codec']['banner']['line_width'] = 61
+    assert has(real_fields_tree(tmp_path, f), 'lines x (width + line end) is not the size of the banner region')
+
+
+def test_codec_kinds_must_be_layouts_once(tmp_path):
+    def f(d):
+        k = sd_format(d)['codec']['kinds']
+        k[0]['layout'] = 'nope'
+        k[1]['body_type'] = k[0]['body_type']
+    rep = real_fields_tree(tmp_path, f)
+    assert has(rep, "codec kind 'nope' is not a layout") and has(rep, 'used twice') and has(rep, 'every layout needs exactly one codec kind')
+
+
+def test_codec_template_and_line_length(tmp_path):
+    def f(d):
+        sd_format(d)['codec']['banner']['template'] = '{name} {version}'
+    assert has(real_fields_tree(tmp_path, f), 'needs {name}, {version} and {checksum}')
+
+    def g(d):
+        sd_format(d)['codec']['banner']['template'] = '{name}' + 'x' * 50 + '{version}{checksum}'
+    assert has(real_fields_tree(tmp_path / 'b', g), 'longer than the line width')
+
+
+def test_codec_regions_must_add_up_to_the_layout(tmp_path):
+    def f(d):
+        next(r for r in d['regions'] if r['key'] == 'ftx1_sd.body')['size'] -= 1
+    assert has(real_fields_tree(tmp_path, f), 'do not add up to the size of layout')
+
+
+def test_assembly_copies_must_have_the_size_of_their_original(tmp_path):
+    def f(d):
+        next(r for r in d['regions'] if r['key'] == 'ftx1_sd_body.tuner')['copy_of'] = 'ftx1_image.band_select'
+    assert has(real_fields_tree(tmp_path, f), 'copy of ftx1_image.band_select has size 13, the region 402')
+
+
+def test_kaitai_decode_of_sd_fixtures_detects_a_wrong_expected_document(tmp_path):
+    import shutil as sh
+    if not spec_check.compiler():
+        pytest.skip('kaitai-struct-compiler not on PATH')
+    pytest.importorskip('kaitaistruct')
+    sh.copytree(REAL / 'spec', tmp_path / 'spec')
+    files = tmp_path / 'conformance' / 'files'
+    files.mkdir(parents=True)
+    for p in (REAL / 'conformance' / 'files').glob('synthetic_ftx1_sd_memlist_basic.*'):
+        sh.copy(p, files / p.name)
+    for p in (REAL / 'conformance' / 'files').glob('synthetic_ftx1_sd_menu_blocks.*'):
+        sh.copy(p, files / p.name)
+    rep = spec_check.Report(quiet=True)
+    spec_check.kaitai_decode(tmp_path, rep)
+    assert rep.errors == [], rep.errors
+    doc_path = files / 'synthetic_ftx1_sd_memlist_basic.json'
+    doc = json.loads(doc_path.read_text(encoding='utf-8'))
+    doc['channels'][0]['freq_hz'] += 1
+    doc['vendor']['sd_memlist']['container']['banner_version'] = 81
+    doc_path.write_text(json.dumps(doc), encoding='utf-8')
+    mn_path = files / 'synthetic_ftx1_sd_menu_blocks.json'
+    mn = json.loads(mn_path.read_text(encoding='utf-8'))
+    mn['vendor']['sd_menu']['prefix_hex'] = '0000'
+    mn_path.write_text(json.dumps(mn), encoding='utf-8')
+    rep = spec_check.Report(quiet=True)
+    spec_check.kaitai_decode(tmp_path, rep)
+    assert has(rep, 'freq_hz') and has(rep, 'banner version') and has(rep, 'prefix differs')

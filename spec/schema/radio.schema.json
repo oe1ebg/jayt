@@ -5123,6 +5123,14 @@
         },
         "wire": {
           "type": "object"
+        },
+        "sd_memlist": {
+          "$ref": "#/$defs/sd_memlist_vendor",
+          "description": "MEM LIST file facts (present when the document comes from a MemList file)."
+        },
+        "sd_menu": {
+          "$ref": "#/$defs/sd_menu_vendor",
+          "description": "MENU file facts (present when the document comes from a Menu file)."
         }
       }
     },
@@ -11308,6 +11316,187 @@
               "type": "string"
             }
           }
+        }
+      }
+    },
+    "sd_container": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "banner_version",
+        "type",
+        "version",
+        "reserved_hex"
+      ],
+      "description": "Facts of a microSD file that the radio sections do not hold. fields: ftx1_sd.banner (version), ftx1_sd_body.header",
+      "properties": {
+        "banner_version": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Version word of banner line 9, decimal (80). fields: ftx1_sd.banner.version"
+        },
+        "type": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Type word of the body header: 0 MemList, 1 Menu. fields: ftx1_sd_body.header.body_type"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Version word of the body header (80). fields: ftx1_sd_body.header.version"
+        },
+        "reserved_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2}){8}$",
+          "description": "The eight reserved bytes of the body header (zero in every file seen). fields: ftx1_sd_body.header.reserved"
+        }
+      }
+    },
+    "sd_bytes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "length"
+      ],
+      "description": "A run of bytes the file keeps verbatim: zero (only the length is given) or the bytes as a zlib stream (RFC 1950) in base64, with their sha256. Any valid zlib stream is accepted on import; the length and the sha256 are checked.",
+      "properties": {
+        "length": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "zero": {
+          "const": true,
+          "description": "All bytes are zero."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "b64z": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]+=*$"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "zero"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "sha256"
+                ]
+              },
+              {
+                "required": [
+                  "b64z"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "sha256",
+            "b64z"
+          ],
+          "not": {
+            "required": [
+              "zero"
+            ]
+          }
+        }
+      ]
+    },
+    "sd_memlist_vendor": {
+      "description": "Facts of a MEM LIST file: the container values, the derived MEM-CH INFO bitmaps and the bits of slots the file has no record for, the content of unused slots and the pad. fields: ftx1_sd.*, ftx1_sd_body.*, ftx1.mem_ch_info (derived bitmaps)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "container",
+        "mem_ch_info",
+        "unused_slot_records",
+        "pad"
+      ],
+      "properties": {
+        "container": {
+          "$ref": "#/$defs/sd_container"
+        },
+        "mem_ch_info": {
+          "$ref": "#/$defs/adms19_vendor/properties/mem_ch_info",
+          "description": "As in an ADMS-19 document: the derived bitmaps and extra_bits. A used bit at a slot of 1099 or more (the 5 MHz, emergency and weather slots, whose records are not in the file) and any padding bit are in extra_bits.used. fields: ftx1.mem_ch_info"
+        },
+        "unused_slot_records": {
+          "type": "array",
+          "description": "Content of the unused slots 0 to 1098 (used bit clear), as runs of consecutive slots with identical 89-byte records; kept so a rebuild reproduces the fill.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "first_slot",
+              "count",
+              "record_hex"
+            ],
+            "properties": {
+              "first_slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1098
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1099
+              },
+              "record_hex": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2}){89}$"
+              }
+            }
+          }
+        },
+        "pad": {
+          "$ref": "#/$defs/sd_bytes",
+          "description": "The 177 bytes after the last PMS record (zero in every file seen). fields: ftx1_sd_body.pad"
+        }
+      }
+    },
+    "sd_menu_vendor": {
+      "description": "Facts of a MENU file: the container values, the two prefix bytes, the stored values the menu cannot show and the left-over buffer. fields: ftx1_sd.*, ftx1_sd_body.*",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "container",
+        "prefix_hex",
+        "length_field_hex",
+        "tail"
+      ],
+      "properties": {
+        "container": {
+          "$ref": "#/$defs/sd_container"
+        },
+        "prefix_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2}){2}$",
+          "description": "The model word before the QMB copy, little-endian (83a9 in every file seen). fields: ftx1_sd_body.prefix"
+        },
+        "length_field_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2}){4}$",
+          "description": "The four bytes of the length field written by MENU SAVE (00001063 on current firmware). For information only: a builder always writes 00001063. fields: ftx1_sd_body.length_field"
+        },
+        "settings_raw": {
+          "$ref": "#/$defs/rtsystems_vendor/properties/settings_raw",
+          "description": "Menu items whose stored value the menu cannot show: the stored value as the image block holds it (item key -> value)."
+        },
+        "function_raw": {
+          "$ref": "#/$defs/rtsystems_vendor/properties/function_raw"
+        },
+        "tail": {
+          "$ref": "#/$defs/sd_bytes",
+          "description": "The 96,805-byte left-over buffer. fields: ftx1_sd_body.tail"
         }
       }
     }

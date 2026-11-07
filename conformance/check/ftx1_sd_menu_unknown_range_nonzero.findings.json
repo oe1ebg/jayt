@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_menu_unknown_range_nonzero",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_menu_settings",
+  "input": "file",
+  "mutation": "byte 2 of the BAND_SELECT block copied into a Menu file (kind unknown) is 0x21",
+  "findings": [
+    {
+      "code": "known-undecoded",
+      "severity": "warning",
+      "rule": "unknown_range_nonzero",
+      "offset": 4648,
+      "region": "ftx1_sd_body.band_select",
+      "message": "non-zero byte 0x21 in an undecoded range whose content is not known"
+    }
+  ]
+}

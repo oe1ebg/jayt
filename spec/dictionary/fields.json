@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/fields.schema.json",
-  "spec_version": "0.5.0",
+  "spec_version": "0.6.0",
   "formats": [
     {
       "key": "ftx1_image",
@@ -73,6 +73,181 @@
         "vendor-file"
       ],
       "doc": "Raw little-endian dump of the program's StdSystemData structure: header, document records, RadioSpecific structure with the settings copy, image-state marker and the embedded radio image."
+    },
+    {
+      "key": "ftx1_sd",
+      "name": "FTX-1 microSD MEM LIST / MENU file",
+      "radio": "FTX-1",
+      "ksy": "ftx1_sd::ftx1_sd",
+      "layouts": [
+        {
+          "name": "memlist",
+          "size": 101592,
+          "doc": "MemList/*.dat, written by MEM LIST SAVE."
+        },
+        {
+          "name": "menu",
+          "size": 101592,
+          "doc": "Menu/*.dat, written by MENU SAVE."
+        }
+      ],
+      "codec": {
+        "banner": {
+          "evidence": "C",
+          "source": [
+            "radio"
+          ],
+          "lines": 9,
+          "line_width": 62,
+          "line_end_hex": "0d0a",
+          "fill_hex": "20",
+          "blank_lines": 8,
+          "template": "{name}  {version}  {checksum}",
+          "doc": "Nine lines of 62 ASCII characters, each ended by CR LF (576 bytes). Lines 1 to 8 are 62 spaces. Line 9 is the template with name = the kind name, version = the file version in decimal, checksum = the checksum as eight upper-case hexadecimal digits, padded with spaces to 62 characters. The radio splits line 9 at white space into three words and does not examine lines 1 to 8 or the name. Readers split line 9 at any white space like the radio; writers emit only the canonical line, and a line that reads but is not canonical is a warning of the check (sd_banner_spacing)."
+        },
+        "version": {
+          "evidence": "C",
+          "source": [
+            "radio"
+          ],
+          "value": 80,
+          "doc": "The version word of the banner and of the body header, 80 in every file seen; the radio refuses a file whose body version word differs from its own."
+        },
+        "obfuscation": {
+          "evidence": "C",
+          "source": [
+            "radio"
+          ],
+          "kind": "additive_repeating_key",
+          "covers": "body",
+          "key_hex": "1e271b12111619172425291c0d0b060403010205070c0e0f181d20222a2b08090a101314151a1f21282326",
+          "doc": "The body (file offset 576 to the end) is obfuscated byte by byte with a repeating 43-byte key (a permutation of 1 to 43): encrypted[i] = (plain[i] + key[i mod 43]) mod 256 and plain[i] = (encrypted[i] - key[i mod 43]) mod 256, with i the offset in the body counted from 0."
+        },
+        "checksum": {
+          "evidence": "C",
+          "source": [
+            "radio"
+          ],
+          "kind": "crc32",
+          "polynomial": "0x04C11DB7",
+          "reflected": true,
+          "init": "0xFFFFFFFF",
+          "xorout": "0xFFFFFFFF",
+          "covers": "the 101,016 obfuscated body bytes, followed by the appended bytes",
+          "appended_hex": "8f93c635",
+          "stored_in": "banner line 9, third word, as eight upper-case hexadecimal digits",
+          "doc": "The standard CRC-32 (IEEE 802.3, the one of zlib and PNG: reflected polynomial 0xEDB88320, initial value and final xor 0xFFFFFFFF) of the obfuscated body followed by the four bytes 8f 93 c6 35. It covers the bytes as written in the file, not the plain body. The radio refuses a file whose checksum differs."
+        },
+        "kinds": [
+          {
+            "evidence": "C",
+            "source": [
+              "radio"
+            ],
+            "layout": "memlist",
+            "banner_name": "MemList",
+            "body_type": 0,
+            "doc": "MEM LIST file: the radio saves and loads the memory channels with it."
+          },
+          {
+            "evidence": "C",
+            "source": [
+              "radio"
+            ],
+            "layout": "menu",
+            "banner_name": "Menu",
+            "body_type": 1,
+            "doc": "MENU file: the radio saves and loads the menu settings with it."
+          }
+        ]
+      },
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "A 576-byte ASCII banner and a 101,016-byte obfuscated body; the decoded body is the format ftx1_sd_body. The same container also carries the radio firmware update files, which are out of scope."
+    },
+    {
+      "key": "ftx1_sd_body",
+      "name": "FTX-1 microSD file body (decoded)",
+      "radio": "FTX-1",
+      "ksy": "ftx1_sd_body::ftx1_sd_body",
+      "embeds": "ftx1_image",
+      "layouts": [
+        {
+          "name": "memlist",
+          "size": 101016,
+          "doc": "Body of a MEM LIST file."
+        },
+        {
+          "name": "menu",
+          "size": 101016,
+          "doc": "Body of a MENU file."
+        }
+      ],
+      "assembly": {
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "header": {
+          "version": 80,
+          "reserved_hex": "0000000000000000",
+          "type_from": "ftx1_sd.codec.kinds[].body_type"
+        },
+        "memlist": {
+          "pad_fill_hex": "00"
+        },
+        "menu": {
+          "prefix": {
+            "model_word_image_offset": 265,
+            "file_order": "image byte 0x10A first, then image byte 0x109",
+            "none_when": "both image bytes are 00 or ff",
+            "fallback_hex": "83a9",
+            "region": "ftx1_sd_body.prefix"
+          },
+          "length_field": {
+            "region": "ftx1_sd_body.length_field",
+            "value_hex": "00001063",
+            "load_clamp": {
+              "min": 3238,
+              "max": 4195
+            },
+            "positions": [
+              {
+                "firmware": "V01-13 and later",
+                "body_offset": 4094,
+                "image_offset": 15401
+              },
+              {
+                "firmware": "V01-10",
+                "body_offset": 4093,
+                "image_offset": 15400
+              },
+              {
+                "firmware": "before V01-10",
+                "body_offset": 4084,
+                "image_offset": 15391
+              }
+            ],
+            "positions_evidence": "E",
+            "doc": "The value a builder writes over the ADD copy, whatever the image holds there. The positions are those of the generation of firmware that wrote the file; the field of an older generation lies in front of the current one, where files of the current generation hold two big-endian frequencies (145,780,000 and 439,000,000 Hz) and a zero byte. A zero field makes the radio apply only the lower part of the menu (image 0x2C3D to 0x38E0). Never MENU LOAD a file whose bytes at the current position are not 00 00 10 63."
+          },
+          "tail": {
+            "default": "memlist_body",
+            "alternatives": [
+              "zero",
+              "verbatim"
+            ]
+          }
+        },
+        "doc": "To build a body from a radio image: write the header (type word of the kind, version 80, eight zero bytes), then copy every region that has copy_of, in body order, from the image region it names (a copy has the length of that region); the other bytes are filled as follows. MemList: the 177-byte pad is zero. Menu: the two prefix bytes are the model word of the image (menu.prefix) unless the caller names them; the length field (menu.length_field) is always written with its required value and a builder reports when the image held another value; the left-over buffer (body offset 0x1073 to the end) is, by default, the bytes of the MemList body of the same image at the same body offsets, which is what the radio leaves there after a MEM LIST SAVE; the alternatives are zero (a MENU SAVE with no earlier MEM LIST SAVE since power-on) and the verbatim bytes of an existing file. The value of an image byte is never changed by building. A radio read and a file saved at the same moment can differ in a few volatile bytes (the last menu position and the menu extension bytes); a builder that starts from a read image copies what it is given."
+      },
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Header and payload of a MEM LIST or MENU file after the key has been removed: copies of regions of the radio image (format ftx1_image, layout new)."
     }
   ],
   "regions": [
@@ -2167,6 +2342,592 @@
         "vendor-file"
       ],
       "doc": "Copy of the STATUS block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_sd.banner",
+      "format": "ftx1_sd",
+      "layouts": [
+        "memlist",
+        "menu"
+      ],
+      "offset": 0,
+      "size": 576,
+      "kind": "structure",
+      "name": "Banner",
+      "record": "ftx1_sd.banner",
+      "ksy": "ftx1_sd::ftx1_sd.banner",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Nine lines of 62 characters and CR LF: eight blank lines and the line with the kind name, the version and the checksum."
+    },
+    {
+      "key": "ftx1_sd.body",
+      "format": "ftx1_sd",
+      "layouts": [
+        "memlist",
+        "menu"
+      ],
+      "offset": 576,
+      "size": 101016,
+      "kind": "decoded",
+      "name": "Obfuscated body",
+      "ksy": "ftx1_sd::ftx1_sd.body",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "The body, obfuscated with the additive key and protected by the CRC-32 of the banner (format ftx1_sd, codec). Decoded, it is the format ftx1_sd_body."
+    },
+    {
+      "key": "ftx1_sd_body.header",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist",
+        "menu"
+      ],
+      "offset": 0,
+      "size": 16,
+      "kind": "structure",
+      "name": "Body header",
+      "record": "ftx1_sd_body.header",
+      "ksy": "ftx1_sd_body::ftx1_sd_body.header",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Type word, version word and eight reserved bytes."
+    },
+    {
+      "key": "ftx1_sd_body.payload",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist",
+        "menu"
+      ],
+      "offset": 16,
+      "size": 101000,
+      "kind": "decoded",
+      "name": "Payload",
+      "ksy": "ftx1_sd_body::ftx1_sd_body.payload",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "A copy of regions of the radio image; the layout depends on the type word."
+    },
+    {
+      "key": "ftx1_sd_body.mem_ch_info",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist"
+      ],
+      "offset": 16,
+      "size": 2119,
+      "kind": "decoded",
+      "name": "Memory channel info",
+      "record": "ftx1.mem_ch_info",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.mem_ch_info",
+      "doc_name": "mem-ch-info",
+      "ksy": "ftx1_sd_body::memlist_payload.mem_ch_info",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MEM-CH INFO (byte for byte).",
+      "vendor_name": "MEM-CH INFO"
+    },
+    {
+      "key": "ftx1_sd_body.home",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist"
+      ],
+      "offset": 2135,
+      "size": 445,
+      "kind": "decoded",
+      "name": "HOME channels",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_sd_body.payload",
+      "count": 5,
+      "copy_of": "ftx1_image.home",
+      "doc_name": "home",
+      "ksy": "ftx1_sd_body::memlist_payload.home",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block HOME (byte for byte).",
+      "vendor_name": "HOME"
+    },
+    {
+      "key": "ftx1_sd_body.pmg",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist"
+      ],
+      "offset": 2580,
+      "size": 448,
+      "kind": "decoded",
+      "name": "Programmable memory groups",
+      "record": "ftx1.pmg",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.pmg",
+      "doc_name": "pmg",
+      "ksy": "ftx1_sd_body::memlist_payload.pmg",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block PMG (byte for byte).",
+      "vendor_name": "PMG"
+    },
+    {
+      "key": "ftx1_sd_body.normal",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist"
+      ],
+      "offset": 3028,
+      "size": 88911,
+      "kind": "decoded",
+      "name": "Normal",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_sd_body.payload",
+      "count": 999,
+      "copy_of": "ftx1_image.mem_ch_new.normal",
+      "ksy": "ftx1_sd_body::memlist_payload.normal",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the memory channel slots of the image: Normal memory channels 1 to 999."
+    },
+    {
+      "key": "ftx1_sd_body.pms",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist"
+      ],
+      "offset": 91939,
+      "size": 8900,
+      "kind": "decoded",
+      "name": "PMS",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_sd_body.payload",
+      "count": 100,
+      "copy_of": "ftx1_image.mem_ch_new.pms",
+      "ksy": "ftx1_sd_body::memlist_payload.pms",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the memory channel slots of the image: Programmable memory scan limit pairs L1/U1 to L50/U50."
+    },
+    {
+      "key": "ftx1_sd_body.pad",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist"
+      ],
+      "offset": 100839,
+      "size": 177,
+      "kind": "zero",
+      "name": "Pad",
+      "parent": "ftx1_sd_body.payload",
+      "doc_name": "pad",
+      "ksy": "ftx1_sd_body::memlist_payload.pad",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Zero bytes after the last PMS record: the rest of the payload buffer, not channel data (the slots 1099 and 1100 of the image layout fall here; the file has no record for them)."
+    },
+    {
+      "key": "ftx1_sd_body.prefix",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 16,
+      "size": 2,
+      "kind": "decoded",
+      "name": "Model word",
+      "parent": "ftx1_sd_body.payload",
+      "doc_name": "prefix",
+      "ksy": "ftx1_sd_body::menu_payload.prefix",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "The radio's model word (image 0x109 high byte, 0x10A low byte) stored little-endian, 83 a9 in every file seen; the radio refuses a MENU file whose word is not its own. A builder takes it from the image and uses 83 a9 only when the image has none. Document key: vendor.sd_menu.prefix_hex."
+    },
+    {
+      "key": "ftx1_sd_body.qmb",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 18,
+      "size": 892,
+      "kind": "decoded",
+      "name": "Quick memory bank",
+      "record": "ftx1.qmb",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.qmb",
+      "doc_name": "qmb",
+      "ksy": "ftx1_sd_body::menu_payload.qmb",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block QMB (byte for byte).",
+      "vendor_name": "QMB"
+    },
+    {
+      "key": "ftx1_sd_body.text",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 910,
+      "size": 1015,
+      "kind": "decoded",
+      "name": "Text messages",
+      "record": "ftx1.text_messages",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.text",
+      "doc_name": "text",
+      "ksy": "ftx1_sd_body::menu_payload.text",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block TEXT MESSAGE (byte for byte).",
+      "vendor_name": "TEXT MESSAGE"
+    },
+    {
+      "key": "ftx1_sd_body.tuner",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 1925,
+      "size": 402,
+      "kind": "unknown",
+      "name": "Built-in tuner",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.tuner",
+      "doc_name": "tuner",
+      "ksy": "ftx1_sd_body::menu_payload.tuner",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block TUNER (byte for byte).",
+      "vendor_name": "TUNER"
+    },
+    {
+      "key": "ftx1_sd_body.menu_radio",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 2327,
+      "size": 279,
+      "kind": "decoded",
+      "name": "Menu: radio",
+      "record": "ftx1.menu_radio",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.menu_radio",
+      "doc_name": "menu-radio",
+      "ksy": "ftx1_sd_body::menu_payload.menu_radio",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MENU-RADIO (byte for byte).",
+      "vendor_name": "MENU-RADIO"
+    },
+    {
+      "key": "ftx1_sd_body.menu_cw",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 2606,
+      "size": 34,
+      "kind": "decoded",
+      "name": "Menu: CW",
+      "record": "ftx1.menu_cw",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.menu_cw",
+      "doc_name": "menu-cw",
+      "ksy": "ftx1_sd_body::menu_payload.menu_cw",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MENU-CW (byte for byte).",
+      "vendor_name": "MENU-CW"
+    },
+    {
+      "key": "ftx1_sd_body.menu_operation",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 2640,
+      "size": 108,
+      "kind": "decoded",
+      "name": "Menu: operation",
+      "record": "ftx1.menu_operation",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.menu_operation",
+      "doc_name": "menu-operation",
+      "ksy": "ftx1_sd_body::menu_payload.menu_operation",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MENU-OPERATION (byte for byte).",
+      "vendor_name": "MENU-OPERATION"
+    },
+    {
+      "key": "ftx1_sd_body.menu_display",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 2748,
+      "size": 43,
+      "kind": "decoded",
+      "name": "Menu: display",
+      "record": "ftx1.menu_display",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.menu_display",
+      "doc_name": "menu-display",
+      "ksy": "ftx1_sd_body::menu_payload.menu_display",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MENU-DISPLAY (byte for byte).",
+      "vendor_name": "MENU-DISPLAY"
+    },
+    {
+      "key": "ftx1_sd_body.menu_extention",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 2791,
+      "size": 49,
+      "kind": "decoded",
+      "name": "Menu: extension",
+      "record": "ftx1.menu_extention",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.menu_extention",
+      "doc_name": "menu-extention",
+      "ksy": "ftx1_sd_body::menu_payload.menu_extention",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MENU-EXTENTION (byte for byte).",
+      "vendor_name": "MENU-EXTENTION"
+    },
+    {
+      "key": "ftx1_sd_body.menu_aprs",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 2840,
+      "size": 414,
+      "kind": "decoded",
+      "name": "Menu: APRS",
+      "record": "ftx1.menu_aprs",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.menu_aprs",
+      "doc_name": "menu-aprs",
+      "ksy": "ftx1_sd_body::menu_payload.menu_aprs",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MENU-APRS (byte for byte).",
+      "vendor_name": "MENU-APRS"
+    },
+    {
+      "key": "ftx1_sd_body.menu_aprs_bcn",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 3254,
+      "size": 342,
+      "kind": "decoded",
+      "name": "Menu: APRS beacon",
+      "record": "ftx1.menu_aprs_bcn",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.menu_aprs_bcn",
+      "doc_name": "menu-aprs-bcn",
+      "ksy": "ftx1_sd_body::menu_payload.menu_aprs_bcn",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MENU-APRS BCN (byte for byte).",
+      "vendor_name": "MENU-APRS BCN"
+    },
+    {
+      "key": "ftx1_sd_body.menu_aprs_fil",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 3596,
+      "size": 199,
+      "kind": "decoded",
+      "name": "Menu: APRS filter",
+      "record": "ftx1.menu_aprs_fil",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.menu_aprs_fil",
+      "doc_name": "menu-aprs-fil",
+      "ksy": "ftx1_sd_body::menu_payload.menu_aprs_fil",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block MENU-APRS FIL (byte for byte).",
+      "vendor_name": "MENU-APRS FIL"
+    },
+    {
+      "key": "ftx1_sd_body.preset",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 3795,
+      "size": 146,
+      "kind": "decoded",
+      "name": "Presets",
+      "record": "ftx1.preset",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.preset",
+      "doc_name": "preset",
+      "ksy": "ftx1_sd_body::menu_payload.preset",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block PRESET (byte for byte).",
+      "vendor_name": "PRESET"
+    },
+    {
+      "key": "ftx1_sd_body.function",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 3941,
+      "size": 129,
+      "kind": "decoded",
+      "name": "Function settings",
+      "record": "ftx1.function",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.function",
+      "doc_name": "function",
+      "ksy": "ftx1_sd_body::menu_payload.function",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block FUNCTION (byte for byte).",
+      "vendor_name": "FUNCTION"
+    },
+    {
+      "key": "ftx1_sd_body.band_select",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 4070,
+      "size": 13,
+      "kind": "unknown",
+      "name": "Band select",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.band_select",
+      "doc_name": "band-select",
+      "ksy": "ftx1_sd_body::menu_payload.band_select",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block BAND_SELECT (byte for byte).",
+      "vendor_name": "BAND_SELECT"
+    },
+    {
+      "key": "ftx1_sd_body.add",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 4083,
+      "size": 128,
+      "kind": "decoded",
+      "name": "Additional settings",
+      "record": "ftx1.add",
+      "parent": "ftx1_sd_body.payload",
+      "copy_of": "ftx1_image.add",
+      "doc_name": "add",
+      "ksy": "ftx1_sd_body::menu_payload.add",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Copy of the image block ADD (byte for byte).",
+      "vendor_name": "ADD"
+    },
+    {
+      "key": "ftx1_sd_body.length_field",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 4094,
+      "size": 4,
+      "kind": "structure",
+      "name": "Length field",
+      "parent": "ftx1_sd_body.add",
+      "ksy": "ftx1_sd_body::menu_payload.length_field",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Written by MENU SAVE over the ADD copy: the big-endian u32 0x1063 (4,195 = prefix + 4,193 menu bytes), bytes 00 00 10 63 on current firmware. It is not image data (a radio read has 00 00 00 00 there until the radio has done a MENU LOAD). MENU LOAD takes it as the number of bytes to apply: a file without it applies only part of the menu. Older firmware puts it earlier (assembly.menu.length_field.positions) and carries other bytes at this position. Builders always write 00 00 10 63. Document key: vendor.sd_menu.length_field_hex (information only)."
+    },
+    {
+      "key": "ftx1_sd_body.tail",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "offset": 4211,
+      "size": 96805,
+      "kind": "unused",
+      "name": "Left-over buffer",
+      "parent": "ftx1_sd_body.payload",
+      "doc_name": "tail",
+      "ksy": "ftx1_sd_body::menu_payload.tail",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Not menu data: what the radio's transfer buffer held beyond the menu blocks, usually the MemList body of the last MEM LIST SAVE (the bytes equal the MemList body at the same body offsets); zero when there was none. MENU LOAD ignores it. Kept verbatim."
     }
   ],
   "records": [
@@ -2986,6 +3747,31 @@
         "vendor-file"
       ],
       "doc": "Nine ASCII bytes in front of the embedded radio image."
+    },
+    {
+      "key": "ftx1_sd.banner",
+      "name": "Banner",
+      "size": 576,
+      "byte_order": "le",
+      "ksy": "ftx1_sd::banner",
+      "variable": true,
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Eight blank lines and the line with kind name, version and checksum. Offsets are those of a MemList banner (name of 7 characters); in a Menu banner (4 characters) the version, checksum, padding and line end start 3 bytes earlier and the padding is 3 bytes longer; the padding makes the line 62 characters long."
+    },
+    {
+      "key": "ftx1_sd_body.header",
+      "name": "Body header",
+      "size": 16,
+      "byte_order": "le",
+      "ksy": "ftx1_sd_body::header_t",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Type word, version word and eight reserved bytes."
     }
   ],
   "fields": [
@@ -22323,6 +23109,194 @@
         "vendor-file"
       ],
       "doc": "READIMAGE when the radio image was read from a radio, NEWIMAGE- for a factory template that never saw a radio, OLDIMAGE- after an import of an older file type."
+    },
+    {
+      "key": "ftx1_sd.banner.blank_lines",
+      "record": "ftx1_sd.banner",
+      "offset": 0,
+      "size": 512,
+      "type": "ascii",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd::banner.blank_lines",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Lines 1 to 8: 62 spaces and CR LF each; the radio does not examine them."
+    },
+    {
+      "key": "ftx1_sd.banner.name",
+      "record": "ftx1_sd.banner",
+      "offset": 512,
+      "size": 7,
+      "type": "ascii",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd::banner.name",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Kind name of the file: MemList or Menu."
+    },
+    {
+      "key": "ftx1_sd.banner.sep1",
+      "record": "ftx1_sd.banner",
+      "offset": 519,
+      "size": 2,
+      "type": "ascii",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd::banner.sep1",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Two spaces."
+    },
+    {
+      "key": "ftx1_sd.banner.version",
+      "record": "ftx1_sd.banner",
+      "offset": 521,
+      "size": 2,
+      "type": "ascii",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd::banner.version",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "File version in decimal digits, 80."
+    },
+    {
+      "key": "ftx1_sd.banner.sep2",
+      "record": "ftx1_sd.banner",
+      "offset": 523,
+      "size": 2,
+      "type": "ascii",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd::banner.sep2",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Two spaces."
+    },
+    {
+      "key": "ftx1_sd.banner.checksum",
+      "record": "ftx1_sd.banner",
+      "offset": 525,
+      "size": 8,
+      "type": "ascii",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd::banner.checksum",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "CRC-32 of the obfuscated body plus the appended bytes (format ftx1_sd, codec.checksum), eight upper-case hexadecimal digits."
+    },
+    {
+      "key": "ftx1_sd.banner.padding",
+      "record": "ftx1_sd.banner",
+      "offset": 533,
+      "size": 41,
+      "type": "ascii",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd::banner.padding",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Spaces up to 62 characters."
+    },
+    {
+      "key": "ftx1_sd.banner.crlf",
+      "record": "ftx1_sd.banner",
+      "offset": 574,
+      "size": 2,
+      "type": "ascii",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd::banner.crlf",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "CR LF."
+    },
+    {
+      "key": "ftx1_sd_body.header.body_type",
+      "record": "ftx1_sd_body.header",
+      "offset": 0,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "enum": "ftx1_sd.body_type",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd_body::header_t.body_type",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Kind of the file: 0 MemList, 1 Menu (enum ftx1_sd.body_type). The document key is container.type of the vendor section."
+    },
+    {
+      "key": "ftx1_sd_body.header.version",
+      "record": "ftx1_sd_body.header",
+      "offset": 4,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd_body::header_t.version",
+      "evidence": "C",
+      "source": [
+        "radio"
+      ],
+      "doc": "Body version, 80 (0x50); the document key is container.version of the vendor section."
+    },
+    {
+      "key": "ftx1_sd_body.header.reserved",
+      "record": "ftx1_sd_body.header",
+      "offset": 8,
+      "size": 8,
+      "type": "bytes",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_sd_body::header_t.reserved",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Eight bytes that are zero in every file seen; the document key is container.reserved_hex of the vendor section."
     }
   ]
 }

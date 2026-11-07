@@ -1,0 +1,20 @@
+{
+  "format": "ftx1_sd",
+  "radio": "FTX-1",
+  "kind": "menu",
+  "file_size": 101592,
+  "banner": {
+    "name": "Menu",
+    "version": 80,
+    "checksum": "D3B7DFFF"
+  },
+  "body": {
+    "offset": 576,
+    "length": 101016,
+    "type": 1,
+    "version": 80
+  },
+  "items_shown": 382,
+  "items_raw": 21,
+  "tail_zero": true
+}

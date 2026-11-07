@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_menu_length_field",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_menu_settings",
+  "input": "file",
+  "mutation": "the length field of a Menu file is 00 00 00 00 (as in a radio read) instead of 00 00 10 63",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "warning",
+      "rule": "sd_menu_length_field",
+      "offset": 4670,
+      "region": "ftx1_sd_body.length_field",
+      "message": "the length field is 00000000, not 00001063: MENU LOAD would apply only part of the menu"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_memlist_crc_bad",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_memlist_basic",
+  "input": "file",
+  "mutation": "one hexadecimal digit of the checksum word on banner line 9 is changed",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "sd_crc",
+      "offset": 525,
+      "region": "ftx1_sd.banner",
+      "message": "the banner checksum is not the CRC-32 of the body"
+    }
+  ]
+}

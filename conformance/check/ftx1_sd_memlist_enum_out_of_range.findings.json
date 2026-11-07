@@ -1,0 +1,18 @@
+{
+  "case": "ftx1_sd_memlist_enum_out_of_range",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_memlist_basic",
+  "input": "file",
+  "mutation": "the operating mode of channel 1 (slot 0) is the code 15, which ftx1.mode does not define",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "error",
+      "rule": "enum_member",
+      "offset": 3604,
+      "region": "ftx1_sd_body.normal",
+      "message": "operating mode code 15 is not in enum ftx1.mode",
+      "path": "$.channels[0].mode"
+    }
+  ]
+}

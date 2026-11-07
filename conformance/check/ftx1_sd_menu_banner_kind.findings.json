@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_menu_banner_kind",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_menu_settings",
+  "input": "file",
+  "mutation": "the banner of a Menu file says MemList (the body type word still says Menu)",
+  "findings": [
+    {
+      "code": "structure",
+      "severity": "error",
+      "rule": "sd_kind",
+      "offset": 512,
+      "region": "ftx1_sd.banner",
+      "message": "the banner names MemList, the body type word says Menu"
+    }
+  ]
+}

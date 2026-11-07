@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_sd_memlist_banner_name",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_memlist_basic",
+  "input": "file",
+  "mutation": "the name on banner line 9 is Memlist, not a known kind",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "sd_banner_name",
+      "offset": 512,
+      "region": "ftx1_sd.banner",
+      "message": "the banner name \"Memlist\" is not a known kind"
+    }
+  ]
+}

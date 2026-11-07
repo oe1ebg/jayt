@@ -1,0 +1,25 @@
+{
+  "case": "ftx1_sd_memlist_newer_version",
+  "format": "ftx1_sd",
+  "base": "synthetic_ftx1_sd_memlist_basic",
+  "input": "file",
+  "mutation": "a hypothetical newer firmware: the body version is bumped and one byte of the pad is new",
+  "findings": [
+    {
+      "code": "unknown-version",
+      "severity": "error",
+      "rule": "sd_body_version",
+      "offset": 580,
+      "region": "ftx1_sd_body.header",
+      "message": "the body version 81 is not a known one"
+    },
+    {
+      "code": "unknown-bytes",
+      "severity": "error",
+      "rule": "zero_range_nonzero",
+      "offset": 101418,
+      "region": "ftx1_sd_body.pad",
+      "message": "non-zero byte 0x5a in a range that is zero in every file seen"
+    }
+  ]
+}

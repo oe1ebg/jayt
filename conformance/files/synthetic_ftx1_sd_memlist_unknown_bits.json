@@ -1,0 +1,1286 @@
+{
+  "radio": "FTX-1",
+  "layout": "new",
+  "source": {
+    "format": "ftx1_sd",
+    "file": {
+      "size": 101592,
+      "sha256": "c7dbc5f28c879fe809b6751bc4c2d73663392004661fa64e7fc6a8c0e99ce5dd"
+    }
+  },
+  "channels": [
+    {
+      "slot": 0,
+      "number": "1",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "FM",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "SIMP",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 145500000,
+      "name": "UNK ALL",
+      "tx_freq_hz": 0,
+      "tx_hz": 145500000,
+      "tx_derived_by": "simplex",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "unknown_hex": "001a3000f02000000000000000000000000000000000002200000000000000002200000000000000002000000000e1000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "slot": 1,
+      "number": "2",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "FM",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "SIMP",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 433500000,
+      "name": "UNK ONE",
+      "tx_freq_hz": 0,
+      "tx_hz": 433500000,
+      "tx_derived_by": "simplex",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "unknown_hex": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "slot": 2,
+      "number": "3",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "SIMP",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 7100000,
+      "name": "PLAIN",
+      "tx_freq_hz": 0,
+      "tx_hz": 7100000,
+      "tx_derived_by": "simplex",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    }
+  ],
+  "pms": [],
+  "home": [
+    {
+      "band": "HF",
+      "index": 0,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "SIMP",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 7100000,
+      "name": "",
+      "tx_freq_hz": 0,
+      "tx_hz": 7100000,
+      "tx_derived_by": "simplex",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "band": "50MHz",
+      "index": 1,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "USB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "SIMP",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 50500000,
+      "name": "",
+      "tx_freq_hz": 0,
+      "tx_hz": 50500000,
+      "tx_derived_by": "simplex",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "band": "AIR",
+      "index": 2,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "AM",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "SIMP",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 118000000,
+      "name": "",
+      "tx_freq_hz": 0,
+      "tx_hz": 118000000,
+      "tx_derived_by": "simplex",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "band": "144MHz",
+      "index": 3,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "FM",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "SIMP",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 145500000,
+      "name": "",
+      "tx_freq_hz": 0,
+      "tx_hz": 145500000,
+      "tx_derived_by": "simplex",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "band": "430MHz",
+      "index": 4,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "FM",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "SIMP",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 433500000,
+      "name": "",
+      "tx_freq_hz": 0,
+      "tx_hz": 433500000,
+      "tx_derived_by": "simplex",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    }
+  ],
+  "memory_info": {
+    "vfo_l_ch_no": 0,
+    "vfo_r_ch_no": 0
+  },
+  "pmg": [
+    {
+      "index": 0,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 1,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 2,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 3,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    },
+    {
+      "index": 4,
+      "tag": false,
+      "ipo": "IPO",
+      "mode": "LSB",
+      "sdx": false,
+      "narrow": {
+        "digi": false,
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false
+      },
+      "att": false,
+      "tuner": false,
+      "ant": false,
+      "rpt": "-",
+      "dnr": 0,
+      "split": false,
+      "tone": "OFF",
+      "nb": 0,
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0,
+          "width_hz": 0,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "OFF",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 0,
+          "notch_hz": 0
+        },
+        "FM": {
+          "agc": "OFF",
+          "bkin": false
+        }
+      },
+      "rpt_freq_raw": 0,
+      "ctcss_hz": "67.0",
+      "dcs": "023",
+      "clar_raw": 0,
+      "freq_hz": 0,
+      "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "tx_freq_hz": 0,
+      "dg_id_rx": 0,
+      "dg_id_tx": 0
+    }
+  ],
+  "other": {
+    "pmg": {
+      "pmgcount": 0,
+      "pmgdata": 0
+    }
+  },
+  "vendor": {
+    "sd_memlist": {
+      "container": {
+        "banner_version": 80,
+        "type": 0,
+        "version": 80,
+        "reserved_hex": "0102030405060708"
+      },
+      "mem_ch_info": {
+        "derived_bits": {
+          "reserved00": [],
+          "mag_all": [
+            0,
+            1,
+            2
+          ],
+          "mag_hf": [
+            2
+          ],
+          "mag_50": [],
+          "mag_air": [],
+          "mag_vhf": [
+            0
+          ],
+          "mag_uhf": [
+            1
+          ],
+          "reserved01": [],
+          "reserved02": [],
+          "reserved03": [],
+          "reserved04": [],
+          "mag_mgrp": []
+        }
+      },
+      "unused_slot_records": [
+        {
+          "first_slot": 3,
+          "count": 4,
+          "record_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "first_slot": 7,
+          "count": 1,
+          "record_hex": "0600400000040096009609600000080096009601f40000080096009601f4000008009600960bb80000040096009608000000000c00000008adae00005300540041004c00450020002000200020002000200020000000000000"
+        },
+        {
+          "first_slot": 8,
+          "count": 1091,
+          "record_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ],
+      "pad": {
+        "length": 177,
+        "sha256": "3f392f2300deb0421cb9fe51437c1a375856b6a630c39749c5f81b32f795b5df",
+        "b64z": "eAFjAIGlUYwMQwUAAKxVAQE="
+      }
+    }
+  },
+  "unknown_hex": [
+    {
+      "name": "pmg",
+      "offset": 10877,
+      "length": 1,
+      "unknown_hex": "11"
+    }
+  ]
+}

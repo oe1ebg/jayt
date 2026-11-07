@@ -1,0 +1,23 @@
+{
+  "format": "ftx1_sd",
+  "radio": "FTX-1",
+  "kind": "memlist",
+  "file_size": 101592,
+  "banner": {
+    "name": "MemList",
+    "version": 80,
+    "checksum": "FB702910"
+  },
+  "body": {
+    "offset": 576,
+    "length": 101016,
+    "type": 0,
+    "version": 80
+  },
+  "slots_used": {
+    "normal": 3,
+    "pms": 0
+  },
+  "used_bits_without_record": 0,
+  "pad_zero": false
+}

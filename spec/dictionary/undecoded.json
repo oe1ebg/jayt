@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/undecoded.schema.json",
-  "spec_version": "0.5.0",
+  "spec_version": "0.6.0",
   "ranges": [
     {
       "key": "ftx1_image.mgmt",
@@ -1948,6 +1948,103 @@
         "vendor-file"
       ],
       "doc": "Spare bytes of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_sd_body.header_reserved",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist",
+        "menu"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_sd_body.header"
+      ],
+      "offset": 8,
+      "size": 8,
+      "field": "ftx1_sd_body.header.reserved",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "The eight reserved bytes of the body header."
+    },
+    {
+      "key": "ftx1_sd_body.pad",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "memlist"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_sd_body.pad"
+      ],
+      "offset": 100839,
+      "size": 177,
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "The pad after the last PMS record of a MemList file."
+    },
+    {
+      "key": "ftx1_sd_body.tuner",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_sd_body.tuner"
+      ],
+      "offset": 1925,
+      "size": 402,
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "The TUNER block copied into a Menu file."
+    },
+    {
+      "key": "ftx1_sd_body.band_select",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "kind": "unknown",
+      "seen": "Varies between files; zero in the files built from a factory-state image.",
+      "regions": [
+        "ftx1_sd_body.band_select"
+      ],
+      "offset": 4070,
+      "size": 13,
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "The BAND_SELECT block copied into a Menu file."
+    },
+    {
+      "key": "ftx1_sd_body.tail",
+      "format": "ftx1_sd_body",
+      "layouts": [
+        "menu"
+      ],
+      "kind": "unused",
+      "seen": "Zero, or the MemList body of the last MEM LIST SAVE of the same session at the same body offsets.",
+      "regions": [
+        "ftx1_sd_body.tail"
+      ],
+      "offset": 4211,
+      "size": 96805,
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "The left-over buffer of a Menu file; arbitrary content that is kept verbatim and never checked."
     }
   ]
 }

@@ -17,6 +17,7 @@ import json
 
 import make_fixtures as mf
 import rt_fixtures as rf
+import sd_fixtures as sf
 from make_fixtures import GeneratorError
 
 CHECK = json.loads((mf.ROOT / 'spec' / 'dictionary' / 'check.json').read_text(encoding='utf-8'))
@@ -268,6 +269,142 @@ def rt_cases(dd):
     return out
 
 
+# ------------------------------------------------------------------------------------------------- FTX-1 microSD files
+def sd_cases(dd):
+    """Mutants of a MemList and of a Menu fixture. A change inside the body is made in the plain body, which is then
+    obfuscated again with the checksum recomputed, so that the checksum is not a second finding; the file bytes that differ
+    from the base are the changed byte (obfuscated) and the eight checksum digits."""
+    sd = sf.Sd(dd)
+    codec = sd.codec
+    ml_name, mn_name = 'synthetic_ftx1_sd_memlist_basic', 'synthetic_ftx1_sd_menu_settings'
+    ml, mn = sd.build_case(sf.case_memlist_basic())[0], sd.build_case(sf.case_menu_settings())[0]
+    B = codec.banner_size
+    R = sd.region
+    step = codec.width + len(codec.line_end)
+    l9 = (codec.lines - 1) * step                                  # file offset of banner line 9
+    out = []
+
+    def words(base):
+        name, version, crc, _ = codec.parse_banner(base)
+        v = l9 + len(name) + 2
+        return name, version, v, v + len(str(version)) + 2         # name, version, offset of the version, of the checksum
+
+    def body_edit(base, edits):
+        f = codec.parse_file(base)
+        body = bytearray(f['body'])
+        for off, value in edits:
+            if body[off] == value:
+                raise GeneratorError('body mutation at %d changes nothing' % off)
+            body[off] = value
+        m = Mutant(base)
+        m.data = bytearray(codec.build_file(f['kind'], bytes(body), f['version']))
+        return m
+
+    def banner_edit(base, name=None, version=None):
+        f = codec.parse_file(base)
+        m = Mutant(base)
+        m.data[:B] = codec.banner(name or f['name'], f['version'] if version is None else version, f['crc'])
+        return m
+
+    # checksum
+    _, _, _, c_off = words(ml)
+    m = Mutant(ml)
+    m.set(c_off, ord('0') if ml[c_off] != ord('0') else ord('1'))
+    out.append(case_doc('ftx1_sd_memlist_crc_bad', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'one hexadecimal digit of the checksum word on banner line 9 is changed', [
+        finding('sd_crc', c_off, 'ftx1_sd.banner', 'the banner checksum is not the CRC-32 of the body')]))
+    # spacing: three words, not the canonical line (a warning; the radio reads it)
+    name, version, crc, _ = codec.parse_banner(ml)
+    m = Mutant(ml)
+    m.data[l9:B] = ('%s %d %08X' % (name, version, crc)).encode('ascii').ljust(codec.width) + codec.line_end
+    out.append(case_doc('ftx1_sd_memlist_banner_spacing', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'banner line 9 has one space between the words instead of two (it reads the same)', [
+        finding('sd_banner_spacing', l9, 'ftx1_sd.banner', 'banner line 9 is not the canonical line')]))
+    # kind
+    f = codec.parse_file(mn)
+    m = banner_edit(mn, name='MemList')
+    out.append(case_doc('ftx1_sd_menu_banner_kind', 'ftx1_sd', mn_name, 'dat', bytes(m.data),
+                        'the banner of a Menu file says MemList (the body type word still says Menu)', [
+        finding('sd_kind', l9, 'ftx1_sd.banner', 'the banner names MemList, the body type word says Menu')]))
+    m = banner_edit(ml, name='Memlist')
+    out.append(case_doc('ftx1_sd_memlist_banner_name', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'the name on banner line 9 is Memlist, not a known kind', [
+        finding('sd_banner_name', l9, 'ftx1_sd.banner', 'the banner name "Memlist" is not a known kind')]))
+    _, _, v_off, _ = words(mn)
+    m = banner_edit(mn, version=81)
+    out.append(case_doc('ftx1_sd_menu_banner_version', 'ftx1_sd', mn_name, 'dat', bytes(m.data),
+                        'the version word on banner line 9 is 81', [
+        finding('sd_banner_version', v_off, 'ftx1_sd.banner', 'the banner version 81 is not a known one')]))
+    off = 100
+    m = Mutant(ml)
+    m.set(off, ord('X'))
+    out.append(case_doc('ftx1_sd_memlist_banner_text', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'a letter in banner line 2 (lines 1 to 8 are spaces in every file seen)', [
+        finding('sd_banner_blank', off, 'ftx1_sd.banner', 'byte 0x58 in a blank banner line')]))
+    # size
+    m = Mutant(ml)
+    m.cut(len(ml) - 100)
+    out.append(case_doc('ftx1_sd_memlist_truncated', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'the file is 100 bytes shorter than 101,592', [
+        finding('sd_size', 0, 'ftx1_sd', 'the file has %d bytes, an SD file has %d' % (len(ml) - 100, len(ml)))]))
+    m = Mutant(mn)
+    m.append(b'\x00\x01\x02\x03')
+    out.append(case_doc('ftx1_sd_menu_trailing_bytes', 'ftx1_sd', mn_name, 'dat', bytes(m.data),
+                        'four bytes follow the end of the body', [
+        finding('sd_size', 0, 'ftx1_sd', 'the file has %d bytes, an SD file has %d' % (len(mn) + 4, len(mn)))]))
+    # body
+    h = R['ftx1_sd_body.header']['offset']
+    ver_off = h + sd.hf['version']['offset']
+    f_ver = finding('sd_body_version', B + ver_off, 'ftx1_sd_body.header', 'the body version 81 is not a known one')
+    m = body_edit(ml, [(ver_off, 81)])
+    out.append(case_doc('ftx1_sd_memlist_body_version', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'the version word of the body header is 81 (the file is re-obfuscated, the checksum recomputed)', [f_ver]))
+    pad = R['ftx1_sd_body.pad']['offset'] + 3
+    f_pad = finding('zero_range_nonzero', B + pad, 'ftx1_sd_body.pad', 'non-zero byte 0x5a in a range that is zero in every file seen')
+    m = body_edit(ml, [(pad, 0x5A)])
+    out.append(case_doc('ftx1_sd_memlist_zero_region_nonzero', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'byte 3 of the pad after the last PMS record (kind zero) is 0x5a', [f_pad]))
+    tun = R['ftx1_sd_body.tuner']['offset'] + 7
+    m = body_edit(mn, [(tun, 0x5A)])
+    out.append(case_doc('ftx1_sd_menu_zero_region_nonzero', 'ftx1_sd', mn_name, 'dat', bytes(m.data),
+                        'byte 7 of the TUNER block copied into a Menu file (kind zero) is 0x5a', [
+        finding('zero_range_nonzero', B + tun, 'ftx1_sd_body.tuner', 'non-zero byte 0x5a in a range that is zero in every file seen')]))
+    bs = R['ftx1_sd_body.band_select']['offset'] + 2
+    m = body_edit(mn, [(bs, 0x21)])
+    out.append(case_doc('ftx1_sd_menu_unknown_range_nonzero', 'ftx1_sd', mn_name, 'dat', bytes(m.data),
+                        'byte 2 of the BAND_SELECT block copied into a Menu file (kind unknown) is 0x21', [
+        finding('unknown_range_nonzero', B + bs, 'ftx1_sd_body.band_select', 'non-zero byte 0x21 in an undecoded range whose content is not known')]))
+    lf = R['ftx1_sd_body.length_field']['offset']
+    f_lf = finding('sd_menu_length_field', B + lf, 'ftx1_sd_body.length_field', 'the length field is 00000000, not 00001063: MENU LOAD would apply only part of the menu')
+    m = body_edit(mn, [(lf + 2, 0), (lf + 3, 0)])
+    out.append(case_doc('ftx1_sd_menu_length_field', 'ftx1_sd', mn_name, 'dat', bytes(m.data),
+                        'the length field of a Menu file is 00 00 00 00 (as in a radio read) instead of 00 00 10 63', [f_lf]))
+    older = sd.asm['menu']['length_field']['positions'][2]['body_offset']
+    m = body_edit(mn, [(older + 2, 0x10), (older + 3, 0x63), (lf + 2, 0), (lf + 3, 0)])
+    out.append(case_doc('ftx1_sd_menu_length_field_older', 'ftx1_sd', mn_name, 'dat', bytes(m.data),
+                        'the length field stands at the position of an older firmware and is zero at the current one', [
+        dict(f_lf, message='the length field is 00000000, not 00001063; 00001063 stands at the position of firmware before V01-10')]))
+    cr = next(x for x in dd.fields['ftx1.channel_record'] if x.get('doc_key') == 'mode')
+    off = R['ftx1_sd_body.normal']['offset'] + cr['offset']        # slot 0 of the Normal channels, used in the base
+    mask = int(cr['mask'], 16)
+    f = codec.parse_file(ml)
+    m = body_edit(ml, [(off, (f['body'][off] & ~mask & 0xFF) | 15)])
+    out.append(case_doc('ftx1_sd_memlist_enum_out_of_range', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'the operating mode of channel 1 (slot 0) is the code 15, which ftx1.mode does not define', [
+        finding('enum_member', B + off, 'ftx1_sd_body.normal', 'operating mode code 15 is not in enum ftx1.mode', '$.channels[0].mode')]))
+    fm = {x['doc_key']: x for x in dd.fields['ftx1.mem_ch_info']}
+    bit = mf.BITMAP_BITS - 3                                       # 1125, the first padding bit
+    off = R['ftx1_sd_body.mem_ch_info']['offset'] + fm['used']['offset'] + bit // 8
+    m = body_edit(ml, [(off, f['body'][off] | 1 << (bit % 8))])
+    out.append(case_doc('ftx1_sd_memlist_bitmap_padding', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'bit 1125 of the USED bitmap (a padding bit after the last slot) is set', [
+        finding('bitmap_padding', B + off, 'ftx1_sd_body.mem_ch_info', 'padding bit 1125 of the used bitmap is set')]))
+    m = body_edit(ml, [(ver_off, 81), (pad, 0x5A)])
+    out.append(case_doc('ftx1_sd_memlist_newer_version', 'ftx1_sd', ml_name, 'dat', bytes(m.data),
+                        'a hypothetical newer firmware: the body version is bumped and one byte of the pad is new', [f_ver, f_pad]))
+    return out
+
+
 def verify(case, dd, base_bytes):
     """Sanity of one case against the spec: the findings name regions that exist and offsets inside them."""
     regions = {r['key']: r for r in dd.fields_doc['regions']}
@@ -277,7 +414,7 @@ def verify(case, dd, base_bytes):
 
 
 def all_cases(dd):
-    cases = adms_cases(dd) + rt_cases(dd)
+    cases = adms_cases(dd) + rt_cases(dd) + sd_cases(dd)
     names = [c['name'] for c in cases]
     if len(set(names)) != len(names):
         raise GeneratorError('duplicate check case names')

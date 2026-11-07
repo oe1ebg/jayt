@@ -15,3 +15,5 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0008](0008-private-release-targets.md) | Private release targets until the owner decides otherwise | accepted | 2026-11-06 |
 | [0009](0009-name-jayt.md) | Name: jayt | accepted | 2026-11-06 |
 | [0010](0010-oracle-never-referenced.md) | The oracle is consulted, never referenced | accepted | 2026-11-06 |
+| [0011](0011-repo-tooling-uv-pre-commit-just.md) | Repository tooling: uv scripts, pre-commit hooks, a Justfile | accepted | 2026-11-07 |
+| [0012](0012-docs-generator-and-diagrams.md) | Format documentation: stdlib generator, own SVG byte maps, Mermaid as a pinned build-time dependency | proposed | 2026-11-07 |

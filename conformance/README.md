@@ -17,6 +17,8 @@ check/      <case>.<ext> + <case>.findings.json  mutants of valid fixtures with 
 MANIFEST.json
 ```
 
+ADMS-19 `.FTX-1` cases (`synthetic_ftx_dash1_<case>`): `empty`, `basic`, `categories`, `values`, `unknown_bits`, `comments`.
+
 Every implementation (Rust, Python, JavaScript, and the Kaitai-generated parser) runs the same harness over
 this directory. Agreement with the owner's reference is recorded below as counts only.
 
@@ -24,4 +26,4 @@ this directory. Agreement with the owner's reference is recorded below as counts
 
 | Date | Fixtures | Agree | Notes |
 |---|---|---|---|
-| — | 0 | 0 | nothing generated yet |
+| 2026-11-07 | 6 (ADMS-19 `.FTX-1`) | 12 / 12 | plain and lossless documents compared key for key; derived `tx_hz`/`tx_derived_by` not yet specified, excluded; lossless rebuild check 6 / 6 |

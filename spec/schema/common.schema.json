@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/common.schema.json",
+  "title": "Shared definitions of the jayt spec dictionaries",
+  "$defs": {
+    "evidence": {
+      "description": "C confirmed (byte-exact check or vendor-program behaviour reproduced), E empirical (seen in files or on the radio, not proven complete), ? guess.",
+      "enum": ["C", "E", "?"]
+    },
+    "source": {
+      "description": "Generic kind of evidence. Never a path, file name, batch/probe identifier or repository name.",
+      "enum": ["cat-manual", "vendor-file", "vendor-program", "radio", "capture"]
+    },
+    "marked": {
+      "description": "Every dictionary object carries an evidence mark and at least one generic source.",
+      "type": "object",
+      "required": ["evidence", "source"],
+      "properties": {
+        "evidence": {"$ref": "#/$defs/evidence"},
+        "source": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"$ref": "#/$defs/source"}
+        },
+        "doc": {"type": "string", "description": "One or two sentences; tables and diagrams carry the rest."}
+      }
+    },
+    "key": {
+      "description": "Dotted lower-case identifier, unique within its file.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_]*(\\.[a-z0-9][a-z0-9_]*)*$"
+    },
+    "ksy_ref": {
+      "description": "Reference into a .ksy file: <file stem>::<type path>[.<seq or instance id>], e.g. ftx1_image::channel_record.freq_hz.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+::[a-z0-9_]+(\\.[a-z0-9_]+)*$"
+    },
+    "radio": {"enum": ["FTX-1", "FT-3185"]},
+    "hex_mask": {"type": "string", "pattern": "^0x[0-9A-F]{2}$"}
+  }
+}

@@ -20,7 +20,7 @@ jobs:
       - run: uv sync
       - name: build site
         run: |
-          if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run tools/spec_docs.py -o site/ --check-links; else mkdir -p site && echo '<!doctype html><title>jayt</title><p>No spec rendered yet.' > site/index.html; fi
+          if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run tools/spec_docs.py -o site/ --check-links --mermaid "$(uv run -q tools/fetch_build_deps.py --path mermaid)"; else mkdir -p site && echo '<!doctype html><title>jayt</title><p>No spec rendered yet.' > site/index.html; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/

@@ -1,0 +1,36 @@
+# Local hooks only (ADR 0011): each calls a tool in tools/, so the hook, tools/ci.sh and CI share one definition.
+# Install once per clone: uvx pre-commit install
+# The deny-list hook needs JAYT_DENY_LIST in the environment (from the local brief); it fails when it is unset.
+repos:
+  - repo: local
+    hooks:
+      - id: deny-list
+        name: deny list (staged diff)
+        entry: uv run -q tools/check_deny_list.py --diff
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: action-pins
+        name: third-party actions SHA-pinned
+        entry: uv run -q tools/check_action_pins.py
+        language: system
+        pass_filenames: false
+        files: ^\.github/workflows/
+      - id: adr-index
+        name: ADR index
+        entry: uv run -q tools/check_adr_index.py
+        language: system
+        pass_filenames: false
+        files: ^docs/adr/
+      - id: spec-check
+        name: spec check
+        entry: uv run -q tools/spec_check.py -q
+        language: system
+        pass_filenames: false
+        files: ^(spec/|tools/spec_check\.py)
+      - id: fixtures
+        name: conformance fixtures regenerate byte for byte (MANIFEST)
+        entry: uv run -q tools/make_fixtures.py --check
+        language: system
+        pass_filenames: false
+        files: ^(spec/|conformance/|tools/make_fixtures\.py)

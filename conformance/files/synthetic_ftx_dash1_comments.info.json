@@ -1,0 +1,19 @@
+{
+  "format": "ftx_dash1",
+  "radio": "FTX-1",
+  "layout": "new",
+  "model_code": "AH084M",
+  "file_size": 137276,
+  "image_offset": 541,
+  "image_length": 129011,
+  "slots_used": {
+    "normal": 6,
+    "pms": 1,
+    "five_mhz": 0,
+    "emg": 0,
+    "wx": 0
+  },
+  "home_count": 5,
+  "comments_non_empty": 7,
+  "spec_version": "0.1.0"
+}

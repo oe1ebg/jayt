@@ -1,0 +1,812 @@
+#!/usr/bin/env python3
+"""Generate the static HTML documentation of the jayt spec (SPEC R7, ADR 0012).
+
+    uv run tools/spec_docs.py -o site/ [--check-links]
+
+Standard library only; the generator itself does no network access. Output is deterministic (no
+timestamps, sorted iteration), uses only relative links and works from file://. Pages: index.html,
+enums.html, formats/<format>.html, assets/style.css, assets/site.js, and assets/mermaid.min.js when
+--mermaid names the pinned copy fetched by tools/fetch_build_deps.py (`just docs` and CI do that). Byte
+maps and packet diagrams are inline SVG drawn here; record diagrams are also emitted as Mermaid
+`packet-beta` source, rendered in the browser when Mermaid is included.
+"""
+import argparse
+import hashlib
+import html
+import json
+import pathlib
+import re
+import shutil
+import sys
+from html.parser import HTMLParser
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SPEC = ROOT / 'spec'
+DEPS = pathlib.Path(__file__).resolve().parent / 'build_deps.json'
+
+KINDS = ['structure', 'decoded', 'unused', 'zero', 'unknown']
+KIND_DOC = {
+    'structure': 'container, framing or nested records',
+    'decoded': 'bytes with a defined meaning',
+    'unused': 'present but not used by the radio',
+    'zero': 'always zero',
+    'unknown': 'preserved, not decoded',
+}
+EVIDENCE_DOC = {
+    'C': 'confirmed: byte-exact check or vendor-program behaviour reproduced',
+    'E': 'empirical: seen in files or on the radio, not proven complete',
+    '?': 'guess',
+}
+SOURCE_DOC = {
+    'cat-manual': 'CAT manual',
+    'vendor-file': 'vendor file',
+    'vendor-program': 'vendor program',
+    'radio': 'radio',
+    'capture': 'capture',
+}
+MAX_GRID_BYTES = 128  # records up to this size get the bit grid; larger ones the byte strip
+MAX_MERMAID_BYTES = 128
+
+
+def esc(s):
+    return html.escape(str(s), quote=True)
+
+
+def hx(n, width=4):
+    return '0x%0*X' % (width, n)
+
+
+def load(name):
+    return json.loads((SPEC / 'dictionary' / name).read_text(encoding='utf-8'))
+
+
+# ---------------------------------------------------------------------------------------------- model
+
+class Model:
+    def __init__(self):
+        self.fields_doc = load('fields.json')
+        self.enums_doc = load('enums.json')
+        self.version = load('version.json')
+        d = self.fields_doc
+        self.spec_version = d['spec_version']
+        self.formats = d['formats']
+        self.regions = d['regions']
+        self.records = {r['key']: r for r in d['records']}
+        self.fields = d['fields']
+        self.enums = sorted(self.enums_doc['enums'], key=lambda e: e['key'])
+        self.enum_by_key = {e['key']: e for e in self.enums}
+        self.fields_by_record = {}
+        for f in sorted(self.fields, key=lambda f: (f['offset'], -(f['size']), f.get('mask', ''), f['key'])):
+            self.fields_by_record.setdefault(f['record'], []).append(f)
+        self.format_by_key = {f['key']: f for f in self.formats}
+        self.regions_by_format = {}
+        for r in self.regions:
+            self.regions_by_format.setdefault(r['format'], []).append(r)
+        self.region_by_key = {r['key']: r for r in self.regions}
+        # record -> format (by .ksy stem)
+        stem_to_format = {f['ksy'].split('::')[0]: f['key'] for f in self.formats}
+        self.record_format = {k: stem_to_format.get(r['ksy'].split('::')[0]) for k, r in self.records.items()}
+        # users of records / enums
+        self.record_users = {}
+        for r in self.regions:
+            if r.get('record'):
+                self.record_users.setdefault(r['record'], []).append(('region', r['key']))
+        for f in self.fields:
+            if f['type'] == 'record' and f.get('element'):
+                self.record_users.setdefault(f['element'], []).append(('field', f['key']))
+        self.enum_users = {}
+        for f in self.fields:
+            if f.get('enum'):
+                self.enum_users.setdefault(f['enum'], []).append(f['key'])
+        self.field_record_format = {f['key']: self.record_format.get(f['record']) for f in self.fields}
+
+    def format_records(self, fkey):
+        """Records of a format: reachable from its regions (DFS) first, then the rest, by .ksy stem."""
+        mine = sorted(k for k, f in self.record_format.items() if f == fkey)
+        seen, order = set(), []
+
+        def visit(k):
+            if k in seen or k not in self.records:
+                return
+            seen.add(k)
+            order.append(k)
+            for f in self.fields_by_record.get(k, []):
+                if f['type'] == 'record' and f.get('element'):
+                    visit(f['element'])
+
+        for r in sorted(self.regions_by_format.get(fkey, []), key=lambda r: (r['offset'], r['key'])):
+            if r.get('record'):
+                visit(r['record'])
+        for k in mine:
+            visit(k)
+        return [k for k in order if self.record_format.get(k) == fkey]
+
+    def page_of(self, kind, key):
+        if kind == 'region':
+            return 'formats/%s.html' % self.region_by_key[key]['format']
+        if kind == 'record':
+            return 'formats/%s.html' % self.record_format[key]
+        if kind == 'field':
+            return 'formats/%s.html' % self.field_record_format[key]
+        if kind == 'enum':
+            return 'enums.html'
+        raise KeyError(kind)
+
+
+def link_to(page, target_page, frag=''):
+    """Relative href from `page` to `target_page#frag` (relative links only)."""
+    if page == target_page:
+        return '#' + frag if frag else '#'
+    prefix = '../' if page.startswith('formats/') else ''
+    return prefix + target_page + ('#' + frag if frag else '')
+
+
+# ---------------------------------------------------------------------------------------------- SVG
+
+def svg_defs():
+    return ('<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>'
+            '<pattern id="hatch-unknown" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+            '<rect width="6" height="6" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="6" class="hatch-line"/></pattern>'
+            '</defs></svg>')
+
+
+def short(s, n):
+    return s if len(s) <= n else s[:max(1, n - 1)] + '…'
+
+
+def evidence_badge(obj):
+    ev = obj.get('evidence')
+    if not ev:
+        return ''
+    src = ', '.join(obj.get('source') or [])
+    return ('<span class="ev ev-%s" title="%s">%s</span>' % ({'?': 'Q'}.get(ev, ev), esc(EVIDENCE_DOC.get(ev, '')), esc(ev))
+            + ('<small class="src">%s</small>' % esc(src) if src else ''))
+
+
+def strip_svg(items, total, page, children=None, W=1000, minw=16, x0=74):
+    """Two-band byte map: a strictly proportional strip (A) above a readable strip (B) with a minimum cell
+    width per item; optional third band (C) with the children of items in B.
+
+    items: dicts with anchor, label, title, offset, size, kind. children: {anchor: [items]}.
+    """
+    children = children or {}
+    wb = W - x0 - 2
+    n = len(items)
+    ya, ha = 22, 22
+    yb, hb = 78, 104
+    yc, hc = yb + hb + 12, 70
+    has_children = any(children.get(it['anchor']) for it in items)
+    height = (yc + hc if has_children else yb + hb) + 24
+    out = ['<svg class="map" viewBox="0 0 %d %d" role="img" xmlns="http://www.w3.org/2000/svg">' % (W, height)]
+    out.append('<text class="axis" x="4" y="%d">true scale</text>' % (ya + 15))
+    out.append('<text class="axis" x="4" y="%d">readable</text>' % (yb + 14))
+    if has_children:
+        out.append('<text class="axis" x="4" y="%d">sub-regions</text>' % (yc + 14))
+    out.append('<text class="axis" x="%d" y="%d">0</text>' % (x0, ya - 6))
+    out.append('<text class="axis" text-anchor="end" x="%d" y="%d">%s bytes</text>' % (x0 + wb, ya - 6, format(total, ',')))
+
+    def cell(it, x, y, w, h, label_chars, rot):
+        title = it['title']
+        s = ['<a href="%s"><rect class="cell k-%s" x="%.2f" y="%d" width="%.2f" height="%d"><title>%s</title></rect>'
+             % (esc(it['href']), it['kind'], x, y, w, h, esc(title))]
+        if rot and w >= 13:
+            s.append('<text class="lbl" transform="translate(%.2f %d) rotate(-90)">%s</text>'
+                     % (x + w / 2 + 4, y + h - 6, esc(short(it['label'], label_chars))))
+        s.append('</a>')
+        return ''.join(s)
+
+    # band A: true scale
+    pos_a = []
+    for it in items:
+        x = x0 + it['offset'] / total * wb
+        w = max(it['size'] / total * wb, 0.8)
+        pos_a.append((x, w))
+        out.append(cell(it, x, ya, w, ha, 0, False))
+    # band B: min width + proportional remainder
+    spare = max(wb - n * minw, 0)
+    tot_items = sum(it['size'] for it in items) or 1
+    x = x0
+    pos_b = []
+    for it in items:
+        w = minw + spare * it['size'] / tot_items
+        pos_b.append((x, w))
+        x += w
+    scale_b = wb / (x - x0) if x - x0 > wb else 1.0
+    for it, (x, w) in zip(items, pos_b):
+        x = x0 + (x - x0) * scale_b
+        w *= scale_b
+        out.append(cell(it, x, yb, w, hb, 16, True))
+    # guide lines A -> B
+    guides = []
+    for (xa, wa), (xb, wb_), it in zip(pos_a, pos_b, items):
+        xb = x0 + (xb - x0) * scale_b
+        wb_ = wb_ * scale_b
+        guides.append('<line class="guide" x1="%.2f" y1="%d" x2="%.2f" y2="%d"/>' % (xa + wa / 2, ya + ha, xb + wb_ / 2, yb))
+    out.extend(guides)
+    # band C: children under their parent
+    if has_children:
+        for it, (xp, wp) in zip(items, pos_b):
+            kids = children.get(it['anchor'])
+            if not kids:
+                continue
+            xp = x0 + (xp - x0) * scale_b
+            wp *= scale_b
+            ktot = sum(k['size'] for k in kids) or 1
+            kmin = min(14.0, wp / len(kids))
+            kspare = max(wp - kmin * len(kids), 0)
+            xx = xp
+            out.append('<line class="guide" x1="%.2f" y1="%d" x2="%.2f" y2="%d"/>' % (xp, yb + hb, xp, yc))
+            out.append('<line class="guide" x1="%.2f" y1="%d" x2="%.2f" y2="%d"/>' % (xp + wp, yb + hb, xp + wp, yc))
+            for k in kids:
+                w = kmin + kspare * k['size'] / ktot
+                out.append(cell(k, xx, yc, w, hc, 11, True))
+                xx += w
+    out.append('</svg>')
+    return ''.join(out)
+
+
+def segments_of(field):
+    """Bit segments (start, end) in stream order (bit 0 = MSB of the first byte) of a field."""
+    off, size = field['offset'], field['size']
+    if 'mask' in field:
+        m = int(field['mask'], 16)
+        runs, cur = [], None
+        for b in range(7, -1, -1):  # MSB first
+            if m >> b & 1:
+                cur = [b, b] if cur is None else [cur[0], b]
+            elif cur is not None:
+                runs.append(cur)
+                cur = None
+        if cur is not None:
+            runs.append(cur)
+        return [(off * 8 + (7 - hi), off * 8 + (7 - lo)) for hi, lo in runs]
+    return [(off * 8, (off + size) * 8 - 1)]
+
+
+def tile_segments(rec, fields):
+    """Sorted, gap-filled list of (start, end, field-or-None) over the whole record, derived fields skipped."""
+    segs = []
+    for f in fields:
+        if f.get('derived'):
+            continue
+        for s, e in segments_of(f):
+            segs.append((s, e, f))
+    segs.sort(key=lambda t: (t[0], t[1]))
+    out, pos = [], 0
+    end = rec['size'] * 8
+    for s, e, f in segs:
+        if s > pos:
+            out.append((pos, s - 1, None))
+        if s < pos:  # overlap (alternatives): clip, keep it drawable
+            s = pos
+        if e < s:
+            continue
+        out.append((s, e, f))
+        pos = e + 1
+    if pos < end:
+        out.append((pos, end - 1, None))
+    return out
+
+
+def field_label(f):
+    return f['key'][len(f['record']) + 1:] if f['key'].startswith(f['record'] + '.') else f['key']
+
+
+def grid_width(size):
+    return 8 if size <= 12 else 32
+
+
+def grid_svg(rec, fields):
+    """Bit/byte grid of one record: each field a labelled cell linking to #field-<key>."""
+    W = grid_width(rec['size'])
+    segs = tile_segments(rec, fields)
+    gw, gx, gy, rh = 640, 58, 24, 26
+    unit = gw / W
+    nrows = (rec['size'] * 8 + W - 1) // W
+    height = gy + nrows * rh + 6
+    out = ['<svg class="grid" viewBox="0 0 %d %d" role="img" xmlns="http://www.w3.org/2000/svg">' % (gx + gw + 6, height)]
+    step = 1 if W == 8 else 8
+    for b in range(0, W, step):
+        out.append('<text class="axis" text-anchor="middle" x="%.1f" y="%d">%d</text>' % (gx + (b + (0.5 if step == 1 else 0)) * unit + (0 if step == 1 else 8 * unit / 2 - 0), gy - 8, b))
+    for r in range(nrows):
+        y = gy + r * rh
+        out.append('<text class="axis" text-anchor="end" x="%d" y="%d">%s</text>' % (gx - 6, y + rh / 2 + 4, hx(r * W // 8, 2)))
+    first_seen = set()
+    for s, e, f in segs:
+        for r in range(s // W, e // W + 1):
+            a, b = max(s, r * W), min(e, r * W + W - 1)
+            x, y = gx + (a - r * W) * unit, gy + r * rh
+            w = (b - a + 1) * unit
+            if f is None:
+                out.append('<rect class="cell k-unknown" x="%.1f" y="%d" width="%.1f" height="%d"><title>not covered by a field</title></rect>' % (x, y, w, rh))
+                continue
+            lbl = field_label(f)
+            cont = f['key'] in first_seen
+            first_seen.add(f['key'])
+            chars = int(w / 6.4)
+            title = '%s  bytes %s+%d%s' % (f['key'], hx(f['offset'], 2), f['size'], '  mask ' + f['mask'] if 'mask' in f else '')
+            out.append('<a href="#field-%s"><rect class="cell k-%s" x="%.1f" y="%d" width="%.1f" height="%d"><title>%s</title></rect>'
+                       % (esc(f['key']), f['kind'], x, y, w, rh, esc(title)))
+            if chars >= 2:
+                out.append('<text class="lbl" x="%.1f" y="%d" text-anchor="middle">%s</text>'
+                           % (x + w / 2, y + rh / 2 + 4, esc(short(('…' if cont else '') + lbl, chars))))
+            out.append('</a>')
+    out.append('</svg>')
+    return ''.join(out)
+
+
+def mermaid_packet(rec, fields):
+    lines = ['packet-beta']
+    for s, e, f in tile_segments(rec, fields):
+        label = field_label(f) if f else 'gap'
+        label = label.replace('"', "'")
+        lines.append('%s: "%s"' % (('%d-%d' % (s, e)) if e > s else str(s), label))
+    return '\n'.join(lines)
+
+
+# ---------------------------------------------------------------------------------------------- HTML
+
+def badge_kind(kind):
+    return '<span class="kind k-%s-bg">%s</span>' % (kind, esc(kind))
+
+
+def code(s):
+    return '<code>%s</code>' % esc(s)
+
+
+def legend():
+    parts = ['<ul class="legend">']
+    for k in KINDS:
+        parts.append('<li><svg width="18" height="12" viewBox="0 0 18 12"><rect class="cell k-%s" width="18" height="12"/></svg> '
+                     '<b>%s</b> <span class="muted">%s</span></li>' % (k, k, esc(KIND_DOC[k])))
+    parts.append('</ul>')
+    return ''.join(parts)
+
+
+def evidence_legend():
+    parts = ['<ul class="legend">']
+    for k in ['C', 'E', '?']:
+        parts.append('<li><span class="ev ev-%s">%s</span> %s</li>' % ({'?': 'Q'}.get(k, k), esc(k), esc(EVIDENCE_DOC[k])))
+    parts.append('</ul><p class="muted">Sources: ' + ', '.join(esc(k) + ' (' + esc(v) + ')' for k, v in sorted(SOURCE_DOC.items())) + '.</p>')
+    return ''.join(parts)
+
+
+def mermaid_available(out, mermaid):
+    """Copy the Mermaid file given by --mermaid into assets/ after checking it against tools/build_deps.json."""
+    if not mermaid:
+        return False
+    p = pathlib.Path(mermaid)
+    want = json.loads(DEPS.read_text(encoding='utf-8'))['mermaid']['sha256']
+    if hashlib.sha256(p.read_bytes()).hexdigest() != want:
+        raise SystemExit('%s: sha256 does not match tools/build_deps.json' % p)
+    shutil.copyfile(p, out / 'assets' / 'mermaid.min.js')
+    return True
+
+
+class Site:
+    def __init__(self, model, out, mermaid=None):
+        self.m = model
+        self.out = out
+        self.mermaid_src = mermaid
+        self.mermaid = False
+
+    # -- shared chrome
+    def page(self, path, title, body, nav='', head_extra=''):
+        prefix = '../' if path.startswith('formats/') else ''
+        scripts = ''
+        if self.mermaid:
+            scripts += ('<script src="%sassets/mermaid.min.js"></script>'
+                        '<script>mermaid.initialize({startOnLoad:true,theme:"neutral"});</script>' % prefix)
+        scripts += '<script src="%sassets/site.js"></script>' % prefix
+        foot = ('<footer>spec_version <b>%s</b> &middot; generated by <code>tools/spec_docs.py</code> from '
+                '<code>spec/dictionary/*.json</code>; no timestamp, output is reproducible.</footer>' % esc(self.m.spec_version))
+        return ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                '<title>%s – jayt spec</title><link rel="stylesheet" href="%sassets/style.css">%s</head>\n'
+                '<body>%s<div class="shell"><aside class="side"><div class="brand"><a href="%sindex.html">jayt spec</a> '
+                '<small>%s</small> <button id="theme" type="button" title="toggle light/dark">&#9680;</button></div>'
+                '<input id="q" type="search" placeholder="filter…" aria-label="filter navigation and tables">%s</aside>'
+                '<main class="main">%s%s</main></div>%s</body></html>\n'
+                % (esc(title), prefix, head_extra, svg_defs(), prefix, esc(self.m.spec_version), self.nav_common(path) + nav, body, foot, scripts))
+
+    def nav_common(self, path):
+        prefix = '../' if path.startswith('formats/') else ''
+        s = ['<nav class="nav"><h4>Formats</h4>']
+        for f in self.m.formats:
+            p = 'formats/%s.html' % f['key']
+            s.append('<a href="%s%s"%s>%s</a>' % (prefix, p, ' class="cur"' if p == path else '', esc(f['name'])))
+        s.append('<h4>Reference</h4><a href="%senums.html"%s>Enums</a></nav>' % (prefix, ' class="cur"' if path == 'enums.html' else ''))
+        return ''.join(s)
+
+    # -- index
+    def index(self):
+        m = self.m
+        rows = []
+        for f in m.formats:
+            lay = '; '.join('%s: %s B%s' % (esc(l['name']), format(l['size'], ','), '+' if l.get('variable') else '') for l in f['layouts'])
+            rows.append('<tr><td><a href="formats/%s.html">%s</a><br><code>%s</code></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>'
+                        % (esc(f['key']), esc(f['name']), esc(f['key']), esc(f['radio']), lay,
+                           len(m.regions_by_format.get(f['key'], [])), len(m.format_records(f['key'])), evidence_badge(f)))
+        body = ['<h1>jayt specification</h1>',
+                '<p class="lead">Machine-readable description of the Yaesu FTX-1 and FT-3185 file formats and protocols. '
+                'Everything here is generated from <code>spec/</code>; edit the spec, not these pages.</p>',
+                '<table class="kv"><tr><th>spec_version</th><td>%s</td><th>radios</th><td>%s</td></tr>'
+                '<tr><th>formats</th><td>%d</td><th>regions / records / fields</th><td>%d / %d / %d</td></tr>'
+                '<tr><th>enums</th><td>%d (%d values)</td><th>spec date</th><td>%s</td></tr></table>'
+                % (esc(m.spec_version), esc(', '.join(m.version.get('radios', []))), len(m.formats), len(m.regions), len(m.records),
+                   len(m.fields), len(m.enums), sum(len(e['values']) for e in m.enums), esc(m.version.get('date', '')))]
+        body.append('<h2 id="formats">Formats</h2><div class="tw"><table><thead><tr><th>Format</th><th>Radio</th><th>Layouts</th><th>Regions</th><th>Records</th><th>Evidence</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(rows))
+        body.append('<h2 id="legend">Legend</h2><div class="two"><div><h3>Region and field kinds</h3>%s</div><div><h3>Evidence</h3>%s</div></div>' % (legend(), evidence_legend()))
+        body.append('<h2 id="reading">Reading a format page</h2><ul>'
+                    '<li><b>Byte map</b>: upper strip is strictly to scale; the lower strip gives every region a minimum width so small regions stay visible.</li>'
+                    '<li><b>Regions</b>: a gap-free tiling of each layout. <b>Records</b>: a gap-free tiling of fields down to the bit.</li>'
+                    '<li><b>Packet diagram</b>: bit 0 is the most significant bit of the first byte (stream order); masks are given as in the dictionary.</li></ul>')
+        self.write('index.html', self.page('index.html', 'Overview', ''.join(body)))
+
+    # -- enums
+    def enums_page(self):
+        m = self.m
+        nav = ['<nav class="nav"><h4>Enums</h4>']
+        body = ['<h1>Enums</h1><p class="lead">%d enums, %d values. Values not listed stay raw integers in the radio document.</p>'
+                % (len(m.enums), sum(len(e['values']) for e in m.enums))]
+        for e in m.enums:
+            nav.append('<a href="#enum-%s">%s</a>' % (esc(e['key']), esc(e['key'])))
+            users = ''
+            if m.enum_users.get(e['key']):
+                users = '<p class="muted">Used by: %s</p>' % ', '.join(
+                    '<a href="%s">%s</a>' % (esc(link_to('enums.html', m.page_of('field', k), 'field-' + k)), esc(k)) for k in sorted(m.enum_users[e['key']]))
+            body.append('<section><h2 id="enum-%s">%s <small>%s</small></h2><p>%s %s %s</p><p>%s</p>%s'
+                        % (esc(e['key']), esc(e['name']), code(e['key']), evidence_badge(e),
+                           '<span class="muted">radios: %s</span>' % esc(', '.join(e['radios'])),
+                           ('<span class="muted">unit: %s</span>' % esc(e['unit'])) if e.get('unit') else '', esc(e.get('doc', '')), users))
+            vend = sorted({k for v in e['values'] for k in (v.get('display') or {})})
+            head = '<th>Value</th><th>Hex</th><th>Name</th>%s<th>Number</th><th>Evidence</th><th>Doc</th>' % ''.join('<th>%s</th>' % esc(v) for v in vend)
+            rows = []
+            for v in e['values']:
+                rows.append('<tr id="enum-%s-%d"><td class="num">%d</td><td class="num">%s</td><td>%s</td>%s<td class="num">%s</td><td>%s</td><td>%s</td></tr>'
+                            % (esc(e['key']), v['value'], v['value'], hx(v['value'], 2), esc(v['name']),
+                               ''.join('<td>%s</td>' % esc((v.get('display') or {}).get(k, '')) for k in vend),
+                               esc(v['number']) if 'number' in v else '', evidence_badge(v), esc(v.get('doc', ''))))
+            body.append('<div class="tw"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div></section>' % (head, ''.join(rows)))
+        nav.append('</nav>')
+        self.write('enums.html', self.page('enums.html', 'Enums', ''.join(body), nav=''.join(nav)))
+
+    # -- formats
+    def layout_regions(self, fkey, layout):
+        return [r for r in self.m.regions_by_format.get(fkey, []) if layout['name'] in r['layouts']]
+
+    def eff_size(self, r, layout):
+        return r['size'] or max(layout['size'] - r['offset'], 1)
+
+    def region_item(self, r, layout, page):
+        size = self.eff_size(r, layout)
+        label = r['name']
+        if r.get('count'):
+            label += ' ×%d' % r['count']
+        return {
+            'anchor': r['key'], 'label': label, 'offset': r['offset'], 'size': size, 'kind': r['kind'],
+            'href': link_to(page, page, 'region-' + r['key']),
+            'title': '%s (%s) – %s, offset %s, %s bytes%s' % (r['name'], r['key'], r['kind'], hx(r['offset']), format(size, ','),
+                                                                 ' (variable)' if not r['size'] else ''),
+        }
+
+    def format_page(self, f):
+        m = self.m
+        page = 'formats/%s.html' % f['key']
+        regions = sorted(m.regions_by_format.get(f['key'], []), key=lambda r: (r['offset'], 0 if not r.get('parent') else 1, r['key']))
+        records = m.format_records(f['key'])
+        nav = ['<nav class="nav"><h4>This page</h4><a href="#bytemap">Byte map</a><a href="#regions">Regions</a><a href="#records">Records</a>'
+               '<details><summary>Regions (%d)</summary>' % len(regions)]
+        for r in regions:
+            nav.append('<a class="sub%s" href="#region-%s">%s</a>' % (' child' if r.get('parent') else '', esc(r['key']), esc(r['name'])))
+        nav.append('</details><details><summary>Records (%d)</summary>' % len(records))
+        for k in records:
+            nav.append('<a href="#record-%s">%s</a>' % (esc(k), esc(m.records[k]['name'])))
+        nav.append('</details></nav>')
+
+        body = ['<h1>%s</h1>' % esc(f['name']),
+                '<p class="lead">%s</p>' % esc(f.get('doc', '')),
+                '<table class="kv"><tr><th>key</th><td>%s</td><th>radio</th><td>%s</td></tr>'
+                '<tr><th>layouts</th><td>%s</td><th>evidence</th><td>%s</td></tr>'
+                '<tr><th>.ksy</th><td>%s</td><th>embeds</th><td>%s</td></tr></table>'
+                % (code(f['key']), esc(f['radio']),
+                   '<br>'.join('<b>%s</b> %s B%s%s' % (esc(l['name']), format(l['size'], ','), ' (minimum)' if l.get('variable') else '',
+                                                      ' <span class="muted">%s</span>' % esc(l['doc']) if l.get('doc') else '') for l in f['layouts']),
+                   evidence_badge(f), code(f['ksy']),
+                   ('<a href="%s">%s</a>' % (esc(link_to(page, 'formats/%s.html' % f['embeds'])), esc(f['embeds']))) if f.get('embeds') else '–')]
+
+        # byte maps
+        body.append('<h2 id="bytemap">Byte map</h2>')
+        body.append('<p class="muted">Upper strip: strictly to scale (a 3-byte region is under a pixel wide). Lower strip: every region gets a minimum width '
+                    'plus a share of the remaining width proportional to its bytes, so small regions stay clickable; it is <b>not</b> to scale. '
+                    'Sub-regions are shown under their parent. Each cell links to its table row.</p>')
+        body.append(legend())
+        for l in f['layouts']:
+            lr = self.layout_regions(f['key'], l)
+            top = [r for r in lr if not r.get('parent')]
+            kids = {}
+            for r in lr:
+                if r.get('parent'):
+                    kids.setdefault(r['parent'], []).append(r)
+            items = [self.region_item(r, l, page) for r in sorted(top, key=lambda r: (r['offset'], r['key']))]
+            children = {p: [self.region_item(r, l, page) for r in sorted(v, key=lambda r: (r['offset'], r['key']))] for p, v in kids.items()}
+            body.append('<h3 id="layout-%s">Layout <code>%s</code> – %s bytes%s</h3><div class="mapwrap">%s</div>'
+                        % (esc(l['name']), esc(l['name']), format(l['size'], ','), ' (minimum)' if l.get('variable') else '',
+                           strip_svg(items, l['size'], page, children)))
+
+        # region table
+        rrows = []
+        for r in regions:
+            rec = ''
+            if r.get('record'):
+                rec = '<a href="#record-%s">%s</a>' % (esc(r['record']), esc(r['record']))
+                if r.get('count'):
+                    rec += ' ×%d' % r['count']
+            size = format(r['size'], ',') if r['size'] else 'variable'
+            if r.get('size_rule'):
+                size += '<br><small class="muted">%s</small>' % esc(r['size_rule'])
+            rrows.append('<tr id="region-%s"%s><td class="num">%s<br><small class="muted">%d</small></td><td class="num">%s</td><td>%s</td><td>%s</td><td>%s%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>'
+                         % (esc(r['key']), ' class="child"' if r.get('parent') else '', hx(r['offset']), r['offset'], size,
+                            esc(', '.join(r['layouts'])), badge_kind(r['kind']), esc(r['name']),
+                            ' <small class="muted">in <a href="#region-%s">%s</a></small>' % (esc(r['parent']), esc(r['parent'].split('.')[-1])) if r.get('parent') else '',
+                            esc(r.get('vendor_name', '')), rec, evidence_badge(r), esc(r.get('doc', ''))))
+        body.append('<h2 id="regions">Regions</h2><div class="tw"><table><thead><tr><th>Offset</th><th>Size</th><th>Layouts</th><th>Kind</th><th>Name</th><th>Vendor name</th><th>Record</th><th>Evidence</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(rrows))
+
+        # records
+        body.append('<h2 id="records">Records</h2>')
+        for k in records:
+            body.append(self.record_section(k, page))
+        self.write(page, self.page(page, f['name'], ''.join(body), nav=''.join(nav)))
+
+    def record_section(self, key, page):
+        m = self.m
+        rec = m.records[key]
+        fields = m.fields_by_record.get(key, [])
+        s = ['<section class="record"><h3 id="record-%s">%s <small>%s</small></h3>' % (esc(key), esc(rec['name']), code(key)),
+             '<p>%s <span class="muted">%d bytes%s &middot; byte order %s &middot; </span>%s</p><p>%s</p>'
+             % (evidence_badge(rec), rec['size'], ' (variable layout)' if rec.get('variable') else '', esc(rec.get('byte_order', '-')),
+                code(rec['ksy']), esc(rec.get('doc', '')))]
+        users = m.record_users.get(key)
+        if users:
+            s.append('<p class="muted">Used by: %s</p>' % ', '.join(
+                '<a href="%s">%s</a>' % (esc(link_to(page, m.page_of(k, n), '%s-%s' % (k, n))), esc(n)) for k, n in sorted(users, key=lambda t: t[1])))
+        real = [f for f in fields if not f.get('derived')]
+        if rec.get('variable'):
+            s.append('<p class="muted">Content-dependent layout: offsets are those of the canonical stream and fields may be alternatives; no diagram, the .ksy is the layout authority.</p>')
+        elif rec['size'] <= MAX_GRID_BYTES:
+            s.append('<div class="gridwrap">%s</div>' % grid_svg(rec, real))
+            s.append('<details class="mm"><summary>Mermaid source (packet-beta)%s</summary><pre class="mermaid">%s</pre></details>'
+                     % ('' if self.mermaid else ' <small class="muted">– rendered when built with --mermaid (just docs)</small>', esc(mermaid_packet(rec, real))))
+        else:
+            items = [{'anchor': f['key'], 'label': field_label(f), 'offset': f['offset'], 'size': f['size'], 'kind': f['kind'],
+                      'href': '#field-' + f['key'],
+                      'title': '%s – %s, offset %s, %d bytes' % (f['key'], f['kind'], hx(f['offset']), f['size'])} for f in real]
+            s.append('<p class="muted">%d bytes: byte strip instead of a bit grid (upper strip to scale, lower strip with minimum widths); no Mermaid diagram.</p>' % rec['size'])
+            s.append('<div class="mapwrap">%s</div>' % strip_svg(items, rec['size'], page))
+        rows = []
+        for f in fields:
+            bits = '–'
+            if 'mask' in f:
+                m_ = int(f['mask'], 16)
+                hi, lo = m_.bit_length() - 1, (m_ & -m_).bit_length() - 1
+                bits = '%s <small class="muted">b%s</small>' % (esc(f['mask']), ('%d' % hi) if hi == lo else '%d..%d' % (hi, lo))
+            typ = esc(f['type'])
+            if f['type'] == 'record' and f.get('element'):
+                typ = '<a href="%s">record %s</a>' % (esc(link_to(page, m.page_of('record', f['element']), 'record-' + f['element'])), esc(f['element']))
+            if f.get('count'):
+                typ += ' ×%d' % f['count']
+            unit = esc(f.get('unit', ''))
+            if 'scale' in f:
+                unit += (' ' if unit else '') + '<small class="muted">×%s</small>' % esc(f['scale'])
+            en = ''
+            if f.get('enum'):
+                en = '<a href="%s">%s</a>' % (esc(link_to(page, 'enums.html', 'enum-' + f['enum'])), esc(f['enum']))
+            rg = ''
+            if f.get('range'):
+                rg = esc(', '.join('%s %s' % (k, v) for k, v in sorted(f['range'].items())))
+            vn = '<br>'.join('%s: %s' % (esc(k), esc(v)) for k, v in sorted((f.get('vendor_names') or {}).items()))
+            cells = ['<td class="num" title="%s">%s<br><small class="muted">%d</small></td>' % (esc(f['key']), hx(f['offset'], 2), f['offset']),
+                     '<td>%s</td>' % bits, '<td class="num">%d</td>' % f['size'], '<td>%s</td>' % typ,
+                     '<td>%s%s</td>' % (badge_kind(f['kind']), ' <small class="muted">derived</small>' if f.get('derived') else ''),
+                     '<td>%s</td>' % unit, '<td>%s</td>' % en, '<td>%s</td>' % rg,
+                     '<td>%s</td>' % (code(f['doc_key']) if f.get('doc_key') else ''), '<td>%s</td>' % vn,
+                     '<td>%s</td>' % evidence_badge(f), '<td>%s</td>' % esc(f.get('doc', ''))]
+            rows.append('<tr id="field-%s"%s>%s</tr>' % (esc(f['key']), ' class="derived"' if f.get('derived') else '', ''.join(cells)))
+        s.append('<div class="tw"><table><thead><tr><th>Offset</th><th>Bits / mask</th><th>Size</th><th>Type</th><th>Kind</th><th>Unit / scale</th><th>Enum</th><th>Range</th><th>Document key</th><th>Vendor names</th><th>Evidence</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div></section>' % ''.join(rows))
+        return ''.join(s)
+
+    def write(self, rel, text):
+        p = self.out / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(text.encode('utf-8'))
+
+    def build(self):
+        (self.out / 'assets').mkdir(parents=True, exist_ok=True)
+        self.write('assets/style.css', CSS)
+        self.write('assets/site.js', JS)
+        self.mermaid = mermaid_available(self.out, self.mermaid_src)
+        self.index()
+        self.enums_page()
+        for f in self.m.formats:
+            self.format_page(f)
+
+
+# ---------------------------------------------------------------------------------------------- assets
+
+CSS = """\
+:root{--bg:#fafbfc;--fg:#1b2330;--muted:#5d6878;--line:#d6dbe3;--panel:#f0f3f7;--accent:#1d5fd1;
+--ev-c:#1a7f43;--ev-e:#a86a00;--ev-q:#6b7280;
+--c-structure:#a8c4f5;--c-decoded:#9bd8c6;--c-unused:#c4c9d2;--c-zero:#eceef2;--c-unknown:#e6ddcc;--hatch:#b3a78f;--svgtext:#1b2330;--stroke:#fafbfc}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14181f;--fg:#e4e9f0;--muted:#98a3b3;--line:#2c3441;--panel:#1c222b;--accent:#7aa7ff;
+--ev-c:#47c07a;--ev-e:#e0a43a;--ev-q:#9aa3b2;
+--c-structure:#2f4f86;--c-decoded:#1f6f5c;--c-unused:#4a505b;--c-zero:#2c3038;--c-unknown:#40392d;--hatch:#7a6e58;--svgtext:#e8ecf2;--stroke:#14181f}}
+:root[data-theme=dark]{--bg:#14181f;--fg:#e4e9f0;--muted:#98a3b3;--line:#2c3441;--panel:#1c222b;--accent:#7aa7ff;
+--ev-c:#47c07a;--ev-e:#e0a43a;--ev-q:#9aa3b2;
+--c-structure:#2f4f86;--c-decoded:#1f6f5c;--c-unused:#4a505b;--c-zero:#2c3038;--c-unknown:#40392d;--hatch:#7a6e58;--svgtext:#e8ecf2;--stroke:#14181f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.shell{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:12px;border-right:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:700;margin-bottom:8px;display:flex;gap:6px;align-items:baseline}.brand small{color:var(--muted);font-weight:400}
+#theme{margin-left:auto;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:4px;cursor:pointer}
+#q{width:100%;padding:4px 6px;margin-bottom:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg)}
+.nav h4{margin:12px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.nav a{display:block;padding:1px 6px;border-radius:3px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav a.cur{background:var(--accent);color:#fff}.nav a.child{padding-left:16px}
+.nav summary{cursor:pointer;margin-top:8px;font-size:13px}
+.main{padding:16px 24px 40px;min-width:0;max-width:1400px}
+h1{margin:.2em 0}h2{margin:1.6em 0 .4em;border-bottom:1px solid var(--line);padding-bottom:2px}h3{margin:1.4em 0 .3em}
+h2 small,h3 small{font-weight:400;color:var(--muted)}
+.lead{font-size:15px;color:var(--muted)}.muted,small{color:var(--muted)}small{font-size:11.5px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
+th{background:var(--panel);font-weight:600;white-space:nowrap}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+tr.child td:first-child{box-shadow:inset 3px 0 var(--accent)}tr.derived{opacity:.7}
+tr:target td{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+table.kv th{width:1%}
+.ev{display:inline-block;min-width:1.5em;text-align:center;border-radius:3px;color:#fff;font-weight:700;font-size:11px;padding:0 4px}
+.ev-C{background:var(--ev-c)}.ev-E{background:var(--ev-e)}.ev-Q{background:var(--ev-q)}
+.src{margin-left:4px}
+.kind{display:inline-block;padding:0 5px;border-radius:3px;font-size:11.5px;border:1px solid var(--line);white-space:nowrap}
+.k-structure-bg{background:var(--c-structure)}.k-decoded-bg{background:var(--c-decoded)}.k-unused-bg{background:var(--c-unused)}
+.k-zero-bg{background:var(--c-zero)}.k-unknown-bg{background:var(--c-unknown)}
+.kind{color:var(--svgtext)}
+.legend{list-style:none;padding:0;margin:.4em 0;display:flex;flex-wrap:wrap;gap:4px 18px}.legend li{display:flex;align-items:center;gap:5px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}.two .legend{display:block}
+svg.defs{position:absolute}
+svg.map,svg.grid{width:100%;height:auto;display:block;font-family:system-ui,sans-serif}
+.mapwrap,.gridwrap{overflow-x:auto;border:1px solid var(--line);border-radius:4px;background:var(--bg);padding:4px}
+.gridwrap svg.grid{max-width:760px}
+.cell{stroke:var(--stroke);stroke-width:1}
+.k-structure{fill:var(--c-structure)}.k-decoded{fill:var(--c-decoded)}.k-unused{fill:var(--c-unused)}.k-zero{fill:var(--c-zero)}.k-unknown{fill:url(#hatch-unknown)}
+.hatch-bg{fill:var(--c-unknown)}.hatch-line{stroke:var(--hatch);stroke-width:2}
+a:hover .cell{stroke:var(--accent);stroke-width:2}
+.lbl{fill:var(--svgtext);font-size:11px;pointer-events:none}
+.axis{fill:var(--muted);font-size:10.5px}
+.guide{stroke:var(--muted);stroke-opacity:.35;stroke-width:.7}
+details.mm{margin:6px 0 10px}details.mm summary{cursor:pointer;color:var(--muted)}
+pre{background:var(--panel);padding:8px;border-radius:4px;overflow:auto}
+footer{margin-top:40px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+section.record{border-top:1px dashed var(--line)}
+@media (max-width:820px){.shell{grid-template-columns:1fr}.side{position:static;height:auto}.two{grid-template-columns:1fr}.main{padding:12px}}
+"""
+
+JS = """\
+(function () {
+  var root = document.documentElement;
+  try { var t = localStorage.getItem('jayt-theme'); if (t) root.setAttribute('data-theme', t); } catch (e) {}
+  var btn = document.getElementById('theme');
+  if (btn) btn.addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') === 'dark' ||
+      (!root.getAttribute('data-theme') && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = dark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('jayt-theme', next); } catch (e) {}
+  });
+  var q = document.getElementById('q');
+  if (q) q.addEventListener('input', function () {
+    var v = q.value.toLowerCase();
+    var links = document.querySelectorAll('.nav a');
+    for (var i = 0; i < links.length; i++) links[i].hidden = v && links[i].textContent.toLowerCase().indexOf(v) < 0;
+    if (v) { var d = document.querySelectorAll('.nav details'); for (var k = 0; k < d.length; k++) d[k].open = true; }
+    var rows = document.querySelectorAll('.main tbody tr');
+    for (var j = 0; j < rows.length; j++) rows[j].hidden = v && rows[j].textContent.toLowerCase().indexOf(v) < 0;
+  });
+})();
+"""
+
+
+# ---------------------------------------------------------------------------------------------- link check
+
+class _Collect(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids, self.hrefs, self.dups = set(), [], []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if 'id' in a:
+            if a['id'] in self.ids:
+                self.dups.append(a['id'])
+            self.ids.add(a['id'])
+        if tag == 'a' and 'href' in a:
+            self.hrefs.append(a['href'])
+
+
+def check_links(out, model):
+    errors = []
+    pages = {}
+    for p in sorted(out.rglob('*.html')):
+        c = _Collect()
+        c.feed(p.read_text(encoding='utf-8'))
+        pages[p.relative_to(out).as_posix()] = c
+        for d in c.dups:
+            errors.append('%s: duplicate id %r' % (p.relative_to(out), d))
+    all_ids = set()
+    for rel, c in pages.items():
+        all_ids |= c.ids
+        for h in c.hrefs:
+            if re.match(r'^[a-z][a-z0-9+.-]*:', h) or h in ('#', ''):
+                continue
+            path, _, frag = h.partition('#')
+            if path:
+                target = (out / rel).parent.joinpath(path).resolve()
+                try:
+                    trel = target.relative_to(out.resolve()).as_posix()
+                except ValueError:
+                    errors.append('%s: link leaves the site: %s' % (rel, h))
+                    continue
+                if trel not in pages:
+                    errors.append('%s: missing page %s' % (rel, h))
+                    continue
+            else:
+                trel = rel
+            if frag and frag not in pages[trel].ids:
+                errors.append('%s: broken anchor %s' % (rel, h))
+    need = []
+    need += ['region-' + r['key'] for r in model.regions]
+    need += ['record-' + k for k in model.records]
+    need += ['field-' + f['key'] for f in model.fields]
+    for e in model.enums:
+        need.append('enum-' + e['key'])
+        need += ['enum-%s-%d' % (e['key'], v['value']) for v in e['values']]
+    for n in need:
+        if n not in all_ids:
+            errors.append('missing anchor: %s' % n)
+    return errors
+
+
+def build(out, mermaid=None):
+    out = pathlib.Path(out)
+    model = Model()
+    Site(model, out, mermaid).build()
+    return model
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('-o', '--out', default='site', help='output directory (default: site/)')
+    ap.add_argument('--check-links', action='store_true', help='verify internal links and anchor coverage after building')
+    ap.add_argument('--mermaid', metavar='FILE', help='pinned mermaid.min.js (uv run tools/fetch_build_deps.py --path mermaid)')
+    args = ap.parse_args(argv)
+    out = pathlib.Path(args.out)
+    model = build(out, args.mermaid)
+    n = sum(1 for _ in out.rglob('*') if _.is_file())
+    print('spec docs: wrote %d files to %s' % (n, out))
+    if args.check_links:
+        errs = check_links(out.resolve(), model)
+        if errs:
+            for e in errs:
+                print('LINK ERROR: ' + e, file=sys.stderr)
+            print('spec docs: %d link error(s)' % len(errs), file=sys.stderr)
+            return 1
+        print('spec docs: links ok')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

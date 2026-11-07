@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/version.schema.json",
+  "title": "spec/dictionary/version.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec_version", "date", "radios"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "spec_version": {
+      "description": "Semantic version; bumped on every change that alters a parse result. The libraries report it.",
+      "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "date": {"type": "string", "format": "date"},
+    "radios": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/radio"}, "minItems": 1, "uniqueItems": true}
+  }
+}

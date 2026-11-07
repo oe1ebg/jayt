@@ -37,8 +37,11 @@ docs/            human-written docs: ARCHITECTURE.md, SAFETY.md, RELEASING.md, a
 - JavaScript: `pnpm install`, `pnpm -r build`, `pnpm -r test` (vitest), `pnpm -r lint`.
 - wasm: `pnpm -F jayt build` (wraps `wasm-pack`).
 - Desktop: `pnpm -F desktop tauri dev` / `tauri build`.
-- Spec: `uv run tools/spec_check.py` validates every dictionary file against its schema, compiles the `.ksy` files (if `kaitai-struct-compiler` is on the path; skipped otherwise), checks that every field key is defined exactly once and that all cross-references resolve. `uv run tools/spec_docs.py -o site/` builds the HTML documentation. `uv run tools/make_fixtures.py` regenerates `conformance/` deterministically (`SOURCE_DATE_EPOCH` is set by the script).
+- Build dependencies: `uv`, `just`, `pre-commit` (via `uvx`), a Java runtime and **`kaitai-struct-compiler`** 0.11 (`brew install kaitai-struct-compiler`, the `.deb` from its GitHub release on Debian/Ubuntu; CI installs the version pinned in `tools/build_deps.json`). Download-only build dependencies (the **Mermaid** JS for the docs) are pinned by version and sha256 in `tools/build_deps.json` and fetched by `uv run tools/fetch_build_deps.py` into the git-ignored `.cache/`; never vendor third-party code into the repository (ADR 0012).
+- Spec: `uv run --group dev tools/spec_check.py --kaitai` (`just spec`) validates every dictionary file against its schema, compiles the `.ksy` files to Python and JavaScript (skipped with a note if `kaitai-struct-compiler` is missing), decodes every conformance fixture with the generated parser and compares it with the expected document, checks that every field key is defined exactly once and that all cross-references resolve. `just docs` (or `uv run tools/spec_docs.py -o site/ --mermaid "$(uv run -q tools/fetch_build_deps.py --path mermaid)"`) builds the HTML documentation. `uv run tools/make_fixtures.py` regenerates `conformance/` deterministically (`SOURCE_DATE_EPOCH` is set by the script).
 - CLI: `jayt detect|check|info|dump|diff|export|import|read|write|capture|mcp` (see `SPEC.md` R9-R12).
+- Runbook: `just` (see `Justfile`) lists the recurring tasks: `just ci`, `just spec`, `just deps`, `just fixtures`, `just fixtures-check`, `just docs`, `just test-tools`, `just deny`, `just hooks`, `just pre-commit`. Recipes are thin wrappers over `tools/`, `cargo` and `pnpm`; put logic in `tools/`, not in the `Justfile` (ADR 0011).
+- Commit hooks: `pre-commit` with local hooks only (`.pre-commit-config.yaml`): deny-list grep of the staged diff, action pins, ADR index, spec check, fixture regeneration. Install once per clone with `uvx pre-commit install` (or `just hooks`); the deny-list hook fails while `JAYT_DENY_LIST` is unset. Never bypass with `--no-verify`.
 - Tests: `tools/ci.sh` runs the **unit tier** (what CI runs on every push; fast, data-free); `tools/ci.sh --integration` runs the **integration tier** on top (conformance replay, fake radios with error injection, CLI and MCP end to end, UI flows; CI runs it on PRs to `main`, nightly and on demand). Coverage: `tools/ci.sh --coverage`.
 
 ## Working rules
@@ -54,7 +57,7 @@ docs/            human-written docs: ARCHITECTURE.md, SAFETY.md, RELEASING.md, a
 
 - The owner has a separate, private, reference implementation and a set of real files. It is the **oracle**: when the spec or the code disagrees with it, the oracle is right until the owner says otherwise. The owner tells an agent where it is in a local, uncommitted brief (`.local/` is git-ignored for this purpose).
 - The oracle is consulted, never copied: **no file in this repository may reference it** — not its name, its paths, its document titles, its test or probe identifiers, nor any text copied from it. Facts learnt from it are written down here in this repository's own words with a generic `source`. Code is written from the spec in `spec/`, not transcribed from the oracle.
-- A review step before every commit greps the diff for the words and paths named in the local brief's deny list. A hit blocks the commit.
+- A review step before every commit (the `deny-list` pre-commit hook, `tools/check_deny_list.py --diff`) greps the diff for the words and paths named in the local brief's deny list. A hit blocks the commit.
 
 ### Radio safety (hard rules, enforced in code and tests)
 

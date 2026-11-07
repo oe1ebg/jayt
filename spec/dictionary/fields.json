@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/fields.schema.json",
-  "spec_version": "0.1.0",
+  "spec_version": "0.2.0",
   "formats": [
     {
       "key": "ftx1_image",
@@ -96,9 +96,13 @@
       ],
       "offset": 265,
       "size": 8,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Model select",
       "vendor_name": "MODEL SELECT",
+      "record": "ftx1.model_select",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.model_select",
       "evidence": "C",
       "source": [
@@ -115,15 +119,19 @@
       ],
       "offset": 273,
       "size": 8040,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Band stack",
       "vendor_name": "BAND STACK",
+      "record": "ftx1.band_stack",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.band_stack",
       "evidence": "C",
       "source": [
         "vendor-program"
       ],
-      "doc": "Two band stacks of 45 channel records each."
+      "doc": "Two band stacks of 45 channel records (VFO A, then VFO B) and 30 unknown bytes."
     },
     {
       "key": "ftx1_image.mem_ch_info",
@@ -175,15 +183,19 @@
       ],
       "offset": 10877,
       "size": 448,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Programmable memory groups",
       "vendor_name": "PMG",
+      "record": "ftx1.pmg",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.pmg",
       "evidence": "C",
       "source": [
         "vendor-program"
       ],
-      "doc": "Programmable memory group counts and five channel records."
+      "doc": "Programmable memory group header bytes and five channel records."
     },
     {
       "key": "ftx1_image.qmb",
@@ -194,15 +206,19 @@
       ],
       "offset": 11325,
       "size": 892,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Quick memory bank",
       "vendor_name": "QMB",
+      "record": "ftx1.qmb",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.qmb",
       "evidence": "C",
       "source": [
         "vendor-program"
       ],
-      "doc": "Quick memory bank flag and ten channel records."
+      "doc": "Quick memory bank header bytes and ten channel records."
     },
     {
       "key": "ftx1_image.text",
@@ -213,9 +229,13 @@
       ],
       "offset": 12217,
       "size": 1015,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Text messages",
       "vendor_name": "TEXT MESSAGE",
+      "record": "ftx1.text_messages",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.text",
       "evidence": "C",
       "source": [
@@ -403,15 +423,19 @@
       ],
       "offset": 15102,
       "size": 146,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Presets",
       "vendor_name": "PRESET",
+      "record": "ftx1.preset",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.preset",
       "evidence": "C",
       "source": [
         "vendor-program"
       ],
-      "doc": "Five presets of 29 bytes each plus trailing bytes."
+      "doc": "Five presets of 29 bytes each plus one trailing byte."
     },
     {
       "key": "ftx1_image.function",
@@ -479,9 +503,13 @@
       ],
       "offset": 15518,
       "size": 10,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Top screen settings",
       "vendor_name": "TOP",
+      "record": "ftx1.top",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.top",
       "evidence": "C",
       "source": [
@@ -517,15 +545,19 @@
       ],
       "offset": 15531,
       "size": 144,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Scope settings",
       "vendor_name": "SCOPE",
+      "record": "ftx1.scope",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.scope",
       "evidence": "C",
       "source": [
         "vendor-program"
       ],
-      "doc": "Scope settings and tables."
+      "doc": "Scope frequency tables: two tables of 18 big-endian frequencies."
     },
     {
       "key": "ftx1_image.vfo",
@@ -536,9 +568,13 @@
       ],
       "offset": 15675,
       "size": 181,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "VFO work channels",
       "vendor_name": "VFO",
+      "record": "ftx1.vfo",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "ksy": "ftx1_image::ftx1_image.vfo",
       "evidence": "C",
       "source": [
@@ -554,14 +590,18 @@
       ],
       "offset": 15856,
       "size": 1267,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Status",
       "vendor_name": "STATUS",
+      "record": "ftx1.status",
+      "raw_in": [
+        "ftx1_adms"
+      ],
       "evidence": "C",
       "source": [
         "vendor-program"
       ],
-      "doc": "Radio status block; the new layout inserts 11,763 extra bytes whose meaning is unknown."
+      "doc": "Radio status block, 1,267 bytes; the record describes all of it."
     },
     {
       "key": "ftx1_image.status_new",
@@ -571,15 +611,56 @@
       ],
       "offset": 15856,
       "size": 13030,
-      "kind": "unknown",
+      "kind": "decoded",
       "name": "Status",
       "vendor_name": "STATUS",
+      "raw_in": [
+        "ftx1_adms"
+      ],
+      "ksy": "ftx1_image::ftx1_image.status",
       "evidence": "C",
       "source": [
         "vendor-program"
       ],
-      "doc": "Radio status block; the new layout inserts 11,763 extra bytes whose meaning is unknown.",
-      "ksy": "ftx1_image::ftx1_image.status"
+      "doc": "Radio status block; the new layout appends 11,763 unknown bytes after the 1,267-byte head that the record describes."
+    },
+    {
+      "key": "ftx1_image.status_head_new",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 15856,
+      "size": 1267,
+      "kind": "decoded",
+      "name": "Status: head",
+      "record": "ftx1.status",
+      "parent": "ftx1_image.status_new",
+      "ksy": "ftx1_image::status.head",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The first 1,267 bytes of STATUS, the part both layouts share."
+    },
+    {
+      "key": "ftx1_image.status_extra_new",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 17123,
+      "size": 11763,
+      "kind": "unknown",
+      "name": "Status: inserted bytes",
+      "parent": "ftx1_image.status_new",
+      "ksy": "ftx1_image::status.extra",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "The 11,763 bytes that firmware 1.10 and later insert after the status head; zero in the only file seen, whose image holds no radio read."
     },
     {
       "key": "ftx1_image.mem_ch_old",
@@ -1321,6 +1402,136 @@
         "vendor-file"
       ],
       "doc": "Body of a string array record; the items follow as separate records (strings, references, null runs)."
+    },
+    {
+      "key": "ftx1.model_select",
+      "name": "MODEL SELECT block",
+      "size": 8,
+      "byte_order": "be",
+      "ksy": "ftx1_image::model_select",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Three model and specification select bytes followed by the five-character C4FM radio ID."
+    },
+    {
+      "key": "ftx1.band_stack",
+      "name": "BAND STACK block",
+      "size": 8040,
+      "byte_order": "be",
+      "ksy": "ftx1_image::band_stack",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two band stacks of 45 channel records (VFO A, VFO B) followed by 30 unknown bytes; record index is level * 15 + band."
+    },
+    {
+      "key": "ftx1.pmg",
+      "name": "PMG block",
+      "size": 448,
+      "byte_order": "be",
+      "ksy": "ftx1_image::pmg",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Programmable memory group header (three bytes) followed by five channel records."
+    },
+    {
+      "key": "ftx1.qmb",
+      "name": "QMB block",
+      "size": 892,
+      "byte_order": "be",
+      "ksy": "ftx1_image::qmb",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Quick memory bank header (two bytes) followed by ten channel records."
+    },
+    {
+      "key": "ftx1.text_messages",
+      "name": "TEXT MESSAGE block",
+      "size": 1015,
+      "byte_order": "be",
+      "ksy": "ftx1_image::text_messages",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reserved bytes, five keyer message lengths and five 50-byte keyer messages."
+    },
+    {
+      "key": "ftx1.preset",
+      "name": "PRESET block",
+      "size": 146,
+      "byte_order": "be",
+      "ksy": "ftx1_image::preset",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Five presets of 29 bytes (12-byte name, 15 setting bytes, 2 spare bytes) and one trailing byte."
+    },
+    {
+      "key": "ftx1.top",
+      "name": "TOP block",
+      "size": 10,
+      "byte_order": "be",
+      "ksy": "ftx1_image::top",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Ten bytes of top screen settings, one of them named."
+    },
+    {
+      "key": "ftx1.scope",
+      "name": "SCOPE block",
+      "size": 144,
+      "byte_order": "be",
+      "ksy": "ftx1_image::scope",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two tables of 18 big-endian frequencies, stored as one list of 36."
+    },
+    {
+      "key": "ftx1.vfo",
+      "name": "VFO block",
+      "size": 181,
+      "byte_order": "be",
+      "ksy": "ftx1_image::vfo",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two VFO work channel records followed by three bytes."
+    },
+    {
+      "key": "ftx1.status",
+      "name": "STATUS block head",
+      "size": 1267,
+      "byte_order": "be",
+      "ksy": "ftx1_image::status_head",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The first 1,267 bytes of STATUS, the whole block in the old layout; the new layout appends 11,763 bytes."
     }
   ],
   "fields": [
@@ -3394,13 +3605,34 @@
       "radios": [
         "FTX-1"
       ],
-      "ksy": "ftx1_image::channel_record.name",
+      "ksy": "ftx1_image::channel_record.name_raw",
       "evidence": "C",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
       "doc": "Channel name, 12 UTF-16BE characters padded with spaces."
+    },
+    {
+      "key": "ftx1.channel_record.name_text",
+      "record": "ftx1.channel_record",
+      "offset": 59,
+      "size": 24,
+      "type": "utf16be",
+      "kind": "decoded",
+      "derived": true,
+      "chars": 12,
+      "padding": "U+0020",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Text view of the name bytes (Kaitai value instance); the document key comes from the name field."
     },
     {
       "key": "ftx1.channel_record.freq_tx",
@@ -5267,6 +5499,1045 @@
         "vendor-file"
       ],
       "doc": "Number of items, counting each null of a null run (1,125 for MEM-CH, 5 for HOME)."
+    },
+    {
+      "key": "ftx1.model_select.unknown_0",
+      "record": "ftx1.model_select",
+      "offset": 0,
+      "size": 3,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::model_select.unknown_0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Model and specification select bytes; the value 31 5b 00 is in every file that carries radio data and ADMS-19 reads only the third byte."
+    },
+    {
+      "key": "ftx1.model_select.digital_radio_id",
+      "record": "ftx1.model_select",
+      "offset": 3,
+      "size": 5,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 5,
+      "padding": "U+0000",
+      "doc_key": "other.model_select.digitalradioid",
+      "vendor_names": {
+        "rtsystems": "DigitalRadioID"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::model_select.digital_radio_id",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "C4FM radio ID of five alphanumeric characters, set per radio; ADMS-19 reads its first character as RadioId."
+    },
+    {
+      "key": "ftx1.band_stack.vfo_a",
+      "record": "ftx1.band_stack",
+      "offset": 0,
+      "size": 4005,
+      "type": "record",
+      "kind": "decoded",
+      "count": 45,
+      "element": "ftx1.channel_record",
+      "doc_key": "band_stack.vfo_a",
+      "vendor_names": {
+        "rtsystems": "BandStackVFOA"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::band_stack.vfo_a",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Band stack of VFO A: 3 levels of 15 bands, record index = level * 15 + band (enum ftx1.band_stack_band)."
+    },
+    {
+      "key": "ftx1.band_stack.vfo_b",
+      "record": "ftx1.band_stack",
+      "offset": 4005,
+      "size": 4005,
+      "type": "record",
+      "kind": "decoded",
+      "count": 45,
+      "element": "ftx1.channel_record",
+      "doc_key": "band_stack.vfo_b",
+      "vendor_names": {
+        "rtsystems": "BandStackVFOB"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::band_stack.vfo_b",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Band stack of VFO B, laid out like the one of VFO A."
+    },
+    {
+      "key": "ftx1.band_stack.tail",
+      "record": "ftx1.band_stack",
+      "offset": 8010,
+      "size": 30,
+      "type": "bytes",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "Unknown205B"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::band_stack.tail",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Thirty bytes after the stacks; zero in factory-template files, bytes 26 and 28 are 2 and 1 in radio reads, meaning unknown."
+    },
+    {
+      "key": "ftx1.pmg.unknown_0",
+      "record": "ftx1.pmg",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::pmg.unknown_0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Header byte that is zero in every file seen."
+    },
+    {
+      "key": "ftx1.pmg.count",
+      "record": "ftx1.pmg",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "other.pmg.pmgcount",
+      "vendor_names": {
+        "rtsystems": "PMGCount"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::pmg.count",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of groups in use, at most 5; the vendor program increments it when a group is added."
+    },
+    {
+      "key": "ftx1.pmg.data",
+      "record": "ftx1.pmg",
+      "offset": 2,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "other.pmg.pmgdata",
+      "vendor_names": {
+        "rtsystems": "PMGData"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::pmg.data",
+      "evidence": "?",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Header byte of unknown meaning: 3 in radio reads and 0 in factory-template files."
+    },
+    {
+      "key": "ftx1.pmg.channels",
+      "record": "ftx1.pmg",
+      "offset": 3,
+      "size": 445,
+      "type": "record",
+      "kind": "decoded",
+      "count": 5,
+      "element": "ftx1.channel_record",
+      "doc_key": "pmg",
+      "vendor_names": {
+        "rtsystems": "PMGChan"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::pmg.channels",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Five group records in the channel layout; an unused record is all zero."
+    },
+    {
+      "key": "ftx1.qmb.unknown_0",
+      "record": "ftx1.qmb",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::qmb.unknown_0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Header byte that is zero in every file seen."
+    },
+    {
+      "key": "ftx1.qmb.active",
+      "record": "ftx1.qmb",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "QMBActive"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::qmb.active",
+      "evidence": "?",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Probably the active bank: 1 in radio reads and 0 in factory-template files."
+    },
+    {
+      "key": "ftx1.qmb.channels",
+      "record": "ftx1.qmb",
+      "offset": 2,
+      "size": 890,
+      "type": "record",
+      "kind": "decoded",
+      "count": 10,
+      "element": "ftx1.channel_record",
+      "doc_key": "qmb",
+      "vendor_names": {
+        "rtsystems": "QMBChan"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::qmb.channels",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Ten bank records in the channel layout; the number in use follows the QMB CHANNELS menu item (5 or 10)."
+    },
+    {
+      "key": "ftx1.text_messages.reserved",
+      "record": "ftx1.text_messages",
+      "offset": 0,
+      "size": 760,
+      "type": "bytes",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::text_messages.reserved",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Zero in every file seen; purpose unknown."
+    },
+    {
+      "key": "ftx1.text_messages.keyer_text_length",
+      "record": "ftx1.text_messages",
+      "offset": 760,
+      "size": 5,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 5,
+      "doc_key": "other.text_message.keyertextlength",
+      "vendor_names": {
+        "rtsystems": "KeyerTextLength"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::text_messages.keyer_text_length",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Length in characters of each of the five keyer messages."
+    },
+    {
+      "key": "ftx1.text_messages.keyer_text",
+      "record": "ftx1.text_messages",
+      "offset": 765,
+      "size": 250,
+      "type": "ascii",
+      "kind": "decoded",
+      "count": 5,
+      "chars": 50,
+      "padding": "U+0000",
+      "doc_key": "other.text_message.keyertext",
+      "vendor_names": {
+        "rtsystems": "KeyerText"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::text_messages.keyer_text",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Five keyer messages of 50 ASCII characters, padded with spaces or zero bytes."
+    },
+    {
+      "key": "ftx1.preset.preset0_name",
+      "record": "ftx1.preset",
+      "offset": 0,
+      "size": 12,
+      "type": "ascii",
+      "kind": "unknown",
+      "chars": 12,
+      "padding": "U+0000",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset0_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Name of preset 1 as text; shown with the menu settings in a later slice."
+    },
+    {
+      "key": "ftx1.preset.preset0_data",
+      "record": "ftx1.preset",
+      "offset": 12,
+      "size": 15,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset0_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Fifteen setting bytes of preset 1 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+    },
+    {
+      "key": "ftx1.preset.preset0_spare",
+      "record": "ftx1.preset",
+      "offset": 27,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.preset.presets_0_data_15_16",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset0_spare",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two bytes after the settings of preset 1; zero in all but one radio read."
+    },
+    {
+      "key": "ftx1.preset.preset1_name",
+      "record": "ftx1.preset",
+      "offset": 29,
+      "size": 12,
+      "type": "ascii",
+      "kind": "unknown",
+      "chars": 12,
+      "padding": "U+0000",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset1_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Name of preset 2 as text; shown with the menu settings in a later slice."
+    },
+    {
+      "key": "ftx1.preset.preset1_data",
+      "record": "ftx1.preset",
+      "offset": 41,
+      "size": 15,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset1_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Fifteen setting bytes of preset 2 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+    },
+    {
+      "key": "ftx1.preset.preset1_spare",
+      "record": "ftx1.preset",
+      "offset": 56,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.preset.presets_1_data_15_16",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset1_spare",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two bytes after the settings of preset 2; zero in all but one radio read."
+    },
+    {
+      "key": "ftx1.preset.preset2_name",
+      "record": "ftx1.preset",
+      "offset": 58,
+      "size": 12,
+      "type": "ascii",
+      "kind": "unknown",
+      "chars": 12,
+      "padding": "U+0000",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset2_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Name of preset 3 as text; shown with the menu settings in a later slice."
+    },
+    {
+      "key": "ftx1.preset.preset2_data",
+      "record": "ftx1.preset",
+      "offset": 70,
+      "size": 15,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset2_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Fifteen setting bytes of preset 3 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+    },
+    {
+      "key": "ftx1.preset.preset2_spare",
+      "record": "ftx1.preset",
+      "offset": 85,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.preset.presets_2_data_15_16",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset2_spare",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two bytes after the settings of preset 3; zero in all but one radio read."
+    },
+    {
+      "key": "ftx1.preset.preset3_name",
+      "record": "ftx1.preset",
+      "offset": 87,
+      "size": 12,
+      "type": "ascii",
+      "kind": "unknown",
+      "chars": 12,
+      "padding": "U+0000",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset3_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Name of preset 4 as text; shown with the menu settings in a later slice."
+    },
+    {
+      "key": "ftx1.preset.preset3_data",
+      "record": "ftx1.preset",
+      "offset": 99,
+      "size": 15,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset3_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Fifteen setting bytes of preset 4 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+    },
+    {
+      "key": "ftx1.preset.preset3_spare",
+      "record": "ftx1.preset",
+      "offset": 114,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.preset.presets_3_data_15_16",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset3_spare",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two bytes after the settings of preset 4; zero in all but one radio read."
+    },
+    {
+      "key": "ftx1.preset.preset4_name",
+      "record": "ftx1.preset",
+      "offset": 116,
+      "size": 12,
+      "type": "ascii",
+      "kind": "unknown",
+      "chars": 12,
+      "padding": "U+0000",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset4_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Name of preset 5 as text; shown with the menu settings in a later slice."
+    },
+    {
+      "key": "ftx1.preset.preset4_data",
+      "record": "ftx1.preset",
+      "offset": 128,
+      "size": 15,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset4_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Fifteen setting bytes of preset 5 (CAT-1 rate, timeout, AGC delays, filters and others); decoded with the menu items."
+    },
+    {
+      "key": "ftx1.preset.preset4_spare",
+      "record": "ftx1.preset",
+      "offset": 143,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.preset.presets_4_data_15_16",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.preset4_spare",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two bytes after the settings of preset 5; zero in all but one radio read."
+    },
+    {
+      "key": "ftx1.preset.end_byte",
+      "record": "ftx1.preset",
+      "offset": 145,
+      "size": 1,
+      "type": "u8",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::preset.end_byte",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Single byte after the five presets; zero in every file seen."
+    },
+    {
+      "key": "ftx1.top.unknown_0",
+      "record": "ftx1.top",
+      "offset": 0,
+      "size": 2,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::top.unknown_0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Two bytes; byte 1 is 2 in factory-template files and 0 in radio reads."
+    },
+    {
+      "key": "ftx1.top.display_style",
+      "record": "ftx1.top",
+      "offset": 2,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "other.top.displaystyle",
+      "vendor_names": {
+        "rtsystems": "DisplayStyle"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::top.display_style",
+      "evidence": "?",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Display style, probably the start-up screen; 2 in factory-template files and 0 in radio reads."
+    },
+    {
+      "key": "ftx1.top.unknown_3",
+      "record": "ftx1.top",
+      "offset": 3,
+      "size": 7,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::top.unknown_3",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Seven bytes; byte 5 of the block is 0 in factory-template files and 1 in radio reads."
+    },
+    {
+      "key": "ftx1.scope.freq_tables",
+      "record": "ftx1.scope",
+      "offset": 0,
+      "size": 144,
+      "type": "u32be",
+      "kind": "decoded",
+      "count": 36,
+      "unit": "Hz",
+      "doc_key": "other.scope.scopefreqtables",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::scope.freq_tables",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "First 18: last-used frequency per band zone; last 18: constant default tuning frequency per band zone (30 kHz to 430 MHz)."
+    },
+    {
+      "key": "ftx1.vfo.work_channels",
+      "record": "ftx1.vfo",
+      "offset": 0,
+      "size": 178,
+      "type": "record",
+      "kind": "decoded",
+      "count": 2,
+      "element": "ftx1.channel_record",
+      "doc_key": "vfo",
+      "vendor_names": {
+        "rtsystems": "WorkChan"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::vfo.work_channels",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Operating state of the two VFOs in the channel layout; differs from read to read."
+    },
+    {
+      "key": "ftx1.vfo.unknown_tail",
+      "record": "ftx1.vfo",
+      "offset": 178,
+      "size": 3,
+      "type": "bytes",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "Unknown3DED"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::vfo.unknown_tail",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Three bytes with the value 01 01 01 in every file that carries radio data."
+    },
+    {
+      "key": "ftx1.status.memory_mode",
+      "record": "ftx1.status",
+      "offset": 0,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.status.memorymode",
+      "vendor_names": {
+        "rtsystems": "MemoryMode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.memory_mode",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Probably a (MAIN, SUB) pair of memory-mode flags."
+    },
+    {
+      "key": "ftx1.status.unknown_2",
+      "record": "ftx1.status",
+      "offset": 2,
+      "size": 2,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.unknown_2",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Two bytes, 32 32 in every file that carries radio data."
+    },
+    {
+      "key": "ftx1.status.vfo_band",
+      "record": "ftx1.status",
+      "offset": 4,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.status.vfoband",
+      "vendor_names": {
+        "rtsystems": "VFOBand"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.vfo_band",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Probably a (MAIN, SUB) pair of band numbers."
+    },
+    {
+      "key": "ftx1.status.unknown_6",
+      "record": "ftx1.status",
+      "offset": 6,
+      "size": 4,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.unknown_6",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Four bytes, 00 00 01 01 in every file that carries radio data."
+    },
+    {
+      "key": "ftx1.status.page_item_selected",
+      "record": "ftx1.status",
+      "offset": 10,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "other.status.pageitemselected",
+      "vendor_names": {
+        "rtsystems": "PageItemSelected"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.page_item_selected",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Selected item of a display page; 0x80 in factory-template files and 0 in radio reads."
+    },
+    {
+      "key": "ftx1.status.zero_11",
+      "record": "ftx1.status",
+      "offset": 11,
+      "size": 1,
+      "type": "bytes",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.zero_11",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "One byte, 0 in every file seen."
+    },
+    {
+      "key": "ftx1.status.rf_squelch",
+      "record": "ftx1.status",
+      "offset": 12,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.status.rfsquelch",
+      "vendor_names": {
+        "rtsystems": "RFSquelch"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.rf_squelch",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Probably a (MAIN, SUB) pair of RF squelch levels; ff ff in every file seen."
+    },
+    {
+      "key": "ftx1.status.squelch",
+      "record": "ftx1.status",
+      "offset": 14,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.status.squelch",
+      "vendor_names": {
+        "rtsystems": "Squelch"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.squelch",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Probably a (MAIN, SUB) pair of squelch levels."
+    },
+    {
+      "key": "ftx1.status.volume",
+      "record": "ftx1.status",
+      "offset": 16,
+      "size": 2,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 2,
+      "doc_key": "other.status.volume",
+      "vendor_names": {
+        "rtsystems": "Volume"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.volume",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Probably a (MAIN, SUB) pair of volume levels."
+    },
+    {
+      "key": "ftx1.status.unknown_18",
+      "record": "ftx1.status",
+      "offset": 18,
+      "size": 24,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.unknown_18",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Twenty-four bytes that are non-zero in every file that carries radio data."
+    },
+    {
+      "key": "ftx1.status.band_memory",
+      "record": "ftx1.status",
+      "offset": 42,
+      "size": 178,
+      "type": "record",
+      "kind": "decoded",
+      "count": 2,
+      "element": "ftx1.channel_record",
+      "doc_key": "other.status_band_memory",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.band_memory",
+      "evidence": "?",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Two channel records, probably the stacked VFO states of previously used bands; zero in factory-template files."
+    },
+    {
+      "key": "ftx1.status.unknown_220",
+      "record": "ftx1.status",
+      "offset": 220,
+      "size": 26,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.unknown_220",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Twenty-six bytes that are zero in factory-template files; bytes 20 and 21 hold 01 04 or 01 05 in radio reads."
+    },
+    {
+      "key": "ftx1.status.zero_246",
+      "record": "ftx1.status",
+      "offset": 246,
+      "size": 360,
+      "type": "bytes",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.zero_246",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Zero in every file seen."
+    },
+    {
+      "key": "ftx1.status.last_uhf_copy",
+      "record": "ftx1.status",
+      "offset": 606,
+      "size": 4,
+      "type": "bytes",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.last_uhf_copy",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Four bytes that repeat the last-used UHF frequency as a big-endian word; zero in factory-template files."
+    },
+    {
+      "key": "ftx1.status.zero_610",
+      "record": "ftx1.status",
+      "offset": 610,
+      "size": 657,
+      "type": "bytes",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::status_head.zero_610",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Zero in every file seen."
     }
   ]
 }

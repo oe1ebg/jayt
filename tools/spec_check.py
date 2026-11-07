@@ -14,6 +14,10 @@ Checks, all data-free:
  6. spec/ksy/*.ksy: meta.id == file stem; every seq/instances entry has doc, -evidence in {C,E,?},
     -source = non-empty list of allowed kinds (read from common.schema.json); every dictionary ksy ref
     "<stem>::<type path>[.<id>]" resolves; every seq/instance id is referenced by exactly one object;
+ 6b. doc_key of every field of a document-root record resolves in spec/schema/radio.schema.json;
+ 6c. undecoded.json: every range lies inside its regions, inside regions of kind unknown/zero/unused or inside an
+    unknown/zero field, matches that field's offset and size, does not overlap another range, and together the ranges
+    cover every region of kind unknown/zero and every field of kind unknown/zero;
  7. kaitai-struct-compiler (or ksc), when on PATH, compiles every .ksy to python and javascript;
  8. --kaitai: decode conformance/files fixtures with the generated Python parser and compare channel
     freq_hz and name (needs the kaitaistruct runtime: `uv run --with kaitaistruct tools/spec_check.py --kaitai`).
@@ -267,6 +271,181 @@ def check_record(rec, fields, rep):
             rep.error('fields.json', '%s: byte %d is not covered by any field' % (what, b))
 
 
+
+# ---------------------------------------------------------------- doc_key resolution (radio.schema.json)
+
+def _deref(node, schemas):
+    """Follow local and cross-file $ref chains; sibling keywords of the $ref are kept."""
+    for _ in range(20):
+        if not (isinstance(node, dict) and '$ref' in node):
+            break
+        name, _, frag = node['$ref'].partition('#')
+        target = schemas.get(name or 'radio.schema.json')
+        for part in [p for p in frag.split('/') if p]:
+            target = (target or {}).get(part)
+        node = {**{k: v for k, v in node.items() if k != '$ref'}, **(target if isinstance(target, dict) else {})}
+    return node
+
+
+def resolves(node, parts, schemas, depth=0):
+    """True when the dotted path `parts` names a property below `node` (arrays are looked through)."""
+    node = _deref(node, schemas)
+    if not parts:
+        return True
+    if not isinstance(node, dict) or depth > 40:
+        return False
+    for kw in ('anyOf', 'oneOf', 'allOf'):
+        if any(resolves(b, parts, schemas, depth + 1) for b in node.get(kw, [])):
+            return True
+    props = node.get('properties') or {}
+    if parts[0] in props and resolves(props[parts[0]], parts[1:], schemas, depth + 1):
+        return True
+    if 'items' in node and resolves(node['items'], parts, schemas, depth + 1):
+        return True
+    if node.get('type') == 'object' and 'properties' not in node and node.get('additionalProperties', True) is not False:
+        return True       # free-form object: anything below it is allowed
+    return False
+
+
+def root_records(fl):
+    """Records whose doc_key paths start at the radio document: placed by a region without count and never used as an element."""
+    elements = {f.get('element') for f in fl.get('fields') or [] if f.get('element')}
+    elements |= {r.get('record') for r in fl.get('regions') or [] if r.get('count')}
+    return {r['record'] for r in fl.get('regions') or [] if r.get('record') and not r.get('count')} - elements
+
+
+def check_doc_keys(docs, schemas, rep):
+    fl = docs.get('fields.json')
+    radio = schemas.get('radio.schema.json')
+    if not isinstance(fl, dict) or not radio:
+        return
+    roots = root_records(fl)
+    nested = set(roots)         # records reached through uncounted record fields share the document root
+    grew = True
+    while grew:
+        grew = False
+        for f in fl.get('fields') or []:
+            if f['record'] in nested and f.get('type') == 'record' and f.get('element') and not f.get('count') and f['element'] not in nested:
+                nested.add(f['element'])
+                grew = True
+    for i, f in enumerate(fl.get('fields') or []):
+        if f['record'] in nested and f.get('doc_key') and not f.get('derived'):
+            parts = f['doc_key'].split('.')
+            # the slot bitmaps are exported as per-slot flags of the slot entries
+            starts = [radio] + ([{'$ref': '#/$defs/slot_entry'}] if f.get('type') == 'bitmap' else [])
+            if not any(resolves(s, parts, schemas) for s in starts):
+                rep.error('fields.json $.fields[%d].doc_key' % i, '%r does not resolve in radio.schema.json' % f['doc_key'])
+
+
+# ---------------------------------------------------------------- undecoded.json
+
+def record_reach(fl):
+    """{record: set of records reachable through record-typed fields, itself included}."""
+    sub = defaultdict(set)
+    for f in fl.get('fields') or []:
+        if f.get('type') == 'record' and f.get('element'):
+            sub[f['record']].add(f['element'])
+    out = {}
+    for r in fl.get('records') or []:
+        seen, todo = set(), [r['key']]
+        while todo:
+            k = todo.pop()
+            if k not in seen:
+                seen.add(k)
+                todo.extend(sub[k])
+        out[r['key']] = seen
+    return out
+
+
+def check_undecoded(docs, rep):
+    ud = docs.get('undecoded.json')
+    fl = docs.get('fields.json')
+    if not isinstance(ud, dict) or not isinstance(fl, dict):
+        return
+    formats = {f['key']: f for f in fl.get('formats') or []}
+    regions = {r['key']: r for r in fl.get('regions') or []}
+    fields = {f['key']: f for f in fl.get('fields') or []}
+    placed = {r['record'] for r in regions.values() if r.get('record')}
+    reach = record_reach(fl)
+    open_kinds = ('unknown', 'zero', 'unused')
+    listed_fields, absolute = set(), defaultdict(list)       # absolute: layout -> [(offset, size, key)]
+    for i, e in enumerate(ud.get('ranges') or []):
+        where = 'undecoded.json $.ranges[%d] (%s)' % (i, e.get('key'))
+        fmt = formats.get(e.get('format'))
+        if fmt is None:
+            rep.error(where, 'dangling format %r' % e.get('format'))
+            continue
+        if not str(e.get('key', '')).startswith(e['format'] + '.'):
+            rep.error(where, 'key must start with the format key %r' % (e['format'] + '.'))
+        names = {l['name'] for l in fmt.get('layouts', [])}
+        for ln in e.get('layouts', []):
+            if ln not in names:
+                rep.error(where, 'layout %r is not a layout of format %r' % (ln, e['format']))
+        fld = None
+        if 'field' in e:
+            fld = fields.get(e['field'])
+            if fld is None:
+                rep.error(where, 'dangling field %r' % e['field'])
+            else:
+                listed_fields.add(e['field'])
+                if fld['kind'] not in ('unknown', 'zero'):
+                    rep.error(where, 'field %r has kind %r, not unknown or zero' % (e['field'], fld['kind']))
+                if not any(fld['record'] in reach.get(rec, ()) for rec in placed):
+                    rep.warn(where, 'the record %r of field %r is not placed by any region' % (fld['record'], e['field']))
+        if 'regions' not in e:
+            continue
+        covered = set()
+        for rk in e['regions']:
+            r = regions.get(rk)
+            if r is None:
+                rep.error(where, 'dangling region %r' % rk)
+                continue
+            if r['format'] != e['format']:
+                rep.error(where, 'region %r belongs to format %r' % (rk, r['format']))
+            for ln in r['layouts']:
+                if ln not in e['layouts']:
+                    rep.error(where, 'region %r applies to layout %r, which the range does not list' % (rk, ln))
+            covered.update(r['layouts'])
+            if not (r['offset'] <= e['offset'] and e['offset'] + e['size'] <= r['offset'] + r['size']):
+                rep.error(where, 'range 0x%X+%d lies outside region %r (0x%X+%d)' % (e['offset'], e['size'], rk, r['offset'], r['size']))
+            if r['kind'] not in open_kinds and not (fld is not None and fld['kind'] in ('unknown', 'zero')):
+                rep.error(where, 'region %r has kind %r: the range needs an unknown or zero field' % (rk, r['kind']))
+            if fld is not None:
+                if r.get('record') != fld['record']:
+                    rep.error(where, 'field %r is not a field of the record of region %r' % (e['field'], rk))
+                elif fld.get('mask') is None and (e['offset'] != r['offset'] + fld['offset'] or e['size'] != fld['size']):
+                    rep.error(where, 'range 0x%X+%d differs from field %r (0x%X+%d)' % (
+                        e['offset'], e['size'], e['field'], r['offset'] + fld['offset'], fld['size']))
+        for ln in e['layouts']:
+            if ln not in covered:
+                rep.error(where, 'no listed region applies to layout %r' % ln)
+            absolute[ln].append((e['offset'], e['size'], e['key']))
+    for ln, items in absolute.items():
+        end, last = 0, None
+        for off, size, key in sorted(items):
+            if off < end:
+                rep.error('undecoded.json', 'layout %s: range %r at 0x%X overlaps %r' % (ln, key, off, last))
+            if off + size > end:
+                end, last = off + size, key
+    # completeness: every unknown/zero region and field is listed
+    for rk, r in regions.items():
+        if r['kind'] not in ('unknown', 'zero') or r['size'] == 0:
+            continue
+        for ln in r['layouts']:
+            hit = sorted((off, size) for off, size, key in absolute[ln]
+                         if r['offset'] <= off and off + size <= r['offset'] + r['size'])
+            cur = r['offset']
+            for off, size in hit:
+                if off > cur:
+                    break
+                cur = max(cur, off + size)
+            if cur < r['offset'] + r['size']:
+                rep.error('undecoded.json', 'region %r (layout %s) is not fully covered by ranges (first uncovered byte 0x%X)' % (rk, ln, cur))
+    for fk, f in fields.items():
+        if f['kind'] in ('unknown', 'zero') and fk not in listed_fields:
+            rep.error('undecoded.json', 'field %r (kind %s) has no range' % (fk, f['kind']))
+
+
 # ---------------------------------------------------------------- ksy
 
 def load_ksy(root, rep, allowed_source):
@@ -430,6 +609,10 @@ def _kaitai_doc(obj, rk, by_rec, enums, out):
             if f.get('bit_order') != 'lsb0':
                 raise ValueError('%s: unsupported bit_order' % f['key'])
             v = [g for g in range(len(v) * 8) if (v[g >> 3] >> (g & 7)) & 1]
+        elif isinstance(v, bytes) and f['type'] == 'utf16be':
+            v = v.decode('utf-16-be', 'replace')  # raw name bytes; invalid units become U+FFFD
+            if f.get('padding'):
+                v = v.rstrip(chr(int(f['padding'][2:], 16)))
         elif isinstance(v, str) and f.get('padding'):
             v = v.rstrip(chr(int(f['padding'][2:], 16)))
         if 'scale' in f:
@@ -546,6 +729,8 @@ def check(root, kaitai=False, quiet=False, compile=True):
     check_keys(docs, rep)
     check_xrefs(docs, rep)
     check_tiling(docs, rep)
+    check_doc_keys(docs, schemas, rep)
+    check_undecoded(docs, rep)
     ksy = load_ksy(root, rep, allowed)
     check_ksy_refs(docs, ksy, rep)
     if compile:

@@ -1,0 +1,1223 @@
+{
+  "$schema": "../schema/undecoded.schema.json",
+  "spec_version": "0.2.0",
+  "ranges": [
+    {
+      "key": "ftx1_image.mgmt",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data, differing between a factory template and a radio read; the first three bytes look like a date; zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.mgmt"
+      ],
+      "offset": 0,
+      "size": 10,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Per-radio management bytes."
+    },
+    {
+      "key": "ftx1_image.adj",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data, mostly values near 0x80 in repeated groups; zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.adj"
+      ],
+      "offset": 10,
+      "size": 255,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Factory adjustment values; neither vendor program ever writes them."
+    },
+    {
+      "key": "ftx1_image.tuner",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.tuner"
+      ],
+      "offset": 13232,
+      "size": 402,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.menu_radio",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.menu_radio"
+      ],
+      "offset": 13634,
+      "size": 279,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Menu values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.menu_cw",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.menu_cw"
+      ],
+      "offset": 13913,
+      "size": 34,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Menu values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.menu_operation",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.menu_operation"
+      ],
+      "offset": 13947,
+      "size": 108,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Menu values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.menu_display",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.menu_display"
+      ],
+      "offset": 14055,
+      "size": 43,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Menu values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.menu_extention",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.menu_extention"
+      ],
+      "offset": 14098,
+      "size": 49,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Menu values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.menu_aprs",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.menu_aprs"
+      ],
+      "offset": 14147,
+      "size": 414,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Menu values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_bcn",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.menu_aprs_bcn"
+      ],
+      "offset": 14561,
+      "size": 342,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Menu values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_fil",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.menu_aprs_fil"
+      ],
+      "offset": 14903,
+      "size": 199,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Menu values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.function",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data; zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.function"
+      ],
+      "offset": 15248,
+      "size": 129,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Function, scope, mic, VOX, power and CW values; decoded with the menu dictionary."
+    },
+    {
+      "key": "ftx1_image.band_select",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.band_select"
+      ],
+      "offset": 15377,
+      "size": 13,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.add",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen; byte 0 is the APRS emergency beacon flag, a menu item decoded with the menu dictionary.",
+      "regions": [
+        "ftx1_image.add"
+      ],
+      "offset": 15390,
+      "size": 128,
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.key",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.key"
+      ],
+      "offset": 15528,
+      "size": 3,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.model_select_unknown_0",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "31 5b 00 in every file that carries radio data; zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.model_select"
+      ],
+      "offset": 265,
+      "size": 3,
+      "field": "ftx1.model_select.unknown_0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.band_stack_tail",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in factory-template files; in radio reads byte 26 is 2 and byte 28 is 1.",
+      "regions": [
+        "ftx1_image.band_stack"
+      ],
+      "offset": 8283,
+      "size": 30,
+      "field": "ftx1.band_stack.tail",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.pmg_unknown_0",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.pmg"
+      ],
+      "offset": 10877,
+      "size": 1,
+      "field": "ftx1.pmg.unknown_0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.qmb_unknown_0",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.qmb"
+      ],
+      "offset": 11325,
+      "size": 1,
+      "field": "ftx1.qmb.unknown_0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.qmb_active",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "0 in factory-template files and 1 in radio reads.",
+      "regions": [
+        "ftx1_image.qmb"
+      ],
+      "offset": 11326,
+      "size": 1,
+      "field": "ftx1.qmb.active",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.text_messages_reserved",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.text"
+      ],
+      "offset": 12217,
+      "size": 760,
+      "field": "ftx1.text_messages.reserved",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_end_byte",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15247,
+      "size": 1,
+      "field": "ftx1.preset.end_byte",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.top_unknown_0",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Byte 0 is 0; byte 1 is 2 in factory-template files and 0 in radio reads.",
+      "regions": [
+        "ftx1_image.top"
+      ],
+      "offset": 15518,
+      "size": 2,
+      "field": "ftx1.top.unknown_0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.top_unknown_3",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Byte 5 of the block is 0 in factory-template files and 1 in radio reads, byte 8 is 1 in both, the rest are 0.",
+      "regions": [
+        "ftx1_image.top"
+      ],
+      "offset": 15521,
+      "size": 7,
+      "field": "ftx1.top.unknown_3",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.vfo_unknown_tail",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "01 01 01 in every file that carries radio data; zero in the ADMS-19 image.",
+      "regions": [
+        "ftx1_image.vfo"
+      ],
+      "offset": 15853,
+      "size": 3,
+      "field": "ftx1.vfo.unknown_tail",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_unknown_2",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "32 32 in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.status_old",
+        "ftx1_image.status_head_new"
+      ],
+      "offset": 15858,
+      "size": 2,
+      "field": "ftx1.status.unknown_2",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_unknown_6",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "00 00 01 01 in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.status_old",
+        "ftx1_image.status_head_new"
+      ],
+      "offset": 15862,
+      "size": 4,
+      "field": "ftx1.status.unknown_6",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_zero_11",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.status_old",
+        "ftx1_image.status_head_new"
+      ],
+      "offset": 15867,
+      "size": 1,
+      "field": "ftx1.status.zero_11",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_unknown_18",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.status_old",
+        "ftx1_image.status_head_new"
+      ],
+      "offset": 15874,
+      "size": 24,
+      "field": "ftx1.status.unknown_18",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_unknown_220",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in factory-template files; non-zero in radio reads, with 01 04 or 01 05 at bytes 20 and 21.",
+      "regions": [
+        "ftx1_image.status_old",
+        "ftx1_image.status_head_new"
+      ],
+      "offset": 16076,
+      "size": 26,
+      "field": "ftx1.status.unknown_220",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_zero_246",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.status_old",
+        "ftx1_image.status_head_new"
+      ],
+      "offset": 16102,
+      "size": 360,
+      "field": "ftx1.status.zero_246",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_last_uhf_copy",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in factory-template files; a frequency word in radio reads.",
+      "regions": [
+        "ftx1_image.status_old",
+        "ftx1_image.status_head_new"
+      ],
+      "offset": 16462,
+      "size": 4,
+      "field": "ftx1.status.last_uhf_copy",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_zero_610",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_image.status_old",
+        "ftx1_image.status_head_new"
+      ],
+      "offset": 16466,
+      "size": 657,
+      "field": "ftx1.status.zero_610",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset0_name",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15102,
+      "size": 12,
+      "field": "ftx1.preset.preset0_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset0_data",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero setting bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15114,
+      "size": 15,
+      "field": "ftx1.preset.preset0_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset1_name",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15131,
+      "size": 12,
+      "field": "ftx1.preset.preset1_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset1_data",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero setting bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15143,
+      "size": 15,
+      "field": "ftx1.preset.preset1_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset2_name",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15160,
+      "size": 12,
+      "field": "ftx1.preset.preset2_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset2_data",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero setting bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15172,
+      "size": 15,
+      "field": "ftx1.preset.preset2_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset3_name",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15189,
+      "size": 12,
+      "field": "ftx1.preset.preset3_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset3_data",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero setting bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15201,
+      "size": 15,
+      "field": "ftx1.preset.preset3_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset4_name",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15218,
+      "size": 12,
+      "field": "ftx1.preset.preset4_name",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.preset_preset4_data",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Non-zero setting bytes in every file that carries radio data.",
+      "regions": [
+        "ftx1_image.preset"
+      ],
+      "offset": 15230,
+      "size": 15,
+      "field": "ftx1.preset.preset4_data",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.mem_ch_info_reserved00",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Always zero.",
+      "regions": [
+        "ftx1_image.mem_ch_info"
+      ],
+      "offset": 8740,
+      "size": 141,
+      "field": "ftx1.mem_ch_info.reserved00",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.mem_ch_info_reserved01",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Always zero.",
+      "regions": [
+        "ftx1_image.mem_ch_info"
+      ],
+      "offset": 9727,
+      "size": 141,
+      "field": "ftx1.mem_ch_info.reserved01",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.mem_ch_info_reserved02",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Always zero.",
+      "regions": [
+        "ftx1_image.mem_ch_info"
+      ],
+      "offset": 9868,
+      "size": 141,
+      "field": "ftx1.mem_ch_info.reserved02",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.mem_ch_info_reserved03",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Always zero.",
+      "regions": [
+        "ftx1_image.mem_ch_info"
+      ],
+      "offset": 10009,
+      "size": 141,
+      "field": "ftx1.mem_ch_info.reserved03",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.mem_ch_info_reserved04",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Always zero.",
+      "regions": [
+        "ftx1_image.mem_ch_info"
+      ],
+      "offset": 10150,
+      "size": 141,
+      "field": "ftx1.mem_ch_info.reserved04",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1_image.status_extra_new",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in the only file seen of the new layout, whose image holds no radio read.",
+      "regions": [
+        "ftx1_image.status_extra_new"
+      ],
+      "offset": 17123,
+      "size": 11763,
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Bytes that firmware 1.10 and later insert into STATUS; nothing is known about them."
+    },
+    {
+      "key": "ftx1_image.mode_group_ssb_unnamed_0_0x20",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.mode_group_ssb.unnamed_0_0x20",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.mode_group_rtty_unnamed_0_0x20",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.mode_group_rtty.unnamed_0_0x20",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.mode_group_rtty_unnamed_0_0x02",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.mode_group_rtty.unnamed_0_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.mode_group_data_unnamed_0_0x20",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.mode_group_data.unnamed_0_0x20",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.mode_group_data_unnamed_0_0x02",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.mode_group_data.unnamed_0_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.mode_group_am_unnamed_0_0x20",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.mode_group_am.unnamed_0_0x20",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.mode_group_fm_unnamed_0_0xe0",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.mode_group_fm.unnamed_0_0xe0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.mode_group_fm_unnamed_0_0x01",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.mode_group_fm.unnamed_0_0x01",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the mode group record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.channel_record_unnamed_1_0x10",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.channel_record.unnamed_1_0x10",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.channel_record_unnamed_1_0x08",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.channel_record.unnamed_1_0x08",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.channel_record_unnamed_1_0x02",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.channel_record.unnamed_1_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.channel_record_unnamed_2_0x30",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.channel_record.unnamed_2_0x30",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_image.channel_record_unnamed_4_0xf0",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1.channel_record.unnamed_4_0xf0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+    }
+  ]
+}

@@ -37,12 +37,17 @@ def entry(i):
 KSY = {'meta': {'id': 'm'}, 'seq': [], 'types': {'rec': {'seq': [entry('freq'), entry('lo'), entry('hi'), entry('pad')]}}}
 
 
-def build(tmp_path, fields=FIELDS, ksy=KSY, enums=ENUMS):
+UNDECODED = {'spec_version': '0.1.0', 'ranges': [
+    dict(key='f.rec_pad', format='f', layouts=['a'], kind='zero', seen='Always zero.', regions=['r'], offset=3, size=1,
+         field='rec.pad', **MARK)]}
+
+
+def build(tmp_path, fields=FIELDS, ksy=KSY, enums=ENUMS, undecoded=None):
     for sub in ('schema', 'dictionary', 'ksy'):
         (tmp_path / 'spec' / sub).mkdir(parents=True, exist_ok=True)
     for p in (REAL / 'spec' / 'schema').glob('*.json'):
         shutil.copy(p, tmp_path / 'spec' / 'schema' / p.name)
-    for name, doc in (('fields', fields), ('enums', enums), ('version', VERSION)):
+    for name, doc in (('fields', fields), ('enums', enums), ('version', VERSION), ('undecoded', undecoded)):
         if doc is not None:
             (tmp_path / 'spec' / 'dictionary' / (name + '.json')).write_text(json.dumps(doc))
     (tmp_path / 'spec' / 'ksy' / 'm.ksy').write_text(yaml.safe_dump(ksy))
@@ -169,3 +174,91 @@ def test_derived_field_exempt_from_tiling(tmp_path):
     assert run(tmp_path, fields=f, ksy=k).errors == []
     f['fields'][-1]['derived'] = False
     assert has(run(tmp_path, fields=f, ksy=k), 'covered by')
+
+
+# ------------------------------------------------------------------------------------------------ doc_key resolution
+
+def test_doc_key_resolves(tmp_path):
+    f = copy.deepcopy(FIELDS)
+    f['fields'][0]['doc_key'] = 'model_code'
+    assert run(tmp_path, fields=f).errors == []
+    f['fields'][0]['doc_key'] = 'other.nothing_like_this'
+    assert has(run(tmp_path, fields=f), "'other.nothing_like_this' does not resolve")
+
+
+def test_doc_key_of_element_record_is_not_checked(tmp_path):
+    f = copy.deepcopy(FIELDS)
+    f['regions'][0]['count'] = 1       # an element record: its doc_keys are relative to the entry
+    f['fields'][0]['doc_key'] = 'not_in_the_document_root'
+    assert not has(run(tmp_path, fields=f), 'does not resolve')
+
+
+# ------------------------------------------------------------------------------------------------ undecoded.json
+
+def und(**kw):
+    u = copy.deepcopy(UNDECODED)
+    u['ranges'][0].update(kw)
+    return u
+
+
+def test_undecoded_passes(tmp_path):
+    rep = run(tmp_path, undecoded=UNDECODED)
+    assert rep.errors == [] and rep.warnings == []
+
+
+def test_undecoded_field_without_range(tmp_path):
+    assert has(run(tmp_path, undecoded={'spec_version': '0.1.0', 'ranges': []}), "field 'rec.pad' (kind zero) has no range")
+
+
+def test_undecoded_range_outside_region(tmp_path):
+    assert has(run(tmp_path, undecoded=und(offset=4)), 'outside region')
+
+
+def test_undecoded_range_differs_from_field(tmp_path):
+    assert has(run(tmp_path, undecoded=und(size=2)), 'differs from field')
+
+
+def test_undecoded_decoded_region_needs_unknown_field(tmp_path):
+    u = und()
+    del u['ranges'][0]['field']
+    assert has(run(tmp_path, undecoded=u), 'needs an unknown or zero field')
+
+
+def test_undecoded_field_must_be_unknown_or_zero(tmp_path):
+    u = und(field='rec.freq', offset=0, size=2)
+    assert has(run(tmp_path, undecoded=u), "has kind 'decoded', not unknown or zero")
+
+
+def test_undecoded_dangling_references(tmp_path):
+    assert has(run(tmp_path, undecoded=und(regions=['nope'])), "dangling region 'nope'")
+    assert has(run(tmp_path, undecoded=und(field='nope')), "dangling field 'nope'")
+    assert has(run(tmp_path, undecoded=und(format='nope', key='nope.x')), "dangling format 'nope'")
+
+
+def test_undecoded_overlap(tmp_path):
+    u = copy.deepcopy(UNDECODED)
+    u['ranges'].append(dict(u['ranges'][0], key='f.again'))
+    assert has(run(tmp_path, undecoded=u), 'overlaps')
+
+
+def test_undecoded_unknown_region_must_be_covered(tmp_path):
+    f = copy.deepcopy(FIELDS)
+    f['regions'][0]['kind'] = 'unknown'
+    del f['regions'][0]['record']
+    del f['records']
+    del f['fields']
+    f['records'], f['fields'] = [], []
+    k = copy.deepcopy(KSY)
+    k['types'] = {}
+    u = {'spec_version': '0.1.0', 'ranges': [dict(key='f.part', format='f', layouts=['a'], kind='unknown', seen='x',
+                                                 regions=['r'], offset=0, size=3, **MARK)]}
+    assert has(run(tmp_path, fields=f, ksy=k, undecoded=u), 'not fully covered')
+    u['ranges'][0]['size'] = 4
+    assert not has(run(tmp_path, fields=f, ksy=k, undecoded=u), 'not fully covered')
+
+
+def test_undecoded_key_prefix_and_schema(tmp_path):
+    assert has(run(tmp_path, undecoded=und(key='g.rec_pad')), 'must start with the format key')
+    u = und()
+    del u['ranges'][0]['seen']
+    assert has(run(tmp_path, undecoded=u), "'seen' is a required property")

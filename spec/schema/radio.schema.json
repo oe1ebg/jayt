@@ -109,16 +109,60 @@
       "$ref": "#/$defs/memory_info"
     },
     "band_stack": {
-      "description": "Not yet specified."
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vfo_a",
+        "vfo_b"
+      ],
+      "description": "Band stacks of the two VFOs, image side only: 3 levels x 15 bands each.",
+      "properties": {
+        "vfo_a": {
+          "type": "array",
+          "minItems": 45,
+          "maxItems": 45,
+          "items": {
+            "$ref": "#/$defs/band_stack_entry"
+          },
+          "description": "Band stack of VFO A, records in index order. fields: ftx1.band_stack.vfo_a"
+        },
+        "vfo_b": {
+          "type": "array",
+          "minItems": 45,
+          "maxItems": 45,
+          "items": {
+            "$ref": "#/$defs/band_stack_entry"
+          },
+          "description": "Band stack of VFO B, records in index order. fields: ftx1.band_stack.vfo_b"
+        }
+      }
     },
     "vfo": {
-      "description": "Not yet specified."
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/block_record"
+      },
+      "description": "VFO work channel records 0-1, image side. fields: ftx1.vfo.work_channels"
     },
     "qmb": {
-      "description": "Not yet specified."
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/$defs/block_record"
+      },
+      "description": "Quick memory bank records 0-9, image side. fields: ftx1.qmb.channels"
     },
     "pmg": {
-      "description": "Not yet specified."
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/block_record"
+      },
+      "description": "Programmable memory group records 0-4, image side. fields: ftx1.pmg.channels"
     },
     "settings": {
       "type": "object",
@@ -126,7 +170,275 @@
     },
     "other": {
       "type": "object",
-      "description": "Decoded radio data outside the menu; not yet specified."
+      "additionalProperties": false,
+      "description": "Decoded image data outside the menu. Group names are the vendor field names of the block, lower case; only the groups below exist. The menu_* and function groups are placeholders until the menu dictionary exists.",
+      "properties": {
+        "model_select": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "digitalradioid"
+          ],
+          "description": "MODEL SELECT block.",
+          "properties": {
+            "digitalradioid": {
+              "$ref": "#/$defs/ascii_text",
+              "description": "C4FM radio ID, five characters. fields: ftx1.model_select.digital_radio_id"
+            }
+          }
+        },
+        "pmg": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pmgcount",
+            "pmgdata"
+          ],
+          "description": "PMG block header.",
+          "properties": {
+            "pmgcount": {
+              "$ref": "#/$defs/byte_value",
+              "description": "Number of groups in use. fields: ftx1.pmg.count"
+            },
+            "pmgdata": {
+              "$ref": "#/$defs/byte_value",
+              "description": "Header byte of unknown meaning. fields: ftx1.pmg.data"
+            }
+          }
+        },
+        "text_message": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "keyertextlength",
+            "keyertext"
+          ],
+          "description": "TEXT MESSAGE block.",
+          "properties": {
+            "keyertextlength": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Length in characters of each keyer message. fields: ftx1.text_messages.keyer_text_length"
+            },
+            "keyertext": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/ascii_text"
+              },
+              "description": "The five keyer messages, 50 bytes each. fields: ftx1.text_messages.keyer_text"
+            }
+          }
+        },
+        "menu_radio": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "menu_cw": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "menu_operation": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "menu_display": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "menu_extention": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "menu_aprs": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "menu_aprs_bcn": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "menu_aprs_fil": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "preset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "presets_0_data_15_16",
+            "presets_1_data_15_16",
+            "presets_2_data_15_16",
+            "presets_3_data_15_16",
+            "presets_4_data_15_16"
+          ],
+          "description": "PRESET block: the two bytes after the settings of each preset; names and settings are menu items.",
+          "properties": {
+            "presets_0_data_15_16": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Spare bytes of preset 1. fields: ftx1.preset.preset0_spare"
+            },
+            "presets_1_data_15_16": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Spare bytes of preset 2. fields: ftx1.preset.preset1_spare"
+            },
+            "presets_2_data_15_16": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Spare bytes of preset 3. fields: ftx1.preset.preset2_spare"
+            },
+            "presets_3_data_15_16": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Spare bytes of preset 4. fields: ftx1.preset.preset3_spare"
+            },
+            "presets_4_data_15_16": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Spare bytes of preset 5. fields: ftx1.preset.preset4_spare"
+            }
+          }
+        },
+        "function": {
+          "type": "object",
+          "description": "Fields of this block that the radio menu or function items cover; these image blocks stay undecoded until the menu dictionary exists, so the group is not specified yet."
+        },
+        "top": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "displaystyle"
+          ],
+          "description": "TOP block.",
+          "properties": {
+            "displaystyle": {
+              "$ref": "#/$defs/byte_value",
+              "description": "Display style byte. fields: ftx1.top.display_style"
+            }
+          }
+        },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scopefreqtables"
+          ],
+          "description": "SCOPE block.",
+          "properties": {
+            "scopefreqtables": {
+              "type": "array",
+              "minItems": 36,
+              "maxItems": 36,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              },
+              "description": "Hz. Two tables of 18 frequencies in one list: last-used per band zone, then the constant defaults. fields: ftx1.scope.freq_tables"
+            }
+          }
+        },
+        "status": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "memorymode",
+            "vfoband",
+            "pageitemselected",
+            "rfsquelch",
+            "squelch",
+            "volume"
+          ],
+          "description": "STATUS block head.",
+          "properties": {
+            "memorymode": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Probably a (MAIN, SUB) pair. fields: ftx1.status.memory_mode"
+            },
+            "vfoband": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Probably a (MAIN, SUB) pair. fields: ftx1.status.vfo_band"
+            },
+            "pageitemselected": {
+              "$ref": "#/$defs/byte_value",
+              "description": "fields: ftx1.status.page_item_selected"
+            },
+            "rfsquelch": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Probably a (MAIN, SUB) pair. fields: ftx1.status.rf_squelch"
+            },
+            "squelch": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Probably a (MAIN, SUB) pair. fields: ftx1.status.squelch"
+            },
+            "volume": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/byte_value"
+              },
+              "description": "Probably a (MAIN, SUB) pair. fields: ftx1.status.volume"
+            }
+          }
+        },
+        "status_band_memory": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/block_record"
+          },
+          "description": "Two band memory records inside STATUS, image side. fields: ftx1.status.band_memory"
+        }
+      }
     },
     "vendor": {
       "type": "object",
@@ -1024,6 +1336,11 @@
           "type": "string",
           "pattern": "^([0-9a-f]{2})*$",
           "description": "Hex of the record bytes with all decoded bits masked out (normally 89 bytes); present only when a residual bit is set. fields: the unknown fields of ftx1.channel_record"
+        },
+        "record_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "The 89 record bytes verbatim; present only when the decoded keys and unknown_hex would not rebuild them, e.g. name bytes that are not valid UTF-16. fields: all of ftx1.channel_record"
         }
       }
     },
@@ -1888,6 +2205,11 @@
           "type": "string",
           "pattern": "^([0-9a-f]{2})*$",
           "description": "Hex of the record bytes with all decoded bits masked out (normally 89 bytes); present only when a residual bit is set. fields: the unknown fields of ftx1.channel_record"
+        },
+        "record_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "The 89 record bytes verbatim; present only when the decoded keys and unknown_hex would not rebuild them, e.g. name bytes that are not valid UTF-16. fields: all of ftx1.channel_record"
         }
       }
     },
@@ -2364,6 +2686,1776 @@
           }
         }
       }
+    },
+    "band_stack_entry": {
+      "description": "One band stack record (the channel record without slot flags).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "level",
+        "band",
+        "name",
+        "freq_hz",
+        "tx_freq_hz",
+        "mode",
+        "ipo",
+        "att",
+        "sdx",
+        "tuner",
+        "ant",
+        "tag",
+        "rpt",
+        "rpt_freq_raw",
+        "split",
+        "tone",
+        "ctcss_hz",
+        "dcs",
+        "dg_id_rx",
+        "dg_id_tx",
+        "dnr",
+        "nb",
+        "clar_raw",
+        "narrow",
+        "modes"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 44,
+          "description": "Index of the record in its stack: level * 15 + band. Identity of the entry. fields: ftx1.band_stack.vfo_a"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Stack level 0-2. fields: none (derived from index)"
+        },
+        "band": {
+          "enum": [
+            "1.8",
+            "3.5",
+            "5",
+            "7",
+            "10",
+            "14",
+            "18",
+            "21",
+            "24",
+            "28",
+            "50",
+            "GEN",
+            "AIR",
+            "144",
+            "430"
+          ],
+          "description": "Band of the record, the index modulo 15 (enum ftx1.band_stack_band). fields: none (derived from index)"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 12,
+          "description": "Text, at most 12 characters, trailing spaces stripped. fields: ftx1.channel_record.name"
+        },
+        "freq_hz": {
+          "type": "integer",
+          "description": "Hz. fields: ftx1.channel_record.freq",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "tx_freq_hz": {
+          "type": "integer",
+          "description": "Hz. Raw TX word; meaningful only when split is true. fields: ftx1.channel_record.freq_tx",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "tx_hz": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Hz. Informational TX frequency derived from the repeater direction, split and band shifts; not stored in the image. fields: none (derived) Optional until the derivation rules are in normalisation.json."
+        },
+        "tx_derived_by": {
+          "type": "string",
+          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<country>. Informational; not stored. fields: none (derived)"
+        },
+        "mode": {
+          "description": "Operating mode name (image code, not CAT code); integer when the raw code is not in the table. fields: ftx1.channel_record.mode",
+          "anyOf": [
+            {
+              "enum": [
+                "LSB",
+                "USB",
+                "CW-LSB",
+                "CW-USB",
+                "AM",
+                "AM-N",
+                "FM",
+                "FM-N",
+                "DATA-LSB",
+                "DATA-USB",
+                "DATA-FM",
+                "DATA-FM-N",
+                "RTTY-LSB",
+                "RTTY-USB",
+                "PSK",
+                "VD",
+                "C4FM",
+                "VW",
+                "DW",
+                "WFM",
+                "AMS"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Raw 5-bit mode code not in the table."
+            }
+          ]
+        },
+        "ipo": {
+          "description": "Front end setting. fields: ftx1.channel_record.ipo",
+          "anyOf": [
+            {
+              "enum": [
+                "IPO",
+                "AMP1",
+                "AMP2"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Raw IPO value not in the table."
+            }
+          ]
+        },
+        "att": {
+          "type": "boolean",
+          "description": "Attenuator on. fields: ftx1.channel_record.att"
+        },
+        "sdx": {
+          "type": "boolean",
+          "description": "Super-DX on. fields: ftx1.channel_record.sdx"
+        },
+        "tuner": {
+          "type": "boolean",
+          "description": "Built-in tuner on. fields: ftx1.channel_record.tuner"
+        },
+        "ant": {
+          "type": "boolean",
+          "description": "Antenna select flag. fields: ftx1.channel_record.ant"
+        },
+        "tag": {
+          "type": "boolean",
+          "description": "Name-display flag. fields: ftx1.channel_record.tag"
+        },
+        "rpt": {
+          "description": "Offset direction. fields: ftx1.channel_record.rpt",
+          "anyOf": [
+            {
+              "enum": [
+                "-",
+                "SIMP",
+                "+",
+                "ARS"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Raw direction value not in the table."
+            }
+          ]
+        },
+        "rpt_freq_raw": {
+          "type": "integer",
+          "description": "Raw repeater shift word, units unknown. fields: ftx1.channel_record.rpt_freq",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "split": {
+          "type": "boolean",
+          "description": "TX frequency word is in use. fields: ftx1.channel_record.split"
+        },
+        "tone": {
+          "description": "Squelch type. fields: ftx1.channel_record.tone",
+          "anyOf": [
+            {
+              "enum": [
+                "OFF",
+                "ENC",
+                "TSQ",
+                "DCS",
+                "PR FREQ",
+                "REV TONE"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Raw squelch type not in the table."
+            }
+          ]
+        },
+        "ctcss_hz": {
+          "description": "Hz as the tone label, e.g. \"100.0\"; integer raw index when outside the 50-tone table. fields: ftx1.channel_record.ctcss",
+          "anyOf": [
+            {
+              "enum": [
+                "67.0",
+                "69.3",
+                "71.9",
+                "74.4",
+                "77.0",
+                "79.7",
+                "82.5",
+                "85.4",
+                "88.5",
+                "91.5",
+                "94.8",
+                "97.4",
+                "100.0",
+                "103.5",
+                "107.2",
+                "110.9",
+                "114.8",
+                "118.8",
+                "123.0",
+                "127.3",
+                "131.8",
+                "136.5",
+                "141.3",
+                "146.2",
+                "151.4",
+                "156.7",
+                "159.8",
+                "162.2",
+                "165.5",
+                "167.9",
+                "171.3",
+                "173.8",
+                "177.3",
+                "179.9",
+                "183.5",
+                "186.2",
+                "189.9",
+                "192.8",
+                "196.6",
+                "199.5",
+                "203.5",
+                "206.5",
+                "210.7",
+                "218.1",
+                "225.7",
+                "229.1",
+                "233.6",
+                "241.8",
+                "250.3",
+                "254.1"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Raw index not in the table."
+            }
+          ]
+        },
+        "dcs": {
+          "description": "DCS code label, e.g. \"023\"; integer raw index when outside the 104-code table. fields: ftx1.channel_record.dcs",
+          "anyOf": [
+            {
+              "enum": [
+                "023",
+                "025",
+                "026",
+                "031",
+                "032",
+                "036",
+                "043",
+                "047",
+                "051",
+                "053",
+                "054",
+                "065",
+                "071",
+                "072",
+                "073",
+                "074",
+                "114",
+                "115",
+                "116",
+                "122",
+                "125",
+                "131",
+                "132",
+                "134",
+                "143",
+                "145",
+                "152",
+                "155",
+                "156",
+                "162",
+                "165",
+                "172",
+                "174",
+                "205",
+                "212",
+                "223",
+                "225",
+                "226",
+                "243",
+                "244",
+                "245",
+                "246",
+                "251",
+                "252",
+                "255",
+                "261",
+                "263",
+                "265",
+                "266",
+                "271",
+                "274",
+                "306",
+                "311",
+                "315",
+                "325",
+                "331",
+                "332",
+                "343",
+                "346",
+                "351",
+                "356",
+                "364",
+                "365",
+                "371",
+                "411",
+                "412",
+                "413",
+                "423",
+                "431",
+                "432",
+                "445",
+                "446",
+                "452",
+                "454",
+                "455",
+                "462",
+                "464",
+                "465",
+                "466",
+                "503",
+                "506",
+                "516",
+                "523",
+                "526",
+                "532",
+                "546",
+                "565",
+                "606",
+                "612",
+                "624",
+                "627",
+                "631",
+                "632",
+                "654",
+                "662",
+                "664",
+                "703",
+                "712",
+                "723",
+                "731",
+                "732",
+                "734",
+                "743",
+                "754"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Raw index not in the table."
+            }
+          ]
+        },
+        "dg_id_rx": {
+          "type": "integer",
+          "description": "DG-ID receive, 0 to 99 in the vendor GUI. fields: ftx1.channel_record.dg_id_rx",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "dg_id_tx": {
+          "type": "integer",
+          "description": "DG-ID transmit, 0 to 99 in the vendor GUI. fields: ftx1.channel_record.dg_id_tx",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "dnr": {
+          "type": "integer",
+          "description": "Level, 0 OFF and 1 to 10 in the vendor GUI. fields: ftx1.channel_record.dnr",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "nb": {
+          "type": "integer",
+          "description": "Level, 0 OFF and 1 to 10 in the vendor GUI. fields: ftx1.channel_record.nb",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "clar_raw": {
+          "type": "integer",
+          "description": "Raw clarifier word, units unknown. fields: ftx1.channel_record.clar",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "narrow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ssb",
+            "cw",
+            "rtty",
+            "data",
+            "digi"
+          ],
+          "description": "Narrow-filter flags per mode family.",
+          "properties": {
+            "ssb": {
+              "type": "boolean",
+              "description": "SSB narrow. fields: ftx1.channel_record.ssb_nar"
+            },
+            "cw": {
+              "type": "boolean",
+              "description": "CW narrow. fields: ftx1.channel_record.cw_nar"
+            },
+            "rtty": {
+              "type": "boolean",
+              "description": "RTTY narrow. fields: ftx1.channel_record.rtty_nar"
+            },
+            "data": {
+              "type": "boolean",
+              "description": "DATA narrow (PSK uses it). fields: ftx1.channel_record.pkt_nar"
+            },
+            "digi": {
+              "type": "boolean",
+              "description": "DIGI narrow (C4FM uses it). fields: ftx1.channel_record.digi_nar"
+            }
+          }
+        },
+        "modes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "SSB",
+            "CW",
+            "RTTY",
+            "DATA",
+            "AM",
+            "FM"
+          ],
+          "description": "Per-mode-family filter groups; all six exist on every record.",
+          "properties": {
+            "SSB": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "agc",
+                "bkin",
+                "dnf",
+                "cont_hz",
+                "notch_hz",
+                "width_hz",
+                "shift_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "SSB manual notch on. fields: ftx1.mode_group_ssb.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "SSB contour on. fields: ftx1.mode_group_ssb.cont"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_ssb.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "bkin": {
+                  "type": "boolean",
+                  "description": "SSB break-in on. fields: ftx1.mode_group_ssb.bkin"
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "SSB digital notch filter on. fields: ftx1.mode_group_ssb.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_ssb.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_ssb.notch_freq"
+                },
+                "width_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Hz. fields: ftx1.mode_group_ssb.width_freq"
+                },
+                "shift_hz": {
+                  "type": "integer",
+                  "minimum": -32768,
+                  "maximum": 32767,
+                  "description": "Hz, signed. fields: ftx1.mode_group_ssb.shift_freq"
+                }
+              },
+              "description": "SSB filter group. fields: ftx1.mode_group_ssb.*"
+            },
+            "CW": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "apf",
+                "agc",
+                "bkin",
+                "dnf",
+                "cont_hz",
+                "notch_hz",
+                "width_hz",
+                "shift_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "CW manual notch on. fields: ftx1.mode_group_cw.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "CW contour on. fields: ftx1.mode_group_cw.cont"
+                },
+                "apf": {
+                  "type": "boolean",
+                  "description": "CW audio peak filter on. fields: ftx1.mode_group_cw.apf"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_cw.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "bkin": {
+                  "type": "boolean",
+                  "description": "CW break-in on. fields: ftx1.mode_group_cw.bkin"
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "CW digital notch filter on. fields: ftx1.mode_group_cw.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_cw.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_cw.notch_freq"
+                },
+                "width_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Hz. fields: ftx1.mode_group_cw.width_freq"
+                },
+                "shift_hz": {
+                  "type": "integer",
+                  "minimum": -32768,
+                  "maximum": 32767,
+                  "description": "Hz, signed. fields: ftx1.mode_group_cw.shift_freq"
+                }
+              },
+              "description": "CW filter group. fields: ftx1.mode_group_cw.*"
+            },
+            "RTTY": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "agc",
+                "dnf",
+                "cont_hz",
+                "notch_hz",
+                "width_hz",
+                "shift_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "RTTY manual notch on. fields: ftx1.mode_group_rtty.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "RTTY contour on. fields: ftx1.mode_group_rtty.cont"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_rtty.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "RTTY digital notch filter on. fields: ftx1.mode_group_rtty.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_rtty.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_rtty.notch_freq"
+                },
+                "width_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Hz. fields: ftx1.mode_group_rtty.width_freq"
+                },
+                "shift_hz": {
+                  "type": "integer",
+                  "minimum": -32768,
+                  "maximum": 32767,
+                  "description": "Hz, signed. fields: ftx1.mode_group_rtty.shift_freq"
+                }
+              },
+              "description": "RTTY filter group. fields: ftx1.mode_group_rtty.*"
+            },
+            "DATA": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "agc",
+                "dnf",
+                "cont_hz",
+                "notch_hz",
+                "width_hz",
+                "shift_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "DATA manual notch on. fields: ftx1.mode_group_data.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "DATA contour on. fields: ftx1.mode_group_data.cont"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_data.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "DATA digital notch filter on. fields: ftx1.mode_group_data.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_data.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_data.notch_freq"
+                },
+                "width_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Hz. fields: ftx1.mode_group_data.width_freq"
+                },
+                "shift_hz": {
+                  "type": "integer",
+                  "minimum": -32768,
+                  "maximum": 32767,
+                  "description": "Hz, signed. fields: ftx1.mode_group_data.shift_freq"
+                }
+              },
+              "description": "DATA filter group. fields: ftx1.mode_group_data.*"
+            },
+            "AM": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "agc",
+                "bkin",
+                "dnf",
+                "cont_hz",
+                "notch_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "AM manual notch on. fields: ftx1.mode_group_am.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "AM contour on. fields: ftx1.mode_group_am.cont"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_am.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "bkin": {
+                  "type": "boolean",
+                  "description": "AM break-in on. fields: ftx1.mode_group_am.bkin"
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "AM digital notch filter on. fields: ftx1.mode_group_am.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_am.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_am.notch_freq"
+                }
+              },
+              "description": "AM filter group. fields: ftx1.mode_group_am.*"
+            },
+            "FM": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "agc",
+                "bkin"
+              ],
+              "properties": {
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_fm.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "bkin": {
+                  "type": "boolean",
+                  "description": "FM break-in on. fields: ftx1.mode_group_fm.bkin"
+                }
+              },
+              "description": "FM filter group. fields: ftx1.mode_group_fm.*"
+            }
+          }
+        },
+        "unknown_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "Hex of the record bytes with all decoded bits masked out (normally 89 bytes); present only when a residual bit is set. fields: the unknown fields of ftx1.channel_record"
+        },
+        "record_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "The 89 record bytes verbatim; present only when the decoded keys and unknown_hex would not rebuild them, e.g. name bytes that are not valid UTF-16. fields: all of ftx1.channel_record"
+        }
+      }
+    },
+    "block_record": {
+      "description": "One 89-byte channel record of an image block (PMG, QMB, VFO work channels, STATUS band memory), without slot flags.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "name",
+        "freq_hz",
+        "tx_freq_hz",
+        "mode",
+        "ipo",
+        "att",
+        "sdx",
+        "tuner",
+        "ant",
+        "tag",
+        "rpt",
+        "rpt_freq_raw",
+        "split",
+        "tone",
+        "ctcss_hz",
+        "dcs",
+        "dg_id_rx",
+        "dg_id_tx",
+        "dnr",
+        "nb",
+        "clar_raw",
+        "narrow",
+        "modes"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9,
+          "description": "Index of the record in its block; the block says how many records it has. Identity of the entry. fields: the record arrays of ftx1.pmg, ftx1.qmb, ftx1.vfo and ftx1.status"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 12,
+          "description": "Text, at most 12 characters, trailing spaces stripped. fields: ftx1.channel_record.name"
+        },
+        "freq_hz": {
+          "type": "integer",
+          "description": "Hz. fields: ftx1.channel_record.freq",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "tx_freq_hz": {
+          "type": "integer",
+          "description": "Hz. Raw TX word; meaningful only when split is true. fields: ftx1.channel_record.freq_tx",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "tx_hz": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Hz. Informational TX frequency derived from the repeater direction, split and band shifts; not stored in the image. fields: none (derived) Optional until the derivation rules are in normalisation.json."
+        },
+        "tx_derived_by": {
+          "type": "string",
+          "description": "How tx_hz was derived: split, simplex, band-shift, band-shift:factory, ambiguous or ars:<country>. Informational; not stored. fields: none (derived)"
+        },
+        "mode": {
+          "description": "Operating mode name (image code, not CAT code); integer when the raw code is not in the table. fields: ftx1.channel_record.mode",
+          "anyOf": [
+            {
+              "enum": [
+                "LSB",
+                "USB",
+                "CW-LSB",
+                "CW-USB",
+                "AM",
+                "AM-N",
+                "FM",
+                "FM-N",
+                "DATA-LSB",
+                "DATA-USB",
+                "DATA-FM",
+                "DATA-FM-N",
+                "RTTY-LSB",
+                "RTTY-USB",
+                "PSK",
+                "VD",
+                "C4FM",
+                "VW",
+                "DW",
+                "WFM",
+                "AMS"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Raw 5-bit mode code not in the table."
+            }
+          ]
+        },
+        "ipo": {
+          "description": "Front end setting. fields: ftx1.channel_record.ipo",
+          "anyOf": [
+            {
+              "enum": [
+                "IPO",
+                "AMP1",
+                "AMP2"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Raw IPO value not in the table."
+            }
+          ]
+        },
+        "att": {
+          "type": "boolean",
+          "description": "Attenuator on. fields: ftx1.channel_record.att"
+        },
+        "sdx": {
+          "type": "boolean",
+          "description": "Super-DX on. fields: ftx1.channel_record.sdx"
+        },
+        "tuner": {
+          "type": "boolean",
+          "description": "Built-in tuner on. fields: ftx1.channel_record.tuner"
+        },
+        "ant": {
+          "type": "boolean",
+          "description": "Antenna select flag. fields: ftx1.channel_record.ant"
+        },
+        "tag": {
+          "type": "boolean",
+          "description": "Name-display flag. fields: ftx1.channel_record.tag"
+        },
+        "rpt": {
+          "description": "Offset direction. fields: ftx1.channel_record.rpt",
+          "anyOf": [
+            {
+              "enum": [
+                "-",
+                "SIMP",
+                "+",
+                "ARS"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Raw direction value not in the table."
+            }
+          ]
+        },
+        "rpt_freq_raw": {
+          "type": "integer",
+          "description": "Raw repeater shift word, units unknown. fields: ftx1.channel_record.rpt_freq",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "split": {
+          "type": "boolean",
+          "description": "TX frequency word is in use. fields: ftx1.channel_record.split"
+        },
+        "tone": {
+          "description": "Squelch type. fields: ftx1.channel_record.tone",
+          "anyOf": [
+            {
+              "enum": [
+                "OFF",
+                "ENC",
+                "TSQ",
+                "DCS",
+                "PR FREQ",
+                "REV TONE"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Raw squelch type not in the table."
+            }
+          ]
+        },
+        "ctcss_hz": {
+          "description": "Hz as the tone label, e.g. \"100.0\"; integer raw index when outside the 50-tone table. fields: ftx1.channel_record.ctcss",
+          "anyOf": [
+            {
+              "enum": [
+                "67.0",
+                "69.3",
+                "71.9",
+                "74.4",
+                "77.0",
+                "79.7",
+                "82.5",
+                "85.4",
+                "88.5",
+                "91.5",
+                "94.8",
+                "97.4",
+                "100.0",
+                "103.5",
+                "107.2",
+                "110.9",
+                "114.8",
+                "118.8",
+                "123.0",
+                "127.3",
+                "131.8",
+                "136.5",
+                "141.3",
+                "146.2",
+                "151.4",
+                "156.7",
+                "159.8",
+                "162.2",
+                "165.5",
+                "167.9",
+                "171.3",
+                "173.8",
+                "177.3",
+                "179.9",
+                "183.5",
+                "186.2",
+                "189.9",
+                "192.8",
+                "196.6",
+                "199.5",
+                "203.5",
+                "206.5",
+                "210.7",
+                "218.1",
+                "225.7",
+                "229.1",
+                "233.6",
+                "241.8",
+                "250.3",
+                "254.1"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Raw index not in the table."
+            }
+          ]
+        },
+        "dcs": {
+          "description": "DCS code label, e.g. \"023\"; integer raw index when outside the 104-code table. fields: ftx1.channel_record.dcs",
+          "anyOf": [
+            {
+              "enum": [
+                "023",
+                "025",
+                "026",
+                "031",
+                "032",
+                "036",
+                "043",
+                "047",
+                "051",
+                "053",
+                "054",
+                "065",
+                "071",
+                "072",
+                "073",
+                "074",
+                "114",
+                "115",
+                "116",
+                "122",
+                "125",
+                "131",
+                "132",
+                "134",
+                "143",
+                "145",
+                "152",
+                "155",
+                "156",
+                "162",
+                "165",
+                "172",
+                "174",
+                "205",
+                "212",
+                "223",
+                "225",
+                "226",
+                "243",
+                "244",
+                "245",
+                "246",
+                "251",
+                "252",
+                "255",
+                "261",
+                "263",
+                "265",
+                "266",
+                "271",
+                "274",
+                "306",
+                "311",
+                "315",
+                "325",
+                "331",
+                "332",
+                "343",
+                "346",
+                "351",
+                "356",
+                "364",
+                "365",
+                "371",
+                "411",
+                "412",
+                "413",
+                "423",
+                "431",
+                "432",
+                "445",
+                "446",
+                "452",
+                "454",
+                "455",
+                "462",
+                "464",
+                "465",
+                "466",
+                "503",
+                "506",
+                "516",
+                "523",
+                "526",
+                "532",
+                "546",
+                "565",
+                "606",
+                "612",
+                "624",
+                "627",
+                "631",
+                "632",
+                "654",
+                "662",
+                "664",
+                "703",
+                "712",
+                "723",
+                "731",
+                "732",
+                "734",
+                "743",
+                "754"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Raw index not in the table."
+            }
+          ]
+        },
+        "dg_id_rx": {
+          "type": "integer",
+          "description": "DG-ID receive, 0 to 99 in the vendor GUI. fields: ftx1.channel_record.dg_id_rx",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "dg_id_tx": {
+          "type": "integer",
+          "description": "DG-ID transmit, 0 to 99 in the vendor GUI. fields: ftx1.channel_record.dg_id_tx",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "dnr": {
+          "type": "integer",
+          "description": "Level, 0 OFF and 1 to 10 in the vendor GUI. fields: ftx1.channel_record.dnr",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "nb": {
+          "type": "integer",
+          "description": "Level, 0 OFF and 1 to 10 in the vendor GUI. fields: ftx1.channel_record.nb",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "clar_raw": {
+          "type": "integer",
+          "description": "Raw clarifier word, units unknown. fields: ftx1.channel_record.clar",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "narrow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ssb",
+            "cw",
+            "rtty",
+            "data",
+            "digi"
+          ],
+          "description": "Narrow-filter flags per mode family.",
+          "properties": {
+            "ssb": {
+              "type": "boolean",
+              "description": "SSB narrow. fields: ftx1.channel_record.ssb_nar"
+            },
+            "cw": {
+              "type": "boolean",
+              "description": "CW narrow. fields: ftx1.channel_record.cw_nar"
+            },
+            "rtty": {
+              "type": "boolean",
+              "description": "RTTY narrow. fields: ftx1.channel_record.rtty_nar"
+            },
+            "data": {
+              "type": "boolean",
+              "description": "DATA narrow (PSK uses it). fields: ftx1.channel_record.pkt_nar"
+            },
+            "digi": {
+              "type": "boolean",
+              "description": "DIGI narrow (C4FM uses it). fields: ftx1.channel_record.digi_nar"
+            }
+          }
+        },
+        "modes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "SSB",
+            "CW",
+            "RTTY",
+            "DATA",
+            "AM",
+            "FM"
+          ],
+          "description": "Per-mode-family filter groups; all six exist on every record.",
+          "properties": {
+            "SSB": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "agc",
+                "bkin",
+                "dnf",
+                "cont_hz",
+                "notch_hz",
+                "width_hz",
+                "shift_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "SSB manual notch on. fields: ftx1.mode_group_ssb.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "SSB contour on. fields: ftx1.mode_group_ssb.cont"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_ssb.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "bkin": {
+                  "type": "boolean",
+                  "description": "SSB break-in on. fields: ftx1.mode_group_ssb.bkin"
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "SSB digital notch filter on. fields: ftx1.mode_group_ssb.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_ssb.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_ssb.notch_freq"
+                },
+                "width_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Hz. fields: ftx1.mode_group_ssb.width_freq"
+                },
+                "shift_hz": {
+                  "type": "integer",
+                  "minimum": -32768,
+                  "maximum": 32767,
+                  "description": "Hz, signed. fields: ftx1.mode_group_ssb.shift_freq"
+                }
+              },
+              "description": "SSB filter group. fields: ftx1.mode_group_ssb.*"
+            },
+            "CW": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "apf",
+                "agc",
+                "bkin",
+                "dnf",
+                "cont_hz",
+                "notch_hz",
+                "width_hz",
+                "shift_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "CW manual notch on. fields: ftx1.mode_group_cw.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "CW contour on. fields: ftx1.mode_group_cw.cont"
+                },
+                "apf": {
+                  "type": "boolean",
+                  "description": "CW audio peak filter on. fields: ftx1.mode_group_cw.apf"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_cw.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "bkin": {
+                  "type": "boolean",
+                  "description": "CW break-in on. fields: ftx1.mode_group_cw.bkin"
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "CW digital notch filter on. fields: ftx1.mode_group_cw.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_cw.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_cw.notch_freq"
+                },
+                "width_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Hz. fields: ftx1.mode_group_cw.width_freq"
+                },
+                "shift_hz": {
+                  "type": "integer",
+                  "minimum": -32768,
+                  "maximum": 32767,
+                  "description": "Hz, signed. fields: ftx1.mode_group_cw.shift_freq"
+                }
+              },
+              "description": "CW filter group. fields: ftx1.mode_group_cw.*"
+            },
+            "RTTY": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "agc",
+                "dnf",
+                "cont_hz",
+                "notch_hz",
+                "width_hz",
+                "shift_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "RTTY manual notch on. fields: ftx1.mode_group_rtty.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "RTTY contour on. fields: ftx1.mode_group_rtty.cont"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_rtty.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "RTTY digital notch filter on. fields: ftx1.mode_group_rtty.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_rtty.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_rtty.notch_freq"
+                },
+                "width_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Hz. fields: ftx1.mode_group_rtty.width_freq"
+                },
+                "shift_hz": {
+                  "type": "integer",
+                  "minimum": -32768,
+                  "maximum": 32767,
+                  "description": "Hz, signed. fields: ftx1.mode_group_rtty.shift_freq"
+                }
+              },
+              "description": "RTTY filter group. fields: ftx1.mode_group_rtty.*"
+            },
+            "DATA": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "agc",
+                "dnf",
+                "cont_hz",
+                "notch_hz",
+                "width_hz",
+                "shift_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "DATA manual notch on. fields: ftx1.mode_group_data.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "DATA contour on. fields: ftx1.mode_group_data.cont"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_data.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "DATA digital notch filter on. fields: ftx1.mode_group_data.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_data.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_data.notch_freq"
+                },
+                "width_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Hz. fields: ftx1.mode_group_data.width_freq"
+                },
+                "shift_hz": {
+                  "type": "integer",
+                  "minimum": -32768,
+                  "maximum": 32767,
+                  "description": "Hz, signed. fields: ftx1.mode_group_data.shift_freq"
+                }
+              },
+              "description": "DATA filter group. fields: ftx1.mode_group_data.*"
+            },
+            "AM": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "notch",
+                "cont",
+                "agc",
+                "bkin",
+                "dnf",
+                "cont_hz",
+                "notch_hz"
+              ],
+              "properties": {
+                "notch": {
+                  "type": "boolean",
+                  "description": "AM manual notch on. fields: ftx1.mode_group_am.notch"
+                },
+                "cont": {
+                  "type": "boolean",
+                  "description": "AM contour on. fields: ftx1.mode_group_am.cont"
+                },
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_am.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "bkin": {
+                  "type": "boolean",
+                  "description": "AM break-in on. fields: ftx1.mode_group_am.bkin"
+                },
+                "dnf": {
+                  "type": "boolean",
+                  "description": "AM digital notch filter on. fields: ftx1.mode_group_am.dnf"
+                },
+                "cont_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_am.cont_freq"
+                },
+                "notch_hz": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 10,
+                  "description": "Hz, a multiple of 10 (stored in units of 10 Hz). fields: ftx1.mode_group_am.notch_freq"
+                }
+              },
+              "description": "AM filter group. fields: ftx1.mode_group_am.*"
+            },
+            "FM": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "agc",
+                "bkin"
+              ],
+              "properties": {
+                "agc": {
+                  "description": "AGC mode; name from the enum, integer when the raw value is outside it. fields: ftx1.mode_group_fm.agc",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "OFF",
+                        "AUTO",
+                        "FAST",
+                        "MID",
+                        "SLOW"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Raw AGC value not in the table."
+                    }
+                  ]
+                },
+                "bkin": {
+                  "type": "boolean",
+                  "description": "FM break-in on. fields: ftx1.mode_group_fm.bkin"
+                }
+              },
+              "description": "FM filter group. fields: ftx1.mode_group_fm.*"
+            }
+          }
+        },
+        "unknown_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "Hex of the record bytes with all decoded bits masked out (normally 89 bytes); present only when a residual bit is set. fields: the unknown fields of ftx1.channel_record"
+        },
+        "record_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "The 89 record bytes verbatim; present only when the decoded keys and unknown_hex would not rebuild them, e.g. name bytes that are not valid UTF-16. fields: all of ftx1.channel_record"
+        }
+      }
+    },
+    "ascii_text": {
+      "description": "Text of a fixed-size byte field: printable ASCII (0x20-0x7E, byte 0xDF reads as the degree sign) with trailing zero bytes stripped; spaces are kept. Any other content is exported as {\"hex\": ...} with the raw bytes.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hex"
+          ],
+          "properties": {
+            "hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$"
+            }
+          }
+        }
+      ]
+    },
+    "byte_value": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
     }
   }
 }

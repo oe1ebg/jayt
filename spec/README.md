@@ -38,4 +38,5 @@ schema/     radio.schema.json  fields.schema.json  enums.schema.json  menu.schem
 ## Checks and generated output
 
 - `uv run tools/spec_check.py` — schema validation, uniqueness of keys and `ksy` ids, cross-reference resolution, evidence marks present, `.ksy` compilation (when `kaitai-struct-compiler` is installed) and decoding of the conformance fixtures with the generated parser (`--kaitai`).
+- The same check verifies `dictionary/undecoded.json` against the regions and fields (every unknown or zero byte range is listed exactly once, nothing overlaps) and that the `doc_key` of every field of a document-root record exists in `schema/radio.schema.json`.
 - `uv run tools/spec_docs.py -o site/` — the HTML documentation (SPEC R7): byte maps, packet diagrams, field tables, menu tree, sequence diagrams, relationship page.

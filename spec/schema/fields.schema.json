@@ -180,6 +180,15 @@
           "$ref": "common.schema.json#/$defs/key",
           "description": "Record that describes the content (structure/decoded)."
         },
+        "raw_in": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/key"
+          },
+          "description": "Container formats (fields.json formats[].key) whose radio documents leave this region undecoded, in unknown_hex, because the container program does not transfer it."
+        },
         "count": {
           "type": "integer",
           "minimum": 1,

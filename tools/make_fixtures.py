@@ -78,6 +78,8 @@ class Dictionary:
         self.formats = {f['key']: f for f in self.fields_doc['formats']}
         self.fields = {}
         for f in self.fields_doc['fields']:
+            if f.get('derived'):
+                continue  # a computed view of bytes another field encodes (e.g. a Kaitai value instance)
             self.fields.setdefault(f['record'], []).append(f)
         for fl in self.fields.values():
             fl.sort(key=lambda f: (f['offset'], int(f.get('mask', '0xFF'), 16) * -1))
@@ -107,10 +109,11 @@ class Dictionary:
         return out
 
     def undecoded_regions(self):
-        """Top-level image regions of kind unknown/zero in the layout, in image order."""
+        """Top-level image regions of the layout that the ADMS-19 document keeps undecoded, in image order: regions
+        of kind unknown/zero, and regions that are decoded elsewhere but listed raw_in for this container format."""
         regs = [r for r in self.regions.values()
                 if r['format'] == IMAGE_FORMAT and LAYOUT in r['layouts'] and 'parent' not in r
-                and r['kind'] in ('unknown', 'zero')]
+                and (r['kind'] in ('unknown', 'zero') or FORMAT in r.get('raw_in', []))]
         regs.sort(key=lambda r: r['offset'])
         return regs
 

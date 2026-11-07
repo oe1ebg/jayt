@@ -1,0 +1,395 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/fields.schema.json",
+  "title": "spec/dictionary/fields.json: formats, regions, records and fields",
+  "description": "Where every byte of every format lives and what it means. A format is a gap-free tiling of regions per layout; a region of kind 'structure' or 'decoded' is described by a record; a record is a gap-free tiling of fields down to the bit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "spec_version",
+    "formats",
+    "regions",
+    "records",
+    "fields"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "spec_version": {
+      "type": "string"
+    },
+    "formats": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/format"
+      }
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/region"
+      }
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/record"
+      }
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/field"
+      }
+    }
+  },
+  "$defs": {
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Total size in bytes; null-free fixed size for fixed formats."
+        },
+        "variable": {
+          "type": "boolean",
+          "description": "True when the size depends on content (then size is the minimum)."
+        },
+        "doc": {
+          "type": "string"
+        }
+      }
+    },
+    "format": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "key",
+        "name",
+        "radio",
+        "ksy",
+        "layouts"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "name": {
+          "type": "string"
+        },
+        "radio": {
+          "$ref": "common.schema.json#/$defs/radio"
+        },
+        "ksy": {
+          "$ref": "common.schema.json#/$defs/ksy_ref"
+        },
+        "embeds": {
+          "$ref": "common.schema.json#/$defs/key",
+          "description": "Key of a format embedded verbatim (e.g. the radio image)."
+        },
+        "layouts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/layout"
+          }
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
+      }
+    },
+    "region": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "key",
+        "format",
+        "layouts",
+        "offset",
+        "size",
+        "kind",
+        "name"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "format": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "layouts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "Layouts this placement applies to."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0 only for a variable-size region; then size_rule says how."
+        },
+        "size_rule": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "structure",
+            "decoded",
+            "unused",
+            "zero",
+            "unknown"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "Short display name."
+        },
+        "vendor_name": {
+          "type": "string",
+          "description": "Name the vendor program uses, if any."
+        },
+        "record": {
+          "$ref": "common.schema.json#/$defs/key",
+          "description": "Record that describes the content (structure/decoded)."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of consecutive records (arrays)."
+        },
+        "parent": {
+          "$ref": "common.schema.json#/$defs/key",
+          "description": "Enclosing region (sub-regions such as slot categories)."
+        },
+        "ksy": {
+          "$ref": "common.schema.json#/$defs/ksy_ref"
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
+      }
+    },
+    "record": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "key",
+        "name",
+        "size",
+        "ksy"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "byte_order": {
+          "enum": [
+            "be",
+            "le",
+            "mixed"
+          ]
+        },
+        "ksy": {
+          "$ref": "common.schema.json#/$defs/ksy_ref"
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true,
+        "variable": {
+          "type": "boolean",
+          "description": "Content-dependent layout (length-prefixed strings, switch bodies): offsets are those of the canonical stream and fields may be alternatives; exempt from the tiling check. The .ksy is the layout authority."
+        }
+      }
+    },
+    "field": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "key",
+        "record",
+        "offset",
+        "size",
+        "type",
+        "kind",
+        "radios",
+        "ksy"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "record": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Byte offset inside the record."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Bytes covered (1 for a bit field)."
+        },
+        "mask": {
+          "$ref": "common.schema.json#/$defs/hex_mask",
+          "description": "Bits of the byte at offset; absent = whole bytes."
+        },
+        "type": {
+          "enum": [
+            "u8",
+            "s8",
+            "u16be",
+            "s16be",
+            "u32be",
+            "u16le",
+            "s16le",
+            "u32le",
+            "s32le",
+            "bits",
+            "flag",
+            "utf16be",
+            "ascii",
+            "utf8",
+            "bitmap",
+            "bytes",
+            "record"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "decoded",
+            "unknown",
+            "unused",
+            "zero",
+            "structure"
+          ]
+        },
+        "derived": {
+          "type": "boolean",
+          "description": "A computed view of bytes another field already covers (a Kaitai value instance); exempt from tiling."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Array length (type 'record' or repeated values)."
+        },
+        "element": {
+          "$ref": "common.schema.json#/$defs/key",
+          "description": "Record key of the elements when type is 'record'."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit of the document value (Hz, ms, dB, ...)."
+        },
+        "scale": {
+          "type": "number",
+          "description": "document value = raw * scale (default 1)."
+        },
+        "enum": {
+          "$ref": "common.schema.json#/$defs/key",
+          "description": "Key of an enum in enums.json."
+        },
+        "range": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "step": {
+              "type": "number"
+            }
+          }
+        },
+        "chars": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Text fields: characters (not bytes)."
+        },
+        "padding": {
+          "type": "string",
+          "description": "Text fields: pad character as U+XXXX."
+        },
+        "bit_order": {
+          "enum": [
+            "lsb0"
+          ],
+          "description": "Bitmaps: lsb0 = item g is bit (g mod 8) of byte floor(g/8), least significant bit first."
+        },
+        "doc_key": {
+          "type": "string",
+          "description": "Key path in the radio document (radio.schema.json), relative to the entry; absent = not exported by name (residual unknown_hex)."
+        },
+        "vendor_names": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Name of the field in each vendor program: adms19, rtsystems."
+        },
+        "radios": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "common.schema.json#/$defs/radio"
+          }
+        },
+        "ksy": {
+          "$ref": "common.schema.json#/$defs/ksy_ref"
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
+      }
+    }
+  }
+}

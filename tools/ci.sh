@@ -22,14 +22,20 @@ uv run tools/check_action_pins.py
 step "ADR index"
 uv run tools/check_adr_index.py
 
+step "tool tests"
+if [ -d tools/tests ]; then uv run --group dev pytest tools/tests -q; else skip "no tool tests yet"; fi
+
 step "spec"
-if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run tools/spec_check.py; else skip "no dictionary files yet"; fi
+# --kaitai compiles spec/ksy (kaitai-struct-compiler on PATH) and decodes every fixture with the generated parser
+if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run --group dev tools/spec_check.py --kaitai; else skip "no dictionary files yet"; fi
 
 step "fixtures"
 if [ -f conformance/MANIFEST.json ]; then uv run tools/make_fixtures.py --check; else skip "no fixtures yet"; fi
 
 step "docs"
-if ls spec/dictionary/*.json >/dev/null 2>&1; then uv run tools/spec_docs.py -o site/ --check-links; else skip "no spec to render yet"; fi
+if ls spec/dictionary/*.json >/dev/null 2>&1; then
+  uv run tools/spec_docs.py -o site/ --check-links --mermaid "$(uv run -q tools/fetch_build_deps.py --path mermaid)"
+else skip "no spec to render yet"; fi
 
 step "rust"
 if [ -f Cargo.toml ]; then

@@ -1,0 +1,30 @@
+{
+  "generator": "tools/make_fixtures.py",
+  "spec_version": "0.1.0",
+  "files": {
+    "files/synthetic_ftx_dash1_basic.FTX-1": "64c6b3cb66909b6667aead6f5547175cd4f95586d5ccef19ff193914187c7c94",
+    "files/synthetic_ftx_dash1_basic.info.json": "40f34370d340dffbc57c420b2b003a7ceac19595d51e96ba57357503743acf2a",
+    "files/synthetic_ftx_dash1_basic.json": "b5310d4aa0b0dea6f43d4a6c46ee82fd4c759a59abf039526bcd7ae6ef980b4a",
+    "files/synthetic_ftx_dash1_basic.lossless.json": "281b315364cd5caa2c26f6384191e0942a43474010482a7d8238788336e99c55",
+    "files/synthetic_ftx_dash1_categories.FTX-1": "67a5e09e2b09fef0ea97d7536d2a98997756bd144195abfff805521427de64a5",
+    "files/synthetic_ftx_dash1_categories.info.json": "b0d36c604ecc3251f75541a35a142744ab11b3eed6ca61f320e551d807c24d6c",
+    "files/synthetic_ftx_dash1_categories.json": "997b02e5cb65e5aaa3ca58adac5bd5a347fadaa92e951b00ecd0d596d59c53b1",
+    "files/synthetic_ftx_dash1_categories.lossless.json": "eb89471a1027eb6e81973b4688fedd96d3a311ec9ef9289cf3d81038f5ade22f",
+    "files/synthetic_ftx_dash1_comments.FTX-1": "1f3bb0b35c79ea81c7d09f02bc3e6d49ced34bd35f422df7ec7ec2bd47980d09",
+    "files/synthetic_ftx_dash1_comments.info.json": "c7ae2bc969761d954739d45a861b46bf469f3ef8b87590a82575a984f7875078",
+    "files/synthetic_ftx_dash1_comments.json": "e2b50d28ba23903bc4dbafe3cf34888ec2b3c71d67eceec22074c369a908e781",
+    "files/synthetic_ftx_dash1_comments.lossless.json": "e4407dd510aabd3237e942834035bb756be09f3886a227d93dd9a05c84ae5e95",
+    "files/synthetic_ftx_dash1_empty.FTX-1": "695c36946724896b888d4ea556d89b88f35e44bff7f9cfa4a27e9ac7d213b7ab",
+    "files/synthetic_ftx_dash1_empty.info.json": "c7c8124bb1272a4499b534e2a1d1fd8a84e47ecf06821a69c720bbc527e37a77",
+    "files/synthetic_ftx_dash1_empty.json": "786ff8daa4de011a0e0ba3d83631754fde86fe12882b5377570339302cd510d4",
+    "files/synthetic_ftx_dash1_empty.lossless.json": "10d0e0e52102e8d6c0ec239fd72aff2e4aab7b82ba09d3a29caebec4c288eb91",
+    "files/synthetic_ftx_dash1_unknown_bits.FTX-1": "fe9a36fab6050d09367911889857c014a4aced92ccc7e242b39295f97e114f80",
+    "files/synthetic_ftx_dash1_unknown_bits.info.json": "7afd3a91183cccbc5a6f089c3131767b5d1534c37d5b606d2f4902c27c9d260a",
+    "files/synthetic_ftx_dash1_unknown_bits.json": "049eba5abcd9d9c1c6ce35b0c5655280ae215b5ab1287a1b0395fb7590c7c235",
+    "files/synthetic_ftx_dash1_unknown_bits.lossless.json": "8fedb1447bab124ffcd59f9a72d8fad4f59075252f0282f29118c577c97b0cdc",
+    "files/synthetic_ftx_dash1_values.FTX-1": "dfe4d7a0e4d251af70c54ddd212eb7a03af273ace5d7006a98662a569214e16f",
+    "files/synthetic_ftx_dash1_values.info.json": "90734f215936711236c81cba048427e46689885a4d6d7d57b8a5a613283dd3f7",
+    "files/synthetic_ftx_dash1_values.json": "eeb7fdb8fb9b1ead2b0e9604efa31dafcb8f7421a1dae7e614d13d2e8bc47939",
+    "files/synthetic_ftx_dash1_values.lossless.json": "efaf2623b8e57125da606c301472bd8ae5b0305c0b1d703a6a459cac3847cc2e"
+  }
+}

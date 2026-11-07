@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/enums.schema.json",
+  "title": "spec/dictionary/enums.json",
+  "description": "Enumerations: raw value -> document name, with the display text of each vendor program where it differs. Values not listed are kept as raw integers in the document.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec_version", "enums"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "spec_version": {"type": "string"},
+    "enums": {"type": "array", "items": {"$ref": "#/$defs/enum"}}
+  },
+  "$defs": {
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "name"],
+      "properties": {
+        "value": {"type": "integer", "description": "Raw stored value."},
+        "name": {"type": "string", "description": "Value in the radio document."},
+        "display": {
+          "type": "object", "additionalProperties": {"type": "string"},
+          "description": "Display text per vendor program (adms19, rtsystems, radio) where it differs from name."
+        },
+        "number": {"type": "number", "description": "Numeric meaning, e.g. 67.0 for a CTCSS tone in Hz."},
+        "evidence": {"$ref": "common.schema.json#/$defs/evidence"},
+        "doc": {"type": "string"}
+      }
+    },
+    "enum": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["key", "name", "radios", "values"],
+      "properties": {
+        "key": {"$ref": "common.schema.json#/$defs/key"},
+        "name": {"type": "string"},
+        "radios": {"type": "array", "minItems": 1, "items": {"$ref": "common.schema.json#/$defs/radio"}},
+        "unit": {"type": "string", "description": "Unit of 'number', if any."},
+        "values": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/value"}},
+        "evidence": true, "source": true, "doc": true
+      }
+    }
+  }
+}

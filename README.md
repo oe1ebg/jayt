@@ -31,8 +31,15 @@ docs/            ARCHITECTURE.md, SAFETY.md, RELEASING.md, adr/
 
 ## Quick start (tooling only, for now)
 
+Needs [uv](https://docs.astral.sh/uv/), [just](https://just.systems/), a Java runtime and
+[kaitai-struct-compiler](https://kaitai.io/) 0.11 (`brew install kaitai-struct-compiler`); the Mermaid
+JS for the docs is fetched on demand, pinned in `tools/build_deps.json`.
+
 ```sh
-uv sync
-tools/ci.sh                 # unit tier: spec checks, tests, docs build, pin check
-tools/ci.sh --integration   # integration tier (slower)
+uv sync --group dev
+just hooks                  # install the pre-commit hooks (uvx pre-commit)
+just                        # list the tasks
+just ci                     # unit tier: spec checks (incl. Kaitai decode), tests, docs build, pin check
+just ci --integration       # integration tier (slower)
+just docs                   # HTML documentation into site/
 ```

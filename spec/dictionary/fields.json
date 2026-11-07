@@ -1,0 +1,5272 @@
+{
+  "$schema": "../schema/fields.schema.json",
+  "spec_version": "0.1.0",
+  "formats": [
+    {
+      "key": "ftx1_image",
+      "name": "FTX-1 radio image",
+      "radio": "FTX-1",
+      "ksy": "ftx1_image::ftx1_image",
+      "layouts": [
+        {
+          "name": "old",
+          "size": 117248,
+          "doc": "Firmware below 1.10."
+        },
+        {
+          "name": "new",
+          "size": 129011,
+          "doc": "Firmware 1.10 and later."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Radio memory image shared by the ADMS-19 container and the RT Systems document."
+    },
+    {
+      "key": "ftx_dash1",
+      "name": "ADMS-19 .FTX-1 container",
+      "radio": "FTX-1",
+      "ksy": "ftx_dash1::ftx_dash1",
+      "embeds": "ftx1_image",
+      "layouts": [
+        {
+          "name": "adms19",
+          "size": 136969,
+          "variable": true,
+          "doc": "Minimum size, reached when every comment is empty; each non-empty comment grows the trailer."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": ".NET BinaryFormatter stream with the FTX-1 radio image at offset 541 and a comments dictionary after it."
+    }
+  ],
+  "regions": [
+    {
+      "key": "ftx1_image.mgmt",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 0,
+      "size": 10,
+      "kind": "unknown",
+      "name": "Management area",
+      "vendor_name": "MANAGEMENT",
+      "ksy": "ftx1_image::ftx1_image.mgmt",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Per-radio management bytes; preserved, not decoded."
+    },
+    {
+      "key": "ftx1_image.adj",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 10,
+      "size": 255,
+      "kind": "unknown",
+      "name": "Adjustment values",
+      "vendor_name": "ADJUST",
+      "ksy": "ftx1_image::ftx1_image.adj",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Factory adjustment values; preserved, never written."
+    },
+    {
+      "key": "ftx1_image.model_select",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 265,
+      "size": 8,
+      "kind": "unknown",
+      "name": "Model select",
+      "vendor_name": "MODEL SELECT",
+      "ksy": "ftx1_image::ftx1_image.model_select",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Model and specification select bytes, including the C4FM radio ID."
+    },
+    {
+      "key": "ftx1_image.band_stack",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 273,
+      "size": 8040,
+      "kind": "unknown",
+      "name": "Band stack",
+      "vendor_name": "BAND STACK",
+      "ksy": "ftx1_image::ftx1_image.band_stack",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Two band stacks of 45 channel records each."
+    },
+    {
+      "key": "ftx1_image.mem_ch_info",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 8313,
+      "size": 2119,
+      "kind": "decoded",
+      "name": "Memory channel info",
+      "vendor_name": "MEM-CH INFO",
+      "ksy": "ftx1_image::ftx1_image.mem_ch_info",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Channel numbers plus the used, skip, group and derived slot bitmaps.",
+      "record": "ftx1.mem_ch_info"
+    },
+    {
+      "key": "ftx1_image.home",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 10432,
+      "size": 445,
+      "kind": "decoded",
+      "name": "HOME channels",
+      "vendor_name": "HOME",
+      "ksy": "ftx1_image::ftx1_image.home",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Five HOME records, one per band group.",
+      "record": "ftx1.channel_record",
+      "count": 5
+    },
+    {
+      "key": "ftx1_image.pmg",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 10877,
+      "size": 448,
+      "kind": "unknown",
+      "name": "Programmable memory groups",
+      "vendor_name": "PMG",
+      "ksy": "ftx1_image::ftx1_image.pmg",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Programmable memory group counts and five channel records."
+    },
+    {
+      "key": "ftx1_image.qmb",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 11325,
+      "size": 892,
+      "kind": "unknown",
+      "name": "Quick memory bank",
+      "vendor_name": "QMB",
+      "ksy": "ftx1_image::ftx1_image.qmb",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Quick memory bank flag and ten channel records."
+    },
+    {
+      "key": "ftx1_image.text",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 12217,
+      "size": 1015,
+      "kind": "unknown",
+      "name": "Text messages",
+      "vendor_name": "TEXT MESSAGE",
+      "ksy": "ftx1_image::ftx1_image.text",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "CW keyer text messages and reserved bytes."
+    },
+    {
+      "key": "ftx1_image.tuner",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 13232,
+      "size": 402,
+      "kind": "unknown",
+      "name": "Built-in tuner",
+      "vendor_name": "TUNER",
+      "ksy": "ftx1_image::ftx1_image.tuner",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Built-in tuner data."
+    },
+    {
+      "key": "ftx1_image.menu_radio",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 13634,
+      "size": 279,
+      "kind": "unknown",
+      "name": "Menu: radio",
+      "vendor_name": "MENU-RADIO",
+      "ksy": "ftx1_image::ftx1_image.menu_radio",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu group RADIO values."
+    },
+    {
+      "key": "ftx1_image.menu_cw",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 13913,
+      "size": 34,
+      "kind": "unknown",
+      "name": "Menu: CW",
+      "vendor_name": "MENU-CW",
+      "ksy": "ftx1_image::ftx1_image.menu_cw",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu group CW values."
+    },
+    {
+      "key": "ftx1_image.menu_operation",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 13947,
+      "size": 108,
+      "kind": "unknown",
+      "name": "Menu: operation",
+      "vendor_name": "MENU-OPERATION",
+      "ksy": "ftx1_image::ftx1_image.menu_operation",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu group OPERATION values."
+    },
+    {
+      "key": "ftx1_image.menu_display",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 14055,
+      "size": 43,
+      "kind": "unknown",
+      "name": "Menu: display",
+      "vendor_name": "MENU-DISPLAY",
+      "ksy": "ftx1_image::ftx1_image.menu_display",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu group DISPLAY values."
+    },
+    {
+      "key": "ftx1_image.menu_extention",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 14098,
+      "size": 49,
+      "kind": "unknown",
+      "name": "Menu: extension",
+      "vendor_name": "MENU-EXTENTION",
+      "ksy": "ftx1_image::ftx1_image.menu_extention",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu group EXTENTION values."
+    },
+    {
+      "key": "ftx1_image.menu_aprs",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 14147,
+      "size": 414,
+      "kind": "unknown",
+      "name": "Menu: APRS",
+      "vendor_name": "MENU-APRS",
+      "ksy": "ftx1_image::ftx1_image.menu_aprs",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu group APRS values."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_bcn",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 14561,
+      "size": 342,
+      "kind": "unknown",
+      "name": "Menu: APRS beacon",
+      "vendor_name": "MENU-APRS BCN",
+      "ksy": "ftx1_image::ftx1_image.menu_aprs_bcn",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu group APRS beacon values."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_fil",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 14903,
+      "size": 199,
+      "kind": "unknown",
+      "name": "Menu: APRS filter",
+      "vendor_name": "MENU-APRS FIL",
+      "ksy": "ftx1_image::ftx1_image.menu_aprs_fil",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Menu group APRS filter values."
+    },
+    {
+      "key": "ftx1_image.preset",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 15102,
+      "size": 146,
+      "kind": "unknown",
+      "name": "Presets",
+      "vendor_name": "PRESET",
+      "ksy": "ftx1_image::ftx1_image.preset",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Five presets of 29 bytes each plus trailing bytes."
+    },
+    {
+      "key": "ftx1_image.function",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 15248,
+      "size": 129,
+      "kind": "unknown",
+      "name": "Function settings",
+      "vendor_name": "FUNCTION",
+      "ksy": "ftx1_image::ftx1_image.function",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Function, scope, mic, VOX and CW settings."
+    },
+    {
+      "key": "ftx1_image.band_select",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 15377,
+      "size": 13,
+      "kind": "unknown",
+      "name": "Band select",
+      "vendor_name": "BAND_SELECT",
+      "ksy": "ftx1_image::ftx1_image.band_select",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Band select bytes."
+    },
+    {
+      "key": "ftx1_image.add",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 15390,
+      "size": 128,
+      "kind": "unknown",
+      "name": "Additional settings",
+      "vendor_name": "ADD",
+      "ksy": "ftx1_image::ftx1_image.add",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Additional settings, including the APRS emergency beacon flag."
+    },
+    {
+      "key": "ftx1_image.top",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 15518,
+      "size": 10,
+      "kind": "unknown",
+      "name": "Top screen settings",
+      "vendor_name": "TOP",
+      "ksy": "ftx1_image::ftx1_image.top",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Top screen settings."
+    },
+    {
+      "key": "ftx1_image.key",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 15528,
+      "size": 3,
+      "kind": "unknown",
+      "name": "Key settings",
+      "vendor_name": "KEY",
+      "ksy": "ftx1_image::ftx1_image.key",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Key assignment bytes."
+    },
+    {
+      "key": "ftx1_image.scope",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 15531,
+      "size": 144,
+      "kind": "unknown",
+      "name": "Scope settings",
+      "vendor_name": "SCOPE",
+      "ksy": "ftx1_image::ftx1_image.scope",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Scope settings and tables."
+    },
+    {
+      "key": "ftx1_image.vfo",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 15675,
+      "size": 181,
+      "kind": "unknown",
+      "name": "VFO work channels",
+      "vendor_name": "VFO",
+      "ksy": "ftx1_image::ftx1_image.vfo",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Two VFO work channel records plus three bytes."
+    },
+    {
+      "key": "ftx1_image.status_old",
+      "format": "ftx1_image",
+      "layouts": [
+        "old"
+      ],
+      "offset": 15856,
+      "size": 1267,
+      "kind": "unknown",
+      "name": "Status",
+      "vendor_name": "STATUS",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Radio status block; the new layout inserts 11,763 extra bytes whose meaning is unknown."
+    },
+    {
+      "key": "ftx1_image.status_new",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 15856,
+      "size": 13030,
+      "kind": "unknown",
+      "name": "Status",
+      "vendor_name": "STATUS",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Radio status block; the new layout inserts 11,763 extra bytes whose meaning is unknown.",
+      "ksy": "ftx1_image::ftx1_image.status"
+    },
+    {
+      "key": "ftx1_image.mem_ch_old",
+      "format": "ftx1_image",
+      "layouts": [
+        "old"
+      ],
+      "offset": 17123,
+      "size": 100125,
+      "kind": "decoded",
+      "name": "Memory channels",
+      "vendor_name": "MEM-CH",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "1,125 channel records in five slot categories."
+    },
+    {
+      "key": "ftx1_image.mem_ch_old.normal",
+      "format": "ftx1_image",
+      "layouts": [
+        "old"
+      ],
+      "offset": 17123,
+      "size": 88911,
+      "kind": "decoded",
+      "name": "Normal",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_old",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Normal memory channels 1 to 999.",
+      "count": 999
+    },
+    {
+      "key": "ftx1_image.mem_ch_old.pms",
+      "format": "ftx1_image",
+      "layouts": [
+        "old"
+      ],
+      "offset": 106034,
+      "size": 8900,
+      "kind": "decoded",
+      "name": "PMS",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_old",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Programmable memory scan limit pairs L1/U1 to L50/U50.",
+      "count": 100
+    },
+    {
+      "key": "ftx1_image.mem_ch_old.five_mhz",
+      "format": "ftx1_image",
+      "layouts": [
+        "old"
+      ],
+      "offset": 114934,
+      "size": 1335,
+      "kind": "decoded",
+      "name": "5 MHz",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_old",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 15 US 5 MHz channels.",
+      "count": 15
+    },
+    {
+      "key": "ftx1_image.mem_ch_old.emg",
+      "format": "ftx1_image",
+      "layouts": [
+        "old"
+      ],
+      "offset": 116269,
+      "size": 89,
+      "kind": "decoded",
+      "name": "EMG",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_old",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The single emergency channel."
+    },
+    {
+      "key": "ftx1_image.mem_ch_old.wx",
+      "format": "ftx1_image",
+      "layouts": [
+        "old"
+      ],
+      "offset": 116358,
+      "size": 890,
+      "kind": "decoded",
+      "name": "WX",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_old",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The ten weather channels.",
+      "count": 10
+    },
+    {
+      "key": "ftx1_image.mem_ch_new",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 28886,
+      "size": 100125,
+      "kind": "decoded",
+      "name": "Memory channels",
+      "vendor_name": "MEM-CH",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "1,125 channel records in five slot categories.",
+      "ksy": "ftx1_image::ftx1_image.mem_ch"
+    },
+    {
+      "key": "ftx1_image.mem_ch_new.normal",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 28886,
+      "size": 88911,
+      "kind": "decoded",
+      "name": "Normal",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_new",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Normal memory channels 1 to 999.",
+      "count": 999,
+      "ksy": "ftx1_image::mem_ch.normal"
+    },
+    {
+      "key": "ftx1_image.mem_ch_new.pms",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 117797,
+      "size": 8900,
+      "kind": "decoded",
+      "name": "PMS",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_new",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Programmable memory scan limit pairs L1/U1 to L50/U50.",
+      "count": 100,
+      "ksy": "ftx1_image::mem_ch.pms"
+    },
+    {
+      "key": "ftx1_image.mem_ch_new.five_mhz",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 126697,
+      "size": 1335,
+      "kind": "decoded",
+      "name": "5 MHz",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_new",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 15 US 5 MHz channels.",
+      "count": 15,
+      "ksy": "ftx1_image::mem_ch.five_mhz"
+    },
+    {
+      "key": "ftx1_image.mem_ch_new.emg",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 128032,
+      "size": 89,
+      "kind": "decoded",
+      "name": "EMG",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_new",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The single emergency channel.",
+      "ksy": "ftx1_image::mem_ch.emg"
+    },
+    {
+      "key": "ftx1_image.mem_ch_new.wx",
+      "format": "ftx1_image",
+      "layouts": [
+        "new"
+      ],
+      "offset": 128121,
+      "size": 890,
+      "kind": "decoded",
+      "name": "WX",
+      "record": "ftx1.channel_record",
+      "parent": "ftx1_image.mem_ch_new",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The ten weather channels.",
+      "count": 10,
+      "ksy": "ftx1_image::mem_ch.wx"
+    },
+    {
+      "key": "ftx_dash1.prefix",
+      "format": "ftx_dash1",
+      "layouts": [
+        "adms19"
+      ],
+      "offset": 0,
+      "size": 541,
+      "kind": "structure",
+      "name": "NRBF prefix",
+      "ksy": "ftx_dash1::ftx_dash1.prefix",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Stream header, library, FObject class description, member values and byte-array header (541 bytes in every known file).",
+      "record": "ftx_dash1.prefix",
+      "vendor_name": "ADMS19.FObject (stream head)"
+    },
+    {
+      "key": "ftx_dash1.image",
+      "format": "ftx_dash1",
+      "layouts": [
+        "adms19"
+      ],
+      "offset": 541,
+      "size": 129011,
+      "kind": "decoded",
+      "name": "Radio image",
+      "ksy": "ftx_dash1::ftx_dash1.image",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The radio image, embedded verbatim and unencrypted; its length is the byte-array length (129,011).",
+      "vendor_name": "FObject.buffer"
+    },
+    {
+      "key": "ftx_dash1.trailer",
+      "format": "ftx_dash1",
+      "layouts": [
+        "adms19"
+      ],
+      "offset": 129552,
+      "size": 0,
+      "kind": "structure",
+      "name": "Comments trailer",
+      "ksy": "ftx_dash1::ftx_dash1.trailer",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Comments dictionary graph and MessageEnd; variable size.",
+      "record": "ftx_dash1.trailer",
+      "size_rule": "Runs from the end of the image to the end of the file; 7,417 bytes when every comment is empty. Each non-empty comment replaces a 5-byte member reference with a string record of 6 + text-length bytes (7+ for texts of 128 bytes or more); runs of null items are encoded as null-run records.",
+      "vendor_name": "FObject.comments"
+    }
+  ],
+  "records": [
+    {
+      "key": "ftx1.mode_group_ssb",
+      "name": "Per-mode filter group, SSB",
+      "size": 9,
+      "ksy": "ftx1_image::mode_group_ssb",
+      "byte_order": "be",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Nine-byte filter group of the SSB mode family."
+    },
+    {
+      "key": "ftx1.mode_group_cw",
+      "name": "Per-mode filter group, CW",
+      "size": 9,
+      "ksy": "ftx1_image::mode_group_cw",
+      "byte_order": "be",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Nine-byte filter group of the CW mode family."
+    },
+    {
+      "key": "ftx1.mode_group_rtty",
+      "name": "Per-mode filter group, RTTY",
+      "size": 9,
+      "ksy": "ftx1_image::mode_group_rtty",
+      "byte_order": "be",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Nine-byte filter group of the RTTY mode family."
+    },
+    {
+      "key": "ftx1.mode_group_data",
+      "name": "Per-mode filter group, DATA",
+      "size": 9,
+      "ksy": "ftx1_image::mode_group_data",
+      "byte_order": "be",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Nine-byte filter group of the DATA mode family."
+    },
+    {
+      "key": "ftx1.mode_group_am",
+      "name": "Per-mode filter group, AM",
+      "size": 5,
+      "ksy": "ftx1_image::mode_group_am",
+      "byte_order": "be",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Five-byte filter group of the AM mode family, without width and shift."
+    },
+    {
+      "key": "ftx1.mode_group_fm",
+      "name": "Per-mode filter group, FM",
+      "size": 1,
+      "ksy": "ftx1_image::mode_group_fm",
+      "byte_order": "be",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "One-byte filter group of the FM mode family."
+    },
+    {
+      "key": "ftx1.channel_record",
+      "name": "Channel record",
+      "size": 89,
+      "ksy": "ftx1_image::channel_record",
+      "byte_order": "be",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 89-byte memory record shared by memory channels, HOME and other image blocks."
+    },
+    {
+      "key": "ftx1.mem_ch_info",
+      "name": "MEM-CH INFO block",
+      "size": 2119,
+      "ksy": "ftx1_image::mem_ch_info",
+      "byte_order": "be",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two channel-number words followed by fifteen 141-byte slot bitmaps."
+    },
+    {
+      "key": "ftx_dash1.varint7",
+      "name": "NRBF varint length",
+      "size": 1,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::varint7",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "NRBF length prefix, 7 bits per byte, least significant group first, high bit set on all but the last byte."
+    },
+    {
+      "key": "ftx_dash1.nrbf_string",
+      "name": "NRBF length-prefixed string",
+      "size": 1,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::nrbf_string",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Length-prefixed UTF-8 string.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.prefix",
+      "name": "Container prefix",
+      "size": 541,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::prefix_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 541 bytes before the radio image. Fixed template except for the model code, the memory usage and the byte-array length."
+    },
+    {
+      "key": "ftx_dash1.stream_header",
+      "name": "Serialized stream header",
+      "size": 17,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::stream_header_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Serialized stream header record (17 bytes)."
+    },
+    {
+      "key": "ftx_dash1.library_record",
+      "name": "Library record",
+      "size": 67,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::library_record_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Binary library record."
+    },
+    {
+      "key": "ftx_dash1.additional_info",
+      "name": "Member type details",
+      "size": 1,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::additional_info_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Extra type information that follows the member type list; its content depends on the binary type of the member.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.class_header",
+      "name": "Class description head",
+      "size": 9,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::class_header_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Common head of the class-with-members-and-types records, from the object id to the additional type information.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.fobject_class",
+      "name": "FObject class record",
+      "size": 421,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::fobject_class_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Class-with-members-and-types record of ADMS19.FObject."
+    },
+    {
+      "key": "ftx_dash1.member_reference",
+      "name": "Member reference (with type byte)",
+      "size": 5,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::member_reference_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Member reference record with its leading record type byte (5 bytes)."
+    },
+    {
+      "key": "ftx_dash1.string_record",
+      "name": "Object string (with type byte)",
+      "size": 12,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::string_record_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Binary object string record with its leading record type byte."
+    },
+    {
+      "key": "ftx_dash1.fobject_values",
+      "name": "FObject member values",
+      "size": 26,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::fobject_values_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Member values of the FObject, in member order. Primitive members have no record header."
+    },
+    {
+      "key": "ftx_dash1.array_header",
+      "name": "Byte array header",
+      "size": 10,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::array_header_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Array-of-primitives record header (10 bytes); the elements follow directly."
+    },
+    {
+      "key": "ftx_dash1.trailer",
+      "name": "Container trailer",
+      "size": 1,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::trailer_t",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Flat sequence of records from the end of the image to MessageEnd.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.nrbf_record",
+      "name": "Generic NRBF record",
+      "size": 1,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::record",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Generic NRBF record; the record type byte selects the body.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.class_with_id_body",
+      "name": "Class with id body",
+      "size": 8,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::class_with_id_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Class instance that reuses the member description of an earlier class; its member values follow as separate records."
+    },
+    {
+      "key": "ftx_dash1.class_members_body",
+      "name": "Class with members body",
+      "size": 9,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::class_members_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Class with members and types (system class when without a library id), followed by the member values.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.member_value",
+      "name": "Class member value",
+      "size": 1,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::member_value",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Value of one class member.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.string_body",
+      "name": "Object string body",
+      "size": 5,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::string_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Body of a binary object string record.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.binary_array_body",
+      "name": "General array body",
+      "size": 15,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::binary_array_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Body of a general array record (the key/value pair array); its elements follow as separate records.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.member_reference_body",
+      "name": "Member reference body",
+      "size": 4,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::member_reference_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Body of a member reference record."
+    },
+    {
+      "key": "ftx_dash1.library_body",
+      "name": "Library body",
+      "size": 5,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::library_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Body of a binary library record.",
+      "variable": true
+    },
+    {
+      "key": "ftx_dash1.null_multiple_256_body",
+      "name": "Null run (8-bit count) body",
+      "size": 1,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::null_multiple_256_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Run of 1 to 255 null array items."
+    },
+    {
+      "key": "ftx_dash1.null_multiple_body",
+      "name": "Null run (32-bit count) body",
+      "size": 4,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::null_multiple_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Run of null array items with a 32-bit count."
+    },
+    {
+      "key": "ftx_dash1.array_header_body",
+      "name": "Primitive array header body",
+      "size": 9,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::array_header_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Body of a primitive array record (not used inside the trailer in known files)."
+    },
+    {
+      "key": "ftx_dash1.array_single_string_body",
+      "name": "String array header body",
+      "size": 8,
+      "byte_order": "le",
+      "ksy": "ftx_dash1::array_single_string_body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Body of a string array record; the items follow as separate records (strings, references, null runs)."
+    }
+  ],
+  "fields": [
+    {
+      "key": "ftx1.mode_group_ssb.notch",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.SSB.notch",
+      "vendor_names": {
+        "adms19": "notch",
+        "rtsystems": "ManualNotch"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.notch",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "SSB manual notch on."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.cont",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.SSB.cont",
+      "vendor_names": {
+        "adms19": "cont",
+        "rtsystems": "Contour"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.cont",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "SSB contour on."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.unnamed_0_0x20",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "APF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.unnamed_0_0x20",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit; the vendor program has no SSB member for it and it is never set."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.agc",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x1C",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.agc",
+      "doc_key": "modes.SSB.agc",
+      "vendor_names": {
+        "adms19": "agc",
+        "rtsystems": "AGC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.agc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AGC mode of this group (0 OFF, 1 AUTO, 2 FAST, 3 MID, 4 SLOW)."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.bkin",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.SSB.bkin",
+      "vendor_names": {
+        "adms19": "bkin",
+        "rtsystems": "BreakIn"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.bkin",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "SSB break-in on."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.dnf",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.SSB.dnf",
+      "vendor_names": {
+        "adms19": "dnf",
+        "rtsystems": "DNF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.dnf",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "SSB digital notch filter on."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.cont_freq",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 1,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.SSB.cont_hz",
+      "vendor_names": {
+        "adms19": "ContFreq",
+        "rtsystems": "ContourPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.cont_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Contour position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.notch_freq",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 3,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.SSB.notch_hz",
+      "vendor_names": {
+        "adms19": "NotchFreq",
+        "rtsystems": "NotchPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.notch_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Notch position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.width_freq",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 5,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "range": {
+        "min": 300,
+        "max": 4000
+      },
+      "doc_key": "modes.SSB.width_hz",
+      "vendor_names": {
+        "adms19": "WidthFreq",
+        "rtsystems": "WidthPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.width_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Filter width in Hz."
+    },
+    {
+      "key": "ftx1.mode_group_ssb.shift_freq",
+      "record": "ftx1.mode_group_ssb",
+      "offset": 7,
+      "size": 2,
+      "type": "s16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "range": {
+        "min": -1200,
+        "max": 1200,
+        "step": 20
+      },
+      "doc_key": "modes.SSB.shift_hz",
+      "vendor_names": {
+        "adms19": "ShiftFreq",
+        "rtsystems": "ShiftPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_ssb.shift_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "IF shift in Hz, signed."
+    },
+    {
+      "key": "ftx1.mode_group_cw.notch",
+      "record": "ftx1.mode_group_cw",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.CW.notch",
+      "vendor_names": {
+        "adms19": "notch",
+        "rtsystems": "ManualNotch"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.notch",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW manual notch on."
+    },
+    {
+      "key": "ftx1.mode_group_cw.cont",
+      "record": "ftx1.mode_group_cw",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.CW.cont",
+      "vendor_names": {
+        "adms19": "cont",
+        "rtsystems": "Contour"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.cont",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW contour on."
+    },
+    {
+      "key": "ftx1.mode_group_cw.apf",
+      "record": "ftx1.mode_group_cw",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.CW.apf",
+      "vendor_names": {
+        "adms19": "apf",
+        "rtsystems": "APF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.apf",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW audio peak filter on."
+    },
+    {
+      "key": "ftx1.mode_group_cw.agc",
+      "record": "ftx1.mode_group_cw",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x1C",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.agc",
+      "doc_key": "modes.CW.agc",
+      "vendor_names": {
+        "adms19": "agc",
+        "rtsystems": "AGC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.agc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AGC mode of this group (0 OFF, 1 AUTO, 2 FAST, 3 MID, 4 SLOW)."
+    },
+    {
+      "key": "ftx1.mode_group_cw.bkin",
+      "record": "ftx1.mode_group_cw",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.CW.bkin",
+      "vendor_names": {
+        "adms19": "bkin",
+        "rtsystems": "BreakIn"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.bkin",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW break-in on."
+    },
+    {
+      "key": "ftx1.mode_group_cw.dnf",
+      "record": "ftx1.mode_group_cw",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.CW.dnf",
+      "vendor_names": {
+        "adms19": "dnf",
+        "rtsystems": "DNF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.dnf",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW digital notch filter on."
+    },
+    {
+      "key": "ftx1.mode_group_cw.cont_freq",
+      "record": "ftx1.mode_group_cw",
+      "offset": 1,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.CW.cont_hz",
+      "vendor_names": {
+        "adms19": "ContFreq",
+        "rtsystems": "ContourPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.cont_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Contour position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_cw.notch_freq",
+      "record": "ftx1.mode_group_cw",
+      "offset": 3,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.CW.notch_hz",
+      "vendor_names": {
+        "adms19": "NotchFreq",
+        "rtsystems": "NotchPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.notch_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Notch position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_cw.width_freq",
+      "record": "ftx1.mode_group_cw",
+      "offset": 5,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "range": {
+        "min": 50,
+        "max": 4000
+      },
+      "doc_key": "modes.CW.width_hz",
+      "vendor_names": {
+        "adms19": "WidthFreq",
+        "rtsystems": "WidthPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.width_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Filter width in Hz."
+    },
+    {
+      "key": "ftx1.mode_group_cw.shift_freq",
+      "record": "ftx1.mode_group_cw",
+      "offset": 7,
+      "size": 2,
+      "type": "s16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "modes.CW.shift_hz",
+      "vendor_names": {
+        "adms19": "ShiftFreq",
+        "rtsystems": "ShiftPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_cw.shift_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "IF shift in Hz, signed."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.notch",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.RTTY.notch",
+      "vendor_names": {
+        "adms19": "notch",
+        "rtsystems": "ManualNotch"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.notch",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RTTY manual notch on."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.cont",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.RTTY.cont",
+      "vendor_names": {
+        "adms19": "cont",
+        "rtsystems": "Contour"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.cont",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RTTY contour on."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.unnamed_0_0x20",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "APF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.unnamed_0_0x20",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit; the vendor program has no RTTY member for it and it is never set."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.agc",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x1C",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.agc",
+      "doc_key": "modes.RTTY.agc",
+      "vendor_names": {
+        "adms19": "agc",
+        "rtsystems": "AGC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.agc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AGC mode of this group (0 OFF, 1 AUTO, 2 FAST, 3 MID, 4 SLOW)."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.unnamed_0_0x02",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "BreakIn"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.unnamed_0_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit; the vendor program has no RTTY member for it and it is never set."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.dnf",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.RTTY.dnf",
+      "vendor_names": {
+        "adms19": "dnf",
+        "rtsystems": "DNF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.dnf",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RTTY digital notch filter on."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.cont_freq",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 1,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.RTTY.cont_hz",
+      "vendor_names": {
+        "adms19": "ContFreq",
+        "rtsystems": "ContourPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.cont_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Contour position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.notch_freq",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 3,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.RTTY.notch_hz",
+      "vendor_names": {
+        "adms19": "NotchFreq",
+        "rtsystems": "NotchPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.notch_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Notch position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.width_freq",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 5,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "modes.RTTY.width_hz",
+      "vendor_names": {
+        "adms19": "WidthFreq",
+        "rtsystems": "WidthPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.width_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Filter width in Hz."
+    },
+    {
+      "key": "ftx1.mode_group_rtty.shift_freq",
+      "record": "ftx1.mode_group_rtty",
+      "offset": 7,
+      "size": 2,
+      "type": "s16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "modes.RTTY.shift_hz",
+      "vendor_names": {
+        "adms19": "ShiftFreq",
+        "rtsystems": "ShiftPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_rtty.shift_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "IF shift in Hz, signed."
+    },
+    {
+      "key": "ftx1.mode_group_data.notch",
+      "record": "ftx1.mode_group_data",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.DATA.notch",
+      "vendor_names": {
+        "adms19": "notch",
+        "rtsystems": "ManualNotch"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.notch",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DATA manual notch on."
+    },
+    {
+      "key": "ftx1.mode_group_data.cont",
+      "record": "ftx1.mode_group_data",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.DATA.cont",
+      "vendor_names": {
+        "adms19": "cont",
+        "rtsystems": "Contour"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.cont",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DATA contour on."
+    },
+    {
+      "key": "ftx1.mode_group_data.unnamed_0_0x20",
+      "record": "ftx1.mode_group_data",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "APF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.unnamed_0_0x20",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit; the vendor program has no DATA member for it and it is never set."
+    },
+    {
+      "key": "ftx1.mode_group_data.agc",
+      "record": "ftx1.mode_group_data",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x1C",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.agc",
+      "doc_key": "modes.DATA.agc",
+      "vendor_names": {
+        "adms19": "agc",
+        "rtsystems": "AGC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.agc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AGC mode of this group (0 OFF, 1 AUTO, 2 FAST, 3 MID, 4 SLOW)."
+    },
+    {
+      "key": "ftx1.mode_group_data.unnamed_0_0x02",
+      "record": "ftx1.mode_group_data",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "BreakIn"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.unnamed_0_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit; the vendor program has no DATA member for it and it is never set."
+    },
+    {
+      "key": "ftx1.mode_group_data.dnf",
+      "record": "ftx1.mode_group_data",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.DATA.dnf",
+      "vendor_names": {
+        "adms19": "dnf",
+        "rtsystems": "DNF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.dnf",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DATA digital notch filter on."
+    },
+    {
+      "key": "ftx1.mode_group_data.cont_freq",
+      "record": "ftx1.mode_group_data",
+      "offset": 1,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.DATA.cont_hz",
+      "vendor_names": {
+        "adms19": "ContFreq",
+        "rtsystems": "ContourPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.cont_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Contour position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_data.notch_freq",
+      "record": "ftx1.mode_group_data",
+      "offset": 3,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.DATA.notch_hz",
+      "vendor_names": {
+        "adms19": "NotchFreq",
+        "rtsystems": "NotchPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.notch_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Notch position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_data.width_freq",
+      "record": "ftx1.mode_group_data",
+      "offset": 5,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "modes.DATA.width_hz",
+      "vendor_names": {
+        "adms19": "WidthFreq",
+        "rtsystems": "WidthPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.width_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Filter width in Hz."
+    },
+    {
+      "key": "ftx1.mode_group_data.shift_freq",
+      "record": "ftx1.mode_group_data",
+      "offset": 7,
+      "size": 2,
+      "type": "s16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "modes.DATA.shift_hz",
+      "vendor_names": {
+        "adms19": "ShiftFreq",
+        "rtsystems": "ShiftPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_data.shift_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "IF shift in Hz, signed."
+    },
+    {
+      "key": "ftx1.mode_group_am.notch",
+      "record": "ftx1.mode_group_am",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.AM.notch",
+      "vendor_names": {
+        "adms19": "notch",
+        "rtsystems": "ManualNotch"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_am.notch",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AM manual notch on."
+    },
+    {
+      "key": "ftx1.mode_group_am.cont",
+      "record": "ftx1.mode_group_am",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.AM.cont",
+      "vendor_names": {
+        "adms19": "cont",
+        "rtsystems": "Contour"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_am.cont",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AM contour on."
+    },
+    {
+      "key": "ftx1.mode_group_am.unnamed_0_0x20",
+      "record": "ftx1.mode_group_am",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "APF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_am.unnamed_0_0x20",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit; the vendor program has no AM member for it and it is never set."
+    },
+    {
+      "key": "ftx1.mode_group_am.agc",
+      "record": "ftx1.mode_group_am",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x1C",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.agc",
+      "doc_key": "modes.AM.agc",
+      "vendor_names": {
+        "adms19": "agc",
+        "rtsystems": "AGC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_am.agc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AGC mode of this group (0 OFF, 1 AUTO, 2 FAST, 3 MID, 4 SLOW)."
+    },
+    {
+      "key": "ftx1.mode_group_am.bkin",
+      "record": "ftx1.mode_group_am",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.AM.bkin",
+      "vendor_names": {
+        "adms19": "bkin",
+        "rtsystems": "BreakIn"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_am.bkin",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AM break-in on."
+    },
+    {
+      "key": "ftx1.mode_group_am.dnf",
+      "record": "ftx1.mode_group_am",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.AM.dnf",
+      "vendor_names": {
+        "adms19": "dnf",
+        "rtsystems": "DNF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_am.dnf",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AM digital notch filter on."
+    },
+    {
+      "key": "ftx1.mode_group_am.cont_freq",
+      "record": "ftx1.mode_group_am",
+      "offset": 1,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.AM.cont_hz",
+      "vendor_names": {
+        "adms19": "ContFreq",
+        "rtsystems": "ContourPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_am.cont_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Contour position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_am.notch_freq",
+      "record": "ftx1.mode_group_am",
+      "offset": 3,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "scale": 10,
+      "range": {
+        "min": 10,
+        "max": 3200,
+        "step": 10
+      },
+      "doc_key": "modes.AM.notch_hz",
+      "vendor_names": {
+        "adms19": "NotchFreq",
+        "rtsystems": "NotchPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_am.notch_freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Notch position, stored in units of 10 Hz."
+    },
+    {
+      "key": "ftx1.mode_group_fm.unnamed_0_0xe0",
+      "record": "ftx1.mode_group_fm",
+      "offset": 0,
+      "size": 1,
+      "mask": "0xE0",
+      "type": "bits",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "FM_NOTUSED_567"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_fm.unnamed_0_0xe0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Bits 5-7 of the FM group byte; the RT Systems struct marks them unused and they are never set."
+    },
+    {
+      "key": "ftx1.mode_group_fm.agc",
+      "record": "ftx1.mode_group_fm",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x1C",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.agc",
+      "doc_key": "modes.FM.agc",
+      "vendor_names": {
+        "adms19": "agc",
+        "rtsystems": "FM_AGC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_fm.agc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AGC mode of this group (0 OFF, 1 AUTO, 2 FAST, 3 MID, 4 SLOW)."
+    },
+    {
+      "key": "ftx1.mode_group_fm.bkin",
+      "record": "ftx1.mode_group_fm",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "modes.FM.bkin",
+      "vendor_names": {
+        "adms19": "bkin",
+        "rtsystems": "FM_BreakIn"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_fm.bkin",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "FM break-in on."
+    },
+    {
+      "key": "ftx1.mode_group_fm.unnamed_0_0x01",
+      "record": "ftx1.mode_group_fm",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "FM_NOTUSED_0"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mode_group_fm.unnamed_0_0x01",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Bit 0 of the FM group byte; the RT Systems struct marks it unused and it is never set."
+    },
+    {
+      "key": "ftx1.channel_record.tag",
+      "record": "ftx1.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "tag",
+      "vendor_names": {
+        "adms19": "Tag",
+        "rtsystems": "Tag"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.tag",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Name-display flag; RT Systems resets it on write and it is 0 in all sample channels."
+    },
+    {
+      "key": "ftx1.channel_record.ipo",
+      "record": "ftx1.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x60",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.ipo",
+      "doc_key": "ipo",
+      "vendor_names": {
+        "adms19": "Ipo",
+        "rtsystems": "IPO"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.ipo",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Receiver front end: 0 IPO, 1 AMP1, 2 AMP2."
+    },
+    {
+      "key": "ftx1.channel_record.mode",
+      "record": "ftx1.channel_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x1F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.mode",
+      "doc_key": "mode",
+      "vendor_names": {
+        "adms19": "Wave",
+        "rtsystems": "OperatingMode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Operating mode as the radio memory encodes it, not the CAT code."
+    },
+    {
+      "key": "ftx1.channel_record.sdx",
+      "record": "ftx1.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "sdx",
+      "vendor_names": {
+        "adms19": "SDx",
+        "rtsystems": "SuperDX"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.sdx",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Super-DX on."
+    },
+    {
+      "key": "ftx1.channel_record.digi_nar",
+      "record": "ftx1.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "narrow.digi",
+      "vendor_names": {
+        "adms19": "DigiNar",
+        "rtsystems": "DigitalNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.digi_nar",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Narrow filter for the DIGI family (C4FM uses it)."
+    },
+    {
+      "key": "ftx1.channel_record.att",
+      "record": "ftx1.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "att",
+      "vendor_names": {
+        "adms19": "Att",
+        "rtsystems": "Attenuator"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.att",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Attenuator on."
+    },
+    {
+      "key": "ftx1.channel_record.unnamed_1_0x10",
+      "record": "ftx1.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x10",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "RxClarifier"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.unnamed_1_0x10",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "RX clarifier on according to the RT Systems struct; ADMS-19 has no member for it."
+    },
+    {
+      "key": "ftx1.channel_record.unnamed_1_0x08",
+      "record": "ftx1.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x08",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "TxClarifier"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.unnamed_1_0x08",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "TX clarifier on according to the RT Systems struct; ADMS-19 has no member for it."
+    },
+    {
+      "key": "ftx1.channel_record.tuner",
+      "record": "ftx1.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x04",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "tuner",
+      "vendor_names": {
+        "adms19": "Tuner",
+        "rtsystems": "Tuner"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.tuner",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Built-in antenna tuner on."
+    },
+    {
+      "key": "ftx1.channel_record.unnamed_1_0x02",
+      "record": "ftx1.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "Unknown01_1"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.unnamed_1_0x02",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Unnamed bit that the RT Systems struct lists but never uses; meaning unknown."
+    },
+    {
+      "key": "ftx1.channel_record.ant",
+      "record": "ftx1.channel_record",
+      "offset": 1,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "ant",
+      "vendor_names": {
+        "adms19": "Ant",
+        "rtsystems": "Antenna"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.ant",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Antenna select flag; RT Systems resets it on write and it is never set."
+    },
+    {
+      "key": "ftx1.channel_record.rpt",
+      "record": "ftx1.channel_record",
+      "offset": 2,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.rpt_dir",
+      "doc_key": "rpt",
+      "vendor_names": {
+        "adms19": "Rpt",
+        "rtsystems": "OffsetDirection"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.rpt",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Offset direction: 0 minus, 1 simplex, 2 plus, 3 ARS."
+    },
+    {
+      "key": "ftx1.channel_record.unnamed_2_0x30",
+      "record": "ftx1.channel_record",
+      "offset": 2,
+      "size": 1,
+      "mask": "0x30",
+      "type": "bits",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "Unknown02_45"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.unnamed_2_0x30",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Two unnamed bits that the RT Systems struct lists but never uses; meaning unknown."
+    },
+    {
+      "key": "ftx1.channel_record.dnr",
+      "record": "ftx1.channel_record",
+      "offset": 2,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 10
+      },
+      "doc_key": "dnr",
+      "vendor_names": {
+        "adms19": "Dnr",
+        "rtsystems": "DNRLevel"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.dnr",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Digital noise reduction level, 0 OFF and 1 to 10."
+    },
+    {
+      "key": "ftx1.channel_record.ssb_nar",
+      "record": "ftx1.channel_record",
+      "offset": 3,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "narrow.ssb",
+      "vendor_names": {
+        "adms19": "SsbNar",
+        "rtsystems": "SSBNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.ssb_nar",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "SSB narrow filter on."
+    },
+    {
+      "key": "ftx1.channel_record.cw_nar",
+      "record": "ftx1.channel_record",
+      "offset": 3,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "narrow.cw",
+      "vendor_names": {
+        "adms19": "CwNar",
+        "rtsystems": "CWNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.cw_nar",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW narrow filter on."
+    },
+    {
+      "key": "ftx1.channel_record.rtty_nar",
+      "record": "ftx1.channel_record",
+      "offset": 3,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "narrow.rtty",
+      "vendor_names": {
+        "adms19": "RttyNar",
+        "rtsystems": "RTTYNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.rtty_nar",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RTTY narrow filter on."
+    },
+    {
+      "key": "ftx1.channel_record.pkt_nar",
+      "record": "ftx1.channel_record",
+      "offset": 3,
+      "size": 1,
+      "mask": "0x10",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "narrow.data",
+      "vendor_names": {
+        "adms19": "PktNar",
+        "rtsystems": "PacketNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.pkt_nar",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DATA narrow filter on; PSK uses this bit."
+    },
+    {
+      "key": "ftx1.channel_record.split",
+      "record": "ftx1.channel_record",
+      "offset": 3,
+      "size": 1,
+      "mask": "0x08",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "split",
+      "vendor_names": {
+        "adms19": "Split",
+        "rtsystems": "Split"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.split",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The separate TX frequency at +83 is in use."
+    },
+    {
+      "key": "ftx1.channel_record.tone",
+      "record": "ftx1.channel_record",
+      "offset": 3,
+      "size": 1,
+      "mask": "0x07",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.sql_type",
+      "doc_key": "tone",
+      "vendor_names": {
+        "adms19": "Tone",
+        "rtsystems": "ToneMode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.tone",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Squelch type: 0 OFF, 1 ENC, 2 TSQ, 3 DCS, 4 PR FREQ, 5 REV TONE."
+    },
+    {
+      "key": "ftx1.channel_record.unnamed_4_0xf0",
+      "record": "ftx1.channel_record",
+      "offset": 4,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "bits",
+      "kind": "unknown",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.unnamed_4_0xf0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "High nibble of the noise-blanker byte; no name anywhere and never set."
+    },
+    {
+      "key": "ftx1.channel_record.nb",
+      "record": "ftx1.channel_record",
+      "offset": 4,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 10
+      },
+      "doc_key": "nb",
+      "vendor_names": {
+        "adms19": "Nb",
+        "rtsystems": "NoiseBlanker"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.nb",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Noise blanker level, 0 OFF and 1 to 10."
+    },
+    {
+      "key": "ftx1.channel_record.ssb",
+      "record": "ftx1.channel_record",
+      "offset": 5,
+      "size": 9,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_ssb",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.ssb",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Per-mode filter group SSB with its own flags and positions."
+    },
+    {
+      "key": "ftx1.channel_record.cw",
+      "record": "ftx1.channel_record",
+      "offset": 14,
+      "size": 9,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_cw",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.cw",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Per-mode filter group CW with its own flags and positions."
+    },
+    {
+      "key": "ftx1.channel_record.rtty",
+      "record": "ftx1.channel_record",
+      "offset": 23,
+      "size": 9,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_rtty",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.rtty",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Per-mode filter group RTTY with its own flags and positions."
+    },
+    {
+      "key": "ftx1.channel_record.data",
+      "record": "ftx1.channel_record",
+      "offset": 32,
+      "size": 9,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_data",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.data",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Per-mode filter group DATA with its own flags and positions."
+    },
+    {
+      "key": "ftx1.channel_record.am",
+      "record": "ftx1.channel_record",
+      "offset": 41,
+      "size": 5,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_am",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.am",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Per-mode filter group AM with its own flags and positions."
+    },
+    {
+      "key": "ftx1.channel_record.fm",
+      "record": "ftx1.channel_record",
+      "offset": 46,
+      "size": 1,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_fm",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.fm",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Per-mode filter group FM with its own flags and positions."
+    },
+    {
+      "key": "ftx1.channel_record.rpt_freq",
+      "record": "ftx1.channel_record",
+      "offset": 47,
+      "size": 4,
+      "type": "u32be",
+      "kind": "decoded",
+      "doc_key": "rpt_freq_raw",
+      "vendor_names": {
+        "adms19": "RptFreq",
+        "rtsystems": "RptFrequency"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.rpt_freq",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Repeater shift amount field; always 0 in sample channels and units unknown."
+    },
+    {
+      "key": "ftx1.channel_record.ctcss",
+      "record": "ftx1.channel_record",
+      "offset": 51,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.ctcss",
+      "doc_key": "ctcss_hz",
+      "vendor_names": {
+        "adms19": "Ctcss",
+        "rtsystems": "CTCSSNdx"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.ctcss",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Index into the 50 CTCSS tones."
+    },
+    {
+      "key": "ftx1.channel_record.dcs",
+      "record": "ftx1.channel_record",
+      "offset": 52,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.dcs",
+      "doc_key": "dcs",
+      "vendor_names": {
+        "adms19": "Dcs",
+        "rtsystems": "DCSCode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.dcs",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Index into the 104 DCS codes."
+    },
+    {
+      "key": "ftx1.channel_record.clar",
+      "record": "ftx1.channel_record",
+      "offset": 53,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "doc_key": "clar_raw",
+      "vendor_names": {
+        "adms19": "Clar",
+        "rtsystems": "ClarifierFrequency"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.clar",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Clarifier offset word; no GUI control and 0 in all samples."
+    },
+    {
+      "key": "ftx1.channel_record.freq",
+      "record": "ftx1.channel_record",
+      "offset": 55,
+      "size": 4,
+      "type": "u32be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "freq_hz",
+      "vendor_names": {
+        "adms19": "Freq",
+        "rtsystems": "RxFrequency"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.freq",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Receive or operating frequency in Hz."
+    },
+    {
+      "key": "ftx1.channel_record.name",
+      "record": "ftx1.channel_record",
+      "offset": 59,
+      "size": 24,
+      "type": "utf16be",
+      "kind": "decoded",
+      "chars": 12,
+      "padding": "U+0020",
+      "doc_key": "name",
+      "vendor_names": {
+        "adms19": "FreqTag",
+        "rtsystems": "Name.Chars"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Channel name, 12 UTF-16BE characters padded with spaces."
+    },
+    {
+      "key": "ftx1.channel_record.freq_tx",
+      "record": "ftx1.channel_record",
+      "offset": 83,
+      "size": 4,
+      "type": "u32be",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "tx_freq_hz",
+      "vendor_names": {
+        "adms19": "FreqTx",
+        "rtsystems": "TxFrequency"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.freq_tx",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit frequency in Hz; meaningful only when the split bit is set."
+    },
+    {
+      "key": "ftx1.channel_record.dg_id_rx",
+      "record": "ftx1.channel_record",
+      "offset": 87,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 99
+      },
+      "doc_key": "dg_id_rx",
+      "vendor_names": {
+        "adms19": "DgIdRx",
+        "rtsystems": "DGIDRx"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.dg_id_rx",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DG-ID for receive, 0 to 99."
+    },
+    {
+      "key": "ftx1.channel_record.dg_id_tx",
+      "record": "ftx1.channel_record",
+      "offset": 88,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "range": {
+        "min": 0,
+        "max": 99
+      },
+      "doc_key": "dg_id_tx",
+      "vendor_names": {
+        "adms19": "DgIdTx",
+        "rtsystems": "DGIDTx"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::channel_record.dg_id_tx",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DG-ID for transmit, 0 to 99."
+    },
+    {
+      "key": "ftx1.mem_ch_info.vfo_l_ch_no",
+      "record": "ftx1.mem_ch_info",
+      "offset": 0,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "doc_key": "memory_info.vfo_l_ch_no",
+      "vendor_names": {
+        "adms19": "VfoLChNo",
+        "rtsystems": "CurrentChannelSub"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.vfo_l_ch_no",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Last memory channel number (1-based) of one VFO side; which side is not settled."
+    },
+    {
+      "key": "ftx1.mem_ch_info.vfo_r_ch_no",
+      "record": "ftx1.mem_ch_info",
+      "offset": 2,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "doc_key": "memory_info.vfo_r_ch_no",
+      "vendor_names": {
+        "adms19": "VfoRChNo",
+        "rtsystems": "CurrentChannelMain"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.vfo_r_ch_no",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Last memory channel number (1-based) of the other VFO side; which side is not settled."
+    },
+    {
+      "key": "ftx1.mem_ch_info.used",
+      "record": "ftx1.mem_ch_info",
+      "offset": 4,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "used",
+      "vendor_names": {
+        "adms19": "MrUsageStatus",
+        "rtsystems": "UsedBitArray"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.used",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Bit g is set when slot g holds a channel; the only validity flag.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.scan_skip",
+      "record": "ftx1.mem_ch_info",
+      "offset": 145,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "scan_skip",
+      "vendor_names": {
+        "adms19": "ScanSkipInfo",
+        "rtsystems": "SkipBitArray"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.scan_skip",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Bit g is set when slot g is skipped by scan.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.mgrp",
+      "record": "ftx1.mem_ch_info",
+      "offset": 286,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "mgrp",
+      "vendor_names": {
+        "adms19": "MyGruopRegisterInfo",
+        "rtsystems": "MGroupBitArray"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.mgrp",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Bit g is set when slot g belongs to the memory group.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.reserved00",
+      "record": "ftx1.mem_ch_info",
+      "offset": 427,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "zero",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.reserved00",
+      "vendor_names": {
+        "adms19": "Reserved00",
+        "rtsystems": "Unknown2224"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.reserved00",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reserved bitmap, always zero.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.mag_all",
+      "record": "ftx1.mem_ch_info",
+      "offset": 568,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.mag_all",
+      "vendor_names": {
+        "adms19": "MagAll",
+        "rtsystems": "UsedBitArray2"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.mag_all",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Derived: slot frequency lies in any known range; recomputed by ADMS-19 on save.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.mag_hf",
+      "record": "ftx1.mem_ch_info",
+      "offset": 709,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.mag_hf",
+      "vendor_names": {
+        "adms19": "MagHf",
+        "rtsystems": "BitArrayHF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.mag_hf",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Derived: slot frequency lies in an amateur HF range.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.mag_50",
+      "record": "ftx1.mem_ch_info",
+      "offset": 850,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.mag_50",
+      "vendor_names": {
+        "adms19": "Mag50",
+        "rtsystems": "BitArray50"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.mag_50",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Derived: slot frequency lies in 50.0 to 54.0 MHz.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.mag_air",
+      "record": "ftx1.mem_ch_info",
+      "offset": 991,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.mag_air",
+      "vendor_names": {
+        "adms19": "MagAir",
+        "rtsystems": "BitArrayAir"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.mag_air",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Derived: slot frequency lies in 118 to 137 MHz.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.mag_vhf",
+      "record": "ftx1.mem_ch_info",
+      "offset": 1132,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.mag_vhf",
+      "vendor_names": {
+        "adms19": "MagVhf",
+        "rtsystems": "BitArrayVHF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.mag_vhf",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Derived: slot frequency lies in 137 to 174 MHz.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.mag_uhf",
+      "record": "ftx1.mem_ch_info",
+      "offset": 1273,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.mag_uhf",
+      "vendor_names": {
+        "adms19": "MagUhf",
+        "rtsystems": "BitArrayUHF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.mag_uhf",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Derived: slot frequency lies in 400 to 470 MHz.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.reserved01",
+      "record": "ftx1.mem_ch_info",
+      "offset": 1414,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "zero",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.reserved01",
+      "vendor_names": {
+        "adms19": "Reserved01",
+        "rtsystems": "Unknown23CC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.reserved01",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reserved bitmap 1 of 4, always zero.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.reserved02",
+      "record": "ftx1.mem_ch_info",
+      "offset": 1555,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "zero",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.reserved02",
+      "vendor_names": {
+        "adms19": "Reserved02",
+        "rtsystems": "Unknown23CC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.reserved02",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reserved bitmap 2 of 4, always zero.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.reserved03",
+      "record": "ftx1.mem_ch_info",
+      "offset": 1696,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "zero",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.reserved03",
+      "vendor_names": {
+        "adms19": "Reserved03",
+        "rtsystems": "Unknown23CC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.reserved03",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reserved bitmap 3 of 4, always zero.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.reserved04",
+      "record": "ftx1.mem_ch_info",
+      "offset": 1837,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "zero",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.reserved04",
+      "vendor_names": {
+        "adms19": "Reserved04",
+        "rtsystems": "Unknown23CC"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.reserved04",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reserved bitmap 4 of 4, always zero.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx1.mem_ch_info.mag_mgrp",
+      "record": "ftx1.mem_ch_info",
+      "offset": 1978,
+      "size": 141,
+      "type": "bitmap",
+      "kind": "decoded",
+      "doc_key": "vendor.adms19.mem_ch_info.derived_bits.mag_mgrp",
+      "vendor_names": {
+        "adms19": "MagMgrp",
+        "rtsystems": "MGroupBitArray2"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_image::mem_ch_info.mag_mgrp",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Derived: slot is in the memory group and has a valid frequency.",
+      "bit_order": "lsb0"
+    },
+    {
+      "key": "ftx_dash1.varint7.groups",
+      "record": "ftx_dash1.varint7",
+      "offset": 0,
+      "size": 1,
+      "type": "bytes",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::varint7.groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Bytes of the varint (1 to 5); strings in this format use 1 or 2."
+    },
+    {
+      "key": "ftx_dash1.varint7.value",
+      "record": "ftx_dash1.varint7",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::varint7.value",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Decoded length in bytes.",
+      "derived": true
+    },
+    {
+      "key": "ftx_dash1.nrbf_string.length",
+      "record": "ftx_dash1.nrbf_string",
+      "offset": 0,
+      "size": 1,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::nrbf_string.length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Length of the text in bytes.",
+      "element": "ftx_dash1.varint7"
+    },
+    {
+      "key": "ftx_dash1.nrbf_string.text",
+      "record": "ftx_dash1.nrbf_string",
+      "offset": 1,
+      "size": 61,
+      "type": "utf8",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::nrbf_string.text",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The text, UTF-8, no terminator."
+    },
+    {
+      "key": "ftx_dash1.prefix.stream_header",
+      "record": "ftx_dash1.prefix",
+      "offset": 0,
+      "size": 17,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::prefix_t.stream_header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Serialized stream header record.",
+      "element": "ftx_dash1.stream_header"
+    },
+    {
+      "key": "ftx_dash1.prefix.library",
+      "record": "ftx_dash1.prefix",
+      "offset": 17,
+      "size": 67,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::prefix_t.library",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Library record naming the ADMS19 assembly.",
+      "element": "ftx_dash1.library_record"
+    },
+    {
+      "key": "ftx_dash1.prefix.root_class",
+      "record": "ftx_dash1.prefix",
+      "offset": 84,
+      "size": 421,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::prefix_t.root_class",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Class description of ADMS19.FObject with its four members.",
+      "element": "ftx_dash1.fobject_class"
+    },
+    {
+      "key": "ftx_dash1.prefix.member_values",
+      "record": "ftx_dash1.prefix",
+      "offset": 505,
+      "size": 26,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::prefix_t.member_values",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Values of the four members (two references, the model code, the memory usage).",
+      "element": "ftx_dash1.fobject_values"
+    },
+    {
+      "key": "ftx_dash1.prefix.array_header",
+      "record": "ftx_dash1.prefix",
+      "offset": 531,
+      "size": 10,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::prefix_t.array_header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Header of the byte array whose elements are the radio image.",
+      "element": "ftx_dash1.array_header"
+    },
+    {
+      "key": "ftx_dash1.prefix.model_code",
+      "record": "ftx_dash1.prefix",
+      "offset": 516,
+      "size": 6,
+      "type": "utf8",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::prefix_t.model_code",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Model code text; the loader accepts only AH084M.",
+      "derived": true
+    },
+    {
+      "key": "ftx_dash1.prefix.memory_usage",
+      "record": "ftx_dash1.prefix",
+      "offset": 522,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::prefix_t.memory_usage",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Declared memory usage; the loader accepts only 129011 (the image length).",
+      "derived": true
+    },
+    {
+      "key": "ftx_dash1.stream_header.record_type",
+      "record": "ftx_dash1.stream_header",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::stream_header_t.record_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Record type, always 0 (serialized stream header)."
+    },
+    {
+      "key": "ftx_dash1.stream_header.root_id",
+      "record": "ftx_dash1.stream_header",
+      "offset": 1,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::stream_header_t.root_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the root object (1, the FObject)."
+    },
+    {
+      "key": "ftx_dash1.stream_header.header_id",
+      "record": "ftx_dash1.stream_header",
+      "offset": 5,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::stream_header_t.header_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Header object id, always -1 (none)."
+    },
+    {
+      "key": "ftx_dash1.stream_header.major_version",
+      "record": "ftx_dash1.stream_header",
+      "offset": 9,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::stream_header_t.major_version",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Format major version, always 1."
+    },
+    {
+      "key": "ftx_dash1.stream_header.minor_version",
+      "record": "ftx_dash1.stream_header",
+      "offset": 13,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::stream_header_t.minor_version",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Format minor version, always 0."
+    },
+    {
+      "key": "ftx_dash1.library_record.record_type",
+      "record": "ftx_dash1.library_record",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::library_record_t.record_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Record type, always 12 (binary library)."
+    },
+    {
+      "key": "ftx_dash1.library_record.library_id",
+      "record": "ftx_dash1.library_record",
+      "offset": 1,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::library_record_t.library_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Library id referenced by class records (2)."
+    },
+    {
+      "key": "ftx_dash1.library_record.library_name",
+      "record": "ftx_dash1.library_record",
+      "offset": 5,
+      "size": 62,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::library_record_t.library_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Assembly name, ADMS19 with version 1.0.1.0, neutral culture, no public key token.",
+      "element": "ftx_dash1.nrbf_string"
+    },
+    {
+      "key": "ftx_dash1.additional_info.primitive_type",
+      "record": "ftx_dash1.additional_info",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::additional_info_t.primitive_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Primitive type of the member (binary type primitive) or of the array elements (primitive array)."
+    },
+    {
+      "key": "ftx_dash1.additional_info.class_name",
+      "record": "ftx_dash1.additional_info",
+      "offset": 0,
+      "size": 349,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::additional_info_t.class_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Type name of a system class (3) or class (4) member.",
+      "element": "ftx_dash1.nrbf_string"
+    },
+    {
+      "key": "ftx_dash1.additional_info.class_library_id",
+      "record": "ftx_dash1.additional_info",
+      "offset": 1,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::additional_info_t.class_library_id",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Library id for a class member (not present in known files)."
+    },
+    {
+      "key": "ftx_dash1.class_header.object_id",
+      "record": "ftx_dash1.class_header",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_header_t.object_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the class instance."
+    },
+    {
+      "key": "ftx_dash1.class_header.class_name",
+      "record": "ftx_dash1.class_header",
+      "offset": 4,
+      "size": 15,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_header_t.class_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Full class name.",
+      "element": "ftx_dash1.nrbf_string"
+    },
+    {
+      "key": "ftx_dash1.class_header.member_count",
+      "record": "ftx_dash1.class_header",
+      "offset": 19,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_header_t.member_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of members."
+    },
+    {
+      "key": "ftx_dash1.class_header.member_names",
+      "record": "ftx_dash1.class_header",
+      "offset": 23,
+      "size": 38,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_header_t.member_names",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Member names in declaration order.",
+      "element": "ftx_dash1.nrbf_string",
+      "count": 4
+    },
+    {
+      "key": "ftx_dash1.class_header.member_types",
+      "record": "ftx_dash1.class_header",
+      "offset": 61,
+      "size": 4,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_header_t.member_types",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Binary type code of each member (0 primitive, 1 string, 3 system class, 7 primitive array).",
+      "count": 4
+    },
+    {
+      "key": "ftx_dash1.class_header.member_infos",
+      "record": "ftx_dash1.class_header",
+      "offset": 65,
+      "size": 351,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_header_t.member_infos",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Additional type information of each member, present only for the binary types that need it.",
+      "element": "ftx_dash1.additional_info",
+      "count": 4
+    },
+    {
+      "key": "ftx_dash1.fobject_class.record_type",
+      "record": "ftx_dash1.fobject_class",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::fobject_class_t.record_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Record type, always 5 (class with members and types)."
+    },
+    {
+      "key": "ftx_dash1.fobject_class.header",
+      "record": "ftx_dash1.fobject_class",
+      "offset": 1,
+      "size": 416,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::fobject_class_t.header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id 1, class name ADMS19.FObject, members buffer, modelCode, memoryUsage and comments.",
+      "element": "ftx_dash1.class_header"
+    },
+    {
+      "key": "ftx_dash1.fobject_class.library_id",
+      "record": "ftx_dash1.fobject_class",
+      "offset": 417,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::fobject_class_t.library_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Library id of the class (2)."
+    },
+    {
+      "key": "ftx_dash1.member_reference.record_type",
+      "record": "ftx_dash1.member_reference",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::member_reference_t.record_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Record type, always 9 (member reference)."
+    },
+    {
+      "key": "ftx_dash1.member_reference.id_ref",
+      "record": "ftx_dash1.member_reference",
+      "offset": 1,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::member_reference_t.id_ref",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id that is referenced."
+    },
+    {
+      "key": "ftx_dash1.string_record.record_type",
+      "record": "ftx_dash1.string_record",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::string_record_t.record_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Record type, always 6 (binary object string)."
+    },
+    {
+      "key": "ftx_dash1.string_record.object_id",
+      "record": "ftx_dash1.string_record",
+      "offset": 1,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::string_record_t.object_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the string."
+    },
+    {
+      "key": "ftx_dash1.string_record.value",
+      "record": "ftx_dash1.string_record",
+      "offset": 5,
+      "size": 7,
+      "type": "record",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::string_record_t.value",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The string.",
+      "element": "ftx_dash1.nrbf_string"
+    },
+    {
+      "key": "ftx_dash1.fobject_values.buffer_ref",
+      "record": "ftx_dash1.fobject_values",
+      "offset": 0,
+      "size": 5,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::fobject_values_t.buffer_ref",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reference to the byte array (object id 3) that follows these values.",
+      "element": "ftx_dash1.member_reference"
+    },
+    {
+      "key": "ftx_dash1.fobject_values.model_code",
+      "record": "ftx_dash1.fobject_values",
+      "offset": 5,
+      "size": 12,
+      "type": "record",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::fobject_values_t.model_code",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The model code string (object id 4).",
+      "element": "ftx_dash1.string_record"
+    },
+    {
+      "key": "ftx_dash1.fobject_values.memory_usage",
+      "record": "ftx_dash1.fobject_values",
+      "offset": 17,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::fobject_values_t.memory_usage",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Memory usage, unsigned 32-bit, raw value without record header."
+    },
+    {
+      "key": "ftx_dash1.fobject_values.comments_ref",
+      "record": "ftx_dash1.fobject_values",
+      "offset": 21,
+      "size": 5,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::fobject_values_t.comments_ref",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reference to the comments dictionary (object id 5) in the trailer.",
+      "element": "ftx_dash1.member_reference"
+    },
+    {
+      "key": "ftx_dash1.array_header.record_type",
+      "record": "ftx_dash1.array_header",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_header_t.record_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Record type, always 15 (single-dimension primitive array)."
+    },
+    {
+      "key": "ftx_dash1.array_header.object_id",
+      "record": "ftx_dash1.array_header",
+      "offset": 1,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_header_t.object_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the array (3)."
+    },
+    {
+      "key": "ftx_dash1.array_header.length",
+      "record": "ftx_dash1.array_header",
+      "offset": 5,
+      "size": 4,
+      "type": "s32le",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_header_t.length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of elements; equals the image size in bytes."
+    },
+    {
+      "key": "ftx_dash1.array_header.element_type",
+      "record": "ftx_dash1.array_header",
+      "offset": 9,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_header_t.element_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Element type, always 2 (byte)."
+    },
+    {
+      "key": "ftx_dash1.trailer.records",
+      "record": "ftx_dash1.trailer",
+      "offset": 0,
+      "size": 4883,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::trailer_t.records",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Records of the comments dictionary graph; the last one is MessageEnd.",
+      "element": "ftx_dash1.nrbf_record"
+    },
+    {
+      "key": "ftx_dash1.trailer.dictionary_class",
+      "record": "ftx_dash1.trailer",
+      "offset": 1,
+      "size": 922,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::trailer_t.dictionary_class",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Class description and member values of the comments Dictionary, always the first trailer record.",
+      "derived": true
+    },
+    {
+      "key": "ftx_dash1.trailer.dictionary_version",
+      "record": "ftx_dash1.trailer",
+      "offset": 905,
+      "size": 4,
+      "type": "s32le",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::trailer_t.dictionary_version",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Modification counter of the comments dictionary; the only byte that differs between two saves with identical content.",
+      "derived": true
+    },
+    {
+      "key": "ftx_dash1.trailer.hash_size",
+      "record": "ftx_dash1.trailer",
+      "offset": 914,
+      "size": 4,
+      "type": "s32le",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::trailer_t.hash_size",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Bucket-count member of the dictionary (3 in known files).",
+      "derived": true
+    },
+    {
+      "key": "ftx_dash1.nrbf_record.record_type",
+      "record": "ftx_dash1.nrbf_record",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::record.record_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Record type byte."
+    },
+    {
+      "key": "ftx_dash1.nrbf_record.body",
+      "record": "ftx_dash1.nrbf_record",
+      "offset": 1,
+      "size": 922,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::record.body",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Body of the record; absent for object_null and message_end."
+    },
+    {
+      "key": "ftx_dash1.class_with_id_body.object_id",
+      "record": "ftx_dash1.class_with_id_body",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_with_id_body.object_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the instance (negative in known files)."
+    },
+    {
+      "key": "ftx_dash1.class_with_id_body.metadata_id",
+      "record": "ftx_dash1.class_with_id_body",
+      "offset": 4,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_with_id_body.metadata_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the class record that holds the member description."
+    },
+    {
+      "key": "ftx_dash1.class_members_body.header",
+      "record": "ftx_dash1.class_members_body",
+      "offset": 0,
+      "size": 904,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_members_body.header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id, class name, member names, types and type details.",
+      "element": "ftx_dash1.class_header"
+    },
+    {
+      "key": "ftx_dash1.class_members_body.library_id",
+      "record": "ftx_dash1.class_members_body",
+      "offset": 904,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_members_body.library_id",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Library id; present only for the non-system class record."
+    },
+    {
+      "key": "ftx_dash1.class_members_body.values",
+      "record": "ftx_dash1.class_members_body",
+      "offset": 904,
+      "size": 18,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::class_members_body.values",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Member values in member order; a primitive member is raw, any other member is a record.",
+      "element": "ftx_dash1.member_value"
+    },
+    {
+      "key": "ftx_dash1.member_value.primitive",
+      "record": "ftx_dash1.member_value",
+      "offset": 0,
+      "size": 4,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::member_value.primitive",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Raw primitive value (dictionary version and hash size are int32)."
+    },
+    {
+      "key": "ftx_dash1.member_value.reference",
+      "record": "ftx_dash1.member_value",
+      "offset": 0,
+      "size": 5,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::member_value.reference",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Member stored as a record (reference, string or class).",
+      "element": "ftx_dash1.nrbf_record"
+    },
+    {
+      "key": "ftx_dash1.string_body.object_id",
+      "record": "ftx_dash1.string_body",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::string_body.object_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the string; later records can refer to it."
+    },
+    {
+      "key": "ftx_dash1.string_body.value",
+      "record": "ftx_dash1.string_body",
+      "offset": 4,
+      "size": 7,
+      "type": "record",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::string_body.value",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The string (a key, or a comment text; may be empty).",
+      "element": "ftx_dash1.nrbf_string"
+    },
+    {
+      "key": "ftx_dash1.binary_array_body.object_id",
+      "record": "ftx_dash1.binary_array_body",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::binary_array_body.object_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the array (7)."
+    },
+    {
+      "key": "ftx_dash1.binary_array_body.array_type",
+      "record": "ftx_dash1.binary_array_body",
+      "offset": 4,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::binary_array_body.array_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Array kind, 0 for a single-dimension array."
+    },
+    {
+      "key": "ftx_dash1.binary_array_body.rank",
+      "record": "ftx_dash1.binary_array_body",
+      "offset": 5,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::binary_array_body.rank",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of dimensions (1)."
+    },
+    {
+      "key": "ftx_dash1.binary_array_body.lengths",
+      "record": "ftx_dash1.binary_array_body",
+      "offset": 9,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::binary_array_body.lengths",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Length of each dimension (2 pairs)."
+    },
+    {
+      "key": "ftx_dash1.binary_array_body.lower_bounds",
+      "record": "ftx_dash1.binary_array_body",
+      "offset": 13,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::binary_array_body.lower_bounds",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Lower bounds; present only for offset array kinds, none in known files."
+    },
+    {
+      "key": "ftx_dash1.binary_array_body.element_type",
+      "record": "ftx_dash1.binary_array_body",
+      "offset": 13,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::binary_array_body.element_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Binary type of the elements (3, system class)."
+    },
+    {
+      "key": "ftx_dash1.binary_array_body.element_info",
+      "record": "ftx_dash1.binary_array_body",
+      "offset": 14,
+      "size": 351,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::binary_array_body.element_info",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Type details of the elements (the key/value pair type name).",
+      "element": "ftx_dash1.additional_info"
+    },
+    {
+      "key": "ftx_dash1.member_reference_body.id_ref",
+      "record": "ftx_dash1.member_reference_body",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::member_reference_body.id_ref",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id that is referenced; the shared empty comment string is referenced this way."
+    },
+    {
+      "key": "ftx_dash1.library_body.library_id",
+      "record": "ftx_dash1.library_body",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::library_body.library_id",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Library id."
+    },
+    {
+      "key": "ftx_dash1.library_body.library_name",
+      "record": "ftx_dash1.library_body",
+      "offset": 4,
+      "size": 62,
+      "type": "record",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::library_body.library_name",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Assembly name.",
+      "element": "ftx_dash1.nrbf_string"
+    },
+    {
+      "key": "ftx_dash1.null_multiple_256_body.null_count",
+      "record": "ftx_dash1.null_multiple_256_body",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::null_multiple_256_body.null_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of null items."
+    },
+    {
+      "key": "ftx_dash1.null_multiple_body.null_count",
+      "record": "ftx_dash1.null_multiple_body",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::null_multiple_body.null_count",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Number of null items."
+    },
+    {
+      "key": "ftx_dash1.array_header_body.object_id",
+      "record": "ftx_dash1.array_header_body",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_header_body.object_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Object id of the array."
+    },
+    {
+      "key": "ftx_dash1.array_header_body.length",
+      "record": "ftx_dash1.array_header_body",
+      "offset": 4,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_header_body.length",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Number of elements."
+    },
+    {
+      "key": "ftx_dash1.array_header_body.element_type",
+      "record": "ftx_dash1.array_header_body",
+      "offset": 8,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_header_body.element_type",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Element type."
+    },
+    {
+      "key": "ftx_dash1.array_single_string_body.object_id",
+      "record": "ftx_dash1.array_single_string_body",
+      "offset": 0,
+      "size": 4,
+      "type": "s32le",
+      "kind": "structure",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_single_string_body.object_id",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Object id of the array (10 and 13 in known files)."
+    },
+    {
+      "key": "ftx_dash1.array_single_string_body.length",
+      "record": "ftx_dash1.array_single_string_body",
+      "offset": 4,
+      "size": 4,
+      "type": "s32le",
+      "kind": "decoded",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx_dash1::array_single_string_body.length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of items, counting each null of a null run (1,125 for MEM-CH, 5 for HOME)."
+    }
+  ]
+}

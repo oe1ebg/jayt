@@ -1,0 +1,1316 @@
+{
+ "$schema": "../schema/enums.schema.json",
+ "spec_version": "0.1.0",
+ "enums": [
+  {
+   "key": "ftx1.mode",
+   "name": "Image operating mode",
+   "radios": [
+    "FTX-1"
+   ],
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "5-bit mode code of the memory record; these are not the CAT MD codes (image 1 is USB, CAT 1 is LSB). Other codes stay raw integers.",
+   "values": [
+    {
+     "value": 0,
+     "name": "LSB",
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "USB",
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "CW-LSB",
+     "evidence": "C"
+    },
+    {
+     "value": 3,
+     "name": "CW-USB",
+     "evidence": "C"
+    },
+    {
+     "value": 4,
+     "name": "AM",
+     "evidence": "C"
+    },
+    {
+     "value": 5,
+     "name": "AM-N",
+     "evidence": "C"
+    },
+    {
+     "value": 6,
+     "name": "FM",
+     "evidence": "C"
+    },
+    {
+     "value": 7,
+     "name": "FM-N",
+     "evidence": "C"
+    },
+    {
+     "value": 8,
+     "name": "DATA-LSB",
+     "evidence": "C"
+    },
+    {
+     "value": 9,
+     "name": "DATA-USB",
+     "evidence": "C"
+    },
+    {
+     "value": 10,
+     "name": "DATA-FM",
+     "evidence": "C"
+    },
+    {
+     "value": 11,
+     "name": "DATA-FM-N",
+     "evidence": "C"
+    },
+    {
+     "value": 12,
+     "name": "RTTY-LSB",
+     "evidence": "C"
+    },
+    {
+     "value": 13,
+     "name": "RTTY-USB",
+     "evidence": "C"
+    },
+    {
+     "value": 14,
+     "name": "PSK",
+     "evidence": "C"
+    },
+    {
+     "value": 16,
+     "name": "VD",
+     "evidence": "C"
+    },
+    {
+     "value": 17,
+     "name": "C4FM",
+     "evidence": "C"
+    },
+    {
+     "value": 18,
+     "name": "VW",
+     "evidence": "C"
+    },
+    {
+     "value": 19,
+     "name": "DW",
+     "evidence": "C"
+    },
+    {
+     "value": 29,
+     "name": "WFM",
+     "evidence": "C"
+    },
+    {
+     "value": 30,
+     "name": "AMS",
+     "evidence": "C"
+    }
+   ]
+  },
+  {
+   "key": "ftx1.ipo",
+   "name": "Receiver front end",
+   "radios": [
+    "FTX-1"
+   ],
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "Value 3 has not been seen.",
+   "values": [
+    {
+     "value": 0,
+     "name": "IPO",
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "AMP1",
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "AMP2",
+     "evidence": "C"
+    }
+   ]
+  },
+  {
+   "key": "ftx1.agc",
+   "name": "AGC",
+   "radios": [
+    "FTX-1"
+   ],
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "AGC setting of a per-mode filter group.",
+   "values": [
+    {
+     "value": 0,
+     "name": "OFF",
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "AUTO",
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "FAST",
+     "evidence": "C"
+    },
+    {
+     "value": 3,
+     "name": "MID",
+     "evidence": "C"
+    },
+    {
+     "value": 4,
+     "name": "SLOW",
+     "evidence": "C"
+    }
+   ]
+  },
+  {
+   "key": "ftx1.sql_type",
+   "name": "Tone / squelch type",
+   "radios": [
+    "FTX-1"
+   ],
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "Same list as the EX menu SQL TYPE item; not the CAT MR/MW tone codes.",
+   "values": [
+    {
+     "value": 0,
+     "name": "OFF",
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "ENC",
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "TSQ",
+     "evidence": "C"
+    },
+    {
+     "value": 3,
+     "name": "DCS",
+     "evidence": "C"
+    },
+    {
+     "value": 4,
+     "name": "PR FREQ",
+     "evidence": "C"
+    },
+    {
+     "value": 5,
+     "name": "REV TONE",
+     "evidence": "C"
+    }
+   ]
+  },
+  {
+   "key": "ftx1.rpt_dir",
+   "name": "Repeater direction",
+   "radios": [
+    "FTX-1"
+   ],
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "Image encoding; CAT duplex numbers differ (0 simplex, 1 plus, 2 minus).",
+   "values": [
+    {
+     "value": 0,
+     "name": "-",
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "SIMP",
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "+",
+     "evidence": "C"
+    },
+    {
+     "value": 3,
+     "name": "ARS",
+     "evidence": "C"
+    }
+   ]
+  },
+  {
+   "key": "ftx1.ctcss",
+   "name": "CTCSS tone",
+   "radios": [
+    "FTX-1"
+   ],
+   "unit": "Hz",
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "Index into the 50 standard tones; the byte is kept raw when outside this table.",
+   "values": [
+    {
+     "value": 0,
+     "name": "67.0",
+     "number": 67.0,
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "69.3",
+     "number": 69.3,
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "71.9",
+     "number": 71.9,
+     "evidence": "C"
+    },
+    {
+     "value": 3,
+     "name": "74.4",
+     "number": 74.4,
+     "evidence": "C"
+    },
+    {
+     "value": 4,
+     "name": "77.0",
+     "number": 77.0,
+     "evidence": "C"
+    },
+    {
+     "value": 5,
+     "name": "79.7",
+     "number": 79.7,
+     "evidence": "C"
+    },
+    {
+     "value": 6,
+     "name": "82.5",
+     "number": 82.5,
+     "evidence": "C"
+    },
+    {
+     "value": 7,
+     "name": "85.4",
+     "number": 85.4,
+     "evidence": "C"
+    },
+    {
+     "value": 8,
+     "name": "88.5",
+     "number": 88.5,
+     "evidence": "C"
+    },
+    {
+     "value": 9,
+     "name": "91.5",
+     "number": 91.5,
+     "evidence": "C"
+    },
+    {
+     "value": 10,
+     "name": "94.8",
+     "number": 94.8,
+     "evidence": "C"
+    },
+    {
+     "value": 11,
+     "name": "97.4",
+     "number": 97.4,
+     "evidence": "C"
+    },
+    {
+     "value": 12,
+     "name": "100.0",
+     "number": 100.0,
+     "evidence": "C"
+    },
+    {
+     "value": 13,
+     "name": "103.5",
+     "number": 103.5,
+     "evidence": "C"
+    },
+    {
+     "value": 14,
+     "name": "107.2",
+     "number": 107.2,
+     "evidence": "C"
+    },
+    {
+     "value": 15,
+     "name": "110.9",
+     "number": 110.9,
+     "evidence": "C"
+    },
+    {
+     "value": 16,
+     "name": "114.8",
+     "number": 114.8,
+     "evidence": "C"
+    },
+    {
+     "value": 17,
+     "name": "118.8",
+     "number": 118.8,
+     "evidence": "C"
+    },
+    {
+     "value": 18,
+     "name": "123.0",
+     "number": 123.0,
+     "evidence": "C"
+    },
+    {
+     "value": 19,
+     "name": "127.3",
+     "number": 127.3,
+     "evidence": "C"
+    },
+    {
+     "value": 20,
+     "name": "131.8",
+     "number": 131.8,
+     "evidence": "C"
+    },
+    {
+     "value": 21,
+     "name": "136.5",
+     "number": 136.5,
+     "evidence": "C"
+    },
+    {
+     "value": 22,
+     "name": "141.3",
+     "number": 141.3,
+     "evidence": "C"
+    },
+    {
+     "value": 23,
+     "name": "146.2",
+     "number": 146.2,
+     "evidence": "C"
+    },
+    {
+     "value": 24,
+     "name": "151.4",
+     "number": 151.4,
+     "evidence": "C"
+    },
+    {
+     "value": 25,
+     "name": "156.7",
+     "number": 156.7,
+     "evidence": "C"
+    },
+    {
+     "value": 26,
+     "name": "159.8",
+     "number": 159.8,
+     "evidence": "C"
+    },
+    {
+     "value": 27,
+     "name": "162.2",
+     "number": 162.2,
+     "evidence": "C"
+    },
+    {
+     "value": 28,
+     "name": "165.5",
+     "number": 165.5,
+     "evidence": "C"
+    },
+    {
+     "value": 29,
+     "name": "167.9",
+     "number": 167.9,
+     "evidence": "C"
+    },
+    {
+     "value": 30,
+     "name": "171.3",
+     "number": 171.3,
+     "evidence": "C"
+    },
+    {
+     "value": 31,
+     "name": "173.8",
+     "number": 173.8,
+     "evidence": "C"
+    },
+    {
+     "value": 32,
+     "name": "177.3",
+     "number": 177.3,
+     "evidence": "C"
+    },
+    {
+     "value": 33,
+     "name": "179.9",
+     "number": 179.9,
+     "evidence": "C"
+    },
+    {
+     "value": 34,
+     "name": "183.5",
+     "number": 183.5,
+     "evidence": "C"
+    },
+    {
+     "value": 35,
+     "name": "186.2",
+     "number": 186.2,
+     "evidence": "C"
+    },
+    {
+     "value": 36,
+     "name": "189.9",
+     "number": 189.9,
+     "evidence": "C"
+    },
+    {
+     "value": 37,
+     "name": "192.8",
+     "number": 192.8,
+     "evidence": "C"
+    },
+    {
+     "value": 38,
+     "name": "196.6",
+     "number": 196.6,
+     "evidence": "C"
+    },
+    {
+     "value": 39,
+     "name": "199.5",
+     "number": 199.5,
+     "evidence": "C"
+    },
+    {
+     "value": 40,
+     "name": "203.5",
+     "number": 203.5,
+     "evidence": "C"
+    },
+    {
+     "value": 41,
+     "name": "206.5",
+     "number": 206.5,
+     "evidence": "C"
+    },
+    {
+     "value": 42,
+     "name": "210.7",
+     "number": 210.7,
+     "evidence": "C"
+    },
+    {
+     "value": 43,
+     "name": "218.1",
+     "number": 218.1,
+     "evidence": "C"
+    },
+    {
+     "value": 44,
+     "name": "225.7",
+     "number": 225.7,
+     "evidence": "C"
+    },
+    {
+     "value": 45,
+     "name": "229.1",
+     "number": 229.1,
+     "evidence": "C"
+    },
+    {
+     "value": 46,
+     "name": "233.6",
+     "number": 233.6,
+     "evidence": "C"
+    },
+    {
+     "value": 47,
+     "name": "241.8",
+     "number": 241.8,
+     "evidence": "C"
+    },
+    {
+     "value": 48,
+     "name": "250.3",
+     "number": 250.3,
+     "evidence": "C"
+    },
+    {
+     "value": 49,
+     "name": "254.1",
+     "number": 254.1,
+     "evidence": "C"
+    }
+   ]
+  },
+  {
+   "key": "ftx1.dcs",
+   "name": "DCS code",
+   "radios": [
+    "FTX-1"
+   ],
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "Index into the 104 standard DCS codes; the byte is kept raw when outside this table.",
+   "values": [
+    {
+     "value": 0,
+     "name": "023",
+     "number": 23,
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "025",
+     "number": 25,
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "026",
+     "number": 26,
+     "evidence": "C"
+    },
+    {
+     "value": 3,
+     "name": "031",
+     "number": 31,
+     "evidence": "C"
+    },
+    {
+     "value": 4,
+     "name": "032",
+     "number": 32,
+     "evidence": "C"
+    },
+    {
+     "value": 5,
+     "name": "036",
+     "number": 36,
+     "evidence": "C"
+    },
+    {
+     "value": 6,
+     "name": "043",
+     "number": 43,
+     "evidence": "C"
+    },
+    {
+     "value": 7,
+     "name": "047",
+     "number": 47,
+     "evidence": "C"
+    },
+    {
+     "value": 8,
+     "name": "051",
+     "number": 51,
+     "evidence": "C"
+    },
+    {
+     "value": 9,
+     "name": "053",
+     "number": 53,
+     "evidence": "C"
+    },
+    {
+     "value": 10,
+     "name": "054",
+     "number": 54,
+     "evidence": "C"
+    },
+    {
+     "value": 11,
+     "name": "065",
+     "number": 65,
+     "evidence": "C"
+    },
+    {
+     "value": 12,
+     "name": "071",
+     "number": 71,
+     "evidence": "C"
+    },
+    {
+     "value": 13,
+     "name": "072",
+     "number": 72,
+     "evidence": "C"
+    },
+    {
+     "value": 14,
+     "name": "073",
+     "number": 73,
+     "evidence": "C"
+    },
+    {
+     "value": 15,
+     "name": "074",
+     "number": 74,
+     "evidence": "C"
+    },
+    {
+     "value": 16,
+     "name": "114",
+     "number": 114,
+     "evidence": "C"
+    },
+    {
+     "value": 17,
+     "name": "115",
+     "number": 115,
+     "evidence": "C"
+    },
+    {
+     "value": 18,
+     "name": "116",
+     "number": 116,
+     "evidence": "C"
+    },
+    {
+     "value": 19,
+     "name": "122",
+     "number": 122,
+     "evidence": "C"
+    },
+    {
+     "value": 20,
+     "name": "125",
+     "number": 125,
+     "evidence": "C"
+    },
+    {
+     "value": 21,
+     "name": "131",
+     "number": 131,
+     "evidence": "C"
+    },
+    {
+     "value": 22,
+     "name": "132",
+     "number": 132,
+     "evidence": "C"
+    },
+    {
+     "value": 23,
+     "name": "134",
+     "number": 134,
+     "evidence": "C"
+    },
+    {
+     "value": 24,
+     "name": "143",
+     "number": 143,
+     "evidence": "C"
+    },
+    {
+     "value": 25,
+     "name": "145",
+     "number": 145,
+     "evidence": "C"
+    },
+    {
+     "value": 26,
+     "name": "152",
+     "number": 152,
+     "evidence": "C"
+    },
+    {
+     "value": 27,
+     "name": "155",
+     "number": 155,
+     "evidence": "C"
+    },
+    {
+     "value": 28,
+     "name": "156",
+     "number": 156,
+     "evidence": "C"
+    },
+    {
+     "value": 29,
+     "name": "162",
+     "number": 162,
+     "evidence": "C"
+    },
+    {
+     "value": 30,
+     "name": "165",
+     "number": 165,
+     "evidence": "C"
+    },
+    {
+     "value": 31,
+     "name": "172",
+     "number": 172,
+     "evidence": "C"
+    },
+    {
+     "value": 32,
+     "name": "174",
+     "number": 174,
+     "evidence": "C"
+    },
+    {
+     "value": 33,
+     "name": "205",
+     "number": 205,
+     "evidence": "C"
+    },
+    {
+     "value": 34,
+     "name": "212",
+     "number": 212,
+     "evidence": "C"
+    },
+    {
+     "value": 35,
+     "name": "223",
+     "number": 223,
+     "evidence": "C"
+    },
+    {
+     "value": 36,
+     "name": "225",
+     "number": 225,
+     "evidence": "C"
+    },
+    {
+     "value": 37,
+     "name": "226",
+     "number": 226,
+     "evidence": "C"
+    },
+    {
+     "value": 38,
+     "name": "243",
+     "number": 243,
+     "evidence": "C"
+    },
+    {
+     "value": 39,
+     "name": "244",
+     "number": 244,
+     "evidence": "C"
+    },
+    {
+     "value": 40,
+     "name": "245",
+     "number": 245,
+     "evidence": "C"
+    },
+    {
+     "value": 41,
+     "name": "246",
+     "number": 246,
+     "evidence": "C"
+    },
+    {
+     "value": 42,
+     "name": "251",
+     "number": 251,
+     "evidence": "C"
+    },
+    {
+     "value": 43,
+     "name": "252",
+     "number": 252,
+     "evidence": "C"
+    },
+    {
+     "value": 44,
+     "name": "255",
+     "number": 255,
+     "evidence": "C"
+    },
+    {
+     "value": 45,
+     "name": "261",
+     "number": 261,
+     "evidence": "C"
+    },
+    {
+     "value": 46,
+     "name": "263",
+     "number": 263,
+     "evidence": "C"
+    },
+    {
+     "value": 47,
+     "name": "265",
+     "number": 265,
+     "evidence": "C"
+    },
+    {
+     "value": 48,
+     "name": "266",
+     "number": 266,
+     "evidence": "C"
+    },
+    {
+     "value": 49,
+     "name": "271",
+     "number": 271,
+     "evidence": "C"
+    },
+    {
+     "value": 50,
+     "name": "274",
+     "number": 274,
+     "evidence": "C"
+    },
+    {
+     "value": 51,
+     "name": "306",
+     "number": 306,
+     "evidence": "C"
+    },
+    {
+     "value": 52,
+     "name": "311",
+     "number": 311,
+     "evidence": "C"
+    },
+    {
+     "value": 53,
+     "name": "315",
+     "number": 315,
+     "evidence": "C"
+    },
+    {
+     "value": 54,
+     "name": "325",
+     "number": 325,
+     "evidence": "C"
+    },
+    {
+     "value": 55,
+     "name": "331",
+     "number": 331,
+     "evidence": "C"
+    },
+    {
+     "value": 56,
+     "name": "332",
+     "number": 332,
+     "evidence": "C"
+    },
+    {
+     "value": 57,
+     "name": "343",
+     "number": 343,
+     "evidence": "C"
+    },
+    {
+     "value": 58,
+     "name": "346",
+     "number": 346,
+     "evidence": "C"
+    },
+    {
+     "value": 59,
+     "name": "351",
+     "number": 351,
+     "evidence": "C"
+    },
+    {
+     "value": 60,
+     "name": "356",
+     "number": 356,
+     "evidence": "C"
+    },
+    {
+     "value": 61,
+     "name": "364",
+     "number": 364,
+     "evidence": "C"
+    },
+    {
+     "value": 62,
+     "name": "365",
+     "number": 365,
+     "evidence": "C"
+    },
+    {
+     "value": 63,
+     "name": "371",
+     "number": 371,
+     "evidence": "C"
+    },
+    {
+     "value": 64,
+     "name": "411",
+     "number": 411,
+     "evidence": "C"
+    },
+    {
+     "value": 65,
+     "name": "412",
+     "number": 412,
+     "evidence": "C"
+    },
+    {
+     "value": 66,
+     "name": "413",
+     "number": 413,
+     "evidence": "C"
+    },
+    {
+     "value": 67,
+     "name": "423",
+     "number": 423,
+     "evidence": "C"
+    },
+    {
+     "value": 68,
+     "name": "431",
+     "number": 431,
+     "evidence": "C"
+    },
+    {
+     "value": 69,
+     "name": "432",
+     "number": 432,
+     "evidence": "C"
+    },
+    {
+     "value": 70,
+     "name": "445",
+     "number": 445,
+     "evidence": "C"
+    },
+    {
+     "value": 71,
+     "name": "446",
+     "number": 446,
+     "evidence": "C"
+    },
+    {
+     "value": 72,
+     "name": "452",
+     "number": 452,
+     "evidence": "C"
+    },
+    {
+     "value": 73,
+     "name": "454",
+     "number": 454,
+     "evidence": "C"
+    },
+    {
+     "value": 74,
+     "name": "455",
+     "number": 455,
+     "evidence": "C"
+    },
+    {
+     "value": 75,
+     "name": "462",
+     "number": 462,
+     "evidence": "C"
+    },
+    {
+     "value": 76,
+     "name": "464",
+     "number": 464,
+     "evidence": "C"
+    },
+    {
+     "value": 77,
+     "name": "465",
+     "number": 465,
+     "evidence": "C"
+    },
+    {
+     "value": 78,
+     "name": "466",
+     "number": 466,
+     "evidence": "C"
+    },
+    {
+     "value": 79,
+     "name": "503",
+     "number": 503,
+     "evidence": "C"
+    },
+    {
+     "value": 80,
+     "name": "506",
+     "number": 506,
+     "evidence": "C"
+    },
+    {
+     "value": 81,
+     "name": "516",
+     "number": 516,
+     "evidence": "C"
+    },
+    {
+     "value": 82,
+     "name": "523",
+     "number": 523,
+     "evidence": "C"
+    },
+    {
+     "value": 83,
+     "name": "526",
+     "number": 526,
+     "evidence": "C"
+    },
+    {
+     "value": 84,
+     "name": "532",
+     "number": 532,
+     "evidence": "C"
+    },
+    {
+     "value": 85,
+     "name": "546",
+     "number": 546,
+     "evidence": "C"
+    },
+    {
+     "value": 86,
+     "name": "565",
+     "number": 565,
+     "evidence": "C"
+    },
+    {
+     "value": 87,
+     "name": "606",
+     "number": 606,
+     "evidence": "C"
+    },
+    {
+     "value": 88,
+     "name": "612",
+     "number": 612,
+     "evidence": "C"
+    },
+    {
+     "value": 89,
+     "name": "624",
+     "number": 624,
+     "evidence": "C"
+    },
+    {
+     "value": 90,
+     "name": "627",
+     "number": 627,
+     "evidence": "C"
+    },
+    {
+     "value": 91,
+     "name": "631",
+     "number": 631,
+     "evidence": "C"
+    },
+    {
+     "value": 92,
+     "name": "632",
+     "number": 632,
+     "evidence": "C"
+    },
+    {
+     "value": 93,
+     "name": "654",
+     "number": 654,
+     "evidence": "C"
+    },
+    {
+     "value": 94,
+     "name": "662",
+     "number": 662,
+     "evidence": "C"
+    },
+    {
+     "value": 95,
+     "name": "664",
+     "number": 664,
+     "evidence": "C"
+    },
+    {
+     "value": 96,
+     "name": "703",
+     "number": 703,
+     "evidence": "C"
+    },
+    {
+     "value": 97,
+     "name": "712",
+     "number": 712,
+     "evidence": "C"
+    },
+    {
+     "value": 98,
+     "name": "723",
+     "number": 723,
+     "evidence": "C"
+    },
+    {
+     "value": 99,
+     "name": "731",
+     "number": 731,
+     "evidence": "C"
+    },
+    {
+     "value": 100,
+     "name": "732",
+     "number": 732,
+     "evidence": "C"
+    },
+    {
+     "value": 101,
+     "name": "734",
+     "number": 734,
+     "evidence": "C"
+    },
+    {
+     "value": 102,
+     "name": "743",
+     "number": 743,
+     "evidence": "C"
+    },
+    {
+     "value": 103,
+     "name": "754",
+     "number": 754,
+     "evidence": "C"
+    }
+   ]
+  },
+  {
+   "key": "ftx1.slot_category",
+   "name": "Memory slot category",
+   "radios": [
+    "FTX-1"
+   ],
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "The five consecutive groups of the 1,125 MEM-CH slots.",
+   "values": [
+    {
+     "value": 0,
+     "name": "Normal",
+     "doc": "Slots 0 to 998.",
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "PMS",
+     "doc": "Slots 999 to 1098.",
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "5 MHz",
+     "doc": "Slots 1099 to 1113.",
+     "evidence": "C"
+    },
+    {
+     "value": 3,
+     "name": "EMG",
+     "doc": "Slots 1114 to 1114.",
+     "evidence": "C"
+    },
+    {
+     "value": 4,
+     "name": "WX",
+     "doc": "Slots 1115 to 1124.",
+     "evidence": "C"
+    }
+   ]
+  },
+  {
+   "key": "ftx1.home_band",
+   "name": "HOME band group",
+   "radios": [
+    "FTX-1"
+   ],
+   "evidence": "C",
+   "source": [
+    "vendor-program",
+    "vendor-file"
+   ],
+   "doc": "Order of the five HOME records.",
+   "values": [
+    {
+     "value": 0,
+     "name": "HF",
+     "evidence": "C"
+    },
+    {
+     "value": 1,
+     "name": "50MHz",
+     "evidence": "C"
+    },
+    {
+     "value": 2,
+     "name": "AIR",
+     "evidence": "C"
+    },
+    {
+     "value": 3,
+     "name": "144MHz",
+     "evidence": "C"
+    },
+    {
+     "value": 4,
+     "name": "430MHz",
+     "evidence": "C"
+    }
+   ]
+  }
+ ]
+}

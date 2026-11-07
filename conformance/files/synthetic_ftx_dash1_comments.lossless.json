@@ -1,0 +1,1404 @@
+{
+  "radio": "FTX-1",
+  "model_code": "AH084M",
+  "layout": "new",
+  "source": {
+    "format": "ftx_dash1",
+    "file": {
+      "size": 137276,
+      "sha256": "1f3bb0b35c79ea81c7d09f02bc3e6d49ced34bd35f422df7ec7ec2bd47980d09"
+    }
+  },
+  "channels": [
+    {
+      "slot": 0,
+      "number": "1",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "name": "ALPHA",
+      "freq_hz": 145500000,
+      "tx_freq_hz": 0,
+      "mode": "FM",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "slot": 1,
+      "number": "2",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "name": "BRAVO 2",
+      "freq_hz": 433500000,
+      "tx_freq_hz": 0,
+      "mode": "FM",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "slot": 2,
+      "number": "3",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "name": "UMLAUT",
+      "freq_hz": 7100000,
+      "tx_freq_hz": 0,
+      "mode": "LSB",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "slot": 3,
+      "number": "4",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "name": "LONG",
+      "freq_hz": 7150000,
+      "tx_freq_hz": 0,
+      "mode": "LSB",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "slot": 4,
+      "number": "5",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "name": "TWIN A",
+      "freq_hz": 145600000,
+      "tx_freq_hz": 0,
+      "mode": "FM",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "slot": 5,
+      "number": "6",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "name": "TWIN B",
+      "freq_hz": 145700000,
+      "tx_freq_hz": 0,
+      "mode": "FM",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    }
+  ],
+  "pms": [
+    {
+      "slot": 999,
+      "number": "L1",
+      "used": true,
+      "scan_skip": false,
+      "mgrp": false,
+      "name": "PMS LOW",
+      "freq_hz": 144000000,
+      "tx_freq_hz": 0,
+      "mode": "FM",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    }
+  ],
+  "special": {
+    "five_mhz": [],
+    "emg": [],
+    "wx": []
+  },
+  "home": [
+    {
+      "band": "HF",
+      "index": 0,
+      "name": "",
+      "freq_hz": 7100000,
+      "tx_freq_hz": 0,
+      "mode": "LSB",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "band": "50MHz",
+      "index": 1,
+      "name": "",
+      "freq_hz": 50500000,
+      "tx_freq_hz": 0,
+      "mode": "USB",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "band": "AIR",
+      "index": 2,
+      "name": "",
+      "freq_hz": 118000000,
+      "tx_freq_hz": 0,
+      "mode": "AM",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "band": "144MHz",
+      "index": 3,
+      "name": "",
+      "freq_hz": 145500000,
+      "tx_freq_hz": 0,
+      "mode": "FM",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    },
+    {
+      "band": "430MHz",
+      "index": 4,
+      "name": "",
+      "freq_hz": 433500000,
+      "tx_freq_hz": 0,
+      "mode": "FM",
+      "ipo": "IPO",
+      "att": false,
+      "sdx": false,
+      "tuner": false,
+      "ant": false,
+      "tag": false,
+      "rpt": "SIMP",
+      "rpt_freq_raw": 0,
+      "split": false,
+      "tone": "OFF",
+      "ctcss_hz": "100.0",
+      "dcs": "023",
+      "dg_id_rx": 0,
+      "dg_id_tx": 0,
+      "dnr": 0,
+      "nb": 0,
+      "clar_raw": 0,
+      "narrow": {
+        "ssb": false,
+        "cw": false,
+        "rtty": false,
+        "data": false,
+        "digi": false
+      },
+      "modes": {
+        "SSB": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 2400,
+          "shift_hz": 0
+        },
+        "CW": {
+          "notch": false,
+          "cont": false,
+          "apf": false,
+          "agc": "FAST",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "RTTY": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 500,
+          "shift_hz": 0
+        },
+        "DATA": {
+          "notch": false,
+          "cont": false,
+          "agc": "FAST",
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500,
+          "width_hz": 3000,
+          "shift_hz": 0
+        },
+        "AM": {
+          "notch": false,
+          "cont": false,
+          "agc": "AUTO",
+          "bkin": false,
+          "dnf": false,
+          "cont_hz": 1500,
+          "notch_hz": 1500
+        },
+        "FM": {
+          "agc": "FAST",
+          "bkin": false
+        }
+      }
+    }
+  ],
+  "memory_info": {
+    "vfo_l_ch_no": 0,
+    "vfo_r_ch_no": 0
+  },
+  "vendor": {
+    "adms19": {
+      "container": {
+        "kind": "NRBF (.NET BinaryFormatter)",
+        "stream": {
+          "root_id": 1,
+          "header_id": -1,
+          "major": 1,
+          "minor": 0
+        },
+        "library": "ADMS19, Version=1.0.1.0, Culture=neutral, PublicKeyToken=null",
+        "root_class": "ADMS19.FObject",
+        "memory_usage": 129011,
+        "comments_dictionary": {
+          "version": 5,
+          "hash_size": 3
+        },
+        "image_offset": 541,
+        "image_length": 129011
+      },
+      "comments": {
+        "MEM-CH": {
+          "length": 1125,
+          "null_runs": [
+            [
+              1099,
+              26
+            ]
+          ],
+          "text": {
+            "1": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+            "2": "äöü€",
+            "3": "LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT LONG COMMENT",
+            "4": "TEST NOTE",
+            "5": "TEST NOTE",
+            "999": "PMS NOTE"
+          }
+        },
+        "HOME": {
+          "length": 5,
+          "null_runs": [],
+          "text": {
+            "2": "HOME NOTE"
+          }
+        }
+      },
+      "mem_ch_info": {
+        "derived_bits": {
+          "mag_all": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            999
+          ],
+          "mag_hf": [
+            2,
+            3
+          ],
+          "mag_50": [],
+          "mag_air": [],
+          "mag_vhf": [
+            0,
+            4,
+            5,
+            999
+          ],
+          "mag_uhf": [
+            1
+          ],
+          "mag_mgrp": [],
+          "reserved00": [],
+          "reserved01": [],
+          "reserved02": [],
+          "reserved03": [],
+          "reserved04": []
+        }
+      },
+      "unused_slot_records": [
+        {
+          "first_slot": 6,
+          "count": 993,
+          "record_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "first_slot": 1000,
+          "count": 125,
+          "record_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ],
+      "rebuild": {
+        "nrbf_prefix_b64": "AAEAAAD/////AQAAAAAAAAAMAgAAAD1BRE1TMTksIFZlcnNpb249MS4wLjEuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1udWxsBQEAAAAOQURNUzE5LkZPYmplY3QEAAAABmJ1ZmZlcgltb2RlbENvZGULbWVtb3J5VXNhZ2UIY29tbWVudHMHAQADAg/bAlN5c3RlbS5Db2xsZWN0aW9ucy5HZW5lcmljLkRpY3Rpb25hcnlgMltbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XSxbU3lzdGVtLkNvbGxlY3Rpb25zLkdlbmVyaWMuSUVudW1lcmFibGVgMVtbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XV0sIG1zY29ybGliLCBWZXJzaW9uPTQuMC4wLjAsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49Yjc3YTVjNTYxOTM0ZTA4OV1dAgAAAAkDAAAABgQAAAAGQUgwODRN8/cBAAkFAAAADwMAAADz9wEAAg==",
+        "nrbf_trailer_b64": "BAUAAADbAlN5c3RlbS5Db2xsZWN0aW9ucy5HZW5lcmljLkRpY3Rpb25hcnlgMltbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XSxbU3lzdGVtLkNvbGxlY3Rpb25zLkdlbmVyaWMuSUVudW1lcmFibGVgMVtbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XV0sIG1zY29ybGliLCBWZXJzaW9uPTQuMC4wLjAsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49Yjc3YTVjNTYxOTM0ZTA4OV1dBAAAAAdWZXJzaW9uCENvbXBhcmVyCEhhc2hTaXplDUtleVZhbHVlUGFpcnMAAwADCJIBU3lzdGVtLkNvbGxlY3Rpb25zLkdlbmVyaWMuR2VuZXJpY0VxdWFsaXR5Q29tcGFyZXJgMVtbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XV0I3wJTeXN0ZW0uQ29sbGVjdGlvbnMuR2VuZXJpYy5LZXlWYWx1ZVBhaXJgMltbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XSxbU3lzdGVtLkNvbGxlY3Rpb25zLkdlbmVyaWMuSUVudW1lcmFibGVgMVtbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XV0sIG1zY29ybGliLCBWZXJzaW9uPTQuMC4wLjAsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49Yjc3YTVjNTYxOTM0ZTA4OV1dW10FAAAACQYAAAADAAAACQcAAAAEBgAAAJIBU3lzdGVtLkNvbGxlY3Rpb25zLkdlbmVyaWMuR2VuZXJpY0VxdWFsaXR5Q29tcGFyZXJgMVtbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XV0AAAAABwcAAAAAAQAAAAIAAAAD3QJTeXN0ZW0uQ29sbGVjdGlvbnMuR2VuZXJpYy5LZXlWYWx1ZVBhaXJgMltbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XSxbU3lzdGVtLkNvbGxlY3Rpb25zLkdlbmVyaWMuSUVudW1lcmFibGVgMVtbU3lzdGVtLlN0cmluZywgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XV0sIG1zY29ybGliLCBWZXJzaW9uPTQuMC4wLjAsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49Yjc3YTVjNTYxOTM0ZTA4OV1dBPj////dAlN5c3RlbS5Db2xsZWN0aW9ucy5HZW5lcmljLktleVZhbHVlUGFpcmAyW1tTeXN0ZW0uU3RyaW5nLCBtc2NvcmxpYiwgVmVyc2lvbj00LjAuMC4wLCBDdWx0dXJlPW5ldXRyYWwsIFB1YmxpY0tleVRva2VuPWI3N2E1YzU2MTkzNGUwODldLFtTeXN0ZW0uQ29sbGVjdGlvbnMuR2VuZXJpYy5JRW51bWVyYWJsZWAxW1tTeXN0ZW0uU3RyaW5nLCBtc2NvcmxpYiwgVmVyc2lvbj00LjAuMC4wLCBDdWx0dXJlPW5ldXRyYWwsIFB1YmxpY0tleVRva2VuPWI3N2E1YzU2MTkzNGUwODldXSwgbXNjb3JsaWIsIFZlcnNpb249NC4wLjAuMCwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj1iNzdhNWM1NjE5MzRlMDg5XV0CAAAAA2tleQV2YWx1ZQEDD1N5c3RlbS5TdHJpbmdbXQYJAAAABk1FTS1DSAkKAAAAAfX////4////BgwAAAAESE9NRQkNAAAAEQoAAABlBAAABg4AAAAABg8AAABkMDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OQYQAAAACcOkw7bDvOKCrAYRAAAAmwFMT05HIENPTU1FTlQgTE9ORyBDT01NRU5UIExPTkcgQ09NTUVOVCBMT05HIENPTU1FTlQgTE9ORyBDT01NRU5UIExPTkcgQ09NTUVOVCBMT05HIENPTU1FTlQgTE9ORyBDT01NRU5UIExPTkcgQ09NTUVOVCBMT05HIENPTU1FTlQgTE9ORyBDT01NRU5UIExPTkcgQ09NTUVOVAYSAAAACVRFU1QgTk9URQYTAAAACVRFU1QgTk9URQkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAYUAAAACFBNUyBOT1RFCQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAACQ4AAAAJDgAAAAkOAAAADRoRDQAAAAUAAAAJDgAAAAkOAAAABhUAAAAJSE9NRSBOT1RFCQ4AAAAJDgAAAAs=",
+        "note": "raw container bytes around the image; reused verbatim by the builder while the container fields above are unchanged"
+      }
+    }
+  },
+  "unknown_hex": [
+    {
+      "name": "mgmt",
+      "offset": 0,
+      "length": 10,
+      "zero": true,
+      "sha256": "01d448afd928065458cf670b60f5a594d735af0172c8d67f22a81680132681ca"
+    },
+    {
+      "name": "adj",
+      "offset": 10,
+      "length": 255,
+      "zero": true,
+      "sha256": "80bd5cb5a9ca35dcdea1d59b5f1778f4114f6215af38004a02a99a1d37383648"
+    },
+    {
+      "name": "model-select",
+      "offset": 265,
+      "length": 8,
+      "zero": true,
+      "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+    },
+    {
+      "name": "band-stack",
+      "offset": 273,
+      "length": 8040,
+      "zero": true,
+      "sha256": "c144ba3382068429b845688c22b0081551ff78acaafb21dd2475402a8abd3472"
+    },
+    {
+      "name": "pmg",
+      "offset": 10877,
+      "length": 448,
+      "zero": true,
+      "sha256": "5c55c8f4db4010ba9203d83536d0609856af8c847ac039e37e7dde8fbd574b61"
+    },
+    {
+      "name": "qmb",
+      "offset": 11325,
+      "length": 892,
+      "zero": true,
+      "sha256": "9600fa91f88abf02543f1141589d72b35f3dab28ddadda98b5101b53e123b622"
+    },
+    {
+      "name": "text",
+      "offset": 12217,
+      "length": 1015,
+      "zero": true,
+      "sha256": "1f9ec15f6ff239e14a3a243a98f19ae7db16d425a63b2da0908cc0ffcb1258e7"
+    },
+    {
+      "name": "tuner",
+      "offset": 13232,
+      "length": 402,
+      "zero": true,
+      "sha256": "645c0f377debd8df3a455c47dd552bac806a6092e929b5580ff8ce25fcdd8e09"
+    },
+    {
+      "name": "menu-radio",
+      "offset": 13634,
+      "length": 279,
+      "zero": true,
+      "sha256": "74ca16b1138459ef2afb19324097332626ee7c897687c5adc5488f93bf0c11ff"
+    },
+    {
+      "name": "menu-cw",
+      "offset": 13913,
+      "length": 34,
+      "zero": true,
+      "sha256": "eb142b0cae0baa72a767ebc0823d1be94e14c5bfc52d8e417fc4302fceb6240c"
+    },
+    {
+      "name": "menu-operation",
+      "offset": 13947,
+      "length": 108,
+      "zero": true,
+      "sha256": "77133f431d5e12dd850002c0d3d4e0fecbe3a7a699d604dc8c5eae9976e1d260"
+    },
+    {
+      "name": "menu-display",
+      "offset": 14055,
+      "length": 43,
+      "zero": true,
+      "sha256": "859732b97382a08583d6a67f5842486505e50bee754bd9b57ac3abf81b9714f2"
+    },
+    {
+      "name": "menu-extention",
+      "offset": 14098,
+      "length": 49,
+      "zero": true,
+      "sha256": "78877fa898f0b4c45c9c33ae941e40617ad7c8657a307db62bc5691f92f4f60e"
+    },
+    {
+      "name": "menu-aprs",
+      "offset": 14147,
+      "length": 414,
+      "zero": true,
+      "sha256": "e77bb87374bd3a9b3ccdf932d260091a3ffeb1d1ad9d236b54f0f6797585ebd7"
+    },
+    {
+      "name": "menu-aprs-bcn",
+      "offset": 14561,
+      "length": 342,
+      "zero": true,
+      "sha256": "d51e646d14e4f40343de1d15716394ca857bb7c257f4022cfd9f9f81016dd8ca"
+    },
+    {
+      "name": "menu-aprs-fil",
+      "offset": 14903,
+      "length": 199,
+      "zero": true,
+      "sha256": "4f74882d2c7f0195a206cd5fa55bc1cfbe217137390a8e80109f788525905ccf"
+    },
+    {
+      "name": "preset",
+      "offset": 15102,
+      "length": 146,
+      "zero": true,
+      "sha256": "56002d2b987d93ad5b10207328ab93ee1544d3799b054dc385cc950c57802d8d"
+    },
+    {
+      "name": "function",
+      "offset": 15248,
+      "length": 129,
+      "zero": true,
+      "sha256": "2c80619d7e7c58257293cda3a878c13e5856f4e06f6f90601276f7b9179c9e07"
+    },
+    {
+      "name": "band-select",
+      "offset": 15377,
+      "length": 13,
+      "zero": true,
+      "sha256": "dd46c3eebb1884ff3b5258c0a2fc9398e560a29e0780d4b53869b6254aa46a96"
+    },
+    {
+      "name": "add",
+      "offset": 15390,
+      "length": 128,
+      "zero": true,
+      "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+    },
+    {
+      "name": "top",
+      "offset": 15518,
+      "length": 10,
+      "zero": true,
+      "sha256": "01d448afd928065458cf670b60f5a594d735af0172c8d67f22a81680132681ca"
+    },
+    {
+      "name": "key",
+      "offset": 15528,
+      "length": 3,
+      "zero": true,
+      "sha256": "709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"
+    },
+    {
+      "name": "scope",
+      "offset": 15531,
+      "length": 144,
+      "zero": true,
+      "sha256": "81c611f35bff79491538b2f7cf201c7597a661a5c549633541c62bdc8af1613f"
+    },
+    {
+      "name": "vfo",
+      "offset": 15675,
+      "length": 181,
+      "zero": true,
+      "sha256": "db2454a220bd92f1943524b1328e5c677de11ad0145605d87120368d4b93dddb"
+    },
+    {
+      "name": "status",
+      "offset": 15856,
+      "length": 13030,
+      "zero": true,
+      "sha256": "413248bb76e7b45b509caea04a25bf3279b7796f3c0b4ce021bbd1c1c6191c58"
+    }
+  ]
+}

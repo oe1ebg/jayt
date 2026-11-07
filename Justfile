@@ -1,0 +1,46 @@
+# Runbook for recurring tasks (ADR 0011). `just` lists them. Every recipe is a thin wrapper; the logic lives in tools/.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+default:
+    @just --list
+
+# unit tier, as CI runs it (add --integration / --coverage as arguments)
+ci *ARGS:
+    tools/ci.sh {{ARGS}}
+
+# validate spec/ (schemas, cross-references, tiling, ksy marks), compile the .ksy files and decode every fixture with the generated parser
+spec *ARGS:
+    uv run --group dev tools/spec_check.py --kaitai {{ARGS}}
+
+# regenerate conformance/ deterministically
+fixtures:
+    uv run tools/make_fixtures.py
+
+# check that conformance/ regenerates byte for byte and matches MANIFEST.json
+fixtures-check:
+    uv run tools/make_fixtures.py --check
+
+# fetch the pinned build-time dependencies (Mermaid) into .cache/build-deps/
+deps:
+    uv run tools/fetch_build_deps.py
+
+# build the HTML documentation into site/ (fetches the pinned Mermaid on first use)
+docs out="site/":
+    uv run tools/spec_docs.py -o {{out}} --check-links --mermaid "$(uv run -q tools/fetch_build_deps.py --path mermaid)"
+
+# unit tests of the repository tools
+test-tools:
+    uv run --group dev pytest tools/tests -q
+
+# deny-list grep over all tracked files (needs JAYT_DENY_LIST from the local brief)
+deny:
+    uv run tools/check_deny_list.py
+
+# install the git pre-commit hooks
+hooks:
+    uvx pre-commit install
+
+# run every pre-commit hook on all files
+pre-commit:
+    uvx pre-commit run --all-files

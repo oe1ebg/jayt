@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/fields.schema.json",
-  "spec_version": "0.3.0",
+  "spec_version": "0.4.0",
   "formats": [
     {
       "key": "ftx1_image",
@@ -46,6 +46,33 @@
         "vendor-file"
       ],
       "doc": ".NET BinaryFormatter stream with the FTX-1 radio image at offset 541 and a comments dictionary after it."
+    },
+    {
+      "key": "ftx1_rt",
+      "name": "RT Systems FTX-1 Programmer .FTX1 document",
+      "radio": "FTX-1",
+      "ksy": "ftx1_rt::ftx1_rt",
+      "embeds": "ftx1_image",
+      "layouts": [
+        {
+          "name": "old",
+          "size": 536433,
+          "variable": true,
+          "doc": "Firmware below 1.10. Minimum size; a document that the new struct re-saved is 559,460 bytes long with a 23,027-byte zero tail."
+        },
+        {
+          "name": "new",
+          "size": 559460,
+          "variable": true,
+          "doc": "Firmware 1.10 and later (RadioSpecific grows by 11,763 bytes and the image by 11,763 bytes minus the shrunk padding)."
+        }
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Raw little-endian dump of the program's StdSystemData structure: header, document records, RadioSpecific structure with the settings copy, image-state marker and the embedded radio image."
     }
   ],
   "regions": [
@@ -1001,6 +1028,1145 @@
       "record": "ftx1_adms.trailer",
       "size_rule": "Runs from the end of the image to the end of the file; 7,417 bytes when every comment is empty. Each non-empty comment replaces a 5-byte member reference with a string record of 6 + text-length bytes (7+ for texts of 128 bytes or more); runs of null items are encoded as null-run records.",
       "vendor_name": "FObject.comments"
+    },
+    {
+      "key": "ftx1_rt.header",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 0,
+      "size": 94,
+      "kind": "structure",
+      "name": "File header",
+      "vendor_name": "StdHeader",
+      "record": "ftx1_rt.header",
+      "ksy": "ftx1_rt::ftx1_rt.header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "StdHeader: sizes, offsets and counts of the sections that follow, and a checksum."
+    },
+    {
+      "key": "ftx1_rt.memory",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 94,
+      "size": 294705,
+      "kind": "decoded",
+      "name": "Memory channels",
+      "vendor_name": "MemChan",
+      "record": "ftx1_rt.document_record",
+      "count": 999,
+      "ksy": "ftx1_rt::ftx1_rt.memory",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Memory channels 1 to 999 (slot 0 to 998), 295 bytes each."
+    },
+    {
+      "key": "ftx1_rt.limit",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 294799,
+      "size": 29500,
+      "kind": "decoded",
+      "name": "Limit (PMS) channels",
+      "vendor_name": "LimitChan",
+      "record": "ftx1_rt.document_record",
+      "count": 100,
+      "ksy": "ftx1_rt::ftx1_rt.limit",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Fifty scan limit pairs L1/U1 to L50/U50 (slot 999 to 1098)."
+    },
+    {
+      "key": "ftx1_rt.vfo",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 324299,
+      "size": 26550,
+      "kind": "decoded",
+      "name": "VFO band-stack records",
+      "vendor_name": "Vfo",
+      "record": "ftx1_rt.document_record",
+      "count": 90,
+      "ksy": "ftx1_rt::ftx1_rt.vfo",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Two groups (VFO A, VFO B) of 45 band-stack records; empty in the files seen."
+    },
+    {
+      "key": "ftx1_rt.home",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 350849,
+      "size": 1475,
+      "kind": "decoded",
+      "name": "HOME channels",
+      "vendor_name": "Home",
+      "record": "ftx1_rt.document_record",
+      "count": 5,
+      "ksy": "ftx1_rt::ftx1_rt.home",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "HOME channels of the five band groups."
+    },
+    {
+      "key": "ftx1_rt.common",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 352324,
+      "size": 82,
+      "kind": "structure",
+      "name": "Common data",
+      "vendor_name": "StdCommon",
+      "record": "ftx1_rt.common",
+      "ksy": "ftx1_rt::ftx1_rt.common",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Dates and versions of the document."
+    },
+    {
+      "key": "ftx1_rt.dtmf",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 352406,
+      "size": 528,
+      "kind": "zero",
+      "name": "DTMF memories",
+      "vendor_name": "StdDTMFChannels",
+      "doc_name": "dtmf",
+      "ksy": "ftx1_rt::ftx1_rt.dtmf",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Sixteen DTMF memories of 33 bytes that the FTX-1 programmer never uses; the radio's DTMF memories are menu items of the RadioSpecific structure."
+    },
+    {
+      "key": "ftx1_rt.radio_specific",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 352934,
+      "size": 65729,
+      "kind": "decoded",
+      "name": "RadioSpecific structure",
+      "vendor_name": "RadioSpecific",
+      "ksy": "ftx1_rt::ftx1_rt.radio_specific",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The program's per-document extras and its copy of the radio's settings. Its first byte is the base of the rt_copy offsets of the menu dictionaries. In the new layout it continues with the inserted bytes and the end byte."
+    },
+    {
+      "key": "ftx1_rt.rs_inserted_new",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "offset": 418663,
+      "size": 11763,
+      "kind": "unknown",
+      "name": "RadioSpecific: inserted bytes",
+      "vendor_name": "Unknown42E2",
+      "doc_name": "rs:inserted-Unknown42E2",
+      "ksy": "ftx1_rt::ftx1_rt.rs_inserted",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Bytes that the new structure inserts before the end byte, in step with the 11,763 bytes the new radio image inserts into STATUS; zero-filled when the program converts an old document."
+    },
+    {
+      "key": "ftx1_rt.rs_end_old",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old"
+      ],
+      "offset": 418663,
+      "size": 1,
+      "kind": "unknown",
+      "name": "RadioSpecific: end byte",
+      "vendor_name": "EndofData",
+      "doc_name": "rs:EndofData",
+      "ksy": "ftx1_rt::ftx1_rt.rs_end_data",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Last byte of the RadioSpecific structure."
+    },
+    {
+      "key": "ftx1_rt.rs_end_new",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "offset": 430426,
+      "size": 1,
+      "kind": "unknown",
+      "name": "RadioSpecific: end byte",
+      "vendor_name": "EndofData",
+      "doc_name": "rs:EndofData",
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Last byte of the RadioSpecific structure."
+    },
+    {
+      "key": "ftx1_rt.image_state_old",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old"
+      ],
+      "offset": 418664,
+      "size": 9,
+      "kind": "structure",
+      "name": "Image state",
+      "vendor_name": "ImageState",
+      "record": "ftx1_rt.image_state",
+      "ksy": "ftx1_rt::ftx1_rt.image_state",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "READIMAGE, NEWIMAGE- or OLDIMAGE-. Its position tells the layout: byte 418,664 (old) or 430,427 (new)."
+    },
+    {
+      "key": "ftx1_rt.image_state_new",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "offset": 430427,
+      "size": 9,
+      "kind": "structure",
+      "name": "Image state",
+      "vendor_name": "ImageState",
+      "record": "ftx1_rt.image_state",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "READIMAGE, NEWIMAGE- or OLDIMAGE-. Its position tells the layout."
+    },
+    {
+      "key": "ftx1_rt.image_old",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old"
+      ],
+      "offset": 418673,
+      "size": 117248,
+      "kind": "decoded",
+      "name": "Radio image",
+      "vendor_name": "SystemData",
+      "ksy": "ftx1_rt::ftx1_rt.image",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The radio image of firmware below 1.10, embedded verbatim (format ftx1_image, layout old)."
+    },
+    {
+      "key": "ftx1_rt.image_new",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "offset": 430436,
+      "size": 129011,
+      "kind": "decoded",
+      "name": "Radio image",
+      "vendor_name": "SystemData",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The radio image of firmware 1.10 and later, embedded verbatim (format ftx1_image, layout new)."
+    },
+    {
+      "key": "ftx1_rt.image_extra_old",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old"
+      ],
+      "offset": 535921,
+      "size": 512,
+      "kind": "unknown",
+      "name": "Image padding",
+      "vendor_name": "Extra",
+      "doc_name": "image:Extra",
+      "ksy": "ftx1_rt::ftx1_rt.image_extra",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "512 padding bytes behind the old image. 0xFF in files whose image was read from a radio; leftovers of a factory template otherwise. Not radio data."
+    },
+    {
+      "key": "ftx1_rt.image_extra_new",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "offset": 559447,
+      "size": 13,
+      "kind": "unknown",
+      "name": "Image padding",
+      "vendor_name": "Extra",
+      "doc_name": "image:Extra",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "13 padding bytes behind the new image."
+    },
+    {
+      "key": "ftx1_rt.tail_old",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old"
+      ],
+      "offset": 536433,
+      "size": 0,
+      "kind": "zero",
+      "name": "Tail",
+      "doc_name": "tail",
+      "size_rule": "Runs from the end of the old struct to the end of the file: empty for a file the old struct wrote, 23,027 zero bytes when the new struct saved an old-layout document.",
+      "ksy": "ftx1_rt::ftx1_rt.tail",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Zero bytes behind the structure of an old-layout document that the new struct re-saved."
+    },
+    {
+      "key": "ftx1_rt.tail_new",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "offset": 559460,
+      "size": 0,
+      "kind": "zero",
+      "name": "Tail",
+      "doc_name": "tail",
+      "size_rule": "Runs from the end of the new struct to the end of the file; empty in every file seen.",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Bytes behind the structure; none in any file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_df",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 352934,
+      "size": 53240,
+      "kind": "decoded",
+      "name": "Per-channel filter records",
+      "vendor_name": "df",
+      "record": "ftx1_rt.filter_record",
+      "count": 1210,
+      "parent": "ftx1_rt.radio_specific",
+      "ksy": "ftx1_rt::radio_specific.df",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "1,210 filter records. Index i < 1114 belongs to channel slot i (memory, limit and 5 MHz channels), index 1114 + h to HOME channel h; the rest is unused."
+    },
+    {
+      "key": "ftx1_rt.rs_pmg_df",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 406174,
+      "size": 220,
+      "kind": "decoded",
+      "name": "PMG filter records",
+      "vendor_name": "pmgDF",
+      "record": "ftx1_rt.filter_record",
+      "count": 5,
+      "parent": "ftx1_rt.radio_specific",
+      "ksy": "ftx1_rt::radio_specific.pmg_df",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Filter records of the five programmable memory groups."
+    },
+    {
+      "key": "ftx1_rt.rs_five_mhz",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 406394,
+      "size": 4425,
+      "kind": "decoded",
+      "name": "5 MHz channels",
+      "vendor_name": "USA5MHZChan",
+      "record": "ftx1_rt.document_record",
+      "count": 15,
+      "parent": "ftx1_rt.radio_specific",
+      "ksy": "ftx1_rt::radio_specific.five_mhz",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 15 US 5 MHz channels (slot 1099 to 1113) as document records; their filter records are rs_df entries 1099 to 1113."
+    },
+    {
+      "key": "ftx1_rt.rs_emergency",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 410819,
+      "size": 295,
+      "kind": "decoded",
+      "name": "Emergency channel",
+      "vendor_name": "EmergencyChan",
+      "record": "ftx1_rt.document_record",
+      "parent": "ftx1_rt.radio_specific",
+      "ksy": "ftx1_rt::radio_specific.emergency",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The emergency channel (slot 1114) as a document record."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_0000",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 411114,
+      "size": 256,
+      "kind": "zero",
+      "name": "Management and adjustment copy",
+      "vendor_name": "Unknown0000",
+      "parent": "ftx1_rt.radio_specific",
+      "doc_name": "rs:Unknown0000",
+      "ksy": "ftx1_rt::radio_specific.unknown_0000",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Where the radio image keeps its management and adjustment bytes. The program does not copy them here; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_0100",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 411370,
+      "size": 12,
+      "kind": "zero",
+      "name": "Adjustment and model select copy",
+      "vendor_name": "Unknonw0100",
+      "parent": "ftx1_rt.radio_specific",
+      "doc_name": "rs:Unknonw0100",
+      "ksy": "ftx1_rt::radio_specific.unknown_0100",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Where the radio image keeps the end of the adjustment bytes and the model select bytes; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_digital_radio_id",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 411382,
+      "size": 5,
+      "kind": "decoded",
+      "name": "C4FM radio ID copy",
+      "vendor_name": "DigitalRadioID",
+      "record": "ftx1_rt.digital_radio_id",
+      "parent": "ftx1_rt.radio_specific",
+      "ksy": "ftx1_rt::radio_specific.digital_radio_id",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Five-character C4FM radio ID; the image copy is in MODEL SELECT."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_2a7d",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 411387,
+      "size": 1,
+      "kind": "zero",
+      "name": "PMG first byte",
+      "vendor_name": "Unknown2A7D",
+      "parent": "ftx1_rt.radio_specific",
+      "doc_name": "rs:Unknown2A7D",
+      "ksy": "ftx1_rt::radio_specific.unknown_2a7d",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "First byte of the PMG block of the radio image; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_pmg_header",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 411388,
+      "size": 2,
+      "kind": "decoded",
+      "name": "PMG count and data",
+      "vendor_name": "PMGCount",
+      "record": "ftx1_rt.pmg_header",
+      "parent": "ftx1_rt.radio_specific",
+      "ksy": "ftx1_rt::radio_specific.pmg_header",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Count of programmable memory groups in use and one unexplained byte."
+    },
+    {
+      "key": "ftx1_rt.rs_pmg",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 411390,
+      "size": 1475,
+      "kind": "decoded",
+      "name": "PMG document records",
+      "vendor_name": "StdPMGSpecialMemories",
+      "record": "ftx1_rt.document_record",
+      "count": 5,
+      "parent": "ftx1_rt.radio_specific",
+      "ksy": "ftx1_rt::radio_specific.pmg",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The five programmable memory groups as document records (the image copy has 89-byte records); their filter records are rs_pmg_df."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_2c3d",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 412865,
+      "size": 1,
+      "kind": "zero",
+      "name": "QMB first byte",
+      "vendor_name": "Unknown2C3D",
+      "parent": "ftx1_rt.radio_specific",
+      "doc_name": "rs:Unknown2C3D",
+      "ksy": "ftx1_rt::radio_specific.unknown_2c3d",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "First byte of the QMB block of the radio image; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_qmb_active",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 412866,
+      "size": 1,
+      "kind": "unknown",
+      "name": "QMB active byte",
+      "vendor_name": "QMBActive",
+      "parent": "ftx1_rt.radio_specific",
+      "doc_name": "rs:QMBActive",
+      "ksy": "ftx1_rt::radio_specific.qmb_active",
+      "evidence": "?",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Second byte of the QMB block of the radio image, probably the active bank."
+    },
+    {
+      "key": "ftx1_rt.rs_qmb",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 412867,
+      "size": 890,
+      "kind": "decoded",
+      "name": "Quick memory bank records",
+      "vendor_name": "QMBChan",
+      "record": "ftx1.channel_record",
+      "count": 10,
+      "parent": "ftx1_rt.radio_specific",
+      "ksy": "ftx1_rt::radio_specific.qmb",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Ten quick memory bank records in the radio image channel layout (the program refreshes them only from a radio read)."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_2fb9",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 413757,
+      "size": 760,
+      "kind": "zero",
+      "name": "Text message reserved bytes",
+      "vendor_name": "Unknown2FB9",
+      "parent": "ftx1_rt.radio_specific",
+      "doc_name": "rs:Unknown2FB9",
+      "ksy": "ftx1_rt::radio_specific.unknown_2fb9",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Where the radio image keeps 760 reserved bytes in front of the CW keyer messages; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_keyer_texts",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 414517,
+      "size": 255,
+      "kind": "decoded",
+      "name": "CW keyer texts copy",
+      "vendor_name": "KeyerTextLength",
+      "record": "ftx1_rt.keyer_texts",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.text",
+      "doc_name": "rs:TEXT-MESSAGE",
+      "ksy": "ftx1_rt::radio_specific.keyer_texts",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Lengths and texts of the five CW keyer messages: the last 255 bytes of the TEXT MESSAGE block of the radio image."
+    },
+    {
+      "key": "ftx1_rt.rs_tuner",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 414772,
+      "size": 402,
+      "kind": "unknown",
+      "name": "Built-in tuner",
+      "vendor_name": "TUNER",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.tuner",
+      "doc_name": "rs:TUNER",
+      "ksy": "ftx1_rt::radio_specific.tuner",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the TUNER block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_menu_radio",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 415174,
+      "size": 279,
+      "kind": "decoded",
+      "name": "Menu: radio",
+      "vendor_name": "MENU-RADIO",
+      "record": "ftx1.menu_radio",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.menu_radio",
+      "doc_name": "rs:MENU-RADIO",
+      "ksy": "ftx1_rt::radio_specific.menu_radio",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the MENU-RADIO block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_menu_cw",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 415453,
+      "size": 34,
+      "kind": "decoded",
+      "name": "Menu: CW",
+      "vendor_name": "MENU-CW",
+      "record": "ftx1.menu_cw",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.menu_cw",
+      "doc_name": "rs:MENU-CW",
+      "ksy": "ftx1_rt::radio_specific.menu_cw",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the MENU-CW block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_menu_operation",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 415487,
+      "size": 108,
+      "kind": "decoded",
+      "name": "Menu: operation",
+      "vendor_name": "MENU-OPERATION",
+      "record": "ftx1.menu_operation",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.menu_operation",
+      "doc_name": "rs:MENU-OPERATION",
+      "ksy": "ftx1_rt::radio_specific.menu_operation",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the MENU-OPERATION block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_menu_display",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 415595,
+      "size": 43,
+      "kind": "decoded",
+      "name": "Menu: display",
+      "vendor_name": "MENU-DISPLAY",
+      "record": "ftx1.menu_display",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.menu_display",
+      "doc_name": "rs:MENU-DISPLAY",
+      "ksy": "ftx1_rt::radio_specific.menu_display",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the MENU-DISPLAY block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_menu_extention",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 415638,
+      "size": 49,
+      "kind": "decoded",
+      "name": "Menu: extension",
+      "vendor_name": "MENU-EXTENTION",
+      "record": "ftx1.menu_extention",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.menu_extention",
+      "doc_name": "rs:MENU-EXTENTION",
+      "ksy": "ftx1_rt::radio_specific.menu_extention",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the MENU-EXTENTION block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_menu_aprs",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 415687,
+      "size": 414,
+      "kind": "decoded",
+      "name": "Menu: APRS",
+      "vendor_name": "MENU-APRS",
+      "record": "ftx1.menu_aprs",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.menu_aprs",
+      "doc_name": "rs:MENU-APRS",
+      "ksy": "ftx1_rt::radio_specific.menu_aprs",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the MENU-APRS block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_menu_aprs_bcn",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 416101,
+      "size": 342,
+      "kind": "decoded",
+      "name": "Menu: APRS beacon",
+      "vendor_name": "MENU-APRS BCN",
+      "record": "ftx1.menu_aprs_bcn",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.menu_aprs_bcn",
+      "doc_name": "rs:MENU-APRS-BCN",
+      "ksy": "ftx1_rt::radio_specific.menu_aprs_bcn",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the MENU-APRS BCN block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_menu_aprs_fil",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 416443,
+      "size": 199,
+      "kind": "decoded",
+      "name": "Menu: APRS filter",
+      "vendor_name": "MENU-APRS FIL",
+      "record": "ftx1.menu_aprs_fil",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.menu_aprs_fil",
+      "doc_name": "rs:MENU-APRS-FIL",
+      "ksy": "ftx1_rt::radio_specific.menu_aprs_fil",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the MENU-APRS FIL block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_preset",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 416642,
+      "size": 146,
+      "kind": "decoded",
+      "name": "Presets",
+      "vendor_name": "PRESET",
+      "record": "ftx1.preset",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.preset",
+      "doc_name": "rs:PRESET",
+      "ksy": "ftx1_rt::radio_specific.preset",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the PRESET block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_function",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 416788,
+      "size": 129,
+      "kind": "decoded",
+      "name": "Function settings",
+      "vendor_name": "FUNCTION",
+      "record": "ftx1.function",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.function",
+      "doc_name": "rs:FUNCTION",
+      "ksy": "ftx1_rt::radio_specific.function",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the FUNCTION block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_band_select",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 416917,
+      "size": 13,
+      "kind": "unknown",
+      "name": "Band select",
+      "vendor_name": "BAND_SELECT",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.band_select",
+      "doc_name": "rs:BAND_SELECT",
+      "ksy": "ftx1_rt::radio_specific.band_select",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the BAND_SELECT block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_add",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 416930,
+      "size": 128,
+      "kind": "decoded",
+      "name": "Additional settings",
+      "vendor_name": "ADD",
+      "record": "ftx1.add",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.add",
+      "doc_name": "rs:ADD",
+      "ksy": "ftx1_rt::radio_specific.add",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the ADD block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_top",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 417058,
+      "size": 10,
+      "kind": "decoded",
+      "name": "Top screen settings",
+      "vendor_name": "TOP",
+      "record": "ftx1.top",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.top",
+      "doc_name": "rs:TOP",
+      "ksy": "ftx1_rt::radio_specific.top",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the TOP block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_key",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 417068,
+      "size": 3,
+      "kind": "unknown",
+      "name": "Key settings",
+      "vendor_name": "KEY",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.key",
+      "doc_name": "rs:KEY",
+      "ksy": "ftx1_rt::radio_specific.key",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the KEY block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_scope",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 417071,
+      "size": 144,
+      "kind": "decoded",
+      "name": "Scope settings",
+      "vendor_name": "SCOPE",
+      "record": "ftx1.scope",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.scope",
+      "doc_name": "rs:SCOPE",
+      "ksy": "ftx1_rt::radio_specific.scope",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the SCOPE block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_vfo",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 417215,
+      "size": 181,
+      "kind": "decoded",
+      "name": "VFO work channels",
+      "vendor_name": "VFO",
+      "record": "ftx1.vfo",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.vfo",
+      "doc_name": "rs:VFO",
+      "ksy": "ftx1_rt::radio_specific.vfo",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the VFO block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_status",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "offset": 417396,
+      "size": 1267,
+      "kind": "decoded",
+      "name": "Status",
+      "vendor_name": "STATUS",
+      "record": "ftx1.status",
+      "parent": "ftx1_rt.radio_specific",
+      "copy_of": "ftx1_image.status_old",
+      "doc_name": "rs:STATUS",
+      "ksy": "ftx1_rt::radio_specific.status",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Copy of the STATUS block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
     }
   ],
   "records": [
@@ -1702,6 +2868,124 @@
         "vendor-file"
       ],
       "doc": "The first 1,267 bytes of STATUS, the whole block in the old layout; the new layout appends 11,763 bytes."
+    },
+    {
+      "key": "ftx1_rt.header",
+      "name": "RT file header",
+      "size": 94,
+      "byte_order": "le",
+      "ksy": "ftx1_rt::header",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 94-byte StdHeader at the start of the file."
+    },
+    {
+      "key": "ftx1_rt.common",
+      "name": "RT common data",
+      "size": 82,
+      "byte_order": "le",
+      "ksy": "ftx1_rt::common",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Dates and versions of the document, plus a few flags the program does not use."
+    },
+    {
+      "key": "ftx1_rt.document_record",
+      "name": "RT channel record",
+      "size": 295,
+      "byte_order": "le",
+      "ksy": "ftx1_rt::document_record",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The 295-byte StdMemory record that holds a memory, limit, VFO, HOME, 5 MHz, EMG or PMG channel of the document."
+    },
+    {
+      "key": "ftx1_rt.filter_record",
+      "name": "RT per-channel filter record",
+      "size": 44,
+      "byte_order": "mixed",
+      "ksy": "ftx1_rt::filter_record",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Per-channel filter and AGC data kept beside the document records in the RadioSpecific structure; the first 42 bytes have the layout of bytes 5 to 46 of the radio image channel record."
+    },
+    {
+      "key": "ftx1_rt.digital_radio_id",
+      "name": "RT copy of the C4FM radio ID",
+      "size": 5,
+      "byte_order": "be",
+      "ksy": "ftx1_rt::digital_radio_id",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Five-character C4FM radio ID in the RadioSpecific structure."
+    },
+    {
+      "key": "ftx1_rt.pmg_header",
+      "name": "RT PMG header bytes",
+      "size": 2,
+      "byte_order": "be",
+      "ksy": "ftx1_rt::pmg_header",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Count and data bytes in front of the five PMG document records."
+    },
+    {
+      "key": "ftx1_rt.keyer_texts",
+      "name": "RT copy of the CW keyer texts",
+      "size": 255,
+      "byte_order": "be",
+      "ksy": "ftx1_rt::keyer_texts",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Keyer message lengths and texts in the RadioSpecific structure."
+    },
+    {
+      "key": "ftx1_rt.layout",
+      "name": "RT layout probe",
+      "size": 1,
+      "byte_order": "le",
+      "ksy": "ftx1_rt::layout",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Not stored bytes: the two positions where the image-state marker may sit decide the layout.",
+      "variable": true
+    },
+    {
+      "key": "ftx1_rt.image_state",
+      "name": "RT image-state marker",
+      "size": 9,
+      "byte_order": "be",
+      "ksy": "ftx1_rt::image_state",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Nine ASCII bytes in front of the embedded radio image."
     }
   ],
   "fields": [
@@ -14786,7 +16070,10 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "Two bytes after the settings of preset 1; zero in all but one radio read."
+      "doc": "Two bytes after the settings of preset 1; zero in all but one radio read.",
+      "vendor_names": {
+        "rtsystems": "Presets[0].Data[15..16]"
+      }
     },
     {
       "key": "ftx1.preset.preset1_name",
@@ -15176,7 +16463,10 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "Two bytes after the settings of preset 2; zero in all but one radio read."
+      "doc": "Two bytes after the settings of preset 2; zero in all but one radio read.",
+      "vendor_names": {
+        "rtsystems": "Presets[1].Data[15..16]"
+      }
     },
     {
       "key": "ftx1.preset.preset2_name",
@@ -15566,7 +16856,10 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "Two bytes after the settings of preset 3; zero in all but one radio read."
+      "doc": "Two bytes after the settings of preset 3; zero in all but one radio read.",
+      "vendor_names": {
+        "rtsystems": "Presets[2].Data[15..16]"
+      }
     },
     {
       "key": "ftx1.preset.preset3_name",
@@ -15956,7 +17249,10 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "Two bytes after the settings of preset 4; zero in all but one radio read."
+      "doc": "Two bytes after the settings of preset 4; zero in all but one radio read.",
+      "vendor_names": {
+        "rtsystems": "Presets[3].Data[15..16]"
+      }
     },
     {
       "key": "ftx1.preset.preset4_name",
@@ -16346,7 +17642,10 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "Two bytes after the settings of preset 5; zero in all but one radio read."
+      "doc": "Two bytes after the settings of preset 5; zero in all but one radio read.",
+      "vendor_names": {
+        "rtsystems": "Presets[4].Data[15..16]"
+      }
     },
     {
       "key": "ftx1.preset.end_byte",
@@ -17604,7 +18903,10 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "First 18: last-used frequency per band zone; last 18: constant default tuning frequency per band zone (30 kHz to 430 MHz)."
+      "doc": "First 18: last-used frequency per band zone; last 18: constant default tuning frequency per band zone (30 kHz to 430 MHz).",
+      "vendor_names": {
+        "rtsystems": "ScopeFreqTables"
+      }
     },
     {
       "key": "ftx1.vfo.work_channels",
@@ -17942,6 +19244,3085 @@
         "vendor-file"
       ],
       "doc": "Zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.header.header_size",
+      "record": "ftx1_rt.header",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.header_size",
+      "vendor_names": {
+        "rtsystems": "HeaderSize"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.header_size",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Size of this header, 94; the only byte of the file that is not data (an ASCII caret)."
+    },
+    {
+      "key": "ftx1_rt.header.radio_name",
+      "record": "ftx1_rt.header",
+      "offset": 1,
+      "size": 20,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 20,
+      "padding": "U+0000",
+      "doc_key": "vendor.rtsystems.header.radio_name",
+      "vendor_names": {
+        "rtsystems": "RadioName"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.radio_name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "\"Yaesu FTX-1\", zero padded; the program accepts any name that starts with it."
+    },
+    {
+      "key": "ftx1_rt.header.guid",
+      "record": "ftx1_rt.header",
+      "offset": 21,
+      "size": 16,
+      "type": "bytes",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.guid_hex",
+      "vendor_names": {
+        "rtsystems": "GUID"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.guid",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Sixteen bytes the program neither writes nor reads; zero in every file seen. Exported as lower-case hex."
+    },
+    {
+      "key": "ftx1_rt.header.file_version",
+      "record": "ftx1_rt.header",
+      "offset": 37,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.file_version",
+      "vendor_names": {
+        "rtsystems": "FileVersion"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.file_version",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File structure version, 5; the program refuses a larger value."
+    },
+    {
+      "key": "ftx1_rt.header.radio_number",
+      "record": "ftx1_rt.header",
+      "offset": 38,
+      "size": 10,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 10,
+      "padding": "U+0000",
+      "doc_key": "vendor.rtsystems.header.radio_number",
+      "vendor_names": {
+        "rtsystems": "RadioNumber"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.radio_number",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "\"FTX1\", zero padded."
+    },
+    {
+      "key": "ftx1_rt.header.memory_offset",
+      "record": "ftx1_rt.header",
+      "offset": 48,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.memory.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToMemoryChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.memory_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the memory channels (94)."
+    },
+    {
+      "key": "ftx1_rt.header.memory_count",
+      "record": "ftx1_rt.header",
+      "offset": 52,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.memory.count",
+      "vendor_names": {
+        "rtsystems": "NumberOfMemoryChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.memory_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of memory channels (999)."
+    },
+    {
+      "key": "ftx1_rt.header.memory_groups",
+      "record": "ftx1_rt.header",
+      "offset": 56,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.memory.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfMemoryGroups"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.memory_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of memory groups (1)."
+    },
+    {
+      "key": "ftx1_rt.header.limit_offset",
+      "record": "ftx1_rt.header",
+      "offset": 57,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.limit.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToLimitChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.limit_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the limit (PMS) channels (294,799)."
+    },
+    {
+      "key": "ftx1_rt.header.limit_count",
+      "record": "ftx1_rt.header",
+      "offset": 61,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.limit.count",
+      "vendor_names": {
+        "rtsystems": "NumberOfLimitChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.limit_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of limit channels (100)."
+    },
+    {
+      "key": "ftx1_rt.header.limit_groups",
+      "record": "ftx1_rt.header",
+      "offset": 65,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.limit.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfLimitGroups"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.limit_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of limit groups (1)."
+    },
+    {
+      "key": "ftx1_rt.header.home_offset",
+      "record": "ftx1_rt.header",
+      "offset": 66,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.home.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToHomeChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.home_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the HOME channels (350,849)."
+    },
+    {
+      "key": "ftx1_rt.header.home_count",
+      "record": "ftx1_rt.header",
+      "offset": 70,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.home.count",
+      "vendor_names": {
+        "rtsystems": "NumberOfHomeChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.home_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of HOME channels (5)."
+    },
+    {
+      "key": "ftx1_rt.header.home_groups",
+      "record": "ftx1_rt.header",
+      "offset": 74,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.home.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfHomeGroups"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.home_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of HOME groups (1)."
+    },
+    {
+      "key": "ftx1_rt.header.vfo_offset",
+      "record": "ftx1_rt.header",
+      "offset": 75,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.vfo.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToVFOChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.vfo_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the VFO records (324,299)."
+    },
+    {
+      "key": "ftx1_rt.header.vfo_count",
+      "record": "ftx1_rt.header",
+      "offset": 79,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.vfo.count",
+      "vendor_names": {
+        "rtsystems": "NumberOfVFOChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.vfo_count",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of VFO records per group (45)."
+    },
+    {
+      "key": "ftx1_rt.header.vfo_groups",
+      "record": "ftx1_rt.header",
+      "offset": 83,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.vfo.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfVFOGroups"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.vfo_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of VFO groups (2: VFO A and VFO B)."
+    },
+    {
+      "key": "ftx1_rt.header.dtmf_offset",
+      "record": "ftx1_rt.header",
+      "offset": 84,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.dtmf.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToDTMFChannels"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.dtmf_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the DTMF section (352,406)."
+    },
+    {
+      "key": "ftx1_rt.header.dtmf_groups",
+      "record": "ftx1_rt.header",
+      "offset": 88,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.dtmf.groups",
+      "vendor_names": {
+        "rtsystems": "NumberOfDTMFGroups"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.dtmf_groups",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of DTMF memories (16)."
+    },
+    {
+      "key": "ftx1_rt.header.radio_specific_offset",
+      "record": "ftx1_rt.header",
+      "offset": 89,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.header.radio_specific_offset",
+      "vendor_names": {
+        "rtsystems": "OffsetToRadioSpecific"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.radio_specific_offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "File offset of the RadioSpecific structure (352,934)."
+    },
+    {
+      "key": "ftx1_rt.header.checksum",
+      "record": "ftx1_rt.header",
+      "offset": 93,
+      "size": 1,
+      "type": "u8",
+      "kind": "structure",
+      "vendor_names": {
+        "rtsystems": "HeaderCksum"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::header.checksum",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Sum of bytes 0 to 92 modulo 256; the program verifies it on opening and recomputes it on saving, so a document never carries it."
+    },
+    {
+      "key": "ftx1_rt.common.new_year_low",
+      "record": "ftx1_rt.common",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.year_low",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.new_year_low",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Low byte of the year when the document was created."
+    },
+    {
+      "key": "ftx1_rt.common.new_month",
+      "record": "ftx1_rt.common",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.month",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.new_month",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Month when the document was created, counted from 0."
+    },
+    {
+      "key": "ftx1_rt.common.new_day",
+      "record": "ftx1_rt.common",
+      "offset": 2,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.day",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.new_day",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Day of month when the document was created."
+    },
+    {
+      "key": "ftx1_rt.common.new_hour",
+      "record": "ftx1_rt.common",
+      "offset": 3,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.hour",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.new_hour",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Hour when the document was created."
+    },
+    {
+      "key": "ftx1_rt.common.new_minute",
+      "record": "ftx1_rt.common",
+      "offset": 4,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.minute",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.new_minute",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minute when the document was created."
+    },
+    {
+      "key": "ftx1_rt.common.new_version_major",
+      "record": "ftx1_rt.common",
+      "offset": 5,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.version",
+      "doc_part": 0,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.new_version_major",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Major number of the programmer version at that time; the document value is major.minor.build."
+    },
+    {
+      "key": "ftx1_rt.common.new_version_minor",
+      "record": "ftx1_rt.common",
+      "offset": 6,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.version",
+      "doc_part": 1,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.new_version_minor",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minor number of the programmer version at that time."
+    },
+    {
+      "key": "ftx1_rt.common.new_version_build",
+      "record": "ftx1_rt.common",
+      "offset": 7,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.new.version",
+      "doc_part": 2,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.new_version_build",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Build number of the programmer version at that time."
+    },
+    {
+      "key": "ftx1_rt.common.read_from_year_low",
+      "record": "ftx1_rt.common",
+      "offset": 9,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.year_low",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.read_from_year_low",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Low byte of the year when the document last received data from a radio."
+    },
+    {
+      "key": "ftx1_rt.common.read_from_month",
+      "record": "ftx1_rt.common",
+      "offset": 10,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.month",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.read_from_month",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Month when the document last received data from a radio, counted from 0."
+    },
+    {
+      "key": "ftx1_rt.common.read_from_day",
+      "record": "ftx1_rt.common",
+      "offset": 11,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.day",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.read_from_day",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Day of month when the document last received data from a radio."
+    },
+    {
+      "key": "ftx1_rt.common.read_from_hour",
+      "record": "ftx1_rt.common",
+      "offset": 12,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.hour",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.read_from_hour",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Hour when the document last received data from a radio."
+    },
+    {
+      "key": "ftx1_rt.common.read_from_minute",
+      "record": "ftx1_rt.common",
+      "offset": 13,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.minute",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.read_from_minute",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minute when the document last received data from a radio."
+    },
+    {
+      "key": "ftx1_rt.common.read_from_version_major",
+      "record": "ftx1_rt.common",
+      "offset": 14,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.version",
+      "doc_part": 0,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.read_from_version_major",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Major number of the programmer version at that time; the document value is major.minor.build."
+    },
+    {
+      "key": "ftx1_rt.common.read_from_version_minor",
+      "record": "ftx1_rt.common",
+      "offset": 15,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.version",
+      "doc_part": 1,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.read_from_version_minor",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minor number of the programmer version at that time."
+    },
+    {
+      "key": "ftx1_rt.common.read_from_version_build",
+      "record": "ftx1_rt.common",
+      "offset": 16,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.read_from.version",
+      "doc_part": 2,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.read_from_version_build",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Build number of the programmer version at that time."
+    },
+    {
+      "key": "ftx1_rt.common.save_year_low",
+      "record": "ftx1_rt.common",
+      "offset": 18,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.year_low",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_year_low",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Low byte of the year when the document was last saved."
+    },
+    {
+      "key": "ftx1_rt.common.save_month",
+      "record": "ftx1_rt.common",
+      "offset": 19,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.month",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_month",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Month when the document was last saved, counted from 0."
+    },
+    {
+      "key": "ftx1_rt.common.save_day",
+      "record": "ftx1_rt.common",
+      "offset": 20,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.day",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_day",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Day of month when the document was last saved."
+    },
+    {
+      "key": "ftx1_rt.common.save_hour",
+      "record": "ftx1_rt.common",
+      "offset": 21,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.hour",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_hour",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Hour when the document was last saved."
+    },
+    {
+      "key": "ftx1_rt.common.save_minute",
+      "record": "ftx1_rt.common",
+      "offset": 22,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.minute",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_minute",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minute when the document was last saved."
+    },
+    {
+      "key": "ftx1_rt.common.save_version_major",
+      "record": "ftx1_rt.common",
+      "offset": 23,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.version",
+      "doc_part": 0,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_version_major",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Major number of the programmer version at that time; the document value is major.minor.build."
+    },
+    {
+      "key": "ftx1_rt.common.save_version_minor",
+      "record": "ftx1_rt.common",
+      "offset": 24,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.version",
+      "doc_part": 1,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_version_minor",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minor number of the programmer version at that time."
+    },
+    {
+      "key": "ftx1_rt.common.save_version_build",
+      "record": "ftx1_rt.common",
+      "offset": 25,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save.version",
+      "doc_part": 2,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_version_build",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Build number of the programmer version at that time."
+    },
+    {
+      "key": "ftx1_rt.common.send_to_year_low",
+      "record": "ftx1_rt.common",
+      "offset": 27,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.year_low",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_to_year_low",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Low byte of the year when the document last sent data to a radio."
+    },
+    {
+      "key": "ftx1_rt.common.send_to_month",
+      "record": "ftx1_rt.common",
+      "offset": 28,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.month",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_to_month",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Month when the document last sent data to a radio, counted from 0."
+    },
+    {
+      "key": "ftx1_rt.common.send_to_day",
+      "record": "ftx1_rt.common",
+      "offset": 29,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.day",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_to_day",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Day of month when the document last sent data to a radio."
+    },
+    {
+      "key": "ftx1_rt.common.send_to_hour",
+      "record": "ftx1_rt.common",
+      "offset": 30,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.hour",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_to_hour",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Hour when the document last sent data to a radio."
+    },
+    {
+      "key": "ftx1_rt.common.send_to_minute",
+      "record": "ftx1_rt.common",
+      "offset": 31,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.minute",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_to_minute",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minute when the document last sent data to a radio."
+    },
+    {
+      "key": "ftx1_rt.common.send_to_version_major",
+      "record": "ftx1_rt.common",
+      "offset": 32,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.version",
+      "doc_part": 0,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_to_version_major",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Major number of the programmer version at that time; the document value is major.minor.build."
+    },
+    {
+      "key": "ftx1_rt.common.send_to_version_minor",
+      "record": "ftx1_rt.common",
+      "offset": 33,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.version",
+      "doc_part": 1,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_to_version_minor",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Minor number of the programmer version at that time."
+    },
+    {
+      "key": "ftx1_rt.common.send_to_version_build",
+      "record": "ftx1_rt.common",
+      "offset": 34,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_to.version",
+      "doc_part": 2,
+      "doc_join": ".",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_to_version_build",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Build number of the programmer version at that time."
+    },
+    {
+      "key": "ftx1_rt.common.save_use_setting_file",
+      "record": "ftx1_rt.common",
+      "offset": 36,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.save_use_setting_file",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.save_use_setting_file",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Flag of the vendor program; 0 in every file seen."
+    },
+    {
+      "key": "ftx1_rt.common.send_use_setting_file",
+      "record": "ftx1_rt.common",
+      "offset": 37,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.send_use_setting_file",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.send_use_setting_file",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Flag of the vendor program; 0 in every file seen."
+    },
+    {
+      "key": "ftx1_rt.common.frequency_pairs",
+      "record": "ftx1_rt.common",
+      "offset": 38,
+      "size": 40,
+      "type": "u16le",
+      "kind": "decoded",
+      "count": 20,
+      "doc_key": "vendor.rtsystems.common.frequency_pairs",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.frequency_pairs",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Ten pairs of 16-bit values the program never reads; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.common.extra",
+      "record": "ftx1_rt.common",
+      "offset": 78,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.extra",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.extra",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Spare byte; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.common.cpu_type",
+      "record": "ftx1_rt.common",
+      "offset": 79,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.cpu_type",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.cpu_type",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "CPU type word; 0 in every file seen."
+    },
+    {
+      "key": "ftx1_rt.common.struct_version",
+      "record": "ftx1_rt.common",
+      "offset": 81,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "vendor.rtsystems.common.struct_version",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::common.struct_version",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Version of the document structure, 6 in files RT writes."
+    },
+    {
+      "key": "ftx1_rt.document_record.used",
+      "record": "ftx1_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "Used"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.used",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Slot holds a channel. The only validity flag; a deleted channel can keep stale data with the flag clear."
+    },
+    {
+      "key": "ftx1_rt.document_record.mgrp",
+      "record": "ftx1_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "Mask"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.mgrp",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Channel belongs to the memory group (the M-Grp column of the program)."
+    },
+    {
+      "key": "ftx1_rt.document_record.show_alpha",
+      "record": "ftx1_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x04",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.show_alpha",
+      "vendor_names": {
+        "rtsystems": "ShowAlpha"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.show_alpha",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Show the name instead of the frequency."
+    },
+    {
+      "key": "ftx1_rt.document_record.att",
+      "record": "ftx1_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x08",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "Attenuator"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.att",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Attenuator on."
+    },
+    {
+      "key": "ftx1_rt.document_record.tx_inhibit",
+      "record": "ftx1_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x10",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.tx_inhibit",
+      "vendor_names": {
+        "rtsystems": "TxInhibit"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tx_inhibit",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit inhibit; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.offset_reverse",
+      "record": "ftx1_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.offset_reverse",
+      "vendor_names": {
+        "rtsystems": "OffsetReverse"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.offset_reverse",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Offset reverse; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.clock_shift",
+      "record": "ftx1_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.clock_shift",
+      "vendor_names": {
+        "rtsystems": "ClockShift"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.clock_shift",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Clock shift; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.tx_narrow",
+      "record": "ftx1_rt.document_record",
+      "offset": 0,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.tx_narrow",
+      "vendor_names": {
+        "rtsystems": "TxNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tx_narrow",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Narrow transmit; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.rx",
+      "record": "ftx1_rt.document_record",
+      "offset": 1,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "unit": "Hz",
+      "vendor_names": {
+        "rtsystems": "RxFrequency"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.rx",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Receive frequency in Hz."
+    },
+    {
+      "key": "ftx1_rt.document_record.tx",
+      "record": "ftx1_rt.document_record",
+      "offset": 5,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "unit": "Hz",
+      "vendor_names": {
+        "rtsystems": "TxFrequency"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tx",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit frequency in Hz; the program keeps it consistent with direction and offset."
+    },
+    {
+      "key": "ftx1_rt.document_record.offset",
+      "record": "ftx1_rt.document_record",
+      "offset": 9,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "unit": "Hz",
+      "doc_key": "rt.offset",
+      "vendor_names": {
+        "rtsystems": "OffsetFrequency"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.offset",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Repeater offset in Hz."
+    },
+    {
+      "key": "ftx1_rt.document_record.direction",
+      "record": "ftx1_rt.document_record",
+      "offset": 13,
+      "size": 1,
+      "mask": "0x7F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1_rt.direction",
+      "vendor_names": {
+        "rtsystems": "OffsetDirection"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.direction",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Offset direction: 0 simplex, 1 minus, 2 plus, 3 DUP-, 4 DUP+, 5 split, 6 ARS, 7 no transmit. 0, 1, 2, 5 and 6 are confirmed by the program; the others convert to nothing."
+    },
+    {
+      "key": "ftx1_rt.document_record.reverse",
+      "record": "ftx1_rt.document_record",
+      "offset": 13,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.reverse",
+      "vendor_names": {
+        "rtsystems": "Reverse"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.reverse",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Reverse flag; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.mode",
+      "record": "ftx1_rt.document_record",
+      "offset": 14,
+      "size": 1,
+      "mask": "0x3F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1_rt.mode",
+      "vendor_names": {
+        "rtsystems": "OperatingMode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RT Systems operating mode number; these are the program's own numbers, not CAT MD codes and not the radio image's codes."
+    },
+    {
+      "key": "ftx1_rt.document_record.half_deviation",
+      "record": "ftx1_rt.document_record",
+      "offset": 14,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.half_deviation",
+      "vendor_names": {
+        "rtsystems": "HalfDeviation"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.half_deviation",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Half deviation; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.pager_enable",
+      "record": "ftx1_rt.document_record",
+      "offset": 14,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.pager_enable",
+      "vendor_names": {
+        "rtsystems": "PagerEnable"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.pager_enable",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Pager enable; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.name",
+      "record": "ftx1_rt.document_record",
+      "offset": 15,
+      "size": 30,
+      "type": "utf16le",
+      "kind": "decoded",
+      "chars": 15,
+      "padding": "U+0000",
+      "vendor_names": {
+        "rtsystems": "Alpha"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.name",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Channel name, up to 15 UTF-16 little-endian characters, zero padded; the radio shows 12 of them."
+    },
+    {
+      "key": "ftx1_rt.document_record.tone_mode",
+      "record": "ftx1_rt.document_record",
+      "offset": 45,
+      "size": 1,
+      "mask": "0x1F",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1_rt.tone_mode",
+      "vendor_names": {
+        "rtsystems": "ToneMode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tone_mode",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Squelch type: 0 none, 1 tone, 2 T sql, 3 DCS, 8 reverse CTCSS, 14 pager and further values the FTX-1 conversion does not use."
+    },
+    {
+      "key": "ftx1_rt.document_record.packet_speed",
+      "record": "ftx1_rt.document_record",
+      "offset": 45,
+      "size": 1,
+      "mask": "0xE0",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.packet_speed",
+      "vendor_names": {
+        "rtsystems": "PacketSpeed"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.packet_speed",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Packet speed; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.ctcss_enc",
+      "record": "ftx1_rt.document_record",
+      "offset": 46,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.ctcss",
+      "vendor_names": {
+        "rtsystems": "EncodeCTCSSTone"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.ctcss_enc",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Index into the 50 CTCSS tones for transmit (the same table as the radio image); larger indexes are further tones of the program that the conversion keeps as the raw index."
+    },
+    {
+      "key": "ftx1_rt.document_record.ctcss_dec",
+      "record": "ftx1_rt.document_record",
+      "offset": 47,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1.ctcss",
+      "doc_key": "rt.ctcss_dec_hz",
+      "vendor_names": {
+        "rtsystems": "DecodeCTCSSTone"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.ctcss_dec",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Index into the CTCSS tones for receive; the conversion drops it."
+    },
+    {
+      "key": "ftx1_rt.document_record.dcs_low",
+      "record": "ftx1_rt.document_record",
+      "offset": 48,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DCSCode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.dcs_low",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Low 8 bits of the DCS code index (the table of the program has 512 entries, the first 104 are the radio image's DCS codes); the index is dcs_high * 256 + dcs_low."
+    },
+    {
+      "key": "ftx1_rt.document_record.dcs_polarity",
+      "record": "ftx1_rt.document_record",
+      "offset": 49,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.dcs_polarity",
+      "vendor_names": {
+        "rtsystems": "DCSPolarity"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.dcs_polarity",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DCS polarity; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.dcs_high",
+      "record": "ftx1_rt.document_record",
+      "offset": 49,
+      "size": 1,
+      "mask": "0x30",
+      "type": "bits",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "TxDCSCodeHighBits"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.dcs_high",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Bits 8 and 9 of the DCS code index (assumed from the member name; no file uses them)."
+    },
+    {
+      "key": "ftx1_rt.document_record.dcs_rx_high",
+      "record": "ftx1_rt.document_record",
+      "offset": 49,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.dcs_rx_hi",
+      "vendor_names": {
+        "rtsystems": "RxDCSCodeHighBits"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.dcs_rx_high",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "High bits of the receive DCS code; not used by the conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.step",
+      "record": "ftx1_rt.document_record",
+      "offset": 50,
+      "size": 1,
+      "mask": "0x7F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.step",
+      "vendor_names": {
+        "rtsystems": "Step"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.step",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Tuning step index; mirrors tx_step in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.auto_step",
+      "record": "ftx1_rt.document_record",
+      "offset": 50,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.auto_step",
+      "vendor_names": {
+        "rtsystems": "AutoStepMode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.auto_step",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Automatic step mode."
+    },
+    {
+      "key": "ftx1_rt.document_record.ani",
+      "record": "ftx1_rt.document_record",
+      "offset": 51,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "rt.ani",
+      "vendor_names": {
+        "rtsystems": "ANICodeSelect"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.ani",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "ANI code select; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.skip",
+      "record": "ftx1_rt.document_record",
+      "offset": 52,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "enum": "ftx1_rt.skip",
+      "doc_key": "rt.skip_raw",
+      "vendor_names": {
+        "rtsystems": "Skip"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.skip",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Scan setting: 0 scan, 1 skip, 2 priority scan. The radio document keeps 1 as scan_skip and any value above 1 as rt.skip_raw."
+    },
+    {
+      "key": "ftx1_rt.document_record.tx_power",
+      "record": "ftx1_rt.document_record",
+      "offset": 53,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.tx_power",
+      "vendor_names": {
+        "rtsystems": "TxPower"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tx_power",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit power index; 2 in every used channel of the files seen, not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.dtmf",
+      "record": "ftx1_rt.document_record",
+      "offset": 53,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.dtmf",
+      "vendor_names": {
+        "rtsystems": "DTMF"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.dtmf",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DTMF select; not used by the FTX-1 conversion."
+    },
+    {
+      "key": "ftx1_rt.document_record.pager_type",
+      "record": "ftx1_rt.document_record",
+      "offset": 54,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "rt.pager_type",
+      "vendor_names": {
+        "rtsystems": "PagerType"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.pager_type",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Pager type; zero in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.pager_channel",
+      "record": "ftx1_rt.document_record",
+      "offset": 55,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "rt.pager_channel",
+      "vendor_names": {
+        "rtsystems": "PagerChannel"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.pager_channel",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Pager channel; zero in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.pager_code",
+      "record": "ftx1_rt.document_record",
+      "offset": 56,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "rt.pager_code",
+      "vendor_names": {
+        "rtsystems": "PagerCode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.pager_code",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Pager code; zero in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.banks",
+      "record": "ftx1_rt.document_record",
+      "offset": 57,
+      "size": 3,
+      "type": "u24le",
+      "kind": "decoded",
+      "doc_key": "rt.banks",
+      "vendor_names": {
+        "rtsystems": "ckBank1..24"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.banks",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Membership bits of 24 memory banks; zero in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.channel_index",
+      "record": "ftx1_rt.document_record",
+      "offset": 60,
+      "size": 2,
+      "type": "u16le",
+      "kind": "decoded",
+      "doc_key": "rt.channel_index",
+      "vendor_names": {
+        "rtsystems": "ChannelIndex"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.channel_index",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Channel index word; zero in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.bank",
+      "record": "ftx1_rt.document_record",
+      "offset": 62,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "rt.bank",
+      "vendor_names": {
+        "rtsystems": "Bank"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.bank",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Bank number; 0xFF in used channels of the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.bank_channel_number",
+      "record": "ftx1_rt.document_record",
+      "offset": 66,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "doc_key": "rt.bank_channel_number",
+      "vendor_names": {
+        "rtsystems": "BankChannelNumber"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.bank_channel_number",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Channel number inside the bank; 0xFFFFFFFF in used channels of the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.unknown_70",
+      "record": "ftx1_rt.document_record",
+      "offset": 70,
+      "size": 1,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "ScramblerEnable"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.unknown_70",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Scrambler and repeater-use bits of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.icon",
+      "record": "ftx1_rt.document_record",
+      "offset": 71,
+      "size": 1,
+      "mask": "0x3F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.icon",
+      "vendor_names": {
+        "rtsystems": "Icon"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.icon",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Icon number; 0 in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.latlng_position",
+      "record": "ftx1_rt.document_record",
+      "offset": 71,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.latlng_position",
+      "vendor_names": {
+        "rtsystems": "LatLngPosition"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.latlng_position",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Position flag that the program sets when it imports a latitude; 1 in 110 of 148 used channels of one file and not an icon value."
+    },
+    {
+      "key": "ftx1_rt.document_record.unknown_72",
+      "record": "ftx1_rt.document_record",
+      "offset": 72,
+      "size": 4,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "InterNet"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.unknown_72",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Network and radio-IC flags, S-meter squelch, pager frequency, bell type and receive DCS code of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.ipo",
+      "record": "ftx1_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x03",
+      "type": "bits",
+      "kind": "decoded",
+      "enum": "ftx1.ipo",
+      "vendor_names": {
+        "rtsystems": "IPO"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.ipo",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Front end: 0 IPO, 1 AMP 1, 2 AMP 2."
+    },
+    {
+      "key": "ftx1_rt.document_record.unnamed_76_0x04",
+      "record": "ftx1_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x04",
+      "type": "flag",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.unnamed_76_0x04",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit of the radio-specific flag bytes; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record.tuner",
+      "record": "ftx1_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x08",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "Tuner"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tuner",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Built-in tuner on."
+    },
+    {
+      "key": "ftx1_rt.document_record.tx_clar",
+      "record": "ftx1_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x10",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.tx_clar",
+      "vendor_names": {
+        "rtsystems": "TxClar"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tx_clar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "TX clarifier on; carried to the radio only as a flag."
+    },
+    {
+      "key": "ftx1_rt.document_record.rx_clar",
+      "record": "ftx1_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0x20",
+      "type": "flag",
+      "kind": "decoded",
+      "doc_key": "rt.rx_clar",
+      "vendor_names": {
+        "rtsystems": "RxClar"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.rx_clar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RX clarifier on; carried to the radio only as a flag."
+    },
+    {
+      "key": "ftx1_rt.document_record.unnamed_76_0xc0",
+      "record": "ftx1_rt.document_record",
+      "offset": 76,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.unnamed_76_0xc0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the radio-specific flag bytes; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record.sdx",
+      "record": "ftx1_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "SuperDX"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.sdx",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Super-DX on."
+    },
+    {
+      "key": "ftx1_rt.document_record.unnamed_77_0x02",
+      "record": "ftx1_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.unnamed_77_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit of the radio-specific flag bytes; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record.dnr",
+      "record": "ftx1_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x3C",
+      "type": "bits",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DNRLevel"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.dnr",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Digital noise reduction level, 0 off and 1 to 10."
+    },
+    {
+      "key": "ftx1_rt.document_record.digi_nar",
+      "record": "ftx1_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x40",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DigitalNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.digi_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Narrow filter for the digital modes."
+    },
+    {
+      "key": "ftx1_rt.document_record.pkt_nar",
+      "record": "ftx1_rt.document_record",
+      "offset": 77,
+      "size": 1,
+      "mask": "0x80",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "PacketNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.pkt_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Narrow filter for the packet (DATA) modes."
+    },
+    {
+      "key": "ftx1_rt.document_record.rtty_nar",
+      "record": "ftx1_rt.document_record",
+      "offset": 78,
+      "size": 1,
+      "mask": "0x01",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "RTTYNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.rtty_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RTTY narrow filter on."
+    },
+    {
+      "key": "ftx1_rt.document_record.cw_nar",
+      "record": "ftx1_rt.document_record",
+      "offset": 78,
+      "size": 1,
+      "mask": "0x02",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "CWNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.cw_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW narrow filter on."
+    },
+    {
+      "key": "ftx1_rt.document_record.ssb_nar",
+      "record": "ftx1_rt.document_record",
+      "offset": 78,
+      "size": 1,
+      "mask": "0x04",
+      "type": "flag",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "SSBNarrow"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.ssb_nar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "SSB narrow filter on."
+    },
+    {
+      "key": "ftx1_rt.document_record.unnamed_78_0xf8",
+      "record": "ftx1_rt.document_record",
+      "offset": 78,
+      "size": 1,
+      "mask": "0xF8",
+      "type": "bits",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.unnamed_78_0xf8",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the radio-specific flag bytes; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record.nb",
+      "record": "ftx1_rt.document_record",
+      "offset": 79,
+      "size": 1,
+      "mask": "0x0F",
+      "type": "bits",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "NoiseBlanker"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.nb",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Noise blanker level, 0 off and 1 to 10."
+    },
+    {
+      "key": "ftx1_rt.document_record.unnamed_79_0xf0",
+      "record": "ftx1_rt.document_record",
+      "offset": 79,
+      "size": 1,
+      "mask": "0xF0",
+      "type": "bits",
+      "kind": "zero",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.unnamed_79_0xf0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "High nibble of the noise-blanker byte; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record.dg_id_tx",
+      "record": "ftx1_rt.document_record",
+      "offset": 80,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DGID Tx"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.dg_id_tx",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DG-ID for transmit."
+    },
+    {
+      "key": "ftx1_rt.document_record.dg_id_rx",
+      "record": "ftx1_rt.document_record",
+      "offset": 81,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "DGID Rx"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.dg_id_rx",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DG-ID for receive."
+    },
+    {
+      "key": "ftx1_rt.document_record.rpt_freq",
+      "record": "ftx1_rt.document_record",
+      "offset": 82,
+      "size": 4,
+      "type": "u32le",
+      "kind": "decoded",
+      "vendor_names": {
+        "rtsystems": "RptFrequency"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.rpt_freq",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Repeater frequency word of the radio-specific flags; zero in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.name_extension",
+      "record": "ftx1_rt.document_record",
+      "offset": 86,
+      "size": 22,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "NameExtension"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.name_extension",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Second name of up to 11 UTF-16 characters; never used by the FTX-1 programmer."
+    },
+    {
+      "key": "ftx1_rt.document_record.tx_step",
+      "record": "ftx1_rt.document_record",
+      "offset": 108,
+      "size": 1,
+      "mask": "0x3F",
+      "type": "bits",
+      "kind": "decoded",
+      "doc_key": "rt.tx_step",
+      "vendor_names": {
+        "rtsystems": "TxStep"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tx_step",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Transmit tuning step index; mirrors step in the files seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.unnamed_108_0xc0",
+      "record": "ftx1_rt.document_record",
+      "offset": 108,
+      "size": 1,
+      "mask": "0xC0",
+      "type": "bits",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "LatitudeType"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.unnamed_108_0xc0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Latitude and longitude type bits of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.latitude",
+      "record": "ftx1_rt.document_record",
+      "offset": 109,
+      "size": 4,
+      "type": "bytes",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "Latitude"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.latitude",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Latitude as a float or integer union of the shared record; a float of about 48 in Austrian repeater channels of one file, set only by an import."
+    },
+    {
+      "key": "ftx1_rt.document_record.longitude",
+      "record": "ftx1_rt.document_record",
+      "offset": 113,
+      "size": 4,
+      "type": "bytes",
+      "kind": "unknown",
+      "vendor_names": {
+        "rtsystems": "Longitude"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.longitude",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Longitude as a float or integer union of the shared record; a float of about 16 in Austrian repeater channels of one file."
+    },
+    {
+      "key": "ftx1_rt.document_record.utc_offset",
+      "record": "ftx1_rt.document_record",
+      "offset": 117,
+      "size": 2,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "UTCOffset"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.utc_offset",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "UTC offset of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.tx_operating_mode",
+      "record": "ftx1_rt.document_record",
+      "offset": 119,
+      "size": 1,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "TxOperatingMode"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.tx_operating_mode",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Transmit operating mode of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.extra",
+      "record": "ftx1_rt.document_record",
+      "offset": 120,
+      "size": 13,
+      "type": "bytes",
+      "kind": "zero",
+      "vendor_names": {
+        "rtsystems": "Extra"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.extra",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Spare bytes of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record.comment",
+      "record": "ftx1_rt.document_record",
+      "offset": 133,
+      "size": 162,
+      "type": "utf16le",
+      "kind": "decoded",
+      "chars": 81,
+      "padding": "U+0000",
+      "doc_key": "comment",
+      "vendor_names": {
+        "rtsystems": "Comment"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::document_record.comment",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Free comment of up to 81 UTF-16 little-endian characters (the Comment column of the program's CSV export)."
+    },
+    {
+      "key": "ftx1_rt.filter_record.ssb",
+      "record": "ftx1_rt.filter_record",
+      "offset": 0,
+      "size": 9,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_ssb",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::filter_record.ssb",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "SSB filter group, laid out like the group of the radio image channel record."
+    },
+    {
+      "key": "ftx1_rt.filter_record.cw",
+      "record": "ftx1_rt.filter_record",
+      "offset": 9,
+      "size": 9,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_cw",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::filter_record.cw",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "CW filter group."
+    },
+    {
+      "key": "ftx1_rt.filter_record.rtty",
+      "record": "ftx1_rt.filter_record",
+      "offset": 18,
+      "size": 9,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_rtty",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::filter_record.rtty",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "RTTY filter group."
+    },
+    {
+      "key": "ftx1_rt.filter_record.data",
+      "record": "ftx1_rt.filter_record",
+      "offset": 27,
+      "size": 9,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_data",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::filter_record.data",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "DATA filter group."
+    },
+    {
+      "key": "ftx1_rt.filter_record.am",
+      "record": "ftx1_rt.filter_record",
+      "offset": 36,
+      "size": 5,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_am",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::filter_record.am",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "AM filter group."
+    },
+    {
+      "key": "ftx1_rt.filter_record.fm",
+      "record": "ftx1_rt.filter_record",
+      "offset": 41,
+      "size": 1,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1.mode_group_fm",
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::filter_record.fm",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "FM filter group."
+    },
+    {
+      "key": "ftx1_rt.filter_record.clar",
+      "record": "ftx1_rt.filter_record",
+      "offset": 42,
+      "size": 2,
+      "type": "u16be",
+      "kind": "decoded",
+      "doc_key": "rt.df_clar_raw",
+      "vendor_names": {
+        "rtsystems": "ClarifierOffset"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::filter_record.clar",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Clarifier offset word of the channel; big-endian like the groups. Zero in most records."
+    },
+    {
+      "key": "ftx1_rt.digital_radio_id.id",
+      "record": "ftx1_rt.digital_radio_id",
+      "offset": 0,
+      "size": 5,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 5,
+      "padding": "U+0000",
+      "doc_key": "other.model_select.digitalradioid",
+      "vendor_names": {
+        "rtsystems": "DigitalRadioID"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::digital_radio_id.id",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "C4FM radio ID of five characters, the settings copy of the MODEL SELECT bytes of the radio image."
+    },
+    {
+      "key": "ftx1_rt.pmg_header.count",
+      "record": "ftx1_rt.pmg_header",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "other.pmg.pmgcount",
+      "vendor_names": {
+        "rtsystems": "PMGCount"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::pmg_header.count",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Number of programmable memory groups in use (at most 5); the program increments it when a group is added."
+    },
+    {
+      "key": "ftx1_rt.pmg_header.data",
+      "record": "ftx1_rt.pmg_header",
+      "offset": 1,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "doc_key": "other.pmg.pmgdata",
+      "vendor_names": {
+        "rtsystems": "PMGData"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::pmg_header.data",
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Header byte of unknown meaning, the settings copy of the PMG header byte of the radio image."
+    },
+    {
+      "key": "ftx1_rt.keyer_texts.keyer_text_length",
+      "record": "ftx1_rt.keyer_texts",
+      "offset": 0,
+      "size": 5,
+      "type": "u8",
+      "kind": "decoded",
+      "count": 5,
+      "doc_key": "other.text_message.keyertextlength",
+      "vendor_names": {
+        "rtsystems": "KeyerTextLength"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::keyer_texts.keyer_text_length",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Length in characters of each CW keyer message (settings copy of the TEXT MESSAGE bytes)."
+    },
+    {
+      "key": "ftx1_rt.keyer_texts.keyer_text",
+      "record": "ftx1_rt.keyer_texts",
+      "offset": 5,
+      "size": 250,
+      "type": "ascii",
+      "kind": "decoded",
+      "count": 5,
+      "chars": 50,
+      "padding": "U+0000",
+      "doc_key": "other.text_message.keyertext",
+      "vendor_names": {
+        "rtsystems": "KeyerText"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::keyer_texts.keyer_text",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The five CW keyer messages, 50 bytes each (settings copy)."
+    },
+    {
+      "key": "ftx1_rt.layout.probe",
+      "record": "ftx1_rt.layout",
+      "offset": 0,
+      "size": 1,
+      "type": "record",
+      "kind": "structure",
+      "element": "ftx1_rt.layout",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::ftx1_rt.layout",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The probe itself: the zero-length view of the file that reads the two marker positions."
+    },
+    {
+      "key": "ftx1_rt.layout.marker_old",
+      "record": "ftx1_rt.layout",
+      "offset": 418664,
+      "size": 9,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 9,
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::layout.marker_old",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The nine bytes at the image-state marker position of the old layout."
+    },
+    {
+      "key": "ftx1_rt.layout.marker_new",
+      "record": "ftx1_rt.layout",
+      "offset": 430427,
+      "size": 9,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 9,
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::layout.marker_new",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "The nine bytes at the image-state marker position of the new layout (read only when the file has at least 559,460 bytes)."
+    },
+    {
+      "key": "ftx1_rt.layout.is_new_layout",
+      "record": "ftx1_rt.layout",
+      "offset": 0,
+      "size": 1,
+      "type": "u8",
+      "kind": "decoded",
+      "derived": true,
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::layout.is_new_layout",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "1 when the marker sits at the new position in a file of at least 559,460 bytes, else 0 (old layout)."
+    },
+    {
+      "key": "ftx1_rt.image_state.marker",
+      "record": "ftx1_rt.image_state",
+      "offset": 0,
+      "size": 9,
+      "type": "ascii",
+      "kind": "decoded",
+      "chars": 9,
+      "padding": "U+0000",
+      "doc_key": "source.image_state",
+      "vendor_names": {
+        "rtsystems": "ImageState"
+      },
+      "radios": [
+        "FTX-1"
+      ],
+      "ksy": "ftx1_rt::image_state.marker",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "READIMAGE when the radio image was read from a radio, NEWIMAGE- for a factory template that never saw a radio, OLDIMAGE- after an import of an older file type."
     }
   ]
 }

@@ -75,6 +75,7 @@ class Model:
         self.fields_doc = load('fields.json')
         self.enums_doc = load('enums.json')
         self.version = load('version.json')
+        self.norm = load('normalisation.json') if (SPEC / 'dictionary' / 'normalisation.json').is_file() else None
         d = self.fields_doc
         self.spec_version = d['spec_version']
         self.formats = d['formats']
@@ -466,7 +467,10 @@ class Site:
         for slug in sorted(self.m.menus):
             p = 'menu/%s.html' % slug
             s.append('<a href="%s%s"%s>%s menu</a>' % (prefix, p, ' class="cur"' if p == path else '', esc(self.m.menus[slug]['radio'])))
-        s.append('<h4>Reference</h4><a href="%senums.html"%s>Enums</a></nav>' % (prefix, ' class="cur"' if path == 'enums.html' else ''))
+        s.append('<h4>Reference</h4><a href="%senums.html"%s>Enums</a>' % (prefix, ' class="cur"' if path == 'enums.html' else ''))
+        if self.m.norm:
+            s.append('<a href="%snormalisation.html"%s>Conversion rules</a>' % (prefix, ' class="cur"' if path == 'normalisation.html' else ''))
+        s.append('</nav>')
         return ''.join(s)
 
     # -- index
@@ -528,6 +532,27 @@ class Site:
             body.append('<div class="tw"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div></section>' % (head, ''.join(rows)))
         nav.append('</nav>')
         self.write('enums.html', self.page('enums.html', 'Enums', ''.join(body), nav=''.join(nav)))
+
+    # -- normalisation
+    def normalisation_page(self):
+        nd = self.m.norm
+        nav = ['<nav class="nav"><h4>Conversion rules</h4><a href="#countries">ARS country tables</a>']
+        body = ['<h1>Conversion rules</h1><p class="lead">Rules that turn an RT Systems document channel into a radio channel and back '
+                '(spec/dictionary/normalisation.json). The data of each rule is in its parameters; the code implements the rules from them.</p>',
+                '<h2 id="countries">ARS country tables</h2><p class="muted">The automatic repeater shift by receive frequency; both edges inclusive.</p>']
+        for c in nd['countries']:
+            rows = ''.join('<tr><td class="num">%s</td><td class="num">%s</td><td class="num">%s</td><td>%s</td></tr>'
+                           % (format(e['low_hz'], ','), format(e['high_hz'], ','), format(e['offset_hz'], ','), esc(e['direction'])) for e in c['ars'])
+            body.append('<section id="%s"><h3>%d &ndash; %s %s</h3><p>%s</p><div class="tw"><table><thead><tr><th>From Hz</th><th>To Hz</th><th>Offset Hz</th><th>Direction</th></tr></thead><tbody>%s</tbody></table></div></section>'
+                        % (esc(c['key']), c['number'], esc(c['name']), evidence_badge(c), esc(c.get('doc', '')), rows))
+        body.append('<h2 id="rules">Rules</h2>')
+        for r in nd['rules']:
+            nav.append('<a href="#rule-%s">%s</a>' % (esc(r['key']), esc(r['key'])))
+            body.append('<section id="rule-%s"><h3>%s <small>%s</small></h3><p>%s %s</p><p>%s</p><pre>%s</pre></section>'
+                        % (esc(r['key']), esc(r['key']), code(r['rule']), evidence_badge(r), '', esc(r.get('doc', '')),
+                           esc(json.dumps(r['params'], indent=2, ensure_ascii=False))))
+        nav.append('</nav>')
+        self.write('normalisation.html', self.page('normalisation.html', 'Conversion rules', ''.join(body), nav=''.join(nav)))
 
     # -- formats
     def layout_regions(self, fkey, layout):
@@ -597,7 +622,7 @@ class Site:
         for r in regions:
             rec = ''
             if r.get('record'):
-                rec = '<a href="#record-%s">%s</a>' % (esc(r['record']), esc(r['record']))
+                rec = '<a href="%s">%s</a>' % (esc(link_to(page, m.page_of('record', r['record']), 'record-' + r['record'])), esc(r['record']))
                 if r.get('count'):
                     rec += ' ×%d' % r['count']
             size = format(r['size'], ',') if r['size'] else 'variable'
@@ -607,7 +632,10 @@ class Site:
                          % (esc(r['key']), ' class="child"' if r.get('parent') else '', hx(r['offset']), r['offset'], size,
                             esc(', '.join(r['layouts'])), badge_kind(r['kind']), esc(r['name']),
                             ' <small class="muted">in <a href="#region-%s">%s</a></small>' % (esc(r['parent']), esc(r['parent'].split('.')[-1])) if r.get('parent') else '',
-                            esc(r.get('vendor_name', '')), rec, evidence_badge(r), esc(r.get('doc', ''))))
+                            esc(r.get('vendor_name', '')), rec, evidence_badge(r), esc(r.get('doc', ''))
+                            + (' <small class="muted">Copy of <a href="%s">%s</a>.</small>' % (
+                                esc(link_to(page, m.page_of('region', r['copy_of']), 'region-' + r['copy_of'])), esc(r['copy_of']))
+                               if r.get('copy_of') else '')))
         body.append('<h2 id="regions">Regions</h2><div class="tw"><table><thead><tr><th>Offset</th><th>Size</th><th>Layouts</th><th>Kind</th><th>Name</th><th>Vendor name</th><th>Record</th><th>Evidence</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(rrows))
 
         # records
@@ -954,6 +982,8 @@ class Site:
         self.mermaid = mermaid_available(self.out, self.mermaid_src)
         self.index()
         self.enums_page()
+        if self.m.norm:
+            self.normalisation_page()
         for f in self.m.formats:
             self.format_page(f)
         for slug in sorted(self.m.menus):

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/undecoded.schema.json",
-  "spec_version": "0.3.0",
+  "spec_version": "0.4.0",
   "ranges": [
     {
       "key": "ftx1_image.mgmt",
@@ -1429,6 +1429,525 @@
         "vendor-file"
       ],
       "doc": "Unnamed bits of the channel record; preserved in the unknown_hex of the entry if set."
+    },
+    {
+      "key": "ftx1_rt.dtmf",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_rt.dtmf"
+      ],
+      "offset": 352406,
+      "size": 528,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Sixteen DTMF memories of 33 bytes that the FTX-1 programmer never uses; the radio's DTMF memories are menu items of the RadioSpecific structure."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_0000",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen; the program does not copy the management and adjustment bytes here.",
+      "regions": [
+        "ftx1_rt.rs_unknown_0000"
+      ],
+      "offset": 411114,
+      "size": 256,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Where the radio image keeps its management and adjustment bytes. The program does not copy them here; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_0100",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_rt.rs_unknown_0100"
+      ],
+      "offset": 411370,
+      "size": 12,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Where the radio image keeps the end of the adjustment bytes and the model select bytes; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_2a7d",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_rt.rs_unknown_2a7d"
+      ],
+      "offset": 411387,
+      "size": 1,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "First byte of the PMG block of the radio image; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_2c3d",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_rt.rs_unknown_2c3d"
+      ],
+      "offset": 412865,
+      "size": 1,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "First byte of the QMB block of the radio image; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_qmb_active",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "1 in a file whose image was read from a radio and 0 in files from a factory template.",
+      "regions": [
+        "ftx1_rt.rs_qmb_active"
+      ],
+      "offset": 412866,
+      "size": 1,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Second byte of the QMB block of the radio image, probably the active bank."
+    },
+    {
+      "key": "ftx1_rt.rs_unknown_2fb9",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_rt.rs_unknown_2fb9"
+      ],
+      "offset": 413757,
+      "size": 760,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Where the radio image keeps 760 reserved bytes in front of the CW keyer messages; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.rs_tuner",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_rt.rs_tuner"
+      ],
+      "offset": 414772,
+      "size": 402,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Copy of the TUNER block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_band_select",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "The same bytes as the image block in every file seen: a few small values.",
+      "regions": [
+        "ftx1_rt.rs_band_select"
+      ],
+      "offset": 416917,
+      "size": 13,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Copy of the BAND_SELECT block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_key",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "The same bytes as the image block in every file seen.",
+      "regions": [
+        "ftx1_rt.rs_key"
+      ],
+      "offset": 417068,
+      "size": 3,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Copy of the KEY block of the radio image at image offset + 0xBDDE; the radio document takes its values from this copy."
+    },
+    {
+      "key": "ftx1_rt.rs_inserted",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in files made by File > New and in documents converted from the old layout; the content of a document that holds a radio read is not known.",
+      "regions": [
+        "ftx1_rt.rs_inserted_new"
+      ],
+      "offset": 418663,
+      "size": 11763,
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Bytes that the new structure inserts before the end byte, in step with the 11,763 bytes the new radio image inserts into STATUS; zero-filled when the program converts an old document."
+    },
+    {
+      "key": "ftx1_rt.rs_end_old",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_rt.rs_end_old"
+      ],
+      "offset": 418663,
+      "size": 1,
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Last byte of the RadioSpecific structure of the old layout."
+    },
+    {
+      "key": "ftx1_rt.rs_end_new",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Zero in every file seen.",
+      "regions": [
+        "ftx1_rt.rs_end_new"
+      ],
+      "offset": 430426,
+      "size": 1,
+      "evidence": "?",
+      "source": [
+        "vendor-program"
+      ],
+      "doc": "Last byte of the RadioSpecific structure of the new layout."
+    },
+    {
+      "key": "ftx1_rt.image_extra_old",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old"
+      ],
+      "kind": "unknown",
+      "seen": "512 bytes of 0xFF in files whose image was read from a radio; repeated record-like template leftovers with blank names in files made by File > New.",
+      "regions": [
+        "ftx1_rt.image_extra_old"
+      ],
+      "offset": 535921,
+      "size": 512,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "512 padding bytes behind the old image. 0xFF in files whose image was read from a radio; leftovers of a factory template otherwise. Not radio data."
+    },
+    {
+      "key": "ftx1_rt.image_extra_new",
+      "format": "ftx1_rt",
+      "layouts": [
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Template leftovers in files made by File > New; not seen in any file with a radio read.",
+      "regions": [
+        "ftx1_rt.image_extra_new"
+      ],
+      "offset": 559447,
+      "size": 13,
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "13 padding bytes behind the new image."
+    },
+    {
+      "key": "ftx1_rt.document_record_unknown_70",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every used channel of every file seen.",
+      "field": "ftx1_rt.document_record.unknown_70",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Scrambler and repeater-use bits of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record_unknown_72",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every used channel of every file seen.",
+      "field": "ftx1_rt.document_record.unknown_72",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Network and radio-IC flags, S-meter squelch, pager frequency, bell type and receive DCS code of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record_unnamed_76_0x04",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1_rt.document_record.unnamed_76_0x04",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit of the radio-specific flag bytes; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record_unnamed_76_0xc0",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1_rt.document_record.unnamed_76_0xc0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the radio-specific flag bytes; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record_unnamed_77_0x02",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1_rt.document_record.unnamed_77_0x02",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bit of the radio-specific flag bytes; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record_unnamed_78_0xf8",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1_rt.document_record.unnamed_78_0xf8",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Unnamed bits of the radio-specific flag bytes; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record_unnamed_79_0xf0",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Never set in any file seen.",
+      "field": "ftx1_rt.document_record.unnamed_79_0xf0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "High nibble of the noise-blanker byte; never set."
+    },
+    {
+      "key": "ftx1_rt.document_record_name_extension",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ftx1_rt.document_record.name_extension",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Second name of up to 11 UTF-16 characters; never used by the FTX-1 programmer."
+    },
+    {
+      "key": "ftx1_rt.document_record_unnamed_108_0xc0",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ftx1_rt.document_record.unnamed_108_0xc0",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Latitude and longitude type bits of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record_latitude",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Zero, except a float of about 48 in channels that were imported with a position.",
+      "field": "ftx1_rt.document_record.latitude",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Latitude as a float or integer union of the shared record; a float of about 48 in Austrian repeater channels of one file, set only by an import."
+    },
+    {
+      "key": "ftx1_rt.document_record_longitude",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Zero, except a float of about 16 in channels that were imported with a position.",
+      "field": "ftx1_rt.document_record.longitude",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Longitude as a float or integer union of the shared record; a float of about 16 in Austrian repeater channels of one file."
+    },
+    {
+      "key": "ftx1_rt.document_record_utc_offset",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ftx1_rt.document_record.utc_offset",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "UTC offset of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record_tx_operating_mode",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ftx1_rt.document_record.tx_operating_mode",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Transmit operating mode of the shared record; zero in every file seen."
+    },
+    {
+      "key": "ftx1_rt.document_record_extra",
+      "format": "ftx1_rt",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "zero",
+      "seen": "Zero in every channel of every file seen.",
+      "field": "ftx1_rt.document_record.extra",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "Spare bytes of the shared record; zero in every file seen."
     }
   ]
 }

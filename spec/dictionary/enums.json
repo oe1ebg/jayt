@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/enums.schema.json",
-  "spec_version": "0.3.0",
+  "spec_version": "0.4.0",
   "enums": [
     {
       "key": "ftx1.mode",
@@ -1415,6 +1415,570 @@
         "vendor-file"
       ],
       "doc": "Band of a band stack record: the record index modulo 15; the factory data holds one frequency per band in this order."
+    },
+    {
+      "key": "ftx1_rt.mode",
+      "name": "RT Systems operating mode",
+      "radios": [
+        "FTX-1"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Operating mode number of the document record (bits 0-5 of byte 14). These are the program's own numbers. The 19 modes the radio has carry the name of the radio image mode they convert to; the others carry the program's text prefixed with 'RT ' so that a document value never reads like a radio mode. A number outside the table stays a raw integer.",
+      "values": [
+        {
+          "value": 0,
+          "name": "FM",
+          "display": {
+            "rtsystems": "FM"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "AM",
+          "display": {
+            "rtsystems": "AM"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 2,
+          "name": "WFM",
+          "display": {
+            "rtsystems": "WFM"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 3,
+          "name": "FM-N",
+          "display": {
+            "rtsystems": "FM Narrow"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 4,
+          "name": "AM-N",
+          "display": {
+            "rtsystems": "AM Narrow"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 5,
+          "name": "LSB",
+          "display": {
+            "rtsystems": "LSB"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 6,
+          "name": "USB",
+          "display": {
+            "rtsystems": "USB"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 7,
+          "name": "RT CW",
+          "display": {
+            "rtsystems": "CW"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 8,
+          "name": "RT CW-R",
+          "display": {
+            "rtsystems": "CW-R"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 9,
+          "name": "RT CW Narrow",
+          "display": {
+            "rtsystems": "CW Narrow"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 10,
+          "name": "RT CW-R Narrow",
+          "display": {
+            "rtsystems": "CW-R Narrow"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 11,
+          "name": "DATA-FM-N",
+          "display": {
+            "rtsystems": "Packet"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 12,
+          "name": "RT DIGIT",
+          "display": {
+            "rtsystems": "DIGIT"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 13,
+          "name": "RT DV",
+          "display": {
+            "rtsystems": "DV"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 14,
+          "name": "RTTY-LSB",
+          "display": {
+            "rtsystems": "RTTY"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 15,
+          "name": "RTTY-USB",
+          "display": {
+            "rtsystems": "RTTY-R"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 16,
+          "name": "RT FSK",
+          "display": {
+            "rtsystems": "FSK"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 17,
+          "name": "RT FSK-R",
+          "display": {
+            "rtsystems": "FSK-R"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 18,
+          "name": "DATA-FM",
+          "display": {
+            "rtsystems": "PKT-FM"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 19,
+          "name": "DATA-LSB",
+          "display": {
+            "rtsystems": "PKT-LSB"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 20,
+          "name": "DATA-USB",
+          "display": {
+            "rtsystems": "PKT-USB"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 21,
+          "name": "RT DD",
+          "display": {
+            "rtsystems": "DD"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 22,
+          "name": "RT WAM",
+          "display": {
+            "rtsystems": "WAM"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 23,
+          "name": "CW-LSB",
+          "display": {
+            "rtsystems": "CWL"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 24,
+          "name": "CW-USB",
+          "display": {
+            "rtsystems": "CWU"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 25,
+          "name": "PSK",
+          "display": {
+            "rtsystems": "PSK"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 26,
+          "name": "RT PSKR",
+          "display": {
+            "rtsystems": "PSKR"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 27,
+          "name": "RT DR",
+          "display": {
+            "rtsystems": "DR"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 28,
+          "name": "C4FM",
+          "display": {
+            "rtsystems": "DN"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 29,
+          "name": "VW",
+          "display": {
+            "rtsystems": "VW"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 30,
+          "name": "RT FM Mid",
+          "display": {
+            "rtsystems": "FM Mid"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 31,
+          "name": "RT Digital",
+          "display": {
+            "rtsystems": "Digital"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 32,
+          "name": "AMS",
+          "display": {
+            "rtsystems": "Auto"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 33,
+          "name": "RT A+D Tx A",
+          "display": {
+            "rtsystems": "A+D Tx A"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 34,
+          "name": "RT D+A Tx D",
+          "display": {
+            "rtsystems": "D+A Tx D"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 35,
+          "name": "RT ATV",
+          "display": {
+            "rtsystems": "ATV"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 50,
+          "name": "RT C4FM",
+          "display": {
+            "rtsystems": "C4FM"
+          },
+          "evidence": "C"
+        }
+      ]
+    },
+    {
+      "key": "ftx1_rt.tone_mode",
+      "name": "RT Systems squelch type",
+      "radios": [
+        "FTX-1"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Tone mode number of the document record (bits 0-4 of byte 45). The six values the radio has carry the name of the radio image squelch type; the others carry the program's text prefixed with 'RT '. A number outside the table stays a raw integer.",
+      "values": [
+        {
+          "value": 0,
+          "name": "OFF",
+          "display": {
+            "rtsystems": "None"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "ENC",
+          "display": {
+            "rtsystems": "Tone"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 2,
+          "name": "TSQ",
+          "display": {
+            "rtsystems": "T Sql"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 3,
+          "name": "DCS",
+          "display": {
+            "rtsystems": "DCS"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 4,
+          "name": "RT Bell",
+          "display": {
+            "rtsystems": "Bell"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 5,
+          "name": "RT DTCS",
+          "display": {
+            "rtsystems": "DTCS"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 6,
+          "name": "RT DTCS Beep",
+          "display": {
+            "rtsystems": "DTCS Beep"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 7,
+          "name": "RT T Sql Beep",
+          "display": {
+            "rtsystems": "T Sql Beep"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 8,
+          "name": "REV TONE",
+          "display": {
+            "rtsystems": "Rev CTCSS"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 9,
+          "name": "RT D Code",
+          "display": {
+            "rtsystems": "D Code"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 10,
+          "name": "RT T DCS",
+          "display": {
+            "rtsystems": "T DCS"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 11,
+          "name": "RT D Tone",
+          "display": {
+            "rtsystems": "D Tone"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 12,
+          "name": "RT EPCS",
+          "display": {
+            "rtsystems": "EPCS"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 13,
+          "name": "RT WX",
+          "display": {
+            "rtsystems": "WX"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 14,
+          "name": "PR FREQ",
+          "display": {
+            "rtsystems": "Pager"
+          },
+          "evidence": "C"
+        }
+      ]
+    },
+    {
+      "key": "ftx1_rt.direction",
+      "name": "RT Systems offset direction",
+      "radios": [
+        "FTX-1"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Offset direction of the document record (bits 0-6 of byte 13). Simplex, minus, plus and ARS carry the name of the radio image direction; the others carry the program's text prefixed with 'RT '. A number outside the table stays a raw integer.",
+      "values": [
+        {
+          "value": 0,
+          "name": "SIMP",
+          "display": {
+            "rtsystems": "Simplex"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "-",
+          "display": {
+            "rtsystems": "Minus"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 2,
+          "name": "+",
+          "display": {
+            "rtsystems": "Plus"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 3,
+          "name": "RT DUP-",
+          "display": {
+            "rtsystems": "DUP-"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 4,
+          "name": "RT DUP+",
+          "display": {
+            "rtsystems": "DUP+"
+          },
+          "evidence": "E"
+        },
+        {
+          "value": 5,
+          "name": "RT Split",
+          "display": {
+            "rtsystems": "Split"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 6,
+          "name": "ARS",
+          "display": {
+            "rtsystems": "ARS"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 7,
+          "name": "RT No Transmit",
+          "display": {
+            "rtsystems": "No Transmit"
+          },
+          "evidence": "E"
+        }
+      ]
+    },
+    {
+      "key": "ftx1_rt.skip",
+      "name": "RT Systems scan setting",
+      "radios": [
+        "FTX-1"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Scan setting of the document record (byte 52). The radio document keeps only skip or not (scan_skip) and the raw number of any other value (rt.skip_raw).",
+      "values": [
+        {
+          "value": 0,
+          "name": "Scan",
+          "display": {
+            "rtsystems": "Scan"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 1,
+          "name": "Skip",
+          "display": {
+            "rtsystems": "Skip"
+          },
+          "evidence": "C"
+        },
+        {
+          "value": 2,
+          "name": "P Scan",
+          "display": {
+            "rtsystems": "P Scan"
+          },
+          "evidence": "E"
+        }
+      ]
     }
   ]
 }

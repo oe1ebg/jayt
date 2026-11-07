@@ -203,7 +203,15 @@
         },
         "evidence": true,
         "source": true,
-        "doc": true
+        "doc": true,
+        "doc_name": {
+          "type": "string",
+          "description": "Name of the radio-document unknown_hex entries that list the undecoded bytes of this region (default for a region of ftx1_image: \"image:\" plus its vendor_name with spaces replaced by \"-\")."
+        },
+        "copy_of": {
+          "$ref": "common.schema.json#/$defs/key",
+          "description": "Region of an embedded format whose bytes this region repeats (the RadioSpecific copy of the radio settings); the radio document takes its values from this copy and keeps differing values of the original in the vendor section."
+        }
       }
     },
     "record": {
@@ -307,7 +315,9 @@
             "utf8",
             "bitmap",
             "bytes",
-            "record"
+            "record",
+            "u24le",
+            "utf16le"
           ]
         },
         "kind": {
@@ -404,7 +414,16 @@
         },
         "evidence": true,
         "source": true,
-        "doc": true
+        "doc": true,
+        "doc_part": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When several fields together form one document value (a version number stored as major, minor and build), the position of this field in it; all fields with the same doc_key list consecutive doc_part values from 0 and the same doc_join."
+        },
+        "doc_join": {
+          "type": "string",
+          "description": "With doc_part: the text that joins the decimal values of the parts in the document value (\".\" for 6.1.70)."
+        }
       }
     }
   }

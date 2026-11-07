@@ -5118,7 +5118,8 @@
           "description": "ADMS-19 container facts, comments, derived bitmaps, unused-slot fill, rebuild data."
         },
         "rtsystems": {
-          "type": "object"
+          "$ref": "#/$defs/rtsystems_vendor",
+          "description": "RT Systems .FTX1 document facts."
         },
         "wire": {
           "type": "object"
@@ -6009,6 +6010,16 @@
           "type": "string",
           "pattern": "^([0-9a-f]{2})*$",
           "description": "The 89 record bytes verbatim; present only when the decoded keys and unknown_hex would not rebuild them, e.g. name bytes that are not valid UTF-16. fields: all of ftx1.channel_record"
+        },
+        "category": {
+          "enum": [
+            "Normal",
+            "PMS",
+            "5MHz",
+            "EMG",
+            "WX"
+          ],
+          "description": "Slot category in the words of the RT program. Present only in vendor.rtsystems.image.channels; the radio sections are split by category already. fields: none (derived from slot)"
         }
       }
     },
@@ -6931,7 +6942,7 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
         },
-        "hex": {
+        "unknown_hex": {
           "type": "string",
           "pattern": "^([0-9a-f]{2})*$"
         }
@@ -9124,6 +9135,2136 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 255
+    },
+    "rt_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One document record as the vendor program holds it (before the conversion to the radio's encoding): VFO records, programmable memory groups.",
+      "required": [
+        "used",
+        "scan_skip",
+        "mgrp",
+        "name",
+        "freq_hz",
+        "tx_freq_hz",
+        "mode",
+        "ipo",
+        "att",
+        "sdx",
+        "tuner",
+        "rpt",
+        "rpt_freq_raw",
+        "tone",
+        "ctcss_hz",
+        "dcs",
+        "dg_id_rx",
+        "dg_id_tx",
+        "dnr",
+        "nb",
+        "narrow"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 89,
+          "description": "Index of the record in its block."
+        },
+        "number": {
+          "type": "string",
+          "description": "Display label (A-1 .. B-45 for the VFO records)."
+        },
+        "used": {
+          "type": "boolean",
+          "description": "Slot holds a channel. fields: ftx1_rt.document_record.used"
+        },
+        "scan_skip": {
+          "type": "boolean",
+          "description": "The scan setting is skip. fields: ftx1_rt.document_record.skip"
+        },
+        "mgrp": {
+          "type": "boolean",
+          "description": "Channel belongs to the memory group. fields: ftx1_rt.document_record.mgrp"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name as the document holds it (up to 15 characters, up to the first zero character). fields: ftx1_rt.document_record.name"
+        },
+        "freq_hz": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Hz. fields: ftx1_rt.document_record.rx"
+        },
+        "tx_freq_hz": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Hz. fields: ftx1_rt.document_record.tx"
+        },
+        "mode": {
+          "description": "RT mode name (the radio's name where the radio has the mode, otherwise \"RT \" and the program's text); integer outside the table. fields: ftx1_rt.document_record.mode",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "ipo": {
+          "description": "Front end setting; integer outside the table. fields: ftx1_rt.document_record.ipo",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "att": {
+          "type": "boolean",
+          "description": "Attenuator on. fields: ftx1_rt.document_record.att"
+        },
+        "sdx": {
+          "type": "boolean",
+          "description": "Super-DX on. fields: ftx1_rt.document_record.sdx"
+        },
+        "tuner": {
+          "type": "boolean",
+          "description": "Built-in tuner on. fields: ftx1_rt.document_record.tuner"
+        },
+        "rpt": {
+          "description": "Offset direction; the radio's name for simplex, minus, plus and ARS, otherwise \"RT \" and the program's text. fields: ftx1_rt.document_record.direction",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "rpt_freq_raw": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Raw repeater frequency word. fields: ftx1_rt.document_record.rpt_freq"
+        },
+        "tone": {
+          "description": "Squelch type; the radio's name for the six values the radio has, otherwise \"RT \" and the program's text. fields: ftx1_rt.document_record.tone_mode",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "ctcss_hz": {
+          "description": "Transmit CTCSS tone as the label of the tone table; the raw index outside it. fields: ftx1_rt.document_record.ctcss_enc",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "dcs": {
+          "description": "DCS code label; the raw index outside the first 104 codes. fields: ftx1_rt.document_record.dcs_low",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "dg_id_rx": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "DG-ID for receive. fields: ftx1_rt.document_record.dg_id_rx"
+        },
+        "dg_id_tx": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "DG-ID for transmit. fields: ftx1_rt.document_record.dg_id_tx"
+        },
+        "dnr": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "description": "Digital noise reduction level. fields: ftx1_rt.document_record.dnr"
+        },
+        "nb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "description": "Noise blanker level. fields: ftx1_rt.document_record.nb"
+        },
+        "narrow": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Narrow-filter flags.",
+          "required": [
+            "ssb",
+            "cw",
+            "rtty",
+            "data",
+            "digi"
+          ],
+          "properties": {
+            "ssb": {
+              "type": "boolean",
+              "description": "SSB narrow. fields: ftx1_rt.document_record.ssb_nar"
+            },
+            "cw": {
+              "type": "boolean",
+              "description": "CW narrow. fields: ftx1_rt.document_record.cw_nar"
+            },
+            "rtty": {
+              "type": "boolean",
+              "description": "RTTY narrow. fields: ftx1_rt.document_record.rtty_nar"
+            },
+            "data": {
+              "type": "boolean",
+              "description": "DATA narrow. fields: ftx1_rt.document_record.pkt_nar"
+            },
+            "digi": {
+              "type": "boolean",
+              "description": "DIGI narrow. fields: ftx1_rt.document_record.digi_nar"
+            }
+          }
+        },
+        "rt": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Document values the radio has no place for; a key is present only when its value is not 0/false.",
+          "properties": {
+            "show_alpha": {
+              "type": "boolean",
+              "description": "Show the name instead of the frequency. fields: ftx1_rt.document_record.show_alpha"
+            },
+            "tx_inhibit": {
+              "type": "boolean",
+              "description": "Transmit inhibit. fields: ftx1_rt.document_record.tx_inhibit"
+            },
+            "offset_reverse": {
+              "type": "boolean",
+              "description": "Offset reverse. fields: ftx1_rt.document_record.offset_reverse"
+            },
+            "clock_shift": {
+              "type": "boolean",
+              "description": "Clock shift. fields: ftx1_rt.document_record.clock_shift"
+            },
+            "tx_narrow": {
+              "type": "boolean",
+              "description": "Narrow transmit. fields: ftx1_rt.document_record.tx_narrow"
+            },
+            "reverse": {
+              "type": "boolean",
+              "description": "Reverse flag of the direction byte. fields: ftx1_rt.document_record.reverse"
+            },
+            "half_deviation": {
+              "type": "boolean",
+              "description": "Half deviation. fields: ftx1_rt.document_record.half_deviation"
+            },
+            "pager_enable": {
+              "type": "boolean",
+              "description": "Pager enable. fields: ftx1_rt.document_record.pager_enable"
+            },
+            "auto_step": {
+              "type": "boolean",
+              "description": "Automatic step mode. fields: ftx1_rt.document_record.auto_step"
+            },
+            "tx_clar": {
+              "type": "boolean",
+              "description": "TX clarifier on. fields: ftx1_rt.document_record.tx_clar"
+            },
+            "rx_clar": {
+              "type": "boolean",
+              "description": "RX clarifier on. fields: ftx1_rt.document_record.rx_clar"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Hz. Repeater offset of the document record; present when it is not 0. fields: ftx1_rt.document_record.offset"
+            },
+            "dcs_polarity": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "DCS polarity bits. fields: ftx1_rt.document_record.dcs_polarity"
+            },
+            "dcs_rx_hi": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3,
+              "description": "High bits of the receive DCS code. fields: ftx1_rt.document_record.dcs_rx_high"
+            },
+            "packet_speed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7,
+              "description": "Packet speed. fields: ftx1_rt.document_record.packet_speed"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127,
+              "description": "Tuning step index. fields: ftx1_rt.document_record.step"
+            },
+            "ani": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "ANI code select. fields: ftx1_rt.document_record.ani"
+            },
+            "tx_power": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "Transmit power index. fields: ftx1_rt.document_record.tx_power"
+            },
+            "dtmf": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "DTMF select. fields: ftx1_rt.document_record.dtmf"
+            },
+            "pager_type": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager type. fields: ftx1_rt.document_record.pager_type"
+            },
+            "pager_channel": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager channel. fields: ftx1_rt.document_record.pager_channel"
+            },
+            "pager_code": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager code. fields: ftx1_rt.document_record.pager_code"
+            },
+            "banks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16777215,
+              "description": "Membership bits of the 24 memory banks. fields: ftx1_rt.document_record.banks"
+            },
+            "channel_index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Channel index word. fields: ftx1_rt.document_record.channel_index"
+            },
+            "bank": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Bank number. fields: ftx1_rt.document_record.bank"
+            },
+            "bank_channel_number": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Channel number inside the bank. fields: ftx1_rt.document_record.bank_channel_number"
+            },
+            "icon": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63,
+              "description": "Icon number. fields: ftx1_rt.document_record.icon"
+            },
+            "latlng_position": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3,
+              "description": "Position flag. fields: ftx1_rt.document_record.latlng_position"
+            },
+            "tx_step": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63,
+              "description": "Transmit tuning step index. fields: ftx1_rt.document_record.tx_step"
+            },
+            "ctcss_dec_hz": {
+              "description": "Receive CTCSS tone as the label of the tone table, or the raw index outside it. fields: ftx1_rt.document_record.ctcss_dec",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "skip_raw": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Scan setting other than scan and skip (2 priority scan or more). fields: ftx1_rt.document_record.skip"
+            },
+            "comment": {
+              "type": "string",
+              "description": "Comment of up to 81 characters. fields: ftx1_rt.document_record.comment"
+            },
+            "df_clar_raw": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Clarifier offset word of the filter record. fields: ftx1_rt.filter_record.clar"
+            }
+          }
+        },
+        "unknown_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "The 295 record bytes with every decoded bit masked out; present only when a residual bit is set. fields: the unknown fields of ftx1_rt.document_record"
+        },
+        "record_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "The 295 record bytes verbatim; present only when the decoded keys would not rebuild them (text after a terminator, invalid UTF-16). fields: all of ftx1_rt.document_record"
+        },
+        "modes": {
+          "$ref": "#/$defs/slot_entry/properties/modes",
+          "description": "Per-mode filter groups of the channel's filter record. fields: ftx1_rt.filter_record"
+        },
+        "df_unknown_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "The 42 filter record bytes with every decoded bit masked out; present only when a residual bit is set. fields: the unnamed bits of ftx1.mode_group_*"
+        },
+        "df_hex": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})*$",
+          "description": "The 44 filter record bytes verbatim; present only when the decoded keys would not rebuild them. fields: all of ftx1_rt.filter_record"
+        }
+      }
+    },
+    "rt_channel_vendor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the radio entry of one document channel does not say; present only for channels where something is left over.",
+      "required": [
+        "slot"
+      ],
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1114,
+          "description": "Slot of the channel (0-1114)."
+        },
+        "comment": {
+          "type": "string",
+          "description": "Comment of the document record. fields: ftx1_rt.document_record.comment"
+        },
+        "rt": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Document values the radio has no place for.",
+          "properties": {
+            "show_alpha": {
+              "type": "boolean",
+              "description": "Show the name instead of the frequency. fields: ftx1_rt.document_record.show_alpha"
+            },
+            "tx_inhibit": {
+              "type": "boolean",
+              "description": "Transmit inhibit. fields: ftx1_rt.document_record.tx_inhibit"
+            },
+            "offset_reverse": {
+              "type": "boolean",
+              "description": "Offset reverse. fields: ftx1_rt.document_record.offset_reverse"
+            },
+            "clock_shift": {
+              "type": "boolean",
+              "description": "Clock shift. fields: ftx1_rt.document_record.clock_shift"
+            },
+            "tx_narrow": {
+              "type": "boolean",
+              "description": "Narrow transmit. fields: ftx1_rt.document_record.tx_narrow"
+            },
+            "reverse": {
+              "type": "boolean",
+              "description": "Reverse flag of the direction byte. fields: ftx1_rt.document_record.reverse"
+            },
+            "half_deviation": {
+              "type": "boolean",
+              "description": "Half deviation. fields: ftx1_rt.document_record.half_deviation"
+            },
+            "pager_enable": {
+              "type": "boolean",
+              "description": "Pager enable. fields: ftx1_rt.document_record.pager_enable"
+            },
+            "auto_step": {
+              "type": "boolean",
+              "description": "Automatic step mode. fields: ftx1_rt.document_record.auto_step"
+            },
+            "tx_clar": {
+              "type": "boolean",
+              "description": "TX clarifier on. fields: ftx1_rt.document_record.tx_clar"
+            },
+            "rx_clar": {
+              "type": "boolean",
+              "description": "RX clarifier on. fields: ftx1_rt.document_record.rx_clar"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Hz. Repeater offset of the document record; present when it is not 0. fields: ftx1_rt.document_record.offset"
+            },
+            "dcs_polarity": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "DCS polarity bits. fields: ftx1_rt.document_record.dcs_polarity"
+            },
+            "dcs_rx_hi": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3,
+              "description": "High bits of the receive DCS code. fields: ftx1_rt.document_record.dcs_rx_high"
+            },
+            "packet_speed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7,
+              "description": "Packet speed. fields: ftx1_rt.document_record.packet_speed"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127,
+              "description": "Tuning step index. fields: ftx1_rt.document_record.step"
+            },
+            "ani": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "ANI code select. fields: ftx1_rt.document_record.ani"
+            },
+            "tx_power": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "Transmit power index. fields: ftx1_rt.document_record.tx_power"
+            },
+            "dtmf": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "DTMF select. fields: ftx1_rt.document_record.dtmf"
+            },
+            "pager_type": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager type. fields: ftx1_rt.document_record.pager_type"
+            },
+            "pager_channel": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager channel. fields: ftx1_rt.document_record.pager_channel"
+            },
+            "pager_code": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager code. fields: ftx1_rt.document_record.pager_code"
+            },
+            "banks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16777215,
+              "description": "Membership bits of the 24 memory banks. fields: ftx1_rt.document_record.banks"
+            },
+            "channel_index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Channel index word. fields: ftx1_rt.document_record.channel_index"
+            },
+            "bank": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Bank number. fields: ftx1_rt.document_record.bank"
+            },
+            "bank_channel_number": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Channel number inside the bank. fields: ftx1_rt.document_record.bank_channel_number"
+            },
+            "icon": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63,
+              "description": "Icon number. fields: ftx1_rt.document_record.icon"
+            },
+            "latlng_position": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3,
+              "description": "Position flag. fields: ftx1_rt.document_record.latlng_position"
+            },
+            "tx_step": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63,
+              "description": "Transmit tuning step index. fields: ftx1_rt.document_record.tx_step"
+            },
+            "ctcss_dec_hz": {
+              "description": "Receive CTCSS tone as the label of the tone table, or the raw index outside it. fields: ftx1_rt.document_record.ctcss_dec",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "skip_raw": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Scan setting other than scan and skip (2 priority scan or more). fields: ftx1_rt.document_record.skip"
+            },
+            "df_clar_raw": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Clarifier offset word of the filter record. fields: ftx1_rt.filter_record.clar"
+            }
+          }
+        },
+        "residual": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Bytes of the document record and filter record that the radio entry and the other keys do not rebuild.",
+          "properties": {
+            "unknown_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "Residual bits of the document record."
+            },
+            "record_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "The document record verbatim."
+            },
+            "df_unknown_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "Residual bits of the filter record."
+            },
+            "df_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "The filter record verbatim."
+            }
+          }
+        },
+        "radio_digest": {
+          "type": "string",
+          "description": "First 16 hex digits of the SHA-256 of the radio entry (JSON, sorted keys) the overrides were derived against; the overrides apply only while the radio entry still has this digest.",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Document values that differ from what the conversion of the radio entry yields (keys of the document entry).",
+          "properties": {
+            "used": {
+              "type": "boolean",
+              "description": "Slot holds a channel. fields: ftx1_rt.document_record.used"
+            },
+            "scan_skip": {
+              "type": "boolean",
+              "description": "The scan setting is skip. fields: ftx1_rt.document_record.skip"
+            },
+            "mgrp": {
+              "type": "boolean",
+              "description": "Channel belongs to the memory group. fields: ftx1_rt.document_record.mgrp"
+            },
+            "name": {
+              "type": "string",
+              "description": "Name as the document holds it (up to 15 characters, up to the first zero character). fields: ftx1_rt.document_record.name"
+            },
+            "freq_hz": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Hz. fields: ftx1_rt.document_record.rx"
+            },
+            "tx_freq_hz": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Hz. fields: ftx1_rt.document_record.tx"
+            },
+            "mode": {
+              "description": "RT mode name (the radio's name where the radio has the mode, otherwise \"RT \" and the program's text); integer outside the table. fields: ftx1_rt.document_record.mode",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "ipo": {
+              "description": "Front end setting; integer outside the table. fields: ftx1_rt.document_record.ipo",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "att": {
+              "type": "boolean",
+              "description": "Attenuator on. fields: ftx1_rt.document_record.att"
+            },
+            "sdx": {
+              "type": "boolean",
+              "description": "Super-DX on. fields: ftx1_rt.document_record.sdx"
+            },
+            "tuner": {
+              "type": "boolean",
+              "description": "Built-in tuner on. fields: ftx1_rt.document_record.tuner"
+            },
+            "rpt": {
+              "description": "Offset direction; the radio's name for simplex, minus, plus and ARS, otherwise \"RT \" and the program's text. fields: ftx1_rt.document_record.direction",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "rpt_freq_raw": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Raw repeater frequency word. fields: ftx1_rt.document_record.rpt_freq"
+            },
+            "tone": {
+              "description": "Squelch type; the radio's name for the six values the radio has, otherwise \"RT \" and the program's text. fields: ftx1_rt.document_record.tone_mode",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "ctcss_hz": {
+              "description": "Transmit CTCSS tone as the label of the tone table; the raw index outside it. fields: ftx1_rt.document_record.ctcss_enc",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "dcs": {
+              "description": "DCS code label; the raw index outside the first 104 codes. fields: ftx1_rt.document_record.dcs_low",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "dg_id_rx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "DG-ID for receive. fields: ftx1_rt.document_record.dg_id_rx"
+            },
+            "dg_id_tx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "DG-ID for transmit. fields: ftx1_rt.document_record.dg_id_tx"
+            },
+            "dnr": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "Digital noise reduction level. fields: ftx1_rt.document_record.dnr"
+            },
+            "nb": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "Noise blanker level. fields: ftx1_rt.document_record.nb"
+            },
+            "narrow": {
+              "type": "object",
+              "description": "Narrow flags that differ from what the conversion yields (partial)."
+            },
+            "rt": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Overrides inside rt: {\"offset\": n} when the conversion sets an offset the document does not have, null when the conversion yields one and the document does not."
+            },
+            "modes": {
+              "type": "object",
+              "description": "Filter groups that differ from what the conversion yields (partial)."
+            }
+          }
+        }
+      }
+    },
+    "rt_home_vendor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the radio entry of one HOME record does not say.",
+      "required": [
+        "band"
+      ],
+      "properties": {
+        "band": {
+          "enum": [
+            "HF",
+            "50MHz",
+            "AIR",
+            "144MHz",
+            "430MHz"
+          ]
+        },
+        "comment": {
+          "type": "string",
+          "description": "Comment of the document record. fields: ftx1_rt.document_record.comment"
+        },
+        "rt": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Document values the radio has no place for.",
+          "properties": {
+            "show_alpha": {
+              "type": "boolean",
+              "description": "Show the name instead of the frequency. fields: ftx1_rt.document_record.show_alpha"
+            },
+            "tx_inhibit": {
+              "type": "boolean",
+              "description": "Transmit inhibit. fields: ftx1_rt.document_record.tx_inhibit"
+            },
+            "offset_reverse": {
+              "type": "boolean",
+              "description": "Offset reverse. fields: ftx1_rt.document_record.offset_reverse"
+            },
+            "clock_shift": {
+              "type": "boolean",
+              "description": "Clock shift. fields: ftx1_rt.document_record.clock_shift"
+            },
+            "tx_narrow": {
+              "type": "boolean",
+              "description": "Narrow transmit. fields: ftx1_rt.document_record.tx_narrow"
+            },
+            "reverse": {
+              "type": "boolean",
+              "description": "Reverse flag of the direction byte. fields: ftx1_rt.document_record.reverse"
+            },
+            "half_deviation": {
+              "type": "boolean",
+              "description": "Half deviation. fields: ftx1_rt.document_record.half_deviation"
+            },
+            "pager_enable": {
+              "type": "boolean",
+              "description": "Pager enable. fields: ftx1_rt.document_record.pager_enable"
+            },
+            "auto_step": {
+              "type": "boolean",
+              "description": "Automatic step mode. fields: ftx1_rt.document_record.auto_step"
+            },
+            "tx_clar": {
+              "type": "boolean",
+              "description": "TX clarifier on. fields: ftx1_rt.document_record.tx_clar"
+            },
+            "rx_clar": {
+              "type": "boolean",
+              "description": "RX clarifier on. fields: ftx1_rt.document_record.rx_clar"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Hz. Repeater offset of the document record; present when it is not 0. fields: ftx1_rt.document_record.offset"
+            },
+            "dcs_polarity": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "DCS polarity bits. fields: ftx1_rt.document_record.dcs_polarity"
+            },
+            "dcs_rx_hi": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3,
+              "description": "High bits of the receive DCS code. fields: ftx1_rt.document_record.dcs_rx_high"
+            },
+            "packet_speed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7,
+              "description": "Packet speed. fields: ftx1_rt.document_record.packet_speed"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127,
+              "description": "Tuning step index. fields: ftx1_rt.document_record.step"
+            },
+            "ani": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "ANI code select. fields: ftx1_rt.document_record.ani"
+            },
+            "tx_power": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "Transmit power index. fields: ftx1_rt.document_record.tx_power"
+            },
+            "dtmf": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "DTMF select. fields: ftx1_rt.document_record.dtmf"
+            },
+            "pager_type": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager type. fields: ftx1_rt.document_record.pager_type"
+            },
+            "pager_channel": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager channel. fields: ftx1_rt.document_record.pager_channel"
+            },
+            "pager_code": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Pager code. fields: ftx1_rt.document_record.pager_code"
+            },
+            "banks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16777215,
+              "description": "Membership bits of the 24 memory banks. fields: ftx1_rt.document_record.banks"
+            },
+            "channel_index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Channel index word. fields: ftx1_rt.document_record.channel_index"
+            },
+            "bank": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Bank number. fields: ftx1_rt.document_record.bank"
+            },
+            "bank_channel_number": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Channel number inside the bank. fields: ftx1_rt.document_record.bank_channel_number"
+            },
+            "icon": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63,
+              "description": "Icon number. fields: ftx1_rt.document_record.icon"
+            },
+            "latlng_position": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3,
+              "description": "Position flag. fields: ftx1_rt.document_record.latlng_position"
+            },
+            "tx_step": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63,
+              "description": "Transmit tuning step index. fields: ftx1_rt.document_record.tx_step"
+            },
+            "ctcss_dec_hz": {
+              "description": "Receive CTCSS tone as the label of the tone table, or the raw index outside it. fields: ftx1_rt.document_record.ctcss_dec",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "skip_raw": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Scan setting other than scan and skip (2 priority scan or more). fields: ftx1_rt.document_record.skip"
+            },
+            "df_clar_raw": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Clarifier offset word of the filter record. fields: ftx1_rt.filter_record.clar"
+            }
+          }
+        },
+        "residual": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Bytes of the document record and filter record that the radio entry and the other keys do not rebuild.",
+          "properties": {
+            "unknown_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "Residual bits of the document record."
+            },
+            "record_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "The document record verbatim."
+            },
+            "df_unknown_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "Residual bits of the filter record."
+            },
+            "df_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "The filter record verbatim."
+            }
+          }
+        },
+        "radio_digest": {
+          "type": "string",
+          "description": "First 16 hex digits of the SHA-256 of the radio entry (JSON, sorted keys) the overrides were derived against; the overrides apply only while the radio entry still has this digest.",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Document values that differ from what the conversion of the radio entry yields (keys of the document entry).",
+          "properties": {
+            "used": {
+              "type": "boolean",
+              "description": "Slot holds a channel. fields: ftx1_rt.document_record.used"
+            },
+            "scan_skip": {
+              "type": "boolean",
+              "description": "The scan setting is skip. fields: ftx1_rt.document_record.skip"
+            },
+            "mgrp": {
+              "type": "boolean",
+              "description": "Channel belongs to the memory group. fields: ftx1_rt.document_record.mgrp"
+            },
+            "name": {
+              "type": "string",
+              "description": "Name as the document holds it (up to 15 characters, up to the first zero character). fields: ftx1_rt.document_record.name"
+            },
+            "freq_hz": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Hz. fields: ftx1_rt.document_record.rx"
+            },
+            "tx_freq_hz": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Hz. fields: ftx1_rt.document_record.tx"
+            },
+            "mode": {
+              "description": "RT mode name (the radio's name where the radio has the mode, otherwise \"RT \" and the program's text); integer outside the table. fields: ftx1_rt.document_record.mode",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "ipo": {
+              "description": "Front end setting; integer outside the table. fields: ftx1_rt.document_record.ipo",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "att": {
+              "type": "boolean",
+              "description": "Attenuator on. fields: ftx1_rt.document_record.att"
+            },
+            "sdx": {
+              "type": "boolean",
+              "description": "Super-DX on. fields: ftx1_rt.document_record.sdx"
+            },
+            "tuner": {
+              "type": "boolean",
+              "description": "Built-in tuner on. fields: ftx1_rt.document_record.tuner"
+            },
+            "rpt": {
+              "description": "Offset direction; the radio's name for simplex, minus, plus and ARS, otherwise \"RT \" and the program's text. fields: ftx1_rt.document_record.direction",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "rpt_freq_raw": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "Raw repeater frequency word. fields: ftx1_rt.document_record.rpt_freq"
+            },
+            "tone": {
+              "description": "Squelch type; the radio's name for the six values the radio has, otherwise \"RT \" and the program's text. fields: ftx1_rt.document_record.tone_mode",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "ctcss_hz": {
+              "description": "Transmit CTCSS tone as the label of the tone table; the raw index outside it. fields: ftx1_rt.document_record.ctcss_enc",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "dcs": {
+              "description": "DCS code label; the raw index outside the first 104 codes. fields: ftx1_rt.document_record.dcs_low",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "dg_id_rx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "DG-ID for receive. fields: ftx1_rt.document_record.dg_id_rx"
+            },
+            "dg_id_tx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "DG-ID for transmit. fields: ftx1_rt.document_record.dg_id_tx"
+            },
+            "dnr": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "Digital noise reduction level. fields: ftx1_rt.document_record.dnr"
+            },
+            "nb": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "Noise blanker level. fields: ftx1_rt.document_record.nb"
+            },
+            "narrow": {
+              "type": "object",
+              "description": "Narrow flags that differ from what the conversion yields (partial)."
+            },
+            "rt": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Overrides inside rt: {\"offset\": n} when the conversion sets an offset the document does not have, null when the conversion yields one and the document does not."
+            },
+            "modes": {
+              "type": "object",
+              "description": "Filter groups that differ from what the conversion yields (partial)."
+            }
+          }
+        }
+      }
+    },
+    "rtsystems_vendor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "RT Systems document facts: header and common data, per-channel leftovers, the image copy, the RT copies of the record areas, differing or unshowable settings, undecoded ranges and, in lossless exports, the raw header. fields: ftx1_rt.*",
+      "required": [
+        "header",
+        "common",
+        "container",
+        "conversion",
+        "channels",
+        "home",
+        "unused_slot_records",
+        "vfo",
+        "unused_vfo_records",
+        "unused_filter_records",
+        "image",
+        "blocks_rs",
+        "unknown_hex"
+      ],
+      "properties": {
+        "header": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "StdHeader values (the checksum byte is recomputed). fields: ftx1_rt.header",
+          "required": [
+            "header_size",
+            "radio_name",
+            "guid_hex",
+            "file_version",
+            "radio_number",
+            "memory",
+            "limit",
+            "home",
+            "vfo",
+            "dtmf",
+            "radio_specific_offset"
+          ],
+          "properties": {
+            "header_size": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "Size of the header, 94. fields: ftx1_rt.header.header_size"
+            },
+            "radio_name": {
+              "type": "string",
+              "description": "\"Yaesu FTX-1\". fields: ftx1_rt.header.radio_name"
+            },
+            "guid_hex": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$",
+              "description": "Sixteen bytes the program neither writes nor reads, hex. fields: ftx1_rt.header.guid"
+            },
+            "file_version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "File structure version, 5. fields: ftx1_rt.header.file_version"
+            },
+            "radio_number": {
+              "type": "string",
+              "description": "\"FTX1\". fields: ftx1_rt.header.radio_number"
+            },
+            "memory": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "offset",
+                "count",
+                "groups"
+              ],
+              "properties": {
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "groups": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              },
+              "description": "Memory channel section. fields: ftx1_rt.header.memory_*"
+            },
+            "limit": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "offset",
+                "count",
+                "groups"
+              ],
+              "properties": {
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "groups": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              },
+              "description": "Limit channel section. fields: ftx1_rt.header.limit_*"
+            },
+            "home": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "offset",
+                "count",
+                "groups"
+              ],
+              "properties": {
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "groups": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              },
+              "description": "HOME channel section. fields: ftx1_rt.header.home_*"
+            },
+            "vfo": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "offset",
+                "count",
+                "groups"
+              ],
+              "properties": {
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "groups": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              },
+              "description": "VFO section (count per group, two groups). fields: ftx1_rt.header.vfo_*"
+            },
+            "dtmf": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "DTMF section. fields: ftx1_rt.header.dtmf_*",
+              "required": [
+                "offset",
+                "groups"
+              ],
+              "properties": {
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "groups": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              }
+            },
+            "radio_specific_offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "description": "File offset of the RadioSpecific structure. fields: ftx1_rt.header.radio_specific_offset"
+            }
+          }
+        },
+        "common": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Dates and versions of the document and a few unused flags. fields: ftx1_rt.common",
+          "required": [
+            "new",
+            "read_from",
+            "save",
+            "send_to",
+            "save_use_setting_file",
+            "send_use_setting_file",
+            "frequency_pairs",
+            "extra",
+            "cpu_type",
+            "struct_version"
+          ],
+          "properties": {
+            "new": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Date and programmer version.",
+              "required": [
+                "year_low",
+                "month",
+                "day",
+                "hour",
+                "minute",
+                "version"
+              ],
+              "properties": {
+                "year_low": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "month": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "day": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "minute": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "version": {
+                  "type": "string",
+                  "description": "Programmer version major.minor.build.",
+                  "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+                }
+              }
+            },
+            "read_from": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Date and programmer version.",
+              "required": [
+                "year_low",
+                "month",
+                "day",
+                "hour",
+                "minute",
+                "version"
+              ],
+              "properties": {
+                "year_low": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "month": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "day": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "minute": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "version": {
+                  "type": "string",
+                  "description": "Programmer version major.minor.build.",
+                  "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+                }
+              }
+            },
+            "save": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Date and programmer version.",
+              "required": [
+                "year_low",
+                "month",
+                "day",
+                "hour",
+                "minute",
+                "version"
+              ],
+              "properties": {
+                "year_low": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "month": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "day": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "minute": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "version": {
+                  "type": "string",
+                  "description": "Programmer version major.minor.build.",
+                  "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+                }
+              }
+            },
+            "send_to": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Date and programmer version.",
+              "required": [
+                "year_low",
+                "month",
+                "day",
+                "hour",
+                "minute",
+                "version"
+              ],
+              "properties": {
+                "year_low": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "month": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "day": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "minute": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "version": {
+                  "type": "string",
+                  "description": "Programmer version major.minor.build.",
+                  "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+                }
+              }
+            },
+            "save_use_setting_file": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "send_use_setting_file": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "frequency_pairs": {
+              "type": "array",
+              "minItems": 20,
+              "maxItems": 20,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "extra": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "cpu_type": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "struct_version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          }
+        },
+        "container": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Facts of the file around the image.",
+          "required": [
+            "kind",
+            "total_size",
+            "image_state",
+            "rs_size",
+            "image_size",
+            "tail",
+            "image_extra_fill"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "description": "Container kind label."
+            },
+            "total_size": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "File size in bytes."
+            },
+            "image_state": {
+              "type": "string",
+              "description": "READIMAGE, NEWIMAGE- or OLDIMAGE-. fields: ftx1_rt.image_state.marker"
+            },
+            "rs_size": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Bytes of the RadioSpecific structure (65,730 old, 77,493 new)."
+            },
+            "image_size": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Bytes of the image structure including its padding (117,760 old, 129,024 new)."
+            },
+            "tail": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The bytes behind the structure. fields: ftx1_rt.tail_old, ftx1_rt.tail_new",
+              "required": [
+                "offset",
+                "length",
+                "all_zero"
+              ],
+              "properties": {
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "length": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "all_zero": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "image_extra_fill": {
+              "description": "The fill byte of the padding behind the image when it is uniform, else null (the bytes are then in unknown_hex). fields: ftx1_rt.image_extra_old, ftx1_rt.image_extra_new",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "conversion": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Parameters of the conversion between the document records and the radio sections.",
+          "required": [
+            "radio_country",
+            "rpt_shifts_hz"
+          ],
+          "properties": {
+            "radio_country": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6,
+              "description": "The program's RadioCountry setting (1 US, 2 JP, 3 UK, 4 EU, 5 AU, 6 other) that picked the ARS table. It is not stored in the file; the fixtures assume 4."
+            },
+            "rpt_shifts_hz": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "Stored repeater shifts in Hz for 28, 50, 144 and 430 MHz (the settings copy, unclamped)."
+            }
+          }
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rt_channel_vendor"
+          },
+          "description": "Per-channel leftovers of the used document slots (RT-only values, residual bits, overrides)."
+        },
+        "home": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rt_home_vendor"
+          },
+          "description": "The same for the HOME records."
+        },
+        "unused_slot_records": {
+          "type": "array",
+          "description": "Content of the unused document slots as runs of identical 295-byte records. fields: ftx1_rt.document_record",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "first_slot",
+              "count",
+              "record_hex"
+            ],
+            "properties": {
+              "first_slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1114
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "record_hex": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2}){295}$",
+                "description": "The record content, hex."
+              }
+            }
+          }
+        },
+        "vfo": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rt_entry"
+          },
+          "description": "The used VFO band-stack records (index 0-89), as document records. fields: ftx1_rt.document_record"
+        },
+        "unused_vfo_records": {
+          "type": "array",
+          "description": "Content of the unused VFO records as runs of identical records.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "first_index",
+              "count",
+              "record_hex"
+            ],
+            "properties": {
+              "first_index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 89
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "record_hex": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2}){295}$",
+                "description": "The record content, hex."
+              }
+            }
+          }
+        },
+        "unused_filter_records": {
+          "type": "array",
+          "description": "Content of the filter records that no listed slot or HOME record owns, as runs of identical 44-byte records. fields: ftx1_rt.filter_record",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "first_index",
+              "count",
+              "record_hex"
+            ],
+            "properties": {
+              "first_index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1209
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "record_hex": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2}){44}$",
+                "description": "The record content, hex."
+              }
+            }
+          }
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The radio image inside the document, as far as it is not in the radio sections.",
+          "required": [
+            "state",
+            "mem_ch_info",
+            "channels",
+            "home",
+            "unused_slot_records"
+          ],
+          "properties": {
+            "state": {
+              "type": "string",
+              "description": "READIMAGE, NEWIMAGE- or OLDIMAGE-."
+            },
+            "mem_ch_info": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "MEM-CH INFO data that is vendor-computed or reserved.",
+              "required": [
+                "derived_bits"
+              ],
+              "properties": {
+                "derived_bits": {
+                  "$ref": "#/$defs/adms19_vendor/properties/mem_ch_info/properties/derived_bits"
+                },
+                "extra_bits": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Bits set for slots that no listed entry owns (beyond slot 1124, or for unused slots). fields: ftx1.mem_ch_info",
+                  "properties": {
+                    "used": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "scan_skip": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "mgrp": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/slot_entry"
+              },
+              "description": "Used slots of the radio image other than weather channels (those are special.wx), with their category."
+            },
+            "home": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/home_entry"
+              },
+              "description": "The image copy of the HOME records (the radio's own; the home section is the document's)."
+            },
+            "unused_slot_records": {
+              "type": "array",
+              "description": "Content of the unused image slots as runs of identical 89-byte records.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "first_slot",
+                  "count",
+                  "record_hex"
+                ],
+                "properties": {
+                  "first_slot": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1124
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "record_hex": {
+                    "type": "string",
+                    "pattern": "^([0-9a-f]{2}){89}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "blocks_rs": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The RT copies of the record areas; the radio sections hold the radio image's own records.",
+          "required": [
+            "pmg",
+            "qmb",
+            "vfo",
+            "status_band_memory"
+          ],
+          "properties": {
+            "pmg": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/rt_entry"
+              },
+              "description": "The five programmable memory groups as document records with their filter records. fields: ftx1_rt.rs_pmg, ftx1_rt.rs_pmg_df"
+            },
+            "qmb": {
+              "type": "array",
+              "minItems": 10,
+              "maxItems": 10,
+              "items": {
+                "$ref": "#/$defs/block_record"
+              },
+              "description": "The RT copy of the quick memory bank records. fields: ftx1_rt.rs_qmb"
+            },
+            "vfo": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/block_record"
+              },
+              "description": "The RT copy of the VFO work channels. fields: ftx1_rt.rs_vfo"
+            },
+            "status_band_memory": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/block_record"
+              },
+              "description": "The RT copy of the two band memory records of STATUS. fields: ftx1_rt.rs_status"
+            }
+          }
+        },
+        "settings_image": {
+          "type": "object",
+          "description": "Menu items whose value in the radio image differs from the settings copy: the stored value of the image (item key -> value).",
+          "propertyNames": {
+            "pattern": "^[0-9]{2}-[0-9]{2}-[0-9]{2}$"
+          },
+          "additionalProperties": {
+            "description": "Stored value as the settings copy holds it: the unsigned number, the text, or {\"hex\": ...} for bytes that are no text.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "hex"
+                ],
+                "properties": {
+                  "hex": {
+                    "type": "string",
+                    "pattern": "^([0-9a-f]{2})*$",
+                    "description": "Raw bytes."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "settings_raw": {
+          "type": "object",
+          "description": "Menu items whose stored value the menu cannot show (out of range, unknown code, text with unprintable bytes): the stored value of the settings copy (item key -> value).",
+          "propertyNames": {
+            "pattern": "^[0-9]{2}-[0-9]{2}-[0-9]{2}$"
+          },
+          "additionalProperties": {
+            "description": "Stored value as the settings copy holds it: the unsigned number, the text, or {\"hex\": ...} for bytes that are no text.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "hex"
+                ],
+                "properties": {
+                  "hex": {
+                    "type": "string",
+                    "pattern": "^([0-9a-f]{2})*$",
+                    "description": "Raw bytes."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "fields_image": {
+          "type": "object",
+          "description": "Fields outside the menu (and function settings) whose value in the radio image differs from the settings copy: the image value, keyed by the vendor field name."
+        },
+        "function_raw": {
+          "type": "object",
+          "description": "Function settings whose stored value is no value of the setting: the stored number (key = document key below settings.function).",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "unknown_hex": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/unknown_range"
+          },
+          "description": "Undecoded ranges of the whole file (file offsets), preserved for a lossless rebuild."
+        },
+        "rebuild": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Lossless exports only.",
+          "required": [
+            "header_b64",
+            "note"
+          ],
+          "properties": {
+            "header_b64": {
+              "type": "string",
+              "contentEncoding": "base64",
+              "description": "The 94 header bytes."
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }

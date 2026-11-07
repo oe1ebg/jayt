@@ -35,6 +35,22 @@ schema/     radio.schema.json  fields.schema.json  enums.schema.json  menu.schem
 
 `spec_version` (in `dictionary/version.json`) is bumped on every change that alters a parse result; the libraries report it.
 
+## The RT Systems document (`ftx1_rt`)
+
+`ftx1_rt.ksy` and the `ftx1_rt.*` entries of `fields.json` describe the `.FTX1` file: header, 295-byte document records, the
+RadioSpecific structure, the image-state marker and the embedded radio image (format `ftx1_image`, parsed by the same type).
+The layout (old, new) is found by the position of the marker, never by the file size; an old-layout file padded to the
+new size is the old layout with a `tail` region.
+
+- `ftx1_rt.radio_specific` is the base of every `storage.rt_copy` offset of the menu dictionaries. Its children repeat
+  blocks of the image at a fixed shift (`copy_of` names the image region; offset = image offset + 0xBDDE); the radio
+  document takes its values from the copy and keeps differing image values under `vendor.rtsystems`.
+- A field with `doc_part` is one part of a document value that several fields form (the version numbers of the common data).
+- `doc_name` on a region is the `name` of the `unknown_hex` entries that list its undecoded bytes; the entries of the
+  embedded image are named `image:` plus the block's vendor name.
+- The document channels (memory, limit, HOME, 5 MHz, EMG) are exported in the radio's encoding. The conversion is not byte
+  layout; its rules are in `normalisation.json` (ARS tables, band shifts, direction rules, maps, crossings); `tools/rt_convert.py` evaluates them.
+
 ## Checks and generated output
 
 - `uv run tools/spec_check.py` — schema validation, uniqueness of keys and `ksy` ids, cross-reference resolution, evidence marks present, `.ksy` compilation (when `kaitai-struct-compiler` is installed) and decoding of the conformance fixtures with the generated parser (`--kaitai`).

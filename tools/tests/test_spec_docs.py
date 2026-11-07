@@ -27,7 +27,7 @@ def test_check_links_passes(site):
 
 def test_expected_files(site):
     out, _ = site
-    for rel in ['index.html', 'enums.html', 'formats/ftx1_image.html', 'formats/ftx1_adms.html',
+    for rel in ['index.html', 'enums.html', 'formats/ftx1_image.html', 'formats/ftx1_adms.html', 'formats/ftx1_rt.html', 'normalisation.html',
                 'assets/style.css', 'assets/site.js']:
         assert (out / rel).is_file(), rel
 
@@ -122,3 +122,14 @@ def test_field_menu_links_resolve_both_ways(site):
             assert 'id="menu-ftx1-%s"' % k in pages['ftx1']
         # back link: the menu row names the field
         assert 'field-%s"' % f['key'] in pages['ftx1'], f['key']
+
+
+def test_normalisation_page_lists_every_country_and_rule(site):
+    out, _ = site
+    page = (out / 'normalisation.html').read_text(encoding='utf-8')
+    nd = json.loads((REAL / 'spec' / 'dictionary' / 'normalisation.json').read_text(encoding='utf-8'))
+    for c in nd['countries']:
+        assert 'id="%s"' % c['key'] in page
+    for r in nd['rules']:
+        assert 'id="rule-%s"' % r['key'] in page
+    assert '438,200,000' in page

@@ -22,9 +22,13 @@ Checks, all data-free:
     the manual's count stated in the file, value specs well formed, every document key resolves in radio.schema.json and
     every settings leaf of the schema has an item, every storage base exists, and the storage cells agree with
     fields.json (a cell lies in its field, the field names the item in `menu` and carries the item's document key,
-    every `menu` reference of a field points at an item that lists the field);
+    every `menu` reference of a field points at an item that lists the field), and the rt_copy cells lie in the same field
+    of the settings-copy region (`copy_of`) as the image cells do in the image, counted from the start of the format's
+    `radio_specific` region, which is the base of the rt_copy offsets;
+ 6e. normalisation.json: country numbers unique, ARS ranges ordered, and every enum, record, field, region and menu item
+    that a rule names exists;
  7. kaitai-struct-compiler (or ksc), when on PATH, compiles every .ksy to python and javascript;
- 8. --kaitai: decode conformance/files fixtures with the generated Python parser and compare channel
+ 8. --kaitai: decode conformance/files fixtures (ADMS-19, image and RT .FTX1) with the generated Python parser and compare channel
     freq_hz and name (needs the kaitaistruct runtime: `uv run --with kaitaistruct tools/spec_check.py --kaitai`).
 
 Exit 0 when there are no errors. The last line is `spec check: N error(s), M warning(s)`.
@@ -183,11 +187,28 @@ def check_xrefs(docs, rep):
             rep.error(where, 'dangling %s %r' % (kind, val))
 
     for arr, props in (('fields', (('record', 'record', records), ('element', 'record', records), ('enum', 'enum', enums))),
-                       ('regions', (('format', 'format', formats), ('record', 'record', records), ('parent', 'region', regions))),
+                       ('regions', (('format', 'format', formats), ('record', 'record', records), ('parent', 'region', regions), ('copy_of', 'region', regions))),
                        ('formats', (('embeds', 'format', formats),))):
         for i, o in enumerate(fl.get(arr) or []):
             for prop, kind, pool in props:
                 need('fields.json $.%s[%d].%s' % (arr, i, prop), kind, o.get(prop), pool, skip=(prop == 'enum' and 'enums.json' not in docs))
+
+
+def check_doc_parts(docs, rep):
+    """Fields that form one document value (doc_part) list the parts 0..n-1 once each, with one doc_join."""
+    fl = docs.get('fields.json')
+    if not isinstance(fl, dict):
+        return
+    groups = defaultdict(list)
+    for i, f in enumerate(fl.get('fields') or []):
+        if 'doc_part' in f or 'doc_join' in f:
+            if 'doc_part' not in f or 'doc_join' not in f or 'doc_key' not in f:
+                rep.error('fields.json $.fields[%d]' % i, 'doc_part, doc_join and doc_key go together')
+                continue
+            groups[(f['record'], f['doc_key'])].append((f['doc_part'], f['doc_join'], i))
+    for (rec, dk), items in groups.items():
+        if sorted(p for p, _, _ in items) != list(range(len(items))) or len({j for _, j, _ in items}) != 1:
+            rep.error('fields.json $.fields[%d]' % items[0][2], 'doc_key %r of record %r: parts are not 0..%d once each with one doc_join' % (dk, rec, len(items) - 1))
 
 
 # ---------------------------------------------------------------- tiling
@@ -512,10 +533,16 @@ def check_menu(docs, schemas, rep):
         return
     fl = docs.get('fields.json') if isinstance(docs.get('fields.json'), dict) else {}
     fields = {f['key']: f for f in fl.get('fields') or []}
-    regions_of = defaultdict(list)
+    regions_of = defaultdict(list)            # record -> regions of the radio image that place it
+    rs_regions_of = defaultdict(list)         # record -> regions of the vendor program's settings copy that place it
+    rs_base = {}                              # format -> offset of the region that storage.rt_copy offsets start at
     for r in fl.get('regions') or []:
-        if r.get('record'):
+        if r.get('record') and r.get('copy_of'):
+            rs_regions_of[r['record']].append(r)
+        elif r.get('record'):
             regions_of[r['record']].append(r)
+        if r.get('key') == r.get('format', '') + '.radio_specific':
+            rs_base[r['format']] = r['offset']
     all_dk = {}
     all_items = {}                       # (file, key) -> item
     for fn, d in sorted(mds.items()):
@@ -591,6 +618,17 @@ def check_menu(docs, schemas, rep):
                                 rep.error(ref, 'cell 0x%X+%d lies outside field %r (0x%X+%d)' % (c['offset'], c['size'], fk, lo, f['size']))
                             elif f.get('count') is None and f['kind'] != 'unknown' and (c['offset'], c['size']) != (lo, f['size']) and not f.get('mask'):
                                 rep.error(ref, 'cell 0x%X+%d differs from field %r (0x%X+%d)' % (c['offset'], c['size'], fk, lo, f['size']))
+                        # the vendor program's copy: the cell of rt_copy at the same position lies in the same field of
+                        # the mirror region, counted from the start of the RadioSpecific region (the base of rt_copy)
+                        rt = st.get('rt_copy')
+                        rregs = rs_regions_of.get(f['record'], [])
+                        if rt and len(rregs) == 1 and len(img['cells']) == len(rt['cells']) and rregs[0]['format'] in rs_base:
+                            k_ = img['cells'].index(c)
+                            rc = rt['cells'][k_]
+                            rlo = rregs[0]['offset'] - rs_base[rregs[0]['format']] + f['offset']
+                            if not (rlo <= rc['offset'] and rc['offset'] + rc['size'] <= rlo + f['size']):
+                                rep.error(where + '.storage.rt_copy', 'cell 0x%X+%d lies outside field %r of the settings copy (0x%X+%d)' % (
+                                    rc['offset'], rc['size'], fk, rlo, f['size']))
             if arr == 'items':
                 n = d.get('manual_rows')
                 if n is None:
@@ -632,6 +670,99 @@ def check_menu(docs, schemas, rep):
                 continue                     # a group
             if 'properties' not in (_deref(node, schemas) or {}):
                 rep.error('radio.schema.json %s' % path, 'settings leaf without a menu item')
+
+def check_normalisation(docs, rep):
+    """normalisation.json: countries are well formed and numbered once, and every key a rule names exists (enums,
+    records, fields, regions, menu items)."""
+    nd = docs.get('normalisation.json')
+    if not isinstance(nd, dict):
+        return
+    fl = docs.get('fields.json') or {}
+    enums = keyset(docs, 'enums.json', 'enums')
+    records = {r['key']: r for r in fl.get('records') or []}
+    fields = {f['key'] for f in fl.get('fields') or []}
+    regions = keyset(docs, 'fields.json', 'regions')
+    menu_dk = {it.get('doc_key'): it.get('key') for n, d in docs.items() if n.startswith('menu_') and isinstance(d, dict)
+               for arr in MENU_ARRAYS for it in d.get(arr) or []}
+    menu_keys = set(menu_dk.values())
+    numbers = [c['number'] for c in nd.get('countries') or []]
+    if len(set(numbers)) != len(numbers):
+        rep.error('normalisation.json $.countries', 'country numbers are not unique')
+    for c in nd.get('countries') or []:
+        for e in c['ars']:
+            if e['low_hz'] > e['high_hz']:
+                rep.error('normalisation.json country %s' % c['key'], 'ARS range %d..%d is reversed' % (e['low_hz'], e['high_hz']))
+    kinds = defaultdict(list)
+    for r in nd.get('rules') or []:
+        kinds[r['rule']].append(r)
+        where = 'normalisation.json rule %s' % r['key']
+        p = r['params']
+
+        def need_field(rec, name):
+            if '%s.%s' % (rec, name) not in fields:
+                rep.error(where, 'field %s.%s does not exist' % (rec, name))
+
+        def need_enum(k):
+            if k not in enums:
+                rep.error(where, 'dangling enum %r' % k)
+        k = r['rule']
+        if k == 'country':
+            for key in ('fallback', 'assumed'):
+                if p.get(key) not in numbers:
+                    rep.error(where, '%s country %r has no table' % (key, p.get(key)))
+        elif k == 'band_shifts':
+            for b in p['bands']:
+                if b['low_hz'] >= b['high_hz']:
+                    rep.error(where, 'band %s: range is reversed' % b['band'])
+                if menu_dk.get(b['doc_key']) != b['menu_item']:
+                    rep.error(where, 'band %s: menu item %r does not have the document key %r' % (b['band'], b['menu_item'], b['doc_key']))
+        elif k == 'direction':
+            nums = p['rt_numbers']
+            if len(set(nums.values())) != len(nums):
+                rep.error(where, 'RT direction numbers are not unique')
+            if set(p['to_radio']) != set(nums) | {'other'}:
+                rep.error(where, 'to_radio must cover every RT direction and `other`')
+            names = {v['name'] for e in (docs.get('enums.json') or {}).get('enums', []) if e['key'] == 'ftx1.rpt_dir' for v in e['values']}
+            for n, t_ in p['to_radio'].items():
+                if t_['direction'] not in names:
+                    rep.error(where, 'radio direction %r of %s is not in enum ftx1.rpt_dir' % (t_['direction'], n))
+        elif k == 'enum_map':
+            need_enum(p['rt_enum'])
+            need_enum(p['radio_enum'])
+        elif k in ('bit_crossing', 'byte_crossing'):
+            pairs = p.get('pairs') or [p]
+            for pr in pairs:
+                need_field('ftx1_rt.document_record', pr['rt_field'])
+                need_field(p['radio_record'], pr['radio_field'])
+        elif k == 'filter_to_image':
+            ir = records.get(p['image_record'], {}).get('size', 0)
+            fs = records.get('ftx1_rt.filter_record', {}).get('size', 0)
+            for e in p['map']:
+                if e['image_offset'] + e['size'] > ir or e['filter_offset'] + e['size'] > fs:
+                    rep.error(where, 'map entry %r lies outside its record' % e)
+        elif k == 'vendor_keys':
+            for n in p['flags'] + p['ints']:
+                need_field(p['record'], n)
+            if len(set(p['flags'] + p['ints'])) != len(p['flags'] + p['ints']):
+                rep.error(where, 'a field is listed twice')
+            for n in p['document_key']:
+                if n not in p['flags'] + p['ints']:
+                    rep.error(where, 'document_key names %r, which is not listed' % n)
+        elif k == 'layout_detection':
+            for rk in p['marker_regions'].values():
+                if rk not in regions:
+                    rep.error(where, 'dangling region %r' % rk)
+        elif k == 'undecoded_listing':
+            for rk in p['entry_records']:
+                if rk not in records:
+                    rep.error(where, 'dangling record %r' % rk)
+        elif k == 'slots':
+            if len(p['labels']) != 5:
+                rep.error(where, 'labels must name the five slot categories')
+    for k in ('country', 'band_shifts', 'direction'):
+        if len(kinds[k]) != 1:
+            rep.error('normalisation.json', 'exactly one rule of kind %r is needed' % k)
+
 
 # ---------------------------------------------------------------- ksy
 
@@ -780,12 +911,33 @@ def _get(doc, path, default=None):
     return doc
 
 
-def _kaitai_doc(obj, rk, by_rec, enums, out):
-    """Decode Kaitai object `obj` of record `rk` into document keys (dictionary-driven)."""
+DEGREE = {0xDF: '\u00b0'}
+
+
+def _ascii_doc(b):
+    """Fixed byte field -> document text: printable ASCII, trailing zeros stripped, 0xDF is the degree sign; any other
+    content is {"hex": ...} (radio.schema.json ascii_text)."""
+    if isinstance(b, str):
+        b = b.encode('latin-1')
+    t = bytes(b).rstrip(b'\0')
+    if all(32 <= c < 127 or c in DEGREE for c in t):
+        return ''.join(DEGREE.get(c) or chr(c) for c in t)
+    return {'hex': bytes(b).hex()}
+
+
+def _kaitai_doc(obj, rk, by_rec, enums, out, parts=None):
+    """Decode Kaitai object `obj` of record `rk` into document keys (dictionary-driven). Fields that share a doc_key
+    through doc_part are joined with doc_join; counted record fields with a doc_key become lists of dictionaries."""
+    top = parts is None
+    parts = {} if top else parts
     for f in by_rec.get(rk, []):
         attr = f['ksy'].rsplit('.', 1)[-1]
         if f['type'] == 'record' and f.get('element'):
-            _kaitai_doc(getattr(obj, attr), f['element'], by_rec, enums, out)
+            if f.get('count'):
+                if f.get('doc_key') and not f.get('derived'):
+                    _put(out, f['doc_key'], [_kaitai_doc(e, f['element'], by_rec, enums, {}) for e in getattr(obj, attr)])
+                continue
+            _kaitai_doc(getattr(obj, attr), f['element'], by_rec, enums, out, parts)
             continue
         if 'doc_key' not in f or f.get('derived'):
             continue
@@ -800,13 +952,23 @@ def _kaitai_doc(obj, rk, by_rec, enums, out):
             v = v.decode('utf-16-be', 'replace')  # raw name bytes; invalid units become U+FFFD
             if f.get('padding'):
                 v = v.rstrip(chr(int(f['padding'][2:], 16)))
+        elif f['type'] == 'ascii':
+            v = [_ascii_doc(x) for x in v] if isinstance(v, list) else _ascii_doc(v)
+        elif f['type'] == 'bytes':
+            v = bytes(v).hex()
         elif isinstance(v, str) and f.get('padding'):
             v = v.rstrip(chr(int(f['padding'][2:], 16)))
         if 'scale' in f:
             v = v * f['scale']
         if 'enum' in f:
             v = enums.get(f['enum'], {}).get(v, v)
-        _put(out, f['doc_key'], v)
+        if 'doc_part' in f:
+            parts.setdefault((f['doc_key'], f['doc_join']), {})[f['doc_part']] = v
+        else:
+            _put(out, f['doc_key'], v)
+    if top:
+        for (key, join), ps in parts.items():
+            _put(out, key, join.join(str(ps[i]) for i in sorted(ps)))
     return out
 
 
@@ -864,6 +1026,133 @@ def _compare_kaitai(fx, exp, obj, fl, en, rep):
     return not bad
 
 
+CHAN_CATS = (('normal', 999), ('pms', 100), ('five_mhz', 15), ('emg', 1), ('wx', 10))
+
+
+def _slot_cat(slot):
+    first = 0
+    for cat, n in CHAN_CATS:
+        if slot < first + n:
+            return cat, slot - first
+        first += n
+    raise ValueError('slot %d' % slot)
+
+
+def _same(want, got, where, bad):
+    """Compare the keys the parser produced with the expected entry (extra expected keys are the document's own)."""
+    for k, v in sorted(got.items()):
+        if want.get(k) != v:
+            bad.append('%s %s: expected %r, parser %r' % (where, k, want.get(k), v))
+
+
+def _compare_kaitai_rt(fx, exp, obj, fl, en, rep):
+    """Decode check of an RT .FTX1 fixture: header, common data, marker, the settings copy's `other` fields, the image's
+    records, and the document records' own values against the RT-only keys of the vendor entries."""
+    by_rec = defaultdict(list)
+    for f in fl.get('fields', []):
+        by_rec[f['record']].append(f)
+    enums = {e['key']: {x['value']: x['name'] for x in e['values']} for e in en.get('enums', [])}
+    regions = {r['key']: r for r in fl.get('regions', [])}
+    v = (exp.get('vendor') or {}).get('rtsystems') or {}
+    bad = []
+    kd = lambda o, rk: _kaitai_doc(o, rk, by_rec, enums, {})
+    if obj.layout.is_new_layout != (exp.get('layout') == 'new'):
+        bad.append('layout: expected %r, parser says new=%r' % (exp.get('layout'), obj.layout.is_new_layout))
+    for rk, o, path in (('ftx1_rt.header', obj.header, 'vendor.rtsystems.header'), ('ftx1_rt.common', obj.common, 'vendor.rtsystems.common')):
+        if _get(kd(o, rk), path) != _get(exp, path):
+            bad.append('%s differs from the parser' % path)
+    if _get(kd(obj.image_state, 'ftx1_rt.image_state'), 'source.image_state') != _get(exp, 'source.image_state'):
+        bad.append('image state marker differs')
+    tail = _get(v, 'container.tail', {})
+    if len(obj.tail) != tail.get('length'):
+        bad.append('tail length: expected %r, parser %r' % (tail.get('length'), len(obj.tail)))
+    # the settings copy: fields outside the menu (the document takes its values from this copy)
+    rs = obj.radio_specific
+    for r in regions.values():
+        if r.get('parent') != 'ftx1_rt.radio_specific' or not r.get('record') or r.get('count'):
+            continue
+        got = kd(getattr(rs, r['key'].split('rs_', 1)[1]), r['record'])
+        for k, val in sorted((got.get('other') or {}).items()):
+            if k == 'status_band_memory':
+                continue
+            for name, x in sorted(val.items()):
+                if _get(exp, 'other.%s.%s' % (k, name)) != x:
+                    bad.append('other.%s.%s: expected %r, parser %r' % (k, name, _get(exp, 'other.%s.%s' % (k, name)), x))
+    img = obj.image
+    for key in ('vfo_a', 'vfo_b'):
+        for i, e in enumerate(getattr(img.band_stack, key)):
+            _same(exp['band_stack'][key][i], kd(e, 'ftx1.channel_record'), 'band_stack.%s[%d]' % (key, i), bad)
+    for name, attr, want in (('pmg', 'channels', exp.get('pmg')), ('qmb', 'channels', exp.get('qmb')), ('vfo', 'work_channels', exp.get('vfo'))):
+        for i, e in enumerate(getattr(getattr(img, name), attr)):
+            _same(want[i], kd(e, 'ftx1.channel_record'), '%s[%d]' % (name, i), bad)
+    head = img.status.head if hasattr(img.status, 'head') else img.status
+    for i, e in enumerate(head.band_memory):
+        _same(_get(exp, 'other.status_band_memory')[i], kd(e, 'ftx1.channel_record'), 'status_band_memory[%d]' % i, bad)
+    for i, e in enumerate(img.home):
+        _same(v['image']['home'][i], kd(e, 'ftx1.channel_record'), 'image.home[%d]' % i, bad)
+    listed = {e['slot']: e for e in v['image']['channels'] + _get(exp, 'special.wx', [])}
+    info = kd(img.mem_ch_info, 'ftx1.mem_ch_info')
+    used = set(info.get('used', []))
+    want_used = set(listed) | set(_get(v, 'image.mem_ch_info.extra_bits.used', []))
+    if used != want_used:
+        bad.append('image used bitmap: expected %s, parser %s' % (sorted(want_used)[:8], sorted(used)[:8]))
+    if info.get('memory_info') != exp.get('memory_info'):
+        bad.append('memory_info: expected %r, parser %r' % (exp.get('memory_info'), info.get('memory_info')))
+    if _get(info, 'vendor.adms19.mem_ch_info.derived_bits') != _get(v, 'image.mem_ch_info.derived_bits'):
+        bad.append('derived bitmaps differ')
+    for slot, e in sorted(listed.items()):
+        cat, idx = _slot_cat(slot)
+        rec = getattr(img.mem_ch, cat)
+        rec = rec[idx] if isinstance(rec, list) else rec
+        _same(e, kd(rec, 'ftx1.channel_record'), 'image slot %d' % slot, bad)
+        if (slot in info.get('scan_skip', [])) != e['scan_skip'] or (slot in info.get('mgrp', [])) != e['mgrp']:
+            bad.append('image slot %d: skip or group bit differs' % slot)
+    # document records: the keys that carry the record's own values (rt, comment) and the values the conversion keeps
+    vend = {e['slot']: e for e in v.get('channels', [])}
+    ents = [(e['slot'], e) for k in ('channels', 'pms') for e in exp.get(k, [])]
+    ents += [(e['slot'], e) for k in ('five_mhz', 'emg') for e in _get(exp, 'special.' + k, [])]
+    dr = [f for f in by_rec['ftx1_rt.document_record'] if not f.get('derived')]
+    for slot, e in ents:
+        if slot < 999:
+            rec = obj.memory[slot]
+        elif slot < 1099:
+            rec = obj.limit[slot - 999]
+        elif slot < 1114:
+            rec = rs.five_mhz[slot - 1099]
+        else:
+            rec = rs.emergency
+        ve = vend.get(slot, {})
+        rt = dict(ve.get('rt') or {})
+        if 'offset' in ((ve.get('overrides') or {}).get('rt') or {}):
+            rt['offset'] = ve['overrides']['rt']['offset']
+        if not rec.used:
+            bad.append('slot %d: used flag clear in the parser' % slot)
+        if e['att'] != bool(rec.att):
+            bad.append('slot %d: att differs' % slot)
+        fr = rec.rx - 1500 if (1099 <= slot < 1114 and rec.mode == 6) else rec.rx
+        if e['freq_hz'] != max(fr, 0):
+            bad.append('slot %d: freq_hz %r, parser rx %r' % (slot, e['freq_hz'], rec.rx))
+        for f in dr:
+            dk = f.get('doc_key', '')
+            attr = f['ksy'].rsplit('.', 1)[-1]
+            if dk.startswith('rt.') and attr not in ('ctcss_dec', 'skip'):
+                if attr in ('offset', 'tx_clar', 'rx_clar') and attr not in rt:
+                    continue                  # the radio entry carries these (derived offset, clarifier flags in unknown_hex)
+                want = rt.get(dk[3:], False if f['type'] == 'flag' else 0)
+                got = getattr(rec, attr)
+                got = bool(got) if f['type'] == 'flag' else (int.from_bytes(got, 'little') if f['type'] == 'u24le' else got)
+                if want != got:
+                    bad.append('slot %d %s: expected %r, parser %r' % (slot, dk, want, got))
+        if (rec.skip > 1) != ('skip_raw' in rt) or ('skip_raw' in rt and rt['skip_raw'] != rec.skip):
+            bad.append('slot %d: skip_raw differs' % slot)
+        cm = bytes(rec.comment).decode('utf-16-le', 'replace').split('\0')[0]
+        if cm != ve.get('comment', ''):
+            bad.append('slot %d: comment differs' % slot)
+    for b in bad[:10]:
+        rep.error(fx, b)
+    return not bad
+
+
 def kaitai_decode(root, rep):
     cc = compiler()
     if not cc:
@@ -889,7 +1178,7 @@ def kaitai_decode(root, rep):
                 exp = load_json(ep, rep)
                 fmt = ((exp or {}).get('source') or {}).get('format')
                 bins = [b for b in cdir.glob(ep.stem + '.*') if b.suffix != '.json']
-                if fmt not in ('ftx1_adms', 'ftx1_image') or len(bins) != 1:
+                if fmt not in ('ftx1_adms', 'ftx1_image', 'ftx1_rt') or len(bins) != 1:
                     continue
                 n += 1
                 mod = importlib.import_module(fmt)
@@ -899,7 +1188,7 @@ def kaitai_decode(root, rep):
                 except Exception as e:  # a parser failure is a finding, not a crash
                     rep.error(bins[0].name, 'generated parser failed: %s' % e)
                     continue
-                ok += _compare_kaitai(bins[0].name, exp, obj, fl, en, rep)
+                ok += (_compare_kaitai_rt if fmt == 'ftx1_rt' else _compare_kaitai)(bins[0].name, exp, obj, fl, en, rep)
         finally:
             sys.path.remove(tmp)
     rep.info('kaitai decode: %d / %d fixture(s) agree with their expected document' % (ok, n))
@@ -915,10 +1204,12 @@ def check(root, kaitai=False, quiet=False, compile=True):
     allowed = ((schemas.get('common.schema.json') or {}).get('$defs', {}).get('source') or {}).get('enum') or []
     check_keys(docs, rep)
     check_xrefs(docs, rep)
+    check_doc_parts(docs, rep)
     check_tiling(docs, rep)
     check_doc_keys(docs, schemas, rep)
     check_undecoded(docs, rep)
     check_menu(docs, schemas, rep)
+    check_normalisation(docs, rep)
     ksy = load_ksy(root, rep, allowed)
     check_ksy_refs(docs, ksy, rep)
     if compile:

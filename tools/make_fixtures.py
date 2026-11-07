@@ -1009,6 +1009,9 @@ def generate(out_dir):
         if errs:
             raise GeneratorError('normalisation case %s does not validate: %s' % (name, errs[0].message[:200]))
         write('normalisation/%s.json' % name, dump_json(case))
+    import protocol_fixtures
+    for rel, data in protocol_fixtures.generate(dd).items():
+        write(rel, data)
     full = {'generator': GENERATOR, 'files': dict(sorted(manifest.items()))}
     (out_dir / 'MANIFEST.json').write_bytes(dump_json(full))
     return full

@@ -138,8 +138,8 @@ def test_schema_and_version(tmp_path):
 
 def test_missing_schema_is_failure(tmp_path):
     root = build(tmp_path)
-    (root / 'spec' / 'dictionary' / 'protocol_ftx1.json').write_text('{}', encoding='utf-8')
-    assert has(spec_check.check(root, quiet=True), 'protocol.schema.json does not exist')
+    (root / 'spec' / 'dictionary' / 'nosuch.json').write_text('{}', encoding='utf-8')
+    assert has(spec_check.check(root, quiet=True), 'nosuch.schema.json does not exist')
 
 
 def test_duplicate_field_key(tmp_path):

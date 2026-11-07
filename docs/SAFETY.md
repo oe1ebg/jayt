@@ -33,6 +33,20 @@ A MENU file is loaded by the radio itself, not by `jayt`, but a file `jayt` buil
 - `check` warns about a wrong length field (rule `sd_menu_length_field`) and, when a radio image is given, about a prefix that differs from its model word (rule `sd_prefix_model_word`), before anyone loads the file. Parsing and re-encoding an existing file never repairs either value.
 - Never MENU LOAD a file whose length field is not `00 00 10 63`.
 
+## How the fake radios enforce the lists
+
+CI never talks to a radio. The data-free fake radios of `tools/fake_radio.py` (FTX-1 and FT-3185, SPEC R8/R22) sit behind a virtual-clock
+transport and check **every frame they receive** against the reference gate (`tools/protocol_gate.py`, built from `spec/dictionary/protocol_*.json`)
+for the path and opt-ins under test. A frame the lists do not admit is recorded in `radio.violations` and raises `RadioViolation` where it was
+sent, so a host driver that widens a list, forgets an opt-in or sends on the wrong path fails the test at once. The fakes also check what a list
+cannot say: PS9 after a missing acknowledgement, any write frame to a radio configured as the wrong model, usage or firmware (`forbid_writes`),
+an FT-3185 host byte that is not an acknowledgement or the requested slice of the target, and any answer to an invalid or gap request.
+The error injections (`conformance/protocol/`, `tools/fake_radio.py` fault modes) cover a missing answer, `?;`, a stray or late answer, a short or
+truncated frame, a bad checksum, a missing acknowledgement, a disconnect mid-write, a restart after PS9, and a wrong model, usage or firmware.
+The recorded exchanges are replayed in the integration tier; a test proves that every host frame of every transcript is admitted by its gate
+and that no PS9 follows a block without an acknowledgement. The radio's real reaction to most injections is unknown, so the fakes model what a host
+must survive, not what the radio does.
+
 ## Before the first live write
 
 The Rust write path produces the same frames as the owner's reference for the same input (conformance), **and** a live write of an unchanged backup reads back byte-identical with the owner present. Until then, changes to real radios go through the owner's existing tools.

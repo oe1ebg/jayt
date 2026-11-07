@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/menu.schema.json",
-  "spec_version": "0.8.1",
+  "spec_version": "0.9.0",
   "radio": "FTX-1",
   "manual_rows": 427,
   "bases": {

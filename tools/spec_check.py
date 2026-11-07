@@ -42,6 +42,7 @@ Checks, all data-free:
 Exit 0 when there are no errors. The last line is `spec check: N error(s), M warning(s)`.
 """
 import argparse
+import hashlib
 import importlib.util
 import json
 import pathlib
@@ -978,6 +979,65 @@ def check_conformance(root, docs, schemas, registry, rep):
                 rep.error(p.name, 'target %r differs from the rule\'s target' % doc.get('target'))
 
 
+def check_protocol(root, docs, schemas, registry, rep):
+    """conformance/protocol: transcripts and frame fixtures against their schemas, and the references that do not need a parser:
+    the scenario is the file name, the opt-ins and gate entries exist in protocol_<radio>.json, the image files exist and their
+    digests agree, the host events carry the gate entry of the path."""
+    pdir = root / 'conformance' / 'protocol'
+    if not pdir.is_dir():
+        return
+    tv = Draft202012Validator(schemas['protocol_transcript.schema.json'], registry=registry)
+    fv = Draft202012Validator(schemas['protocol_frames.schema.json'], registry=registry)
+    protos = {r: docs.get('protocol_%s.json' % r) or {} for r in ('ftx1', 'ft3185')}
+    ids = {r: {'read': {e['id'] for e in p.get('read_allowlist', [])},
+               'write': {e['id'] for e in p.get('read_allowlist', []) + p.get('write_set', [])}} for r, p in protos.items()}
+    opts = {r: {o['key'] for o in p.get('opt_ins', [])} for r, p in protos.items()}
+    names = set()
+    for p in sorted(pdir.glob('*.json')):
+        doc = load_json(p, rep)
+        if doc is None:
+            continue
+        if p.name == 'frames.json':
+            for err in sorted(fv.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path))):
+                rep.error('%s %s' % (p.name, jpath(err)), err.message[:300])
+            continue
+        if not p.name.endswith('.transcript.json'):
+            rep.error(p.name, 'not a transcript (<scenario>.transcript.json) or frames.json')
+            continue
+        for err in sorted(tv.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path))):
+            rep.error('%s %s' % (p.name, jpath(err)), err.message[:300])
+        radio = doc.get('radio')
+        if radio not in protos or doc.get('scenario') != p.name[:-len('.transcript.json')]:
+            rep.error(p.name, 'scenario %r / radio %r do not match the file' % (doc.get('scenario'), radio))
+            continue
+        names.add(doc['scenario'])
+        if not set(doc.get('opt_ins', [])) <= opts[radio]:
+            rep.error(p.name, 'opt_ins %r are not declared in protocol_%s.json' % (doc.get('opt_ins'), radio))
+        if doc.get('sequence') not in {s['key'] for s in protos[radio].get('sequences', [])}:
+            rep.error(p.name, 'unknown sequence %r' % doc.get('sequence'))
+        for n, im in (doc.get('images') or {}).items():
+            if 'path' in im:
+                f = root / 'conformance' / im['path']
+                if not f.is_file():
+                    rep.error(p.name, 'image %s: %s does not exist' % (n, im['path']))
+                elif hashlib.sha256(f.read_bytes()).hexdigest() != im['sha256']:
+                    rep.error(p.name, 'image %s does not match its digest' % n)
+            elif im.get('from') not in doc['images']:
+                rep.error(p.name, 'image %s derives from unknown image %r' % (n, im.get('from')))
+        for i, ev in enumerate(doc.get('events') or []):
+            where = '%s events[%d]' % (p.name, i)
+            if ev.get('dir') == 'h2r' and not ev.get('lost') and ev.get('entry') not in ids[radio].get(doc.get('path'), ()):
+                rep.error(where, 'gate entry %r is not on the %s path of protocol_%s.json' % (ev.get('entry'), doc.get('path'), radio))
+            if ev.get('dir') == 'h2r' and ('event' in ev):
+                rep.error(where, 'a host event cannot be a disconnect')
+            if ev.get('dir') == 'r2h' and ('entry' in ev or 'lost' in ev):
+                rep.error(where, 'entry and lost belong to host events')
+            blk = ev.get('block')
+            if blk and blk.get('data') not in doc.get('images', {}):
+                rep.error(where, 'block data names unknown image %r' % blk.get('data'))
+    rep.info('protocol conformance: %d transcript(s)' % len(names))
+
+
 # ---------------------------------------------------------------- ksy
 
 def load_ksy(root, rep, allowed_source):
@@ -1703,6 +1763,78 @@ def _load_json_quiet(p):
     return json.loads(pathlib.Path(p).read_text(encoding='utf-8'))
 
 
+FT_START, FT_END = bytes.fromhex('53 03 00 56'), bytes.fromhex('45 01 46')
+
+
+def _kaitai_protocol_frames(root, rep):
+    """conformance/protocol/frames.json: every example frame, read by the generated cat_block_frame / ft3185_wire parser, gives the
+    fields and the validity the fixture states. Returns (checked, agreeing)."""
+    import io
+    from kaitaistruct import KaitaiStream
+    path = root / 'conformance' / 'protocol' / 'frames.json'
+    if not path.is_file():
+        return 0, 0
+    frames = (load_json(path, rep) or {}).get('frames', [])
+    cat = importlib.import_module('cat_block_frame').CatBlockFrame
+    wire = importlib.import_module('ft3185_wire').Ft3185Wire
+    n = ok = 0
+
+    def ks(b):
+        return KaitaiStream(io.BytesIO(b))
+    for fx in frames:
+        raw = bytes.fromhex(fx['hex'])
+        want = dict(fx['fields'])
+        got, valid = {}, None
+        n += 1
+        try:
+            if fx['radio'] == 'ftx1':
+                f = cat.from_bytes(raw).frame
+                valid, body = f.valid, f.body
+                if f.command == 0x30:
+                    got['key'] = body.key
+                    if body.has_header:
+                        got['address'], got['length'] = body.address, body.length
+                    else:
+                        got['ack'] = body.ack
+                elif body.is_answer:
+                    got['key'] = body.key
+                    plain = bytes(p.plain for p in body.plain_payload)
+                    if f.command == 0x31:
+                        got['usage'] = body.usage
+                    else:
+                        got['model'], got['mtx_ptn'] = plain[:6].decode('ascii'), body.mtx_ptn
+            else:
+                kind = fx['kind']
+                if kind in ('start', 'end', 'data'):
+                    # a saved stream is start, data frames, end: wrap the frame under test
+                    stream = {'start': raw + FT_END, 'end': FT_START + raw, 'data': FT_START + raw + FT_END}[kind]
+                    w = wire.from_bytes(stream)
+                    if kind == 'start':
+                        valid = w.start.magic == FT_START
+                    else:
+                        fr = w.frames[0]
+                        valid = fr.valid
+                        if kind == 'data':
+                            got['address'], got['length'] = fr.body.address, fr.body.length - 3
+                elif kind == 'ack':
+                    wire.HostAck(ks(raw))
+                    valid = True
+                elif kind == 'request':
+                    r = wire.RequestFrame(ks(raw))
+                    valid, got['address'], got['count'] = r.valid, r.address, r.count
+                elif kind == 'host_data':
+                    r = wire.HostDataFrame(ks(raw))
+                    valid, got['address'], got['length'] = r.body.valid, r.body.address, r.body.length - 3
+        except Exception as e:  # a parser failure is a finding, not a crash
+            rep.error('frames.json %s' % fx['kind'], 'generated parser failed: %r' % e)
+            continue
+        if valid != fx['valid'] or any(got.get(k) != v for k, v in want.items()):
+            rep.error('frames.json %s %s' % (fx['radio'], fx['kind']), 'parser read %r (valid %r), the fixture says %r (valid %r)' % (got, valid, want, fx['valid']))
+        else:
+            ok += 1
+    return n, ok
+
+
 def kaitai_decode(root, rep):
     cc = compiler()
     if not cc:
@@ -1722,6 +1854,8 @@ def kaitai_decode(root, rep):
             run_ksc(cc, 'python', tmp, p)
         sys.path.insert(0, tmp)
         try:
+            pn, pok = _kaitai_protocol_frames(root, rep)
+            n, ok = n + pn, ok + pok
             for ep in sorted(cdir.glob('*.json')) if cdir.is_dir() else []:
                 if ep.name.endswith(('.lossless.json', '.info.json')):
                     continue
@@ -1778,6 +1912,7 @@ def check(root, kaitai=False, quiet=False, compile=True):
     check_normalisation(docs, rep, schemas)
     check_check(docs, rep)
     check_conformance(root, docs, schemas, registry, rep)
+    check_protocol(root, docs, schemas, registry, rep)
     ksy = load_ksy(root, rep, allowed)
     check_ksy_refs(docs, ksy, rep)
     if compile:

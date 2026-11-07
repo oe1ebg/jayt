@@ -1,0 +1,47 @@
+{
+  "scenario": "ftx1_read_wrong_radio",
+  "radio": "ftx1",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [],
+  "doc": "The ID answer is not the one of this radio: the read aborts after the first answer.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {
+      "plan": "rt"
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "faults": [
+      {
+        "on": "ID",
+        "mode": "wrong",
+        "value": "0841"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "aborted",
+    "reason": "wrong_radio",
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {
+      "id": "0841"
+    }
+  },
+  "frames_sha256": {
+    "h2r": "638fcae791d50a4d43e82c5883b300bd128e77f019355482af46f6964d8a4fd1",
+    "r2h": "9305a48d04a385312b6422e2214648f079e1212056ad3213f2a3d7ef641a28bd"
+  },
+  "events": [
+    {"dir": "h2r", "label": "ID request", "entry": "R1", "hex": "49 44 3b"},
+    {"dir": "r2h", "label": "ID answer", "hex": "49 44 30 38 34 31 3b"}
+  ]
+}

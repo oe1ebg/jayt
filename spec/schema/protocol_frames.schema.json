@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/protocol_frames.schema.json",
+  "title": "conformance/protocol/frames.json: byte-exact example frames of both radios",
+  "description": "Frames with the fields a parser of spec/ksy/cat_block_frame.ksy (FTX-1 keyed block frames) or spec/ksy/ft3185_wire.ksy must read from them, and the gate entry that admits each on the read and write path (null: refused). Used by spec_check to prove the generated Kaitai parsers and the reference gate agree with the examples of the protocol facts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "frames"
+  ],
+  "properties": {
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "radio",
+          "kind",
+          "hex",
+          "valid",
+          "fields",
+          "gate"
+        ],
+        "properties": {
+          "radio": {
+            "enum": [
+              "ftx1",
+              "ft3185"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "Frame kind: for the FTX-1 a key of frames[] of protocol_ftx1.json; for the FT-3185 a key of protocol_ft3185.json frames[] (or data_bad_checksum)."
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{2} ?)+$"
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "The checksum (and terminator) are right."
+          },
+          "fields": {
+            "type": "object",
+            "description": "What the Kaitai parser reads: FTX-1 key, address, length, ack, usage, model; FT-3185 address, count or data length.",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "string",
+                "boolean"
+              ]
+            }
+          },
+          "gate": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "read",
+              "write"
+            ],
+            "properties": {
+              "read": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "write": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

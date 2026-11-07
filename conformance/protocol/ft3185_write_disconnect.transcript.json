@@ -1,0 +1,77 @@
+{
+  "scenario": "ft3185_write_disconnect",
+  "radio": "ft3185",
+  "sequence": "jayt_write",
+  "path": "write",
+  "opt_ins": [],
+  "doc": "The radio goes away in place of the tenth request: the write aborts.",
+  "images": {
+    "base": {
+      "path": "files/synthetic_ft3185_image_basic.bin",
+      "sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab"
+    },
+    "target": {
+      "path": "files/synthetic_ft3185_image_blocks.bin",
+      "sha256": "321c1abfa348ce54578e5990b8ed5edaa7a112d9ccda2ba0d686067327557425"
+    }
+  },
+  "host": {
+    "call": "write",
+    "args": {
+      "live": true,
+      "target": {
+        "$image": "target"
+      },
+      "backup": {
+        "$image": "base"
+      }
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "mode": "write",
+    "target": "target",
+    "faults": [
+      {
+        "at": 10,
+        "mode": "disconnect"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "aborted",
+    "reason": "disconnect",
+    "image_sha256": null,
+    "radio_image_sha256": "39dc9b2b92b4e08f3f200d34bb8aebb2cdb3f0993a7dffd139ff3105b9dca24c",
+    "details": {
+      "discarded": 0
+    }
+  },
+  "frames_sha256": {
+    "h2r": "466c861cd87931ec8abc65983c7da5b50fb1149f6b61110c0fc42a8f017d450b",
+    "r2h": "bfda5fb3244f3c436eb9e4b4fcf3201cd8c1e909efbc8a2e31e063391e04cc77"
+  },
+  "events": [
+    {"dir": "r2h", "label": "start", "hex": "53 03 00 56"},
+    {"dir": "h2r", "label": "ACK start", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 00 00 10 66"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 13 00 00 41 48 30 38 37 4e 00 46 54 2d 33 31 38 35 00 00 73"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 00 30 20 a6"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 23 00 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 a5"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 00 50 20 c6"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 23 00 50 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 c5"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 00 70 20 e6"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 23 00 70 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 e5"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 00 90 20 06"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 23 00 90 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 05"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 00 b0 20 26"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 23 00 b0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 05 2f 05 2f 00 00 00 00 00 00 00 00 00 00 00 00 00 8d"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 00 d0 20 46"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 23 00 d0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 46"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 00 f0 20 66"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 23 00 f0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 65"},
+    {"dir": "r2h", "label": "request", "hex": "52 04 01 10 20 87"},
+    {"dir": "h2r", "label": "R data", "entry": "W2", "hex": "52 23 01 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 86"},
+    {"dir": "r2h", "label": "disconnect", "event": "disconnect"}
+  ]
+}

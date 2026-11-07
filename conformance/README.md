@@ -11,8 +11,9 @@ files/      synthetic_<format>_<case>.<ext>      the bytes
             synthetic_<format>_<case>.json       expected radio document (plain)
             synthetic_<format>_<case>.lossless.json
             synthetic_<format>_<case>.info.json  expected `info` facts
-protocol/   <radio>_<sequence>.frames.json       request/answer frame sequences incl. error-injection cases
-            fake_radio_<radio>.json              state the fake radio answers from
+protocol/   <scenario>.transcript.json           one recorded exchange between a host and a fake radio, with its outcome
+            frames.json                          byte-exact example frames of both radios
+            ftx1_base.bin, ftx1_target.bin       the two synthetic FTX-1 images the transcripts use
 check/      <case>.<ext> + <case>.findings.json  mutants of valid fixtures with the expected `check` findings
 normalisation/ <case>.json                       nearest-value cases: document fragment, expected fragment, expected notes
 MANIFEST.json
@@ -164,3 +165,49 @@ this directory. Agreement with the owner's reference is recorded below as counts
 | 2026-11-07 | 11 (microSD `.dat`) + 10 (RT) + 9 (ADMS-19) | 60 / 60 | plain and lossless documents key for key (`b64z` compared decompressed); a decoder written from the spec data alone checks the CRC, removes the key and maps the body to the image identically to the reference for 11 / 11 fixtures |
 | 2026-11-07 | 11 (microSD `.dat`) + 10 (RT) + 9 (ADMS-19) | 60 / 60 | reference at its first stable release; spec 0.7.0; FTX-1 menu values in 120 random-byte RT images 48,360 / 48,360; the menu dictionary's radio keys (27), presence marks (8) and EX answer widths (26) agree with the reference |
 | 2026-11-07 | 12 (FT-3185: 7 image, 4 RT `.FT3185`, 1 wire stream) + 30 (FTX-1) + 26 cross-radio cases | 24 / 24 + 60 / 60 + 26 / 26 | FT-3185 plain and lossless documents key for key; FTX-1 corpus unchanged and still agreeing; FTX-1 <-> FT-3185 conversion cases: converted sections and the full note list (texts and counts) agree with the reference converter; FTX-1 menu values 48,360 / 48,360 |
+| 2026-11-08 | 33 protocol transcripts (FTX-1 23, FT-3185 10) | 5,310 / 5,310 host frames | every frame the reference host sends in the transcripts is admitted by the reference's own read and write gates; the full FTX-1 write plan (102 blocks) equals the reference writer's in order, address and data; FT-3185 24/24, FTX-1 60/60 documents still agree |
+
+## Protocol corpus (`protocol/`)
+
+33 transcripts of the reference host (`tools/protocol_host.py`) running the `jayt_read` and `jayt_write` sequences of `spec/dictionary/protocol_*.json` against the
+fake radios of `tools/fake_radio.py` (SPEC R8, R22; schema `spec/schema/protocol_transcript.schema.json`). A transcript lists, in order, every frame the host sent
+(`h2r`, with the id of the gate entry that admitted it) and every frame the radio put on the wire (`r2h`), the opt-ins in force, the images, and the outcome:
+`completed`, `aborted` (with a reason), `refused` (with a reason; for a write before any write frame), `dry_run` (planned and gated, nothing sent) or
+`written_different` (written, read-back differs), plus the sha256 of the host's image and of the radio's image afterwards and the facts the host reports.
+No time appears in a transcript. An implementation replays one by running its host driver against a scripted radio: a radio event is released once every host
+event before it has been sent; it must send exactly the host events in order and reach the outcome. A timeout is a host that finds nothing released; a late answer is a radio
+event listed after a later host event; a disconnect is a radio event `disconnect` (no bytes) after which every read and write fails (`lost` marks the failed host write).
+A 1035-byte block is not written out: `block` names the frame (`a0r_answer`, `a0w_request`), address, length, key and the image whose bytes are the data (padded with `0xFF`
+past the end of the image for an answer); the reader rebuilds the frame with the keyed-frame rules of `cat_block_frame.ksy`. `frames_sha256` is the digest of all host and of
+all radio bytes (blocks expanded), a byte-exact check for that rebuilding.
+
+| Scenario | Path, opt-ins | What it covers and how it ends |
+|---|---|---|
+| `ftx1_read_ok` | read | Optima read: identity, 126 blocks, four EX reads (one key the radio does not have); completed, image equal to the radio's, variant agrees |
+| `ftx1_read_cat_settings` | read, `cat_settings` | the 22 settings reads; completed |
+| `ftx1_read_p105` / `_p105_gated` | read, `p105` / none | the ten P1 05 reads (width-0 items answer `?;`) completed; without the opt-in the gate refuses the first one: refused `not_admitted` |
+| `ftx1_read_resync` | read | a stray answer, a late answer and a `?;` among EX reads: completed, each costs at most one value |
+| `ftx1_read_wrong_radio`, `_no_answer` | read | ID is not 0840: aborted `wrong_radio`; baud search at five rates unanswered: aborted `no_answer` |
+| `ftx1_read_block_timeout`, `_short_answer`, `_bad_checksum` | read | no answer to block 5: `block_timeout`; a complete answer of 512 bytes to a request for 1024: `block_echo`; bad checksum: `block_bcc` (a read does not retry) |
+| `ftx1_write_dry_run` | write | no live flag: `dry_run`, no event |
+| `ftx1_write_ok` | write | identity, full backup (126 blocks and all 402 EX reads of the read allowlist), 4 changed blocks, PS9 after the last acknowledgement, restart with a stray `?;`, read-back (the radio-owned EMG used bit is ignored), two EX sets read back: completed |
+| `ftx1_write_cat_settings` | write, `cat_settings` | target equals the backup: no block, no PS9; full backup including the 22 CAT reads, two CAT sets with read-back: completed |
+| `ftx1_write_force_unchanged` | write | the write of an unchanged backup (force): all 102 blocks, PS9, restart, read-back: completed |
+| `ftx1_write_rt_extra` | write, `rt_extra` | the two ranges only RT writes are planned and written: completed |
+| `ftx1_write_no_ack`, `_disconnect` | write | no acknowledgement / a disconnect instead of it for block 2: aborted `no_ack` / `disconnect`, PS9 never sent |
+| `ftx1_write_restart_timeout` | write | no VE0 answer after PS9 within the (shortened) probe limit: aborted `restart_timeout` |
+| `ftx1_write_readback_differs` | write | block 1 acknowledged but not kept: `written_different` |
+| `ftx1_write_refused_model`, `_refused_firmware` | write | A2 model code wrong / VE0 older than V01-10: refused `model_mismatch` / `firmware_too_old` before the backup, no write frame |
+| `ftx1_write_refused_firmware_mismatch` | write | the backup passed in records VE0 0110, the radio now answers 0113: refused `firmware_mismatch` before the backup, no write frame |
+| `ftx1_write_refused_backup_in_repository`, `_refused_link_change` | write | backup directory inside a repository / a link item (03-01-05) without `link_change`: refused, no frame at all |
+| `ft3185_read_ok` | read | start, 203 data frames (16, 32, 5, 7, 24 byte units), end, each acknowledged: completed, image equal but for 0x10-0x2F |
+| `ft3185_read_bad_checksum`, `_truncated`, `_write_mode_request` | read | bad checksum: aborted `bad_checksum`, not acknowledged; a cut frame: `truncated`; a request in a read: `unexpected_frame`, not answered |
+| `ft3185_write_ok` | write | start, 203 requests answered from the target, end: completed, the radio ends with the target (but for 0x10-0x2F) |
+| `ft3185_write_request_in_gap`, `_still_transmit`, `_disconnect` | write | a request for 0x10: aborted `request_in_gap`, not answered; the radio still in transmit mode (data instead of a request): `radio_in_transmit_mode`; a disconnect: `disconnect` |
+| `ft3185_write_refused_model` | write | the target lacks the model code: refused `wrong_model`, no frame |
+
+The order of the 5-, 7- and 24-byte units of the FT-3185 plan, the radio's real reaction to every injection, the restart time and every timeout value are made up (nothing in a recording fixes
+them); the 60 s restart probe limit is shortened to 6 s in one scenario. `frames.json` holds the byte-exact example frames (the examples of the protocol facts and corrupted
+variants) with the fields a Kaitai parser must read from them (`tools/spec_check.py --kaitai` reads each with the generated `cat_block_frame` or `ft3185_wire` parser) and the gate
+entry that admits each on the read and write path. Unit tests prove that every host frame is admitted by the gate of its transcript's path and opt-ins, that no PS9 follows a block without an
+acknowledgement, that a refused write sends no write frame and that the small transcripts replay; the integration tier replays all of them and re-runs each against the fake radio.

@@ -1,0 +1,60 @@
+{
+  "scenario": "ft3185_write_refused_model",
+  "radio": "ft3185",
+  "sequence": "jayt_write",
+  "path": "write",
+  "opt_ins": [],
+  "doc": "The target image does not carry the model code of this radio: refused before any frame.",
+  "images": {
+    "base": {
+      "path": "files/synthetic_ft3185_image_basic.bin",
+      "sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab"
+    },
+    "target": {
+      "path": "files/synthetic_ft3185_image_blocks.bin",
+      "sha256": "321c1abfa348ce54578e5990b8ed5edaa7a112d9ccda2ba0d686067327557425"
+    },
+    "target_wrong_model": {
+      "from": "target",
+      "patches": [
+        {
+          "offset": 0,
+          "hex": "58"
+        }
+      ],
+      "sha256": "d312c7cb7c93a7191e520f886b4ddc3899122fa4ca5a05239069b26da3253f3d"
+    }
+  },
+  "host": {
+    "call": "write",
+    "args": {
+      "live": true,
+      "target": {
+        "$image": "target_wrong_model"
+      },
+      "backup": {
+        "$image": "base"
+      }
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "mode": "write",
+    "target": "target_wrong_model",
+    "faults": []
+  },
+  "outcome": {
+    "status": "refused",
+    "reason": "wrong_model",
+    "image_sha256": null,
+    "radio_image_sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab",
+    "details": {}
+  },
+  "frames_sha256": {
+    "h2r": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "r2h": "3bf24fb6805f5ed65906b3cc8d3fa49af3bc7898ca872b4dc3fa51d686624be2"
+  },
+  "events": [
+    {"dir": "r2h", "label": "start", "hex": "53 03 00 56"}
+  ]
+}

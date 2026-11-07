@@ -1,0 +1,84 @@
+{
+  "scenario": "ftx1_write_refused_model",
+  "radio": "ftx1",
+  "sequence": "jayt_write",
+  "path": "write",
+  "opt_ins": [],
+  "doc": "The A2 model code is not the radio of this spec: refused before the backup, no write frame reaches the radio.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    },
+    "target": {
+      "path": "protocol/ftx1_target.bin",
+      "sha256": "e8083026ad6ac23a5048bce212c08aeb08b760743697955df6c4a6c6cffb095f"
+    }
+  },
+  "host": {
+    "call": "write",
+    "args": {
+      "live": true,
+      "target": {
+        "$image": "target"
+      },
+      "backup_dir": "outside"
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "restart_s": 1.0,
+    "forbid_writes": true,
+    "faults": [
+      {
+        "on": "A2",
+        "mode": "wrong",
+        "value": "AH085X"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "refused",
+    "reason": "model_mismatch",
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {
+      "id": "0840",
+      "ve": {
+        "0": "0113",
+        "1": "0110",
+        "2": "0106",
+        "3": "0110",
+        "4": null,
+        "5": null
+      },
+      "variant": "field",
+      "model": "AH085X",
+      "usage": 129011
+    }
+  },
+  "frames_sha256": {
+    "h2r": "79c0d933cb41af91a8e3d893a90021eb6d7546531de2d1b8b04aafa4d713b3af",
+    "r2h": "53926c3377143c44b1fb8d088e1b335390739aaf0421800e6a1c89411ba5eca8"
+  },
+  "events": [
+    {"dir": "h2r", "label": "ID request", "entry": "R1", "hex": "49 44 3b"},
+    {"dir": "r2h", "label": "ID answer", "hex": "49 44 30 38 34 30 3b"},
+    {"dir": "h2r", "label": "VE0 request", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 30 30 31 31 33 3b"},
+    {"dir": "h2r", "label": "VE1 request", "entry": "R2", "hex": "56 45 31 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 31 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE2 request", "entry": "R2", "hex": "56 45 32 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 32 30 31 30 36 3b"},
+    {"dir": "h2r", "label": "VE3 request", "entry": "R2", "hex": "56 45 33 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 33 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE4 request", "entry": "R2", "hex": "56 45 34 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "VE5 request", "entry": "R2", "hex": "56 45 35 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "A2 request", "entry": "R3", "hex": "41 32 73 3b"},
+    {"dir": "r2h", "label": "A2 answer", "hex": "41 32 23 64 6b 53 5b 58 7b 23 23 2c 3b"},
+    {"dir": "h2r", "label": "A1 request", "entry": "R3", "hex": "41 31 72 3b"},
+    {"dir": "r2h", "label": "A1 answer", "hex": "41 31 92 93 89 85 a5 3b"}
+  ]
+}

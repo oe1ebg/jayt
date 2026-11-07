@@ -1,0 +1,61 @@
+{
+  "scenario": "ft3185_read_truncated",
+  "radio": "ft3185",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [],
+  "doc": "A data frame is cut short and the line goes quiet: the read times out inside the frame and aborts.",
+  "images": {
+    "base": {
+      "path": "files/synthetic_ft3185_image_basic.bin",
+      "sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {}
+  },
+  "radio_config": {
+    "image": "base",
+    "mode": "read",
+    "faults": [
+      {
+        "at": 8,
+        "mode": "truncate",
+        "keep": 12
+      }
+    ]
+  },
+  "outcome": {
+    "status": "aborted",
+    "reason": "truncated",
+    "image_sha256": null,
+    "radio_image_sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab",
+    "details": {
+      "discarded": 0
+    }
+  },
+  "frames_sha256": {
+    "h2r": "e5315b41babff55ce9c1cb95f0aae58200664f81d4562de8628b61f7eb2bcde0",
+    "r2h": "ab2c4845046caf6b83a70095eb4bf5df195f05f0e267c4de3b0913ea11cec109"
+  },
+  "events": [
+    {"dir": "r2h", "label": "start", "hex": "53 03 00 56"},
+    {"dir": "h2r", "label": "ACK start", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 13 00 00 41 48 30 38 37 4e 00 46 54 2d 33 31 38 35 00 00 75"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 a7"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 50 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 c7"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 70 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 e7"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 90 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 07"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 b0 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 05 2f 05 2f 00 00 00 00 00 00 00 00 00 00 00 00 00 90"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data", "hex": "54 23 00 d0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 48"},
+    {"dir": "h2r", "label": "ACK data", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "data (truncated)", "hex": "54 23 00 f0 00 00 00 00 00 00 00 00"}
+  ]
+}

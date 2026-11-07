@@ -1,0 +1,866 @@
+{
+  "$schema": "../schema/protocol.schema.json",
+  "spec_version": "0.9.0",
+  "radio": "FT-3185",
+  "link": {
+    "transport": {
+      "kind": "usb_serial",
+      "vid": "26aa",
+      "pid": "002d",
+      "ports": [
+        {
+          "key": "clone",
+          "name": "radio USB jack (CDC-style serial)",
+          "programming": true,
+          "doc": "The radio's own USB jack presents a serial port.",
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "radio"
+          ]
+        }
+      ],
+      "doc": "The radio drives the transfer in both directions; the host never initiates.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    },
+    "serial": {
+      "baud": {
+        "default": 115200,
+        "allowed": [
+          115200
+        ],
+        "doc": "A USB serial port; the rate is nominal.",
+        "evidence": "C",
+        "source": [
+          "vendor-program"
+        ]
+      },
+      "data_bits": 8,
+      "parity": "none",
+      "flow_control": "none",
+      "stop_bits": {
+        "default": 2,
+        "allowed": [
+          1,
+          2
+        ],
+        "doc": "The vendor program asks for 1 stop bit but its serial layer passes the 2-stop-bit constant, so it runs 2; irrelevant on a USB port. jayt defaults to 2 and allows 1.",
+        "evidence": "C",
+        "source": [
+          "vendor-program"
+        ]
+      },
+      "rts_dtr": "DTR and RTS set high after open",
+      "timeouts": {
+        "vendor": "read buffer 4096 / write 4096, read timeout 100 ms; 5 s without a valid request and 10 s before the first block end in Timeout Occurred; no retries",
+        "jayt": "wait for the first frame 300 s polling 0.5 s; 5 s for the next frame and for each body part; no retries. These are choices of jayt, not recordings.",
+        "evidence": "C",
+        "source": [
+          "vendor-program"
+        ]
+      },
+      "doc": "115200 bps, 8 data bits, no parity, no flow control.",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    "quirks": [
+      {
+        "key": "re_enumeration",
+        "doc": "The radio re-enumerates the USB device when it enters the editor (the host serial device name changes), so a port opened earlier is dead; open it after the radio shows EDT TX or EDT RX. A start frame sent before a reader listens is lost.",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ]
+      },
+      {
+        "key": "user_procedure",
+        "doc": "Cable in; hold [F Menu] while switching on (display M-EDTR); press the right knob; for a write rotate it to EDT RX; the transfer starts only after pressing and holding the right knob (it may be released once it has begun).",
+        "evidence": "C",
+        "source": [
+          "vendor-program",
+          "radio"
+        ]
+      },
+      {
+        "key": "aborted_write_pattern",
+        "doc": "A write attempted while the radio is still in EDT TX yields a data frame (54 13 00 00 41 48 ..) instead of a request: the host answers nothing and writes nothing.",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ]
+      },
+      {
+        "key": "unobserved",
+        "doc": "Not seen in any recording: a radio-sent ACK, a retry, a negative answer, what the radio does after the final ACK, any timing between frames.",
+        "evidence": "?",
+        "source": [
+          "capture"
+        ]
+      }
+    ],
+    "evidence": "C",
+    "source": [
+      "vendor-program",
+      "radio"
+    ],
+    "doc": "The FT-3185 clone link: the radio starts and drives both directions."
+  },
+  "frames": [
+    {
+      "key": "start",
+      "direction": "radio_to_host",
+      "encoding": "binary",
+      "record": "ft3185_wire.start_frame",
+      "format": "ft3185_wire",
+      "size": 4,
+      "bytes_hex": "53 03 00 56",
+      "template": "53 03 00 56",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Start frame S: 53 03 00 56; fixed. The host discards bytes until it sees 0x53."
+    },
+    {
+      "key": "data",
+      "direction": "radio_to_host",
+      "encoding": "binary",
+      "record": "ft3185_wire.data_frame",
+      "format": "ft3185_wire",
+      "template": "54 L AH AL data ck",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Data frame T: 54 L AH AL data[L-3] ck, L+2 bytes; at most 32 data bytes seen."
+    },
+    {
+      "key": "end",
+      "direction": "radio_to_host",
+      "encoding": "binary",
+      "record": "ft3185_wire.end_body",
+      "format": "ft3185_wire",
+      "size": 3,
+      "bytes_hex": "45 01 46",
+      "template": "45 01 46",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "End frame E: 45 01 46; fixed."
+    },
+    {
+      "key": "request",
+      "direction": "radio_to_host",
+      "encoding": "binary",
+      "record": "ft3185_wire.request_frame",
+      "format": "ft3185_wire",
+      "size": 6,
+      "template": "52 04 AH AL n ck",
+      "delimited_by": "length",
+      "evidence": "E",
+      "source": [
+        "radio",
+        "vendor-program"
+      ],
+      "doc": "Write only: 52 04 AH AL n ck; the radio asks for n image bytes at AH AL."
+    },
+    {
+      "key": "host_data",
+      "direction": "host_to_radio",
+      "encoding": "binary",
+      "record": "ft3185_wire.host_data_frame",
+      "format": "ft3185_wire",
+      "template": "52 n+3 AH AL data ck",
+      "delimited_by": "length",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Write only: 52 n+3 AH AL data[n] ck; the requested address echoed and n image bytes."
+    },
+    {
+      "key": "ack",
+      "direction": "host_to_radio",
+      "encoding": "binary",
+      "record": "ft3185_wire.host_ack",
+      "format": "ft3185_wire",
+      "size": 3,
+      "bytes_hex": "06 01 07",
+      "template": "06 01 07",
+      "delimited_by": "length",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Acknowledgement 06 01 07 after every frame; the only thing the host sends in a read."
+    }
+  ],
+  "commands": [
+    {
+      "code": "START",
+      "documented": false,
+      "name": "start frame",
+      "used_by": [
+        "jayt",
+        "vendor"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Radio to host; the host answers with an acknowledgement. Not sent by the host."
+    },
+    {
+      "code": "DATA",
+      "documented": false,
+      "name": "data frame T",
+      "used_by": [
+        "jayt",
+        "vendor"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Radio to host in a read; the host answers each with an acknowledgement."
+    },
+    {
+      "code": "END",
+      "documented": false,
+      "name": "end frame",
+      "used_by": [
+        "jayt",
+        "vendor"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Radio to host; the host answers with an acknowledgement."
+    },
+    {
+      "code": "REQUEST",
+      "documented": false,
+      "name": "write request",
+      "used_by": [
+        "jayt",
+        "vendor"
+      ],
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "Radio to host in a write: asks for n image bytes at an address."
+    },
+    {
+      "code": "ACK",
+      "documented": false,
+      "name": "acknowledgement",
+      "read_entries": [
+        "R1"
+      ],
+      "write_entries": [
+        "W1"
+      ],
+      "used_by": [
+        "jayt",
+        "vendor"
+      ],
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The only frame of a read that the host sends; also acknowledges the start and end frames of a write."
+    },
+    {
+      "code": "HOSTDATA",
+      "documented": false,
+      "name": "host data frame R",
+      "write_entries": [
+        "W2"
+      ],
+      "used_by": [
+        "jayt",
+        "vendor"
+      ],
+      "evidence": "E",
+      "source": [
+        "radio",
+        "vendor-program"
+      ],
+      "doc": "The answer to one radio request: the requested slice of the target image."
+    }
+  ],
+  "address_map": [
+    {
+      "start": 0,
+      "end": 16,
+      "region": "image 0x0000-0x000F (model code and header)",
+      "read_by": [
+        "vendor",
+        "jayt"
+      ],
+      "written_by": [
+        "vendor",
+        "jayt"
+      ],
+      "write_entry": "W2",
+      "evidence": "E",
+      "source": [
+        "radio",
+        "capture"
+      ],
+      "doc": "One 16-byte frame."
+    },
+    {
+      "start": 16,
+      "end": 48,
+      "region": "adjustment values (never transferred)",
+      "read_by": [],
+      "written_by": [],
+      "evidence": "E",
+      "source": [
+        "radio",
+        "capture"
+      ],
+      "doc": "Image bytes 0x10-0x2F are never sent or requested; a request touching them is not answered and ends the session."
+    },
+    {
+      "start": 48,
+      "end": 6356,
+      "region": "image 0x0030-0x18D3",
+      "read_by": [
+        "vendor",
+        "jayt"
+      ],
+      "written_by": [
+        "vendor",
+        "jayt"
+      ],
+      "write_entry": "W2",
+      "evidence": "E",
+      "source": [
+        "radio",
+        "capture"
+      ],
+      "doc": "Contiguous, in ascending order in a read. Of these, 48..176 is BackupData (radio working state), which the radio changes itself and which a read-back ignores."
+    }
+  ],
+  "sequences": [
+    {
+      "key": "jayt_read",
+      "program": "jayt",
+      "direction": "read",
+      "name": "jayt FT-3185 read",
+      "steps": [
+        {
+          "open": {
+            "port": "clone",
+            "baud": 115200,
+            "stop_bits": 2,
+            "rts": "high",
+            "dtr": "high"
+          }
+        },
+        {
+          "expect": {
+            "command": "START",
+            "frame": "53 03 00 56",
+            "timeout_s": 300,
+            "checks": [
+              "bytes before 0x53 are discarded and counted",
+              "the frame equals 53 03 00 56 exactly"
+            ]
+          }
+        },
+        {
+          "send": {
+            "command": "ACK",
+            "frame": "06 01 07",
+            "entry": "R1",
+            "examples": [
+              "06 01 07"
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "data frame until the end frame",
+            "steps": [
+              {
+                "expect": {
+                  "command": "DATA",
+                  "frame": "54 L AH AL data ck",
+                  "timeout_s": 5,
+                  "checks": [
+                    "length byte at least 4 (L < 4 or L > 255 stops)",
+                    "checksum correct",
+                    "address + data length at most 6356",
+                    "any first byte other than T (0x54) or E (0x45), in particular 0x52, stops: not answering"
+                  ]
+                },
+                "on_error": {
+                  "action": "abort",
+                  "doc": "the first invalid frame stops the run with no ACK"
+                }
+              },
+              {
+                "send": {
+                  "command": "ACK",
+                  "frame": "06 01 07",
+                  "entry": "R1",
+                  "examples": [
+                    "06 01 07"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "END",
+            "frame": "45 01 46",
+            "timeout_s": 5,
+            "checks": [
+              "exactly 45 01 46"
+            ]
+          }
+        },
+        {
+          "send": {
+            "command": "ACK",
+            "frame": "06 01 07",
+            "entry": "R1",
+            "examples": [
+              "06 01 07"
+            ]
+          }
+        },
+        {
+          "check": {
+            "rule": "complete only if every image byte except 0x10-0x2F was received; otherwise nothing is saved"
+          }
+        }
+      ],
+      "timing": [
+        {
+          "name": "wait for the first frame",
+          "value": 300,
+          "unit": "s",
+          "doc": "A choice of jayt.",
+          "evidence": "?",
+          "source": [
+            "capture"
+          ]
+        },
+        {
+          "name": "between frames",
+          "value": 5,
+          "unit": "s",
+          "doc": "A choice of jayt; the vendor program waits 5 s without a valid request and 10 s before the first block.",
+          "evidence": "?",
+          "source": [
+            "capture"
+          ]
+        }
+      ],
+      "ends_when": "the end frame was acknowledged and the image is complete",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio",
+        "capture"
+      ],
+      "doc": "The only byte string a read sends is 06 01 07. Bad checksum, wrong length, an out-of-image address or an unknown first byte stop the run with no ACK; nothing is written to the port after the last good ACK. The model code AH087N is checked as a warning only."
+    },
+    {
+      "key": "jayt_write",
+      "program": "jayt",
+      "direction": "write",
+      "name": "jayt FT-3185 write",
+      "steps": [
+        {
+          "check": {
+            "rule": "dry run by default; a live write needs the live flag, a backup read from the same radio (model code AH087N) immediately before, and a target of exactly 6356 bytes with model code AH087N",
+            "gate": "dry_run_default"
+          }
+        },
+        {
+          "open": {
+            "port": "clone",
+            "baud": 115200,
+            "stop_bits": 2,
+            "rts": "high",
+            "dtr": "high"
+          }
+        },
+        {
+          "expect": {
+            "command": "START",
+            "frame": "53 03 00 56",
+            "timeout_s": 300
+          }
+        },
+        {
+          "send": {
+            "command": "ACK",
+            "frame": "06 01 07",
+            "entry": "W1",
+            "examples": [
+              "06 01 07"
+            ]
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "radio request until the end frame",
+            "steps": [
+              {
+                "expect": {
+                  "command": "REQUEST",
+                  "frame": "52 04 AH AL n ck",
+                  "size": 6,
+                  "timeout_s": 5,
+                  "checks": [
+                    "byte 0 is 0x52, byte 1 is 0x04, byte 5 is the sum of bytes 0..4",
+                    "1 <= n <= 64",
+                    "address + n <= 6356",
+                    "a request touching 0x10-0x2F is not answered and ends the session"
+                  ]
+                },
+                "on_error": {
+                  "action": "abort",
+                  "doc": "unexpected request: not answered, the session stops"
+                }
+              },
+              {
+                "send": {
+                  "command": "HOSTDATA",
+                  "frame": "52 n+3 AH AL data ck",
+                  "entry": "W2",
+                  "examples": [
+                    "52 08 00 30 00 01 02 03 04 94",
+                    "52 13 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 65"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "END",
+            "frame": "45 01 46",
+            "checks": [
+              "the request byte 0x45 completes 45 01 46"
+            ]
+          }
+        },
+        {
+          "send": {
+            "command": "ACK",
+            "frame": "06 01 07",
+            "entry": "W1",
+            "examples": [
+              "06 01 07"
+            ]
+          }
+        },
+        {
+          "check": {
+            "rule": "after the write the radio is power-cycled and read again; compare all 6356 bytes except 16..47 and the BackupData range 48..175"
+          }
+        }
+      ],
+      "ends_when": "the end frame was acknowledged; verify exit 0 only if nothing differs outside the ignored ranges",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio",
+        "capture"
+      ],
+      "doc": "The host refuses to send any frame that is not the acknowledgement or a host data frame whose range lies inside the image and equals the target image bytes. The radio sent 203 requests in the order and sizes it chose (193 x 32, 7 x 16, 5, 7, 24), the last being 16 bytes at 6340."
+    },
+    {
+      "key": "vendor_read",
+      "program": "vendor",
+      "direction": "read",
+      "name": "FT-3185 vendor program read",
+      "steps": [
+        {
+          "open": {
+            "port": "clone",
+            "baud": 115200,
+            "stop_bits": 2
+          }
+        },
+        {
+          "expect": {
+            "command": "START",
+            "frame": "53 03 00 56",
+            "timeout_s": 10
+          }
+        },
+        {
+          "send": {
+            "command": "ACK",
+            "frame": "06 01 07"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "data frame until the end frame",
+            "steps": [
+              {
+                "expect": {
+                  "command": "DATA",
+                  "frame": "54 L AH AL data ck",
+                  "timeout_s": 5,
+                  "checks": [
+                    "the program does not verify the per-frame checksum"
+                  ]
+                }
+              },
+              {
+                "send": {
+                  "command": "ACK",
+                  "frame": "06 01 07"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "END",
+            "frame": "45 01 46"
+          }
+        },
+        {
+          "send": {
+            "command": "ACK",
+            "frame": "06 01 07"
+          }
+        }
+      ],
+      "ends_when": "the end frame was acknowledged",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "Reassembles the data frames by address into a 6356-byte image; bytes 0x10-0x2F stay zero. 205 frames in about 8 s."
+    },
+    {
+      "key": "vendor_write",
+      "program": "vendor",
+      "direction": "write",
+      "name": "FT-3185 vendor program write",
+      "steps": [
+        {
+          "open": {
+            "port": "clone",
+            "baud": 115200,
+            "stop_bits": 2
+          }
+        },
+        {
+          "expect": {
+            "command": "START",
+            "frame": "53 03 00 56",
+            "timeout_s": 10
+          }
+        },
+        {
+          "send": {
+            "command": "ACK",
+            "frame": "06 01 07"
+          }
+        },
+        {
+          "repeat": {
+            "for_each": "radio request",
+            "steps": [
+              {
+                "expect": {
+                  "command": "REQUEST",
+                  "frame": "52 04 AH AL n ck",
+                  "timeout_s": 5,
+                  "checks": [
+                    "the program reads only bytes 2-4"
+                  ]
+                },
+                "on_error": {
+                  "action": "abort",
+                  "doc": "Timeout Occurred / No response from radio"
+                }
+              },
+              {
+                "send": {
+                  "command": "HOSTDATA",
+                  "frame": "52 n+3 AH AL data ck"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "expect": {
+            "command": "END",
+            "frame": "45 01 46"
+          }
+        },
+        {
+          "send": {
+            "command": "ACK",
+            "frame": "06 01 07"
+          }
+        }
+      ],
+      "ends_when": "the request for 6340 (16 bytes) marks the end; then the end frame",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ],
+      "doc": "The vendor program sent the same 7,345 bytes frame for frame as jayt's replay."
+    }
+  ],
+  "read_allowlist": [
+    {
+      "id": "R1",
+      "label": "ACK",
+      "match": {
+        "kind": "literal_hex",
+        "frames": [
+          "06 01 07"
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "The only bytes a read sends: one acknowledgement after each valid frame the radio sends.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "capture",
+        "radio"
+      ]
+    }
+  ],
+  "write_set": [
+    {
+      "id": "W1",
+      "label": "ACK",
+      "match": {
+        "kind": "literal_hex",
+        "frames": [
+          "06 01 07"
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "Acknowledgement of the start and end frames.",
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    },
+    {
+      "id": "W2",
+      "label": "host data",
+      "match": {
+        "kind": "clone_data",
+        "max_len": 64,
+        "image_size": 6356,
+        "equals_target": true,
+        "forbidden": [
+          {
+            "name": "adjustment values (calibration, never transferred)",
+            "start": 16,
+            "end": 48
+          }
+        ]
+      },
+      "approved": "2026-11-07",
+      "doc": "Answer to one radio request: the requested slice of the target image; a request touching the calibration bytes is not answered and ends the session.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "radio"
+      ]
+    }
+  ],
+  "deny": [
+    {
+      "id": "D1",
+      "match": {
+        "kind": "regex",
+        "pattern": ".*"
+      },
+      "except": [
+        "R1",
+        "W1",
+        "W2"
+      ],
+      "reason": "anything but an acknowledgement or an admitted host data frame",
+      "approved": "2026-11-07",
+      "evidence": "C",
+      "source": [
+        "vendor-program"
+      ]
+    }
+  ],
+  "gates": {
+    "dry_run_default": true,
+    "live_opt_in": "live",
+    "backup": {
+      "dir_outside_repository": true,
+      "full_read_before_write": true
+    },
+    "identity": {
+      "model_code": "AH087N",
+      "image_size": 6356,
+      "backup_same_model": true
+    },
+    "read_back": {
+      "compare": "all image bytes after a new read",
+      "ignore": [
+        {
+          "name": "adjustment values (never transferred)",
+          "start": 16,
+          "end": 48
+        },
+        {
+          "name": "backup data (radio working state)",
+          "start": 48,
+          "end": 176
+        }
+      ]
+    },
+    "approved": "2026-11-07",
+    "doc": "Every live clone write: dry run unless the live flag is given, a backup read from the same radio immediately before, the radio drives the transfer, a new read compared after.",
+    "evidence": "C",
+    "source": [
+      "vendor-program",
+      "radio"
+    ]
+  }
+}

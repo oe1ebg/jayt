@@ -69,7 +69,7 @@ def test_check_fails_after_flip_and_stray(tmp_path):
     (tmp_path / 'files' / 'real_looking.FTX-1').write_bytes(b'x')
     assert mf.check(tmp_path) == ['not produced by the generator: files/real_looking.FTX-1']
     (tmp_path / 'files' / 'real_looking.FTX-1').unlink()
-    (tmp_path / 'protocol').mkdir()
+    (tmp_path / 'protocol').mkdir(exist_ok=True)       # the generator writes the protocol corpus there
     (tmp_path / 'protocol' / 'stray.json').write_text('{}', encoding='utf-8')
     assert mf.check(tmp_path) == ['not produced by the generator: protocol/stray.json']
     (tmp_path / 'protocol' / 'stray.json').unlink()

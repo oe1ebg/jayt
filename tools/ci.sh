@@ -26,7 +26,10 @@ step "ADR index"
 uv run tools/check_adr_index.py
 
 step "tool tests"
-if [ -d tools/tests ]; then uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning; else skip "no tool tests yet"; fi
+if [ -d tools/tests ]; then
+  uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m "not integration"
+  if [ "$INTEGRATION" = 1 ]; then uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m integration; fi
+else skip "no tool tests yet"; fi
 
 step "spec"
 # --kaitai compiles spec/ksy (kaitai-struct-compiler on PATH) and decodes every fixture with the generated parser

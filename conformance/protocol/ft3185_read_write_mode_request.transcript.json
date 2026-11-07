@@ -1,0 +1,46 @@
+{
+  "scenario": "ft3185_read_write_mode_request",
+  "radio": "ft3185",
+  "sequence": "jayt_read",
+  "path": "read",
+  "opt_ins": [],
+  "doc": "The radio is in the write mode: after the start frame it sends a request instead of data. The host never answers a request in a read.",
+  "images": {
+    "base": {
+      "path": "files/synthetic_ft3185_image_basic.bin",
+      "sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab"
+    }
+  },
+  "host": {
+    "call": "read",
+    "args": {}
+  },
+  "radio_config": {
+    "image": "base",
+    "mode": "read",
+    "faults": [
+      {
+        "at": 1,
+        "mode": "write_request"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "aborted",
+    "reason": "unexpected_frame",
+    "image_sha256": null,
+    "radio_image_sha256": "5644ee20155eb346688ab2ff045506f69386da24d4158fb08999910336de62ab",
+    "details": {
+      "discarded": 0
+    }
+  },
+  "frames_sha256": {
+    "h2r": "767897abcb83fdac9bfcf67efce1795468854844730a58a74f0b153ae860072f",
+    "r2h": "88a4e2a698ac416318609a29e790d79a0b212880feabfddf235d9947a96a2bb0"
+  },
+  "events": [
+    {"dir": "r2h", "label": "start", "hex": "53 03 00 56"},
+    {"dir": "h2r", "label": "ACK start", "entry": "R1", "hex": "06 01 07"},
+    {"dir": "r2h", "label": "request (radio in write mode)", "hex": "52 04 00 00 10 66"}
+  ]
+}

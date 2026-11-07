@@ -1,0 +1,78 @@
+{
+  "scenario": "ftx1_write_refused_firmware_mismatch",
+  "radio": "ftx1",
+  "sequence": "jayt_write",
+  "path": "write",
+  "opt_ins": [],
+  "doc": "The backup file passed in comes from an earlier session and records VE0 0110; the radio now answers 0113: refused before the backup, no write frame.",
+  "images": {
+    "base": {
+      "path": "protocol/ftx1_base.bin",
+      "sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a"
+    },
+    "target": {
+      "path": "protocol/ftx1_target.bin",
+      "sha256": "e8083026ad6ac23a5048bce212c08aeb08b760743697955df6c4a6c6cffb095f"
+    }
+  },
+  "host": {
+    "call": "write",
+    "args": {
+      "live": true,
+      "target": {
+        "$image": "target"
+      },
+      "backup_dir": "outside",
+      "backup_ve0": "0110"
+    }
+  },
+  "radio_config": {
+    "image": "base",
+    "restart_s": 1.0,
+    "forbid_writes": true
+  },
+  "outcome": {
+    "status": "refused",
+    "reason": "firmware_mismatch",
+    "image_sha256": null,
+    "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
+    "details": {
+      "id": "0840",
+      "ve": {
+        "0": "0113",
+        "1": "0110",
+        "2": "0106",
+        "3": "0110",
+        "4": null,
+        "5": null
+      },
+      "variant": "field",
+      "model": "AH084M",
+      "usage": 129011
+    }
+  },
+  "frames_sha256": {
+    "h2r": "79c0d933cb41af91a8e3d893a90021eb6d7546531de2d1b8b04aafa4d713b3af",
+    "r2h": "d7a791225f9d847d564b95c723dc21ea3132a4b4e12f56bfe559b28ddd2ad64a"
+  },
+  "events": [
+    {"dir": "h2r", "label": "ID request", "entry": "R1", "hex": "49 44 3b"},
+    {"dir": "r2h", "label": "ID answer", "hex": "49 44 30 38 34 30 3b"},
+    {"dir": "h2r", "label": "VE0 request", "entry": "R2", "hex": "56 45 30 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 30 30 31 31 33 3b"},
+    {"dir": "h2r", "label": "VE1 request", "entry": "R2", "hex": "56 45 31 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 31 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE2 request", "entry": "R2", "hex": "56 45 32 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 32 30 31 30 36 3b"},
+    {"dir": "h2r", "label": "VE3 request", "entry": "R2", "hex": "56 45 33 3b"},
+    {"dir": "r2h", "label": "VE answer", "hex": "56 45 33 30 31 31 30 3b"},
+    {"dir": "h2r", "label": "VE4 request", "entry": "R2", "hex": "56 45 34 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "VE5 request", "entry": "R2", "hex": "56 45 35 3b"},
+    {"dir": "r2h", "label": "error ?;", "hex": "3f 3b"},
+    {"dir": "h2r", "label": "A2 request", "entry": "R3", "hex": "41 32 73 3b"},
+    {"dir": "r2h", "label": "A2 answer", "hex": "41 32 23 64 6b 53 5b 57 70 23 23 20 3b"},
+    {"dir": "h2r", "label": "A1 request", "entry": "R3", "hex": "41 31 72 3b"},
+    {"dir": "r2h", "label": "A1 answer", "hex": "41 31 92 93 89 85 a5 3b"}
+  ]
+}

@@ -13,7 +13,7 @@ A short, typeable name for the CLI, the crates and the packages was needed; `ycp
 2. `yaest`/`yaesty` — yeast pun; npm name taken (yaest).
 3. `jayt` — "just a Yaesu tool"; free everywhere (checked 2026-11-06).
 ## Decision
-Option 3: repository `oe1ebg/jayt`, binary `jayt`, crates `jayt-core`, `jayt-serial`, `jayt-cli`, `jayt-py`, `jayt-wasm`, Python `jayt`, npm `jayt` and `@jayt/ui`.
+Option 3: repository `jayt` (owner's GitHub organisation), binary `jayt`, crates `jayt-core`, `jayt-serial`, `jayt-cli`, `jayt-py`, `jayt-wasm`, Python `jayt`, npm `jayt` and `@jayt/ui`.
 ## Consequences
 - Good: no scope needed on npm; one name across registries.
 - Bad: the acronym needs the README's first line.

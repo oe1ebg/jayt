@@ -481,7 +481,7 @@ def _compare_kaitai(fx, exp, obj, fl, en, rep):
     want_bits = _get(exp, 'vendor.adms19.mem_ch_info.derived_bits')
     if want_bits is not None and _get(info, 'vendor.adms19.mem_ch_info.derived_bits') != want_bits:
         bad.append('derived bitmaps differ')
-    if fmt == 'ftx_dash1':
+    if fmt == 'ftx1_adms':
         c = _get(exp, 'vendor.adms19.container', {})
         for what, want, got in (('model_code', exp.get('model_code'), obj.prefix.model_code),
                                 ('memory_usage', c.get('memory_usage'), obj.prefix.memory_usage),
@@ -519,7 +519,7 @@ def kaitai_decode(root, rep):
                 exp = load_json(ep, rep)
                 fmt = ((exp or {}).get('source') or {}).get('format')
                 bins = [b for b in cdir.glob(ep.stem + '.*') if b.suffix != '.json']
-                if fmt not in ('ftx_dash1', 'ftx1_image') or len(bins) != 1:
+                if fmt not in ('ftx1_adms', 'ftx1_image') or len(bins) != 1:
                     continue
                 n += 1
                 mod = importlib.import_module(fmt)

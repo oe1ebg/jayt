@@ -34,7 +34,7 @@
       "properties": {
         "format": {
           "type": "string",
-          "description": "Format key of the input (fields.json formats[].key), e.g. ftx_dash1."
+          "description": "Format key of the input (fields.json formats[].key), e.g. ftx1_adms."
         },
         "file": {
           "type": "object",
@@ -1948,7 +1948,7 @@
       }
     },
     "adms19_vendor": {
-      "description": "ADMS-19 container facts, comments, derived MEM-CH INFO bitmaps, unused-slot fill and, in lossless exports, the raw container bytes. fields: ftx_dash1.*, ftx1.mem_ch_info (derived bitmaps)",
+      "description": "ADMS-19 container facts, comments, derived MEM-CH INFO bitmaps, unused-slot fill and, in lossless exports, the raw container bytes. fields: ftx1_adms.*, ftx1.mem_ch_info (derived bitmaps)",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1971,7 +1971,7 @@
             "image_offset",
             "image_length"
           ],
-          "description": "Facts of the MS-NRBF stream around the image. fields: ftx_dash1.prefix, ftx_dash1.stream_header, ftx_dash1.library_record, ftx_dash1.fobject_class, ftx_dash1.array_header",
+          "description": "Facts of the MS-NRBF stream around the image. fields: ftx1_adms.prefix, ftx1_adms.stream_header, ftx1_adms.library_record, ftx1_adms.fobject_class, ftx1_adms.array_header",
           "properties": {
             "kind": {
               "type": "string",
@@ -1986,7 +1986,7 @@
                 "major",
                 "minor"
               ],
-              "description": "Serialized stream header values. fields: ftx_dash1.stream_header",
+              "description": "Serialized stream header values. fields: ftx1_adms.stream_header",
               "properties": {
                 "root_id": {
                   "type": "integer"
@@ -2004,16 +2004,16 @@
             },
             "library": {
               "type": "string",
-              "description": "Assembly name of the binary library record. fields: ftx_dash1.library_record"
+              "description": "Assembly name of the binary library record. fields: ftx1_adms.library_record"
             },
             "root_class": {
               "type": "string",
-              "description": "Class name of the root object. fields: ftx_dash1.fobject_class"
+              "description": "Class name of the root object. fields: ftx1_adms.fobject_class"
             },
             "memory_usage": {
               "type": "integer",
               "minimum": 0,
-              "description": "Declared memory usage (uint32 member value). fields: ftx_dash1.fobject_values"
+              "description": "Declared memory usage (uint32 member value). fields: ftx1_adms.fobject_values"
             },
             "comments_dictionary": {
               "type": "object",
@@ -2022,7 +2022,7 @@
                 "version",
                 "hash_size"
               ],
-              "description": "Modification counter and bucket count of the comments Dictionary. fields: ftx_dash1.trailer",
+              "description": "Modification counter and bucket count of the comments Dictionary. fields: ftx1_adms.trailer",
               "properties": {
                 "version": {
                   "type": "integer"
@@ -2035,12 +2035,12 @@
             "image_offset": {
               "type": "integer",
               "minimum": 0,
-              "description": "File offset of the radio image (prefix length). fields: ftx_dash1.image"
+              "description": "File offset of the radio image (prefix length). fields: ftx1_adms.image"
             },
             "image_length": {
               "type": "integer",
               "minimum": 0,
-              "description": "Length of the radio image in bytes. fields: ftx_dash1.array_header"
+              "description": "Length of the radio image in bytes. fields: ftx1_adms.array_header"
             }
           }
         },
@@ -2051,7 +2051,7 @@
             "MEM-CH",
             "HOME"
           ],
-          "description": "The comments dictionary (string -> string[]). fields: ftx_dash1.trailer",
+          "description": "The comments dictionary (string -> string[]). fields: ftx1_adms.trailer",
           "properties": {
             "MEM-CH": {
               "type": "object",

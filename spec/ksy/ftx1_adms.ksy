@@ -1,5 +1,5 @@
 meta:
-  id: ftx_dash1
+  id: ftx1_adms
   title: ADMS-19 .FTX-1 container (MS-NRBF stream around the FTX-1 radio image)
   file-extension: FTX-1
   endian: le

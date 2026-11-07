@@ -1,0 +1,2439 @@
+{
+  "$schema": "../schema/menu.schema.json",
+  "spec_version": "0.3.0",
+  "radio": "FT-3185",
+  "manual_rows": 44,
+  "bases": {
+    "image_set_mode": {
+      "within": "image",
+      "offset": 176,
+      "size": 112,
+      "doc": "The set-mode block of the radio image. Offsets of storage.image cells with this base are relative to the block."
+    },
+    "image_backup_data": {
+      "within": "image",
+      "offset": 48,
+      "size": 128,
+      "doc": "The BackupData block of the radio image."
+    },
+    "image_dtmf": {
+      "within": "image",
+      "offset": 288,
+      "size": 160,
+      "doc": "The ten 16-byte DTMF memories of the radio image, padded with the character - and all zero when empty."
+    },
+    "radio_specific": {
+      "within": "rt_file",
+      "offset": 65996,
+      "size": 1752,
+      "doc": "The RadioSpecific structure of the RT document; its set-mode block starts at offset 1477 and ARTS enable is at 1475. Offsets of storage.rt_copy cells are relative to its start."
+    },
+    "rt_dtmf": {
+      "within": "rt_file",
+      "offset": 65666,
+      "size": 330,
+      "doc": "The ten 33-byte DTMF memories of the RT document (zero padded, the dialog stores at most 16 characters)."
+    }
+  },
+  "items": [
+    {
+      "key": "apo",
+      "number": 1,
+      "name": "APO",
+      "function": "Automatic power-off timer",
+      "kind": "value",
+      "manual": "OFF / 0.5H / 1.0H / 3.0H / 5.0H / 8.0H",
+      "default": "OFF",
+      "pages": "44, 46",
+      "doc_key": "settings.apo",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "0.5H"
+          },
+          {
+            "code": 2,
+            "value": "1.0H"
+          },
+          {
+            "code": 3,
+            "value": "3.0H"
+          },
+          {
+            "code": 4,
+            "value": "5.0H"
+          },
+          {
+            "code": 5,
+            "value": "8.0H"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 0,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1477,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "ar_mod",
+      "number": 2,
+      "name": "AR MOD",
+      "function": "Beep behaviour during ARTS",
+      "kind": "value",
+      "manual": "OFF / IN RNG / OUTRNG",
+      "default": "IN RNG",
+      "pages": "44, 46",
+      "doc_key": "settings.ar_mod",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "IN RNG"
+          },
+          {
+            "code": 2,
+            "value": "OUTRNG"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 1,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1478,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "Code 2 is shown as Always by the vendor dialog and as OUTRNG by the manual.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "ar_int",
+      "number": 3,
+      "name": "AR INT",
+      "function": "ARTS polling interval",
+      "kind": "value",
+      "manual": "30 SEC / 1 MIN",
+      "default": "30 SEC",
+      "pages": "44, 46",
+      "doc_key": "settings.ar_int",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "30 SEC"
+          },
+          {
+            "code": 1,
+            "value": "1 MIN"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 2,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1479,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "The vendor dialog offers 15 s and 25 s for the two codes; every file holds code 0 and the manual default is 30 SEC, so the dialog texts are not what the radio does; code 1 = 1 MIN follows by elimination.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "bclo",
+      "number": 4,
+      "name": "BCLO",
+      "function": "Busy channel lock-out",
+      "kind": "value",
+      "manual": "OFF / ON",
+      "default": "OFF",
+      "pages": "44, 46",
+      "doc_key": "settings.bclo",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "ON"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 28,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1505,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "beep",
+      "number": 5,
+      "name": "BEEP",
+      "function": "Key beeper level",
+      "kind": "value",
+      "manual": "OFF / LOW / HIGH",
+      "default": "LOW",
+      "pages": "44, 46",
+      "doc_key": "settings.beep",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "LOW"
+          },
+          {
+            "code": 2,
+            "value": "HIGH"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 3,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1480,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "bell",
+      "number": 6,
+      "name": "BELL",
+      "function": "Bell ringer repetitions for CTCSS/DCS/EPCS",
+      "kind": "channel",
+      "manual": "OFF / 1TIME / 3TIMES / 5TIMES / 8TIMES / CONTI",
+      "default": "OFF",
+      "pages": "44, 46",
+      "channel_keys": [
+        "bell"
+      ],
+      "doc": "Edits a field of the current channel; the mapping is a guess because no file has it set.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "clk_typ",
+      "number": 7,
+      "name": "CLK.TYP",
+      "function": "CPU clock shift against birdies",
+      "kind": "channel",
+      "manual": "TYP A / TYP B",
+      "default": "TYP A",
+      "pages": "44, 47",
+      "channel_keys": [
+        "clock_shift"
+      ],
+      "doc": "Edits a field of the current channel; the mapping is a guess because no file has it set.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dimmer",
+      "number": 8,
+      "name": "DIMMER",
+      "function": "Display illumination level",
+      "kind": "value",
+      "manual": "OFF / MID / MAX",
+      "default": "OFF",
+      "pages": "44, 47",
+      "doc_key": "settings.dimmer",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "MID"
+          },
+          {
+            "code": 2,
+            "value": "MAX"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 4,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1481,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dtmf",
+      "number": 9,
+      "name": "DTMF",
+      "function": "DTMF auto dialer on/off",
+      "kind": "value",
+      "manual": "MANUAL / AUTO",
+      "default": "MANUAL",
+      "pages": "44, 47",
+      "doc_key": "settings.dtmf",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "MANUAL"
+          },
+          {
+            "code": 1,
+            "value": "AUTO"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 5,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1482,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dt_tx",
+      "number": 10,
+      "name": "DT TX",
+      "function": "Send the stored DTMF string",
+      "kind": "action",
+      "pages": "44, 47",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dt_mem",
+      "number": 11,
+      "name": "DT MEM",
+      "function": "DTMF auto dialer memories (16 characters each)",
+      "kind": "value",
+      "manual": "d1 - d9",
+      "pages": "44, 47",
+      "doc_key": "settings.dt_mem",
+      "value": {
+        "type": "text_list",
+        "count": 10,
+        "chars": 16,
+        "charset": "printable-ascii",
+        "padding": "U+002D",
+        "zero_is_empty": true
+      },
+      "storage": {
+        "image": {
+          "encoding": "text",
+          "base": "image_dtmf",
+          "cells": [
+            {
+              "offset": 0,
+              "size": 16
+            },
+            {
+              "offset": 16,
+              "size": 16
+            },
+            {
+              "offset": 32,
+              "size": 16
+            },
+            {
+              "offset": 48,
+              "size": 16
+            },
+            {
+              "offset": 64,
+              "size": 16
+            },
+            {
+              "offset": 80,
+              "size": 16
+            },
+            {
+              "offset": 96,
+              "size": 16
+            },
+            {
+              "offset": 112,
+              "size": 16
+            },
+            {
+              "offset": 128,
+              "size": 16
+            },
+            {
+              "offset": 144,
+              "size": 16
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "rt_dtmf",
+          "cells": [
+            {
+              "offset": 0,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 33,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 66,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 99,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 132,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 165,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 198,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 231,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 264,
+              "size": 33,
+              "padding": "U+0000"
+            },
+            {
+              "offset": 297,
+              "size": 33,
+              "padding": "U+0000"
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "The manual lists nine memories (d1 to d9); the image and the vendor program hold ten; the mapping of the first nine is a guess.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dt_dly",
+      "number": 12,
+      "name": "DT DLY",
+      "function": "DTMF auto dialer TX delay",
+      "kind": "value",
+      "manual": "50MS / 250MS / 450MS / 750MS / 1SEC",
+      "default": "450MS",
+      "pages": "44, 47",
+      "doc_key": "settings.dt_dly",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "50MS"
+          },
+          {
+            "code": 1,
+            "value": "250MS"
+          },
+          {
+            "code": 2,
+            "value": "450MS"
+          },
+          {
+            "code": 3,
+            "value": "750MS"
+          },
+          {
+            "code": 4,
+            "value": "1SEC"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 8,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1485,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dt_spd",
+      "number": 13,
+      "name": "DT SPD",
+      "function": "DTMF auto dialer sending speed",
+      "kind": "value",
+      "manual": "50MS / 100MS",
+      "default": "50MS",
+      "pages": "44, 47",
+      "doc_key": "settings.dt_spd",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "50MS"
+          },
+          {
+            "code": 1,
+            "value": "100MS"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 9,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1486,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "home",
+      "number": 14,
+      "name": "HOME",
+      "function": "Recall the home channel",
+      "kind": "action",
+      "pages": "44, 47",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "mcgain",
+      "number": 15,
+      "name": "MCGAIN",
+      "function": "Microphone gain",
+      "kind": "value",
+      "manual": "MIN / LOW / NORMAL / HIGH / MAX",
+      "default": "NORMAL",
+      "pages": "44, 48",
+      "doc_key": "settings.mcgain",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "MIN"
+          },
+          {
+            "code": 1,
+            "value": "LOW"
+          },
+          {
+            "code": 2,
+            "value": "NORMAL"
+          },
+          {
+            "code": 3,
+            "value": "HIGH"
+          },
+          {
+            "code": 4,
+            "value": "MAX"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 10,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1487,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "prg_p1",
+      "number": 16,
+      "name": "PRG P1",
+      "function": "Function of microphone key P1",
+      "kind": "value",
+      "manual": "ARTS / SCN ON / HOME / RPT.SFT / REV / TX PWR / SQL.OFF / T-CALL / DW / WX-CH",
+      "default": "SQL.OFF",
+      "pages": "44, 48",
+      "doc_key": "settings.prg_p1",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "ARTS"
+          },
+          {
+            "code": 1,
+            "value": "SCN ON"
+          },
+          {
+            "code": 2,
+            "value": "HOME"
+          },
+          {
+            "code": 3,
+            "value": "RPT.SFT"
+          },
+          {
+            "code": 4,
+            "value": "REV"
+          },
+          {
+            "code": 5,
+            "value": "TX PWR"
+          },
+          {
+            "code": 6,
+            "value": "SQL.OFF"
+          },
+          {
+            "code": 7,
+            "value": "T-CALL"
+          },
+          {
+            "code": 8,
+            "value": "DW"
+          },
+          {
+            "code": 9,
+            "value": "WX-CH"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 11,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1488,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "prg_p2",
+      "number": 17,
+      "name": "PRG P2",
+      "function": "Function of microphone key P2",
+      "kind": "value",
+      "manual": "ARTS / SCN ON / HOME / RPT.SFT / REV / TX PWR / SQL.OFF / T-CALL / DW / WX-CH",
+      "default": "HOME",
+      "pages": "44, 48",
+      "doc_key": "settings.prg_p2",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "ARTS"
+          },
+          {
+            "code": 1,
+            "value": "SCN ON"
+          },
+          {
+            "code": 2,
+            "value": "HOME"
+          },
+          {
+            "code": 3,
+            "value": "RPT.SFT"
+          },
+          {
+            "code": 4,
+            "value": "REV"
+          },
+          {
+            "code": 5,
+            "value": "TX PWR"
+          },
+          {
+            "code": 6,
+            "value": "SQL.OFF"
+          },
+          {
+            "code": 7,
+            "value": "T-CALL"
+          },
+          {
+            "code": 8,
+            "value": "DW"
+          },
+          {
+            "code": 9,
+            "value": "WX-CH"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 12,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1489,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "prg_p3",
+      "number": 18,
+      "name": "PRG P3",
+      "function": "Function of microphone key P3",
+      "kind": "value",
+      "manual": "ARTS / SCN ON / HOME / RPT.SFT / REV / TX PWR / SQL.OFF / T-CALL / DW / WX-CH",
+      "default": "DW",
+      "pages": "44, 48",
+      "doc_key": "settings.prg_p3",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "ARTS"
+          },
+          {
+            "code": 1,
+            "value": "SCN ON"
+          },
+          {
+            "code": 2,
+            "value": "HOME"
+          },
+          {
+            "code": 3,
+            "value": "RPT.SFT"
+          },
+          {
+            "code": 4,
+            "value": "REV"
+          },
+          {
+            "code": 5,
+            "value": "TX PWR"
+          },
+          {
+            "code": 6,
+            "value": "SQL.OFF"
+          },
+          {
+            "code": 7,
+            "value": "T-CALL"
+          },
+          {
+            "code": 8,
+            "value": "DW"
+          },
+          {
+            "code": 9,
+            "value": "WX-CH"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 13,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1490,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "prg_p4",
+      "number": 19,
+      "name": "PRG P4",
+      "function": "Function of microphone key P4",
+      "kind": "value",
+      "manual": "ARTS / SCN ON / HOME / RPT.SFT / REV / TX PWR / SQL.OFF / T-CALL / DW / WX-CH",
+      "default": "WX-CH (USA); T-CALL (Asia, Europe)",
+      "pages": "44, 48",
+      "doc_key": "settings.prg_p4",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "ARTS"
+          },
+          {
+            "code": 1,
+            "value": "SCN ON"
+          },
+          {
+            "code": 2,
+            "value": "HOME"
+          },
+          {
+            "code": 3,
+            "value": "RPT.SFT"
+          },
+          {
+            "code": 4,
+            "value": "REV"
+          },
+          {
+            "code": 5,
+            "value": "TX PWR"
+          },
+          {
+            "code": 6,
+            "value": "SQL.OFF"
+          },
+          {
+            "code": 7,
+            "value": "T-CALL"
+          },
+          {
+            "code": 8,
+            "value": "DW"
+          },
+          {
+            "code": 9,
+            "value": "WX-CH"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 14,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1491,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "The factory default is WX-CH on the USA version and T-CALL elsewhere.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "pag_cdr",
+      "number": 20,
+      "name": "PAG.CDR",
+      "function": "Receive pager code (pair of CTCSS tone numbers)",
+      "kind": "value",
+      "manual": "two CTCSS tone numbers 01-50 (shown 05.47)",
+      "default": "05.47",
+      "pages": "44, 48",
+      "doc_key": "settings.pag_cdr",
+      "value": {
+        "type": "pair",
+        "min": 1,
+        "max": 50
+      },
+      "storage": {
+        "image": {
+          "encoding": "bytes",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 15,
+              "size": 2
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1492,
+              "size": 2
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "Two CTCSS tone numbers 01 to 50 shown as 05.47; a pair that is not two such numbers stays a list of two raw numbers.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "pag_cdt",
+      "number": 21,
+      "name": "PAG.CDT",
+      "function": "Transmit pager code (pair of CTCSS tone numbers)",
+      "kind": "value",
+      "manual": "two CTCSS tone numbers 01-50 (shown 05.47)",
+      "default": "05.47",
+      "pages": "45, 48",
+      "doc_key": "settings.pag_cdt",
+      "value": {
+        "type": "pair",
+        "min": 1,
+        "max": 50
+      },
+      "storage": {
+        "image": {
+          "encoding": "bytes",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 17,
+              "size": 2
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1494,
+              "size": 2
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "Two CTCSS tone numbers 01 to 50 shown as 05.47; a pair that is not two such numbers stays a list of two raw numbers.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "rpt_rev",
+      "number": 22,
+      "name": "RPT.REV",
+      "function": "Reverse transmit and receive frequency",
+      "kind": "action",
+      "pages": "45, 48",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "rpt_sft",
+      "number": 23,
+      "name": "RPT.SFT",
+      "function": "Repeater shift direction",
+      "kind": "channel",
+      "manual": "SIMP / -RPT / +RPT",
+      "default": "SIMP",
+      "pages": "45, 49",
+      "channel_keys": [
+        "rpt"
+      ],
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "rpt_ars",
+      "number": 24,
+      "name": "RPT.ARS",
+      "function": "Automatic repeater shift",
+      "kind": "value",
+      "manual": "OFF / ON",
+      "default": "ON",
+      "pages": "45, 49",
+      "doc_key": "settings.rpt_ars",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "ON"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 19,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1496,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "rpt_frq",
+      "number": 25,
+      "name": "RPT.FRQ",
+      "function": "Repeater shift amount",
+      "kind": "channel",
+      "manual": "0.0M - 99.95M",
+      "default": "0.60M",
+      "pages": "45, 49",
+      "channel_keys": [
+        "offset_hz"
+      ],
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "scn_on",
+      "number": 26,
+      "name": "SCN.ON",
+      "function": "Start scanning",
+      "kind": "action",
+      "pages": "45, 49",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "scn_rsm",
+      "number": 27,
+      "name": "SCN.RSM",
+      "function": "Scan resume mode",
+      "kind": "value",
+      "manual": "3SEC / 5SEC / 10SEC / BUSY / HOLD",
+      "default": "BUSY",
+      "pages": "45, 49",
+      "doc_key": "settings.scn_rsm",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "3SEC"
+          },
+          {
+            "code": 1,
+            "value": "5SEC"
+          },
+          {
+            "code": 2,
+            "value": "10SEC"
+          },
+          {
+            "code": 3,
+            "value": "BUSY"
+          },
+          {
+            "code": 4,
+            "value": "HOLD"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 20,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1497,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dw_rvt",
+      "number": 28,
+      "name": "DW RVT",
+      "function": "Dual watch: always transmit on the priority channel",
+      "kind": "value",
+      "manual": "OFF / ON",
+      "default": "OFF",
+      "pages": "45, 49",
+      "doc_key": "settings.dw_rvt",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "ON"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 21,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1498,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "sql_typ",
+      "number": 29,
+      "name": "SQL.TYP",
+      "function": "Tone encoder/decoder mode",
+      "kind": "channel",
+      "manual": "OFF / TONE / TON.SQL / DCS / RV TON / PAGER / (D CODE) / (T DCS) / (D TONE)",
+      "default": "OFF",
+      "pages": "45, 50",
+      "channel_keys": [
+        "tone"
+      ],
+      "doc": "The bracketed options exist only with SQL.EXP on.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "ton_frq",
+      "number": 30,
+      "name": "TON.FRQ",
+      "function": "CTCSS tone frequency, separate TX and RX",
+      "kind": "channel",
+      "manual": "50 CTCSS tones",
+      "default": "100.0 (Hz)",
+      "pages": "45, 50",
+      "channel_keys": [
+        "ctcss_hz",
+        "ctcss_dec_hz"
+      ],
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dcs_cod",
+      "number": 31,
+      "name": "DCS.COD",
+      "function": "DCS code, separate TX and RX",
+      "kind": "channel",
+      "manual": "104 DCS codes",
+      "default": "023",
+      "pages": "45, 50",
+      "channel_keys": [
+        "dcs",
+        "dcs_dec"
+      ],
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dcs_rv",
+      "number": 32,
+      "name": "DCS RV",
+      "function": "Inverted DCS decoding",
+      "kind": "channel",
+      "manual": "DISBLE / ENABLE",
+      "default": "DISBLE",
+      "pages": "45, 50",
+      "channel_keys": [
+        "dcs_invert"
+      ],
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "sql_exp",
+      "number": 33,
+      "name": "SQL.EXP",
+      "function": "Separate squelch type for TX and RX (unlocks the bracketed SQL.TYP options)",
+      "kind": "value",
+      "manual": "OFF / ON",
+      "default": "OFF",
+      "pages": "45, 51",
+      "doc_key": "settings.sql_exp",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "ON"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 22,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1499,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "ts_mut",
+      "number": 34,
+      "name": "TS MUT",
+      "function": "Receiver audio during tone search",
+      "kind": "value",
+      "manual": "OFF / ON",
+      "default": "ON",
+      "pages": "45, 51",
+      "doc_key": "settings.ts_mut",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "ON"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 23,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1500,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "ts_spd",
+      "number": 35,
+      "name": "TS SPD",
+      "function": "Tone search speed",
+      "kind": "value",
+      "manual": "FAST / SLOW",
+      "default": "FAST",
+      "pages": "45, 51",
+      "doc_key": "settings.ts_spd",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "FAST"
+          },
+          {
+            "code": 1,
+            "value": "SLOW"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 24,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1501,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "step",
+      "number": 36,
+      "name": "STEP",
+      "function": "Synthesizer step",
+      "kind": "channel",
+      "manual": "AUTO / 5.0K / 6.25K / 10.0K / 12.5K / 15.0K / 20.0K / 25.0K / 50.0K / 100.0K",
+      "default": "AUTO",
+      "pages": "45, 51",
+      "channel_keys": [
+        "step",
+        "auto_step"
+      ],
+      "doc": "The image also has a 9 kHz step that the manual does not list.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "temp",
+      "number": 37,
+      "name": "TEMP",
+      "function": "Display case temperature (dial toggles F/C)",
+      "kind": "action",
+      "pages": "45, 51",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "tot",
+      "number": 38,
+      "name": "TOT",
+      "function": "Time-out timer",
+      "kind": "value",
+      "manual": "OFF / 1MIN / 2MIN / 3MIN / 5MIN / 10MIN / 15MIN / 20MIN / 30MIN",
+      "default": "3MIN (USA); OFF (Asia, Europe)",
+      "pages": "45, 51",
+      "doc_key": "settings.tot",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "1MIN"
+          },
+          {
+            "code": 2,
+            "value": "2MIN"
+          },
+          {
+            "code": 3,
+            "value": "3MIN"
+          },
+          {
+            "code": 4,
+            "value": "5MIN"
+          },
+          {
+            "code": 5,
+            "value": "10MIN"
+          },
+          {
+            "code": 6,
+            "value": "15MIN"
+          },
+          {
+            "code": 7,
+            "value": "20MIN"
+          },
+          {
+            "code": 8,
+            "value": "30MIN"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 25,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1502,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "Codes 1 and 2 are 30 s and 1 min in the vendor dialog and 1MIN and 2MIN in the manual; codes 0 and 3 to 8 agree.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "tx_pwr",
+      "number": 39,
+      "name": "TX PWR",
+      "function": "Transmit power",
+      "kind": "channel",
+      "manual": "5W / 20W / 50W / 85W",
+      "default": "85W",
+      "pages": "45, 51",
+      "channel_keys": [
+        "tx_power"
+      ],
+      "doc": "The manual lists 5W, 20W, 50W and 85W; which channel power name is which wattage is not proven.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "ver_dsp",
+      "number": 40,
+      "name": "VER.DSP",
+      "function": "Display the software version",
+      "kind": "action",
+      "pages": "45, 51",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "dc_vlt",
+      "number": 41,
+      "name": "DC VLT",
+      "function": "Display the DC supply voltage",
+      "kind": "action",
+      "pages": "45, 51",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "width",
+      "number": 42,
+      "name": "WIDTH",
+      "function": "Wide or narrow FM",
+      "kind": "channel",
+      "manual": "WIDE / NARROW",
+      "default": "WIDE",
+      "pages": "45, 52",
+      "channel_keys": [
+        "mode"
+      ],
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "wx_alt",
+      "number": 43,
+      "name": "WX ALT",
+      "function": "Weather alert on/off (USA only)",
+      "kind": "value",
+      "manual": "OFF / ON",
+      "default": "OFF",
+      "pages": "45, 52",
+      "doc_key": "settings.wx_alt",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "ON"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 26,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1503,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "USA version only.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    },
+    {
+      "key": "wx_vol",
+      "number": 44,
+      "name": "WX VOL",
+      "function": "Weather alert volume (USA only)",
+      "kind": "value",
+      "manual": "NOR.VOL / MAX.VOL",
+      "default": "NOR.VOL",
+      "pages": "45, 52",
+      "doc_key": "settings.wx_vol",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "NOR.VOL"
+          },
+          {
+            "code": 1,
+            "value": "MAX.VOL"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 27,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1504,
+              "size": 1
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "doc": "USA version only.",
+      "evidence": "C",
+      "source": [
+        "operating-manual"
+      ]
+    }
+  ],
+  "other_items": [
+    {
+      "key": "arts_enable",
+      "name": "ARTS ENABLE",
+      "function": "ARTS on or off; the radio switches ARTS with a programmable key, it is no menu item.",
+      "kind": "value",
+      "value": {
+        "type": "enum",
+        "values": [
+          {
+            "code": 0,
+            "value": "OFF"
+          },
+          {
+            "code": 1,
+            "value": "ON"
+          }
+        ],
+        "other_values": "raw"
+      },
+      "doc_key": "settings.other.arts_enable",
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_backup_data",
+          "cells": [
+            {
+              "offset": 11,
+              "size": 1,
+              "mask": "0x02"
+            }
+          ],
+          "evidence": "C",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1475,
+              "size": 1
+            }
+          ],
+          "evidence": "C",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "C",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "One bit (0x02) of BackupData byte 11 in the image and a whole byte in the vendor program copy."
+    },
+    {
+      "key": "dtmf_selection",
+      "name": "DTMF SELECTION",
+      "function": "Probably the DTMF cursor of DT TX.",
+      "kind": "value",
+      "value": {
+        "type": "int",
+        "min": 0,
+        "max": 255
+      },
+      "doc_key": "settings.other.dtmf_selection",
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 6,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1483,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Not a dialog item; all zero in every file seen."
+    },
+    {
+      "key": "dtmf_edit",
+      "name": "DTMF EDIT",
+      "function": "Probably the DTMF cursor of DT MEM.",
+      "kind": "value",
+      "value": {
+        "type": "int",
+        "min": 0,
+        "max": 255
+      },
+      "doc_key": "settings.other.dtmf_edit",
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 7,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1484,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Not a dialog item; all zero in every file seen."
+    },
+    {
+      "key": "memory_mode_list",
+      "name": "MEMORY MODE LIST",
+      "function": "Radio working state.",
+      "kind": "value",
+      "value": {
+        "type": "int",
+        "min": 0,
+        "max": 255
+      },
+      "doc_key": "settings.other.memory_mode_list",
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 38,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1515,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Not a dialog item; zero in every file seen."
+    },
+    {
+      "key": "last_func_key",
+      "name": "LAST FUNC KEY",
+      "function": "Radio working state.",
+      "kind": "value",
+      "value": {
+        "type": "int",
+        "min": 0,
+        "max": 255
+      },
+      "doc_key": "settings.other.last_func_key",
+      "storage": {
+        "image": {
+          "encoding": "u8",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 39,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1516,
+              "size": 1
+            }
+          ],
+          "evidence": "?",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "?",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "Not a dialog item; zero in every file seen."
+    },
+    {
+      "key": "function_list",
+      "name": "FUNCTION LIST",
+      "function": "Which of the nine F slots each of the 44 menu items is on.",
+      "kind": "value",
+      "value": {
+        "type": "function_list",
+        "count": 9,
+        "chars": 44
+      },
+      "doc_key": "settings.function_list",
+      "storage": {
+        "image": {
+          "encoding": "bytes",
+          "base": "image_set_mode",
+          "cells": [
+            {
+              "offset": 40,
+              "size": 44
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program",
+            "vendor-file"
+          ]
+        },
+        "rt_copy": {
+          "base": "radio_specific",
+          "cells": [
+            {
+              "offset": 1517,
+              "size": 44
+            }
+          ],
+          "evidence": "E",
+          "source": [
+            "vendor-program"
+          ]
+        }
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ],
+      "doc": "One byte per menu item holding the F slot 1 to 9, 0 = not on the list; a list that is not a clean assignment is exported as raw_enable_menus."
+    }
+  ]
+}

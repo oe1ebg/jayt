@@ -262,3 +262,157 @@ def test_undecoded_key_prefix_and_schema(tmp_path):
     u = und()
     del u['ranges'][0]['seen']
     assert has(run(tmp_path, undecoded=u), "'seen' is a required property")
+
+
+# ------------------------------------------------------------------------------------------------ menu_*.json
+
+RADIO_SCHEMA = {
+    '$schema': 'https://json-schema.org/draft/2020-12/schema', '$id': 'https://jayt.invalid/spec/schema/radio.schema.json',
+    'type': 'object', 'properties': {'settings': {'type': 'object', 'additionalProperties': False, 'properties': {
+        'level': {'type': 'integer', 'minimum': 0, 'maximum': 9},
+        'group': {'type': 'object', 'additionalProperties': False, 'properties': {'mode': {'type': 'string', 'enum': ['A', 'B']}}}}}}}
+
+MENU = {
+    'spec_version': '0.1.0', 'radio': 'FTX-1', 'manual_rows': 2,
+    'bases': {'image': {'within': 'image', 'offset': 0, 'doc': 'x'}, 'radio_specific': {'within': 'rt_file', 'doc': 'x'}},
+    'items': [
+        dict(key='01-01-01', group='G', subgroup='S', name='LEVEL', kind='value', digits=1,
+             value={'type': 'int', 'min': 0, 'max': 9}, doc_key='settings.level',
+             storage={'image': dict(encoding='u16be', cells=[{'offset': 0, 'size': 2, 'field': 'rec.freq'}], **MARK),
+                      'rt_copy': dict(base='radio_specific', cells=[{'offset': 10, 'size': 2}], **MARK)},
+             evidence='C', source=['cat-manual']),
+        dict(key='01-01-02', group='G', subgroup='S', name='MODE', kind='value', digits=1,
+             value={'type': 'enum', 'values': [{'code': 0, 'value': 'A'}, {'code': 1, 'value': 'B'}]}, doc_key='settings.group.mode',
+             evidence='C', source=['cat-manual']),
+    ],
+}
+
+
+def menu_fields():
+    f = copy.deepcopy(FIELDS)
+    f['fields'][0]['menu'] = '01-01-01'
+    f['fields'][0]['doc_key'] = 'settings.level'
+    del f['fields'][0]['enum']
+    return f
+
+
+def run_menu(tmp_path, menu=MENU, fields=None, radio=RADIO_SCHEMA):
+    root = build(tmp_path, fields=fields or menu_fields(), enums={'spec_version': '0.1.0', 'enums': []})
+    (root / 'spec' / 'dictionary' / 'menu_ftx1.json').write_text(json.dumps(menu))
+    (root / 'spec' / 'schema' / 'radio.schema.json').write_text(json.dumps(radio))
+    return spec_check.check(root, quiet=True, compile=False)
+
+
+def mutated(fn):
+    m = copy.deepcopy(MENU)
+    fn(m)
+    return m
+
+
+def test_menu_passes(tmp_path):
+    rep = run_menu(tmp_path)
+    assert rep.errors == [], rep.errors
+
+
+def test_menu_key_pattern_and_schema(tmp_path):
+    m = mutated(lambda m: m['items'][0].update(key='1-1-1'))
+    assert has(run_menu(tmp_path, m), 'does not match')
+
+
+def test_menu_duplicate_item_key_across_arrays(tmp_path):
+    def f(m):
+        m['vendor_items'] = [copy.deepcopy(m['items'][1])]
+    assert has(run_menu(tmp_path, mutated(f)), "item key '01-01-02' already used")
+
+
+def test_menu_duplicate_document_key(tmp_path):
+    def f(m):
+        m['items'][1]['doc_key'] = 'settings.level'
+    assert has(run_menu(tmp_path, mutated(f)), "document key 'settings.level' already used")
+
+
+def test_menu_row_count(tmp_path):
+    assert has(run_menu(tmp_path, mutated(lambda m: m.update(manual_rows=3))), 'has 2 rows, the manual has 3')
+
+
+def test_menu_value_item_needs_spec(tmp_path):
+    def f(m):
+        del m['items'][1]['value']
+    assert has(run_menu(tmp_path, mutated(f)), 'needs a value spec')
+
+
+def test_menu_value_spec_well_formed(tmp_path):
+    def f(m):
+        m['items'][0]['value'] = {'type': 'int', 'min': 5, 'max': 1}
+        m['items'][1]['value']['values'][1]['code'] = 0
+    rep = run_menu(tmp_path, mutated(f))
+    assert has(rep, 'min 5 is above max 1') and has(rep, 'duplicate enum code')
+
+
+def test_menu_document_key_must_resolve(tmp_path):
+    def f(m):
+        m['items'][1]['doc_key'] = 'settings.group.nothing'
+    assert has(run_menu(tmp_path, mutated(f)), "'settings.group.nothing' does not resolve")
+
+
+def test_menu_settings_leaf_without_item(tmp_path):
+    r = copy.deepcopy(RADIO_SCHEMA)
+    r['properties']['settings']['properties']['orphan'] = {'type': 'integer'}
+    assert has(run_menu(tmp_path, radio=r), 'settings.orphan: settings leaf without a menu item')
+
+
+def test_menu_undefined_base(tmp_path):
+    def f(m):
+        m['items'][0]['storage']['rt_copy']['base'] = 'nowhere'
+    assert has(run_menu(tmp_path, mutated(f)), "base 'nowhere' is not defined")
+
+
+def test_menu_cell_outside_field(tmp_path):
+    def f(m):
+        m['items'][0]['storage']['image']['cells'][0].update(offset=2)
+    assert has(run_menu(tmp_path, mutated(f)), 'lies outside field')
+
+
+def test_menu_cell_sizes_must_agree(tmp_path):
+    def f(m):
+        m['items'][0]['storage']['rt_copy']['cells'][0]['size'] = 1
+    assert has(run_menu(tmp_path, mutated(f)), 'image cells cover 2 bytes, rt_copy cells 1')
+
+
+def test_menu_field_must_name_the_item(tmp_path):
+    fl = menu_fields()
+    del fl['fields'][0]['menu']
+    assert has(run_menu(tmp_path, fields=fl), 'does not name this item in its menu attribute')
+
+
+def test_menu_field_reference_must_exist(tmp_path):
+    fl = menu_fields()
+    fl['fields'][3]['menu'] = '09-09-09'
+    assert has(run_menu(tmp_path, fields=fl), "menu '09-09-09' names no item")
+
+
+def test_menu_field_reference_must_be_listed_by_the_item(tmp_path):
+    fl = menu_fields()
+    fl['fields'][3]['menu'] = '01-01-02'
+    assert has(run_menu(tmp_path, fields=fl), "item '01-01-02' does not list the field")
+
+
+def test_menu_field_doc_key_must_match(tmp_path):
+    fl = menu_fields()
+    fl['fields'][0]['doc_key'] = 'settings.group.mode'
+    assert has(run_menu(tmp_path, fields=fl), "has doc_key 'settings.group.mode', the item 'settings.level'")
+
+
+def test_menu_numbers_of_ft3185_have_no_gap(tmp_path):
+    m = {'spec_version': '0.1.0', 'radio': 'FT-3185', 'manual_rows': 2, 'items': [
+        dict(key='apo', number=1, name='APO', kind='action', evidence='C', source=['cat-manual']),
+        dict(key='beep', number=3, name='BEEP', kind='action', evidence='C', source=['cat-manual'])]}
+    assert has(run_menu(tmp_path, m), 'item numbers are not 1..2')
+
+
+def test_check_value_spec_code():
+    rep = spec_check.Report(quiet=True)
+    spec_check.check_value_spec('x', {'type': 'code', 'min': 0, 'max': 19, 'scale': {'first': 100, 'step': 50, 'unit': 'Hz'}}, rep)
+    assert rep.errors == []
+    spec_check.check_value_spec('y', {'type': 'code', 'min': 0, 'max': 19, 'step': 50, 'unit': 'Hz'}, rep)
+    assert any('needs a scale' in e for e in rep.errors) and any('no step/unit' in e for e in rep.errors)

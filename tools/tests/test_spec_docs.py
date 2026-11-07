@@ -79,3 +79,46 @@ def test_mermaid_channel_record_covers_all_bits_once(site):
     size = model.records['ftx1.channel_record']['size']
     assert covered == list(range(size * 8))
     assert size * 8 - 1 == 711
+
+
+def _menu_pages(out):
+    return {s: (out / 'menu' / ('%s.html' % s)).read_text(encoding='utf-8') for s in ('ftx1', 'ft3185')}
+
+
+def test_menu_pages_exist_and_are_linked(site):
+    out, _ = site
+    for slug in ('ftx1', 'ft3185'):
+        assert (out / 'menu' / ('%s.html' % slug)).is_file()
+        assert 'menu/%s.html' % slug in (out / 'index.html').read_text(encoding='utf-8')
+        assert '../menu/%s.html' % slug in (out / 'formats/ftx1_image.html').read_text(encoding='utf-8')
+
+
+def test_every_menu_item_has_anchor(site):
+    out, _ = site
+    pages = _menu_pages(out)
+    for slug in ('ftx1', 'ft3185'):
+        doc = json.loads((REAL / ('spec/dictionary/menu_%s.json' % slug)).read_text())
+        n = 0
+        for sec in ('items', 'vendor_items', 'function_items', 'other_items'):
+            for it in doc.get(sec, []):
+                assert '<tr id="menu-%s-%s">' % (slug, it['key']) in pages[slug], (slug, it['key'])
+                n += 1
+        assert n >= doc['manual_rows']
+
+
+def test_field_menu_links_resolve_both_ways(site):
+    out, model = site
+    pages = _menu_pages(out)
+    fmt = (out / 'formats/ftx1_image.html').read_text(encoding='utf-8')
+    fields = json.loads((REAL / 'spec/dictionary/fields.json').read_text())['fields']
+    with_menu = [f for f in fields if f.get('menu')]
+    assert with_menu
+    for f in with_menu:
+        keys = [f['menu']] if isinstance(f['menu'], str) else f['menu']
+        row = fmt[fmt.index('<tr id="field-%s"' % f['key']):]
+        row = row[:row.index('</tr>')]
+        for k in keys:
+            assert 'menu/ftx1.html#menu-ftx1-%s"' % k in row, (f['key'], k)
+            assert 'id="menu-ftx1-%s"' % k in pages['ftx1']
+        # back link: the menu row names the field
+        assert 'field-%s"' % f['key'] in pages['ftx1'], f['key']

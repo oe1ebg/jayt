@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/undecoded.schema.json",
-  "spec_version": "0.2.0",
+  "spec_version": "0.3.0",
   "ranges": [
     {
       "key": "ftx1_image.mgmt",
@@ -63,193 +63,634 @@
       ]
     },
     {
-      "key": "ftx1_image.menu_radio",
+      "key": "ftx1_image.menu_radio_unknown_266",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
         "ftx1_image.menu_radio"
       ],
-      "offset": 13634,
-      "size": 279,
+      "offset": 13900,
+      "size": 2,
+      "field": "ftx1.menu_radio.unknown_266",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Menu values; decoded with the menu dictionary."
+      "doc": "2 bytes of the MENU-RADIO block without a vendor name."
     },
     {
-      "key": "ftx1_image.menu_cw",
+      "key": "ftx1_image.menu_radio_unknown_269",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
-        "ftx1_image.menu_cw"
+        "ftx1_image.menu_radio"
       ],
-      "offset": 13913,
-      "size": 34,
+      "offset": 13903,
+      "size": 10,
+      "field": "ftx1.menu_radio.unknown_269",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Menu values; decoded with the menu dictionary."
+      "doc": "10 bytes of the MENU-RADIO block without a vendor name."
     },
     {
-      "key": "ftx1_image.menu_operation",
+      "key": "ftx1_image.menu_operation_unknown_22",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
         "ftx1_image.menu_operation"
       ],
-      "offset": 13947,
-      "size": 108,
+      "offset": 13969,
+      "size": 2,
+      "field": "ftx1.menu_operation.unknown_22",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Menu values; decoded with the menu dictionary."
+      "doc": "2 bytes of the MENU-OPERATION block without a vendor name."
     },
     {
-      "key": "ftx1_image.menu_display",
+      "key": "ftx1_image.menu_operation_unknown_63",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_operation"
+      ],
+      "offset": 14010,
+      "size": 1,
+      "field": "ftx1.menu_operation.unknown_63",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "1 byte of the MENU-OPERATION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_operation_unknown_86",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_operation"
+      ],
+      "offset": 14033,
+      "size": 1,
+      "field": "ftx1.menu_operation.unknown_86",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "1 byte of the MENU-OPERATION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_operation_unknown_98",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_operation"
+      ],
+      "offset": 14045,
+      "size": 1,
+      "field": "ftx1.menu_operation.unknown_98",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "1 byte of the MENU-OPERATION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_display_unknown_38",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
         "ftx1_image.menu_display"
       ],
-      "offset": 14055,
-      "size": 43,
+      "offset": 14093,
+      "size": 1,
+      "field": "ftx1.menu_display.unknown_38",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Menu values; decoded with the menu dictionary."
+      "doc": "1 byte of the MENU-DISPLAY block without a vendor name."
     },
     {
-      "key": "ftx1_image.menu_extention",
+      "key": "ftx1_image.menu_extention_unknown_39",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
         "ftx1_image.menu_extention"
       ],
-      "offset": 14098,
-      "size": 49,
+      "offset": 14137,
+      "size": 10,
+      "field": "ftx1.menu_extention.unknown_39",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Menu values; decoded with the menu dictionary."
+      "doc": "10 bytes of the MENU-EXTENTION block without a vendor name."
     },
     {
-      "key": "ftx1_image.menu_aprs",
+      "key": "ftx1_image.menu_aprs_unknown_11",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
         "ftx1_image.menu_aprs"
       ],
-      "offset": 14147,
-      "size": 414,
+      "offset": 14158,
+      "size": 2,
+      "field": "ftx1.menu_aprs.unknown_11",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Menu values; decoded with the menu dictionary."
+      "doc": "2 bytes of the MENU-APRS block without a vendor name."
     },
     {
-      "key": "ftx1_image.menu_aprs_bcn",
+      "key": "ftx1_image.menu_aprs_unknown_77",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs"
+      ],
+      "offset": 14224,
+      "size": 2,
+      "field": "ftx1.menu_aprs.unknown_77",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "2 bytes of the MENU-APRS block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_unknown_85",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs"
+      ],
+      "offset": 14232,
+      "size": 3,
+      "field": "ftx1.menu_aprs.unknown_85",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "3 bytes of the MENU-APRS block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_unknown_227",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs"
+      ],
+      "offset": 14374,
+      "size": 2,
+      "field": "ftx1.menu_aprs.unknown_227",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "2 bytes of the MENU-APRS block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_unknown_412",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs"
+      ],
+      "offset": 14559,
+      "size": 2,
+      "field": "ftx1.menu_aprs.unknown_412",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "2 bytes of the MENU-APRS block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_bcn_unknown_340",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
         "ftx1_image.menu_aprs_bcn"
       ],
-      "offset": 14561,
-      "size": 342,
+      "offset": 14901,
+      "size": 2,
+      "field": "ftx1.menu_aprs_bcn.unknown_340",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Menu values; decoded with the menu dictionary."
+      "doc": "2 bytes of the MENU-APRS BCN block without a vendor name."
     },
     {
-      "key": "ftx1_image.menu_aprs_fil",
+      "key": "ftx1_image.menu_aprs_fil_unknown_0",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data (menu values); zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
         "ftx1_image.menu_aprs_fil"
       ],
       "offset": 14903,
-      "size": 199,
+      "size": 14,
+      "field": "ftx1.menu_aprs_fil.unknown_0",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Menu values; decoded with the menu dictionary."
+      "doc": "14 bytes of the MENU-APRS FIL block without a vendor name."
     },
     {
-      "key": "ftx1_image.function",
+      "key": "ftx1_image.menu_aprs_fil_unknown_22",
       "format": "ftx1_image",
       "layouts": [
         "old",
         "new"
       ],
       "kind": "unknown",
-      "seen": "Non-zero in every file that carries radio data; zero in the ADMS-19 image.",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs_fil"
+      ],
+      "offset": 14925,
+      "size": 4,
+      "field": "ftx1.menu_aprs_fil.unknown_22",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "4 bytes of the MENU-APRS FIL block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_fil_unknown_29",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs_fil"
+      ],
+      "offset": 14932,
+      "size": 12,
+      "field": "ftx1.menu_aprs_fil.unknown_29",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "12 bytes of the MENU-APRS FIL block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_fil_unknown_45",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs_fil"
+      ],
+      "offset": 14948,
+      "size": 2,
+      "field": "ftx1.menu_aprs_fil.unknown_45",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "2 bytes of the MENU-APRS FIL block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_fil_unknown_48",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs_fil"
+      ],
+      "offset": 14951,
+      "size": 2,
+      "field": "ftx1.menu_aprs_fil.unknown_48",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "2 bytes of the MENU-APRS FIL block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_fil_unknown_106",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs_fil"
+      ],
+      "offset": 15009,
+      "size": 2,
+      "field": "ftx1.menu_aprs_fil.unknown_106",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "2 bytes of the MENU-APRS FIL block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.menu_aprs_fil_unknown_189",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.menu_aprs_fil"
+      ],
+      "offset": 15092,
+      "size": 10,
+      "field": "ftx1.menu_aprs_fil.unknown_189",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "10 bytes of the MENU-APRS FIL block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.function_unknown_44",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
       "regions": [
         "ftx1_image.function"
       ],
-      "offset": 15248,
-      "size": 129,
+      "offset": 15292,
+      "size": 2,
+      "field": "ftx1.function.unknown_44",
       "evidence": "E",
       "source": [
-        "vendor-program",
         "vendor-file"
       ],
-      "doc": "Function, scope, mic, VOX, power and CW values; decoded with the menu dictionary."
+      "doc": "2 bytes of the FUNCTION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.function_unknown_47",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.function"
+      ],
+      "offset": 15295,
+      "size": 5,
+      "field": "ftx1.function.unknown_47",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "5 bytes of the FUNCTION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.function_unknown_98",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.function"
+      ],
+      "offset": 15346,
+      "size": 1,
+      "field": "ftx1.function.unknown_98",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "1 byte of the FUNCTION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.function_unknown_101",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.function"
+      ],
+      "offset": 15349,
+      "size": 1,
+      "field": "ftx1.function.unknown_101",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "1 byte of the FUNCTION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.function_unknown_105",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.function"
+      ],
+      "offset": 15353,
+      "size": 1,
+      "field": "ftx1.function.unknown_105",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "1 byte of the FUNCTION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.function_unknown_109",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.function"
+      ],
+      "offset": 15357,
+      "size": 1,
+      "field": "ftx1.function.unknown_109",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "1 byte of the FUNCTION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.function_unknown_113",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.function"
+      ],
+      "offset": 15361,
+      "size": 1,
+      "field": "ftx1.function.unknown_113",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "1 byte of the FUNCTION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.function_unknown_116",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.function"
+      ],
+      "offset": 15364,
+      "size": 5,
+      "field": "ftx1.function.unknown_116",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "5 bytes of the FUNCTION block without a vendor name."
+    },
+    {
+      "key": "ftx1_image.add_unknown_1",
+      "format": "ftx1_image",
+      "layouts": [
+        "old",
+        "new"
+      ],
+      "kind": "unknown",
+      "seen": "Not named by the vendor program; the bytes vary between radio reads.",
+      "regions": [
+        "ftx1_image.add"
+      ],
+      "offset": 15391,
+      "size": 127,
+      "field": "ftx1.add.unknown_1",
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "127 bytes of the ADD block without a vendor name."
     },
     {
       "key": "ftx1_image.band_select",
@@ -267,26 +708,6 @@
       "size": 13,
       "evidence": "E",
       "source": [
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.add",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "zero",
-      "seen": "Zero in every file seen; byte 0 is the APRS emergency beacon flag, a menu item decoded with the menu dictionary.",
-      "regions": [
-        "ftx1_image.add"
-      ],
-      "offset": 15390,
-      "size": 128,
-      "evidence": "E",
-      "source": [
-        "vendor-program",
         "vendor-file"
       ]
     },
@@ -674,216 +1095,6 @@
       "field": "ftx1.status.zero_610",
       "evidence": "E",
       "source": [
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset0_name",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15102,
-      "size": 12,
-      "field": "ftx1.preset.preset0_name",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset0_data",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Non-zero setting bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15114,
-      "size": 15,
-      "field": "ftx1.preset.preset0_data",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset1_name",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15131,
-      "size": 12,
-      "field": "ftx1.preset.preset1_name",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset1_data",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Non-zero setting bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15143,
-      "size": 15,
-      "field": "ftx1.preset.preset1_data",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset2_name",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15160,
-      "size": 12,
-      "field": "ftx1.preset.preset2_name",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset2_data",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Non-zero setting bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15172,
-      "size": 15,
-      "field": "ftx1.preset.preset2_data",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset3_name",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15189,
-      "size": 12,
-      "field": "ftx1.preset.preset3_name",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset3_data",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Non-zero setting bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15201,
-      "size": 15,
-      "field": "ftx1.preset.preset3_data",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset4_name",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Short text padded to 12 bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15218,
-      "size": 12,
-      "field": "ftx1.preset.preset4_name",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ]
-    },
-    {
-      "key": "ftx1_image.preset_preset4_data",
-      "format": "ftx1_image",
-      "layouts": [
-        "old",
-        "new"
-      ],
-      "kind": "unknown",
-      "seen": "Non-zero setting bytes in every file that carries radio data.",
-      "regions": [
-        "ftx1_image.preset"
-      ],
-      "offset": 15230,
-      "size": 15,
-      "field": "ftx1.preset.preset4_data",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
         "vendor-file"
       ]
     },

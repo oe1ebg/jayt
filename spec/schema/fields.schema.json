@@ -378,6 +378,13 @@
           "type": "string",
           "description": "Key path in the radio document (radio.schema.json), relative to the entry; absent = not exported by name (residual unknown_hex)."
         },
+        "menu": {
+          "description": "Key of the menu item (menu_<radio>.json items, vendor_items, function_items, other_items) whose value this field stores; an array when one field stores several items (the five keyer memories). The item lists the field in its storage cells.",
+          "oneOf": [
+            {"type": "string", "minLength": 2},
+            {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 2}}
+          ]
+        },
         "vendor_names": {
           "type": "object",
           "additionalProperties": {

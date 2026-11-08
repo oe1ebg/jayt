@@ -2,10 +2,18 @@ import importlib.util
 import pathlib
 import subprocess
 
+import pytest
+
 SPEC = importlib.util.spec_from_file_location(
     'install_dev_tools', pathlib.Path(__file__).resolve().parents[1] / 'install_dev_tools.py')
 idt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(idt)
+
+
+@pytest.fixture(autouse=True)
+def no_tools_on_path(monkeypatch):
+    """Tests see a PATH without any tool (no rustup, bare program names) unless they set one."""
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: None)
 
 
 class Runner:
@@ -42,7 +50,7 @@ def test_the_coverage_tool_is_pinned_as_a_cargo_install_entry():
 
 
 def test_installs_component_and_pinned_version_when_missing(monkeypatch):
-    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup' if name == 'rustup' else None)
     r = Runner(None)
     assert idt.main([], run=r) == 0
     assert ['rustup', 'component', 'add', 'llvm-tools-preview'] in r.calls
@@ -101,7 +109,7 @@ def test_llvm_env_finds_an_llvm_of_rustcs_major_version(tmp_path, monkeypatch):
 
 
 def test_npm_global_tools_install_with_npm_and_wasm_pack_adds_its_target(monkeypatch):
-    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup' if name == 'rustup' else None)
     r = Runner(None)
     assert idt.main([], run=r) == 0
     assert ['npm', 'install', '-g', 'pnpm@%s' % idt.tools()['pnpm']['version']] in r.calls
@@ -109,7 +117,7 @@ def test_npm_global_tools_install_with_npm_and_wasm_pack_adds_its_target(monkeyp
 
 
 def test_a_compatible_local_version_is_accepted_unless_exact(monkeypatch):
-    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup' if name == 'rustup' else None)
     assert idt.compatible('12.18.0', '12.15.0') and idt.compatible('0.15.1', '0.15.0')
     assert not idt.compatible('0.16.0', '0.15.0') and not idt.compatible('13.0.0', '12.15.0')
     pinned = idt.tools()['cargo_llvm_cov']['version']
@@ -132,7 +140,7 @@ def test_every_pinned_dev_tool_is_listed_in_the_development_docs():
 
 
 def test_only_handles_the_named_entries(monkeypatch):
-    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup' if name == 'rustup' else None)
     r = Runner(None)
     assert idt.main(['--only', 'wasm_pack', 'pnpm'], run=r) == 0
     assert ['rustup', 'target', 'add', 'wasm32-unknown-unknown'] in r.calls
@@ -149,8 +157,19 @@ def test_only_refuses_an_unknown_entry():
 
 def test_exact_adds_the_rustup_target_even_when_the_binary_is_already_there(monkeypatch):
     # CI restores ~/.cargo/bin from a cache onto a fresh runner: the binary is current, the target is not installed
-    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup' if name == 'rustup' else None)
     r = Runner(pinned())
     assert idt.main(['--exact', '--only', 'wasm_pack'], run=r) == 0
     assert ['rustup', 'target', 'add', 'wasm32-unknown-unknown'] in r.calls
     assert not any(c[:2] == ['cargo', 'install'] for c in r.calls)
+
+
+def test_programs_are_resolved_through_path_so_windows_cmd_files_start(monkeypatch):
+    found = {'npm': r'C:\\Program Files\\nodejs\\npm.cmd', 'pnpm': r'C:\\Users\\x\\pnpm.cmd'}
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: found.get(name))
+    assert idt.exe('npm') == found['npm']
+    assert idt.exe('wasm-pack') == 'wasm-pack'
+    r = Runner(None)
+    assert idt.main([], run=r) == 0
+    assert [found['npm'], 'install', '-g', 'pnpm@%s' % idt.tools()['pnpm']['version']] in r.calls
+    assert [found['pnpm'], '--version'] in r.calls

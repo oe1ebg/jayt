@@ -31,6 +31,11 @@ use crate::menu::{self, gather_with};
 use crate::normalise;
 use crate::spec::{spec, Region, Spec};
 
+#[path = "ftx1_rt_import.rs"]
+mod import;
+pub(crate) use import::build;
+pub use import::{filter_limit_notes, import};
+
 const FORMAT: &str = "ftx1_rt";
 const IMAGE: &str = "ftx1_image";
 const DR: &str = "ftx1_rt.document_record";
@@ -1052,34 +1057,7 @@ impl<'a> Reader<'a> {
         &self,
         function_image: Map<String, Value>,
     ) -> Result<(Map<String, Value>, Map<String, Value>)> {
-        let (s, g) = (self.s, &self.g);
-        let locate = |rs: bool| -> Result<BTreeMap<String, (&'static crate::spec::Field, usize)>> {
-            let mut out = BTreeMap::new();
-            for r in &s.regions {
-                let ok = if rs {
-                    r.format == FORMAT
-                        && r.parent.as_deref() == Some("ftx1_rt.radio_specific")
-                        && r.layouts.contains(&g.layout)
-                } else {
-                    r.format == IMAGE && r.layouts.contains(&g.layout)
-                };
-                let Some(rk) = r.record.as_deref() else {
-                    continue;
-                };
-                if !ok || r.count.is_some_and(|c| c > 0) || self.ix.fields(rk).is_empty() {
-                    continue;
-                }
-                let base = if rs { r.offset } else { g.o_img + r.offset };
-                for f in self.ix.fields(rk) {
-                    let dk = f.doc_key.as_deref().unwrap_or_default();
-                    if dk.starts_with("other.") && f.kind == "decoded" && f.ty != "record" {
-                        out.insert(dk.to_owned(), (*f, base));
-                    }
-                }
-            }
-            Ok(out)
-        };
-        let (rs_loc, im_loc) = (locate(true)?, locate(false)?);
+        let (rs_loc, im_loc) = (self.locate_other(true)?, self.locate_other(false)?);
         let mut other = Map::new();
         let mut fimg = function_image;
         for (dk, (f, base)) in &rs_loc {
@@ -1098,6 +1076,36 @@ impl<'a> Reader<'a> {
             }
         }
         Ok((other, fimg))
+    }
+
+    /// The fields below `other.` of the RadioSpecific structure (`rs`) or of the image, with the absolute offset of the
+    /// record that holds them.
+    fn locate_other(&self, rs: bool) -> Result<OtherFields> {
+        let (s, g) = (self.s, &self.g);
+        let mut out = BTreeMap::new();
+        for r in &s.regions {
+            let ok = if rs {
+                r.format == FORMAT
+                    && r.parent.as_deref() == Some("ftx1_rt.radio_specific")
+                    && r.layouts.contains(&g.layout)
+            } else {
+                r.format == IMAGE && r.layouts.contains(&g.layout)
+            };
+            let Some(rk) = r.record.as_deref() else {
+                continue;
+            };
+            if !ok || r.count.is_some_and(|c| c > 0) || self.ix.fields(rk).is_empty() {
+                continue;
+            }
+            let base = if rs { r.offset } else { g.o_img + r.offset };
+            for f in self.ix.fields(rk) {
+                let dk = f.doc_key.as_deref().unwrap_or_default();
+                if dk.starts_with("other.") && f.kind == "decoded" && f.ty != "record" {
+                    out.insert(dk.to_owned(), (*f, base));
+                }
+            }
+        }
+        Ok(out)
     }
 
     fn container(&self) -> Result<Value> {
@@ -1551,6 +1559,9 @@ impl<'a> Reader<'a> {
         Ok(Value::Object(doc))
     }
 }
+
+/// Fields by document key with the absolute offset of the record that holds each.
+type OtherFields = BTreeMap<String, (&'static crate::spec::Field, usize)>;
 
 struct Blocks {
     band_stack: Value,

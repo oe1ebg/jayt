@@ -295,11 +295,33 @@ fn refusals_are_document_errors() {
         jayt_core::import(
             &plain,
             ImportOptions {
-                to: Some("ftx1_rt".into()),
+                to: Some("no_such_format".into()),
                 ..ImportOptions::default()
             }
         ),
         Err(Error::Unsupported(_))
+    ));
+    // an RT file needs the RadioCountry, then a template that supplies the container
+    assert!(matches!(
+        jayt_core::import(
+            &plain,
+            ImportOptions {
+                to: Some("ftx1_rt".into()),
+                ..ImportOptions::default()
+            }
+        ),
+        Err(Error::MissingCountry(_))
+    ));
+    assert!(matches!(
+        jayt_core::import(
+            &plain,
+            ImportOptions {
+                to: Some("ftx1_rt".into()),
+                country: Some(4),
+                ..ImportOptions::default()
+            }
+        ),
+        Err(Error::TemplateRequired(_))
     ));
 }
 

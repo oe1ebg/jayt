@@ -625,9 +625,11 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
     let (bytes, notes) = match built {
         Ok(b) => b,
         // a document that needs a template, or a format that is not built yet: usage errors
-        Err(e @ (jayt_core::Error::TemplateRequired(_) | jayt_core::Error::Unsupported(_))) => {
-            return fail(err, &e, NOT_IMPLEMENTED)
-        }
+        Err(
+            e @ (jayt_core::Error::TemplateRequired(_)
+            | jayt_core::Error::MissingCountry(_)
+            | jayt_core::Error::Unsupported(_)),
+        ) => return fail(err, &e, NOT_IMPLEMENTED),
         Err(e) => return fail(err, &e, FAILED),
     };
     for n in &notes {
@@ -765,9 +767,11 @@ fn convert_cmd(
         );
         let (bytes, build_notes) = match built {
             Ok(b) => b,
-            Err(e @ (jayt_core::Error::TemplateRequired(_) | jayt_core::Error::Unsupported(_))) => {
-                return fail(err, &e, NOT_IMPLEMENTED)
-            }
+            Err(
+                e @ (jayt_core::Error::TemplateRequired(_)
+                | jayt_core::Error::MissingCountry(_)
+                | jayt_core::Error::Unsupported(_)),
+            ) => return fail(err, &e, NOT_IMPLEMENTED),
             Err(e) => return fail(err, &e, FAILED),
         };
         if !json {
@@ -1279,6 +1283,49 @@ mod tests {
         ]);
         assert_eq!(code, 0, "{err}");
         assert_eq!(std::fs::read(&img).unwrap().len(), 129_011);
+    }
+
+    #[test]
+    fn import_builds_an_rt_file_back_and_refuses_a_document_without_a_country() {
+        let f = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../conformance/files/synthetic_ftx1_rt_basic_new.FTX1");
+        let original = std::fs::read(&f).unwrap();
+        let (_, lossless, _) = run_args(&["export", "--lossless", f.to_str().unwrap()]);
+        let ldoc = temp("imp_rt_lossless.json", lossless.as_bytes());
+        let out = temp("imp_rt_out.FTX1", b"");
+        let (code, _, err) = run_args(&[
+            "import",
+            ldoc.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(std::fs::read(&out).unwrap(), original);
+        // without a recorded country the import is refused until the user names it
+        let mut doc: serde_json::Value = serde_json::from_str(&lossless).unwrap();
+        doc["vendor"]["rtsystems"]
+            .as_object_mut()
+            .unwrap()
+            .remove("conversion");
+        let bare = temp("imp_rt_bare.json", doc.to_string().as_bytes());
+        let (code, _, err) = run_args(&[
+            "import",
+            bare.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+        ]);
+        assert_eq!(code, NOT_IMPLEMENTED, "{err}");
+        assert!(err.contains("missing-country"), "{err}");
+        let (code, _, err) = run_args(&[
+            "import",
+            bare.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+            "--country",
+            "4",
+        ]);
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(std::fs::read(&out).unwrap(), original);
     }
 
     #[test]

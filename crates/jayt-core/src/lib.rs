@@ -35,8 +35,9 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed> {
 
 /// Build the bytes of a file from a radio document (R9 import). `options.to` names the format (default: the
 /// `source.format` of the document); `options.template` is the bytes of a template file (or a lossless document) that
-/// supplies what the document lacks. `options.country` is not used by the formats built so far: `tx_hz` is derived on
-/// export and ignored on input.
+/// supplies what the document lacks. `options.country` names the RadioCountry of an RT Systems import (else the one the
+/// document records; without either the import is refused, `Error::MissingCountry`); `tx_hz` is derived on export and
+/// ignored on input.
 pub fn import(document: &Document, options: ImportOptions) -> Result<Vec<u8>> {
     import_with_notes(document, options).map(|(bytes, _)| bytes)
 }
@@ -69,6 +70,12 @@ pub fn import_with_notes(
         "ft3185_image" => format::ft3185_image::import(document, template).map(|b| (b, Vec::new())),
         "ft3185_wire" => format::ft3185_wire::import(document, template).map(|b| (b, Vec::new())),
         "ft3185_rt" => format::ft3185_rt::import(document, template).map(|b| (b, Vec::new())),
+        "ftx1_rt" => {
+            let bytes = format::ftx1_rt::import(document, template, options.country)?;
+            // rule rt_filter_limits: what an RT file built from a document without an RT section had to change
+            let notes = format::ftx1_rt::filter_limit_notes(document).unwrap_or_default();
+            Ok((bytes, notes))
+        }
         _ => Err(Error::Unsupported("import to this format")),
     }
 }
@@ -125,6 +132,7 @@ impl Parsed {
             "ft3185_image" => format::ft3185_image::build(self),
             "ft3185_wire" => format::ft3185_wire::build(self),
             "ft3185_rt" => format::ft3185_rt::build(self),
+            "ftx1_rt" => format::ftx1_rt::build(self),
             _ => Err(Error::Unsupported("build")),
         }
     }
@@ -144,7 +152,7 @@ mod tests {
             import(
                 &Document::Null,
                 ImportOptions {
-                    to: Some("ftx1_rt".into()),
+                    to: Some("no_such_format".into()),
                     ..ImportOptions::default()
                 }
             ),

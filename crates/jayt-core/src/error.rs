@@ -49,6 +49,10 @@ pub enum Error {
     /// A conversion that needs a template (rule `cross_template`) was asked for without one.
     #[error("{0}")]
     TemplateRequired(String),
+    /// An RT document was imported without a RadioCountry (rule `rt_country`, check `missing-country`): the user must
+    /// name it.
+    #[error("missing-country: {0}")]
+    MissingCountry(String),
     /// A request that cannot be served as asked (unknown region name, files of different radios).
     #[error("{0}")]
     Request(String),

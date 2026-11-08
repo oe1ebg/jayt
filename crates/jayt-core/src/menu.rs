@@ -90,6 +90,19 @@ impl Decoded {
     }
 }
 
+/// `n` as `width` big-endian bytes (`None` if it is negative or does not fit).
+fn be_bytes(n: i64, width: usize) -> Option<Vec<u8>> {
+    let n = u64::try_from(n).ok()?;
+    let all = n.to_be_bytes();
+    if width >= 8 {
+        let mut out = vec![0u8; width - 8];
+        out.extend(all);
+        return Some(out);
+    }
+    let (high, low) = all.split_at(8 - width);
+    high.iter().all(|&b| b == 0).then(|| low.to_vec())
+}
+
 fn bad_item(key: &str, what: &str) -> Error {
     Error::Spec(format!("menu item {key}: {what}"))
 }
@@ -312,13 +325,24 @@ impl MenuItem {
         self.cells.iter().map(|c| c.size).sum()
     }
 
-    /// The stored bytes of a document value: the inverse of [`MenuItem::decode`] for a shown item (text padded with
+    /// Total size of the cells of the RT settings copy.
+    pub fn rt_width(&self) -> usize {
+        self.rt_cells.iter().map(|c| c.1).sum()
+    }
+
+    /// The stored bytes of a document value for the image cells of the item (see [`MenuItem::encode_width`]).
+    pub fn encode(&self, value: &Value) -> Result<Vec<u8>> {
+        self.encode_width(value, self.stored_len())
+    }
+
+    /// The stored bytes (`width` of them: [`MenuItem::stored_len`] for the image cells, [`MenuItem::rt_width`] for the
+    /// RT settings copy) of a document value: the inverse of [`MenuItem::decode`] for a shown item (text padded with
     /// zero; number or enum name through the range, the enum, the transform and the cell layout). For an item that
     /// owns some bits of a byte the bytes hold only those bits (see [`MenuItem::scatter`]). The result is checked by
     /// reading it back: a value the cells cannot hold is a document error.
-    pub fn encode(&self, value: &Value) -> Result<Vec<u8>> {
+    pub fn encode_width(&self, value: &Value, width: usize) -> Result<Vec<u8>> {
         let err = |m: String| Error::Document(format!("{}: {m}", self.doc_key));
-        let n = self.stored_len();
+        let n = width;
         if self.encoding == Encoding::Text {
             if let Some(h) = value.get("hex").and_then(Value::as_str) {
                 return crate::format::walker::from_hex(h)
@@ -375,12 +399,15 @@ impl MenuItem {
             stored = k;
         }
         let bytes = match (self.encoding, self.cells.as_slice()) {
+            (Encoding::S8, _) if n != 1 => {
+                return Err(err(format!("{x} does not fit a signed byte of {n} bytes")))
+            }
             (Encoding::S8, _) => {
                 let b =
                     i8::try_from(stored).map_err(|_| err(format!("{x} does not fit a byte")))?;
                 vec![b as u8]
             }
-            (_, [Cell { mask: Some(mk), .. }]) => {
+            (_, [Cell { mask: Some(mk), .. }]) if n == 1 => {
                 let sh = mk.trailing_zeros();
                 let b = u8::try_from(stored << sh)
                     .ok()
@@ -413,25 +440,40 @@ impl MenuItem {
         Ok(bytes)
     }
 
-    /// The stored bytes of the `legacy` form of an item that is not shown (the stored number, or `{"hex": ...}`): the
-    /// inverse of the `legacy` of [`MenuItem::decode`].
+    /// The stored bytes of the `legacy` form of an item that is not shown (the stored number, or `{"hex": ...}`) over
+    /// the image cells: see [`MenuItem::legacy_bytes`].
     pub fn encode_legacy(&self, legacy: &Value) -> Result<Vec<u8>> {
-        let err = |m: String| Error::Document(format!("{}: {m}", self.key));
-        let n = self.stored_len();
-        if let Some(h) = legacy.get("hex").and_then(Value::as_str) {
-            return crate::format::walker::from_hex(h)
-                .filter(|b| b.len() == n)
-                .ok_or_else(|| err(format!("hex must be {n} bytes")));
+        self.legacy_bytes(legacy, self.stored_len())
+    }
+
+    /// The stored bytes (`width` of them) of a `legacy` value of [`Decoded`]: the inverse of the `legacy` of
+    /// [`MenuItem::decode`] (a number big-endian, the text of a text item, or `{"hex": ...}`).
+    pub fn legacy_bytes(&self, legacy: &Value, width: usize) -> Result<Vec<u8>> {
+        let bad = |what: String| Error::Document(format!("{}: {what}", self.doc_key));
+        let out = match legacy {
+            Value::String(t) if self.encoding == Encoding::Text => {
+                let mut b = t.as_bytes().to_vec();
+                b.resize(width, 0);
+                b
+            }
+            Value::Number(n) => n
+                .as_i64()
+                .and_then(|n| be_bytes(n, width))
+                .ok_or_else(|| bad(format!("{n} does not fit {width} bytes")))?,
+            other => other
+                .get("hex")
+                .and_then(Value::as_str)
+                .and_then(crate::format::walker::from_hex)
+                .ok_or_else(|| {
+                    bad(format!(
+                        "{other} is neither a stored number nor an object with hex"
+                    ))
+                })?,
+        };
+        if out.len() != width {
+            return Err(bad(format!("{} bytes, the item stores {width}", out.len())));
         }
-        let u = legacy.as_u64().ok_or_else(|| {
-            err(format!(
-                "{legacy} is neither a stored number nor an object with hex"
-            ))
-        })?;
-        if n < 8 && u >> (8 * n) != 0 {
-            return Err(err(format!("{u} does not fit {n} bytes")));
-        }
-        Ok(u.to_be_bytes()[8 - n.min(8)..].to_vec())
+        Ok(out)
     }
 
     /// Write the stored bytes `raw` of the item (see [`MenuItem::encode`]) into the cells of `image`; a cell that owns
@@ -580,7 +622,7 @@ mod tests {
         assert_eq!(m.encode(&json!(55.0)).unwrap(), [0, 5]);
         // signed byte
         let s = item(Encoding::S8, 1, 0, int);
-        assert_eq!(s.encode(&json!(-7)).unwrap(), [0xF9]);
+        assert_eq!(s.encode_width(&json!(-7), 1).unwrap(), [0xF9]);
         // text
         let t = item(Encoding::Text, 1, 0, json!({"type": "text"}));
         assert_eq!(t.encode(&json!("AB")).unwrap(), [b'A', b'B']);
@@ -748,6 +790,109 @@ mod tests {
         let e = doc_item("settings.radio_setting.mode_ssb.lcut_slope");
         assert!(e.decode(&[1]).value.is_string());
         assert!(e.decode(&[200]).value.is_null());
+    }
+
+    #[test]
+    fn encode_is_the_inverse_of_decode_for_every_value_of_every_real_item() {
+        for m in ftx1_items().unwrap() {
+            let width = m.rt_width();
+            let candidates: Vec<Value> = match m.value["type"].as_str() {
+                Some("enum") => m.value["values"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|e| e["value"].clone())
+                    .collect(),
+                Some("int") => vec![m.value["min"].clone(), m.value["max"].clone()],
+                Some("code") => vec![json!(0), json!(1)],
+                _ => vec![json!("A")],
+            };
+            for v in candidates {
+                let raw = m
+                    .encode_width(&v, width)
+                    .unwrap_or_else(|e| panic!("{}: {e}", m.key));
+                assert_eq!(raw.len(), width, "{}", m.key);
+                let d = m.decode(&raw);
+                assert_eq!(d.value, v, "{} {v}", m.key);
+                // the legacy form of the same bytes gives the bytes back
+                assert_eq!(m.legacy_bytes(&d.legacy, width).unwrap(), raw, "{}", m.key);
+            }
+        }
+    }
+
+    #[test]
+    fn encode_refuses_what_the_item_cannot_store() {
+        let beep = doc_item("settings.operation_setting.general.beep_level");
+        assert!(beep.encode_width(&json!(101), 1).is_err(), "above max");
+        assert!(
+            beep.encode_width(&json!("loud"), 1).is_err(),
+            "not a number"
+        );
+        let agc = doc_item("settings.radio_setting.mode_ssb.agc_fast_delay");
+        assert!(
+            agc.encode_width(&json!(25), 1).is_err(),
+            "not a multiple of the step"
+        );
+        assert!(
+            agc.encode_width(&json!(5000), 1).is_err(),
+            "does not fit the byte"
+        );
+        let slope = doc_item("settings.radio_setting.mode_ssb.lcut_slope");
+        assert!(slope.encode_width(&json!("no such slope"), 1).is_err());
+        let call = doc_item("settings.display_setting.display.my_call");
+        assert!(
+            call.encode_width(&json!("caf\u{e9}"), 10).is_err(),
+            "not ASCII"
+        );
+        assert!(call
+            .encode_width(&json!("TOO LONG FOR THE ITEM"), 10)
+            .is_err());
+        assert!(call.encode_width(&json!(5), 10).is_err(), "not text");
+        assert_eq!(call.encode_width(&json!("OE1ABC"), 10).unwrap().len(), 10);
+        // legacy forms
+        assert!(
+            call.legacy_bytes(&json!({"hex": "00"}), 10).is_err(),
+            "wrong length"
+        );
+        assert!(call.legacy_bytes(&json!({"nope": 1}), 10).is_err());
+        assert_eq!(call.legacy_bytes(&json!("AB"), 4).unwrap(), b"AB\0\0");
+        assert!(beep.legacy_bytes(&json!(300), 1).is_err());
+        assert_eq!(beep.legacy_bytes(&json!(7), 2).unwrap(), vec![0, 7]);
+        // a signed byte
+        let gain = doc_item("settings.radio_setting.mode_ssb.af_treble_gain");
+        assert_eq!(gain.encode_width(&json!(-10), 1).unwrap(), vec![0xF6]);
+        assert!(
+            gain.encode_width(&json!(-10), 2).is_err(),
+            "a signed byte is one byte"
+        );
+        // an item without a value type
+        let untyped = item(Encoding::BigEndian, 1, 0, json!({}));
+        assert!(untyped.encode_width(&json!(1), 1).is_err());
+    }
+
+    #[test]
+    fn encode_inverts_remap_and_encodes_masked_items() {
+        let mut it = item(Encoding::BigEndian, 2, 1, json!({"type": "code"}));
+        it.remap = Some(leak(json!({"3": 10})).as_object().unwrap());
+        // decode: stored 3 -> remap 10 -> 10 * 2 + 1 = 21
+        assert_eq!(it.encode_width(&json!(21), 1).unwrap(), vec![3]);
+        assert_eq!(it.encode_width(&json!(9), 1).unwrap(), vec![4]);
+        // stored 3 never decodes to 7 (it is remapped to 10), so 7 has no stored form
+        assert!(it.encode_width(&json!(7), 1).is_err());
+        let mut masked = item(Encoding::BigEndian, 1, 0, json!({"type": "code"}));
+        masked.cells = vec![Cell {
+            offset: 0,
+            size: 1,
+            mask: Some(0x0F),
+            field: "",
+        }];
+        // a masked item is encoded into its bits (the unified encode supports it; the refusal is gone)
+        assert_eq!(masked.encode_width(&json!(1), 1).unwrap(), vec![1]);
+        assert!(masked.encode_width(&json!(16), 1).is_err());
+        // widths beyond a u64
+        assert_eq!(be_bytes(1, 10).unwrap(), vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        assert!(be_bytes(-1, 2).is_none());
+        assert!(be_bytes(256, 1).is_none());
     }
 
     #[test]

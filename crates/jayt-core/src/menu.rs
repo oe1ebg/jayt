@@ -718,6 +718,45 @@ pub fn ex_value_rules(menu: &Value) -> HashMap<String, Option<ExValueRule>> {
         .collect()
 }
 
+/// The FTX-1 menu item (an entry of `items`) of the setting at the dotted `path` below `settings` (for example
+/// `radio_setting.mode_ssb.af_treble_gain`), with the key the radio knows it by (`P1-P2-P3`, the EX item).
+pub fn ftx1_ex_item(path: &str) -> Result<Option<(&'static Value, String)>> {
+    let wanted = format!("settings.{path}");
+    Ok(spec()?
+        .menu_ftx1
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|it| it.get("doc_key").and_then(Value::as_str) == Some(wanted.as_str()))
+        .map(|it| (it, radio_key(it).to_owned())))
+}
+
+/// The document value of an EX answer (the bytes between the item key and the `;`) for `item`: the number of an
+/// `int`/`code` item, the name of the code of an `enum` item, the text of a `text` item. `None` when the item has no
+/// value rule or the answer is not in the canonical form of the rule (rule `ex_set`: width, sign, range).
+pub fn ex_decode(item: &Value, answer: &[u8]) -> Option<Value> {
+    let rule = ex_value_rule(item)?;
+    if !rule.accepts(answer) {
+        return None;
+    }
+    match rule {
+        ExValueRule::Int { .. } => signed_number(answer).map(Value::from),
+        ExValueRule::Enum { .. } => {
+            let code = digits_number(answer)?;
+            item.pointer("/value/values")?
+                .as_array()?
+                .iter()
+                .find(|v| v.get("code").and_then(Value::as_i64) == Some(code))
+                .and_then(|v| v.get("value").cloned())
+        }
+        ExValueRule::Text { .. } => {
+            let text: Vec<u8> = answer.iter().copied().take_while(|&b| b != 0).collect();
+            String::from_utf8(text).ok().map(Value::from)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1408,5 +1447,30 @@ mod ex_rule_tests {
         // the shipped menu: every EX key the gate writes has a rule
         let shipped = ex_value_rules(&spec().unwrap().menu_ftx1);
         assert!(shipped["01-01-01"].is_some());
+    }
+
+    #[test]
+    fn ex_answers_decode_by_the_rule_of_their_item() {
+        let int = json!({"key": "a", "radio": {"cat_width": 3}, "value": {"type": "int", "min": -20, "max": 10}});
+        assert_eq!(ex_decode(&int, b"+05"), Some(json!(5)));
+        assert_eq!(ex_decode(&int, b"-20"), Some(json!(-20)));
+        assert_eq!(ex_decode(&int, b"5"), None, "not the canonical form");
+        let en = json!({"key": "b", "radio": {"cat_width": 1},
+            "value": {"type": "enum", "values": [{"code": 0, "value": "1275 Hz"}, {"code": 1, "value": "2125 Hz"}]}});
+        assert_eq!(ex_decode(&en, b"1"), Some(json!("2125 Hz")));
+        assert_eq!(ex_decode(&en, b"2"), None);
+        let text = json!({"key": "c", "value": {"type": "text", "chars": 4, "charset": "printable-ascii"}});
+        assert_eq!(ex_decode(&text, b"AB\0\0"), Some(json!("AB")));
+        assert_eq!(ex_decode(&json!({"key": "d"}), b"1"), None);
+    }
+
+    #[test]
+    fn a_setting_path_finds_its_ex_item() {
+        let (item, key) = ftx1_ex_item("radio_setting.mode_ssb.af_treble_gain")
+            .unwrap()
+            .unwrap();
+        assert_eq!(key, "01-01-01");
+        assert_eq!(ex_decode(item, b"+00"), Some(json!(0)));
+        assert!(ftx1_ex_item("radio_setting.nothing").unwrap().is_none());
     }
 }

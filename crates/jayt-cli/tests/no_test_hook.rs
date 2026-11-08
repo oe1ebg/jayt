@@ -22,6 +22,11 @@ fn the_test_option_is_rejected() {
         &["--test-stdout-terminal", "ports"],
         &["--test-stderr-terminal", "ports"],
         &["read", "--port", "p", "--test-stdout-terminal"],
+        // `jayt mcp` passes these on to the commands behind its tools; in a release build it cannot be given them
+        &["mcp", "--test-ports", "x"],
+        &["mcp", "--test-transcript", "x"],
+        &["--test-ports", "x", "mcp"],
+        &["--test-transcript", "x", "mcp"],
     ] {
         let o = Command::new(bin()).args(args).output().unwrap();
         assert_eq!(o.status.code(), Some(2), "{args:?}");
@@ -56,6 +61,52 @@ fn the_executable_does_not_contain_the_option_or_the_scripted_transport() {
         "the field name is in the binary"
     );
     assert!(!has(b"TEST-ONLY"), "the test backend is in the binary");
+}
+
+/// The server of a normal build (no test hook) lists the read-only tools and no tool that writes to a radio.
+#[test]
+fn the_server_of_a_normal_build_has_no_write_tool() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(bin())
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut ask = |line: &str| {
+        writeln!(stdin, "{line}").unwrap();
+        stdin.flush().unwrap();
+        let mut answer = String::new();
+        out.read_line(&mut answer).unwrap();
+        answer
+    };
+    let init = ask(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}"#,
+    );
+    assert!(init.contains("\"serverInfo\""), "{init}");
+    let listed = ask(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        listed.contains("\"file_detect\"") && listed.contains("\"radio_read\""),
+        "{listed}"
+    );
+    for write_tool in [
+        "radio_write",
+        "radio_set_setting",
+        "radio_set_channels",
+        "radio_write_plan",
+    ] {
+        assert!(
+            !listed.contains(&format!("\"{write_tool}\"")),
+            "{write_tool}"
+        );
+    }
+    assert_eq!(listed.matches("[read-only, ").count(), 23, "{listed}");
 }
 
 #[test]

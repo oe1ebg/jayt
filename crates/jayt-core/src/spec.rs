@@ -445,6 +445,23 @@ pub fn spec() -> Result<&'static Spec> {
         .map_err(|e| Error::Spec(e.clone()))
 }
 
+/// One dictionary file of `spec/dictionary/` as JSON (parsed once per file, on first use); `name` is the file name,
+/// for example `enums.json`.
+pub fn dictionary(name: &str) -> Result<&'static Value> {
+    static PARSED: OnceLock<Vec<std::result::Result<Value, String>>> = OnceLock::new();
+    let all = PARSED.get_or_init(|| {
+        DICTIONARY_FILES
+            .iter()
+            .map(|(n, text)| serde_json::from_str(text).map_err(|e| format!("{n}: {e}")))
+            .collect()
+    });
+    let at = DICTIONARY_FILES
+        .iter()
+        .position(|(n, _)| *n == name)
+        .ok_or_else(|| Error::Request(format!("no dictionary file {name:?}")))?;
+    all[at].as_ref().map_err(|e| Error::Spec(e.clone()))
+}
+
 /// The JSON Schema of the radio document (parsed once, on first use).
 pub fn radio_schema() -> Result<&'static Value> {
     static SCHEMA: OnceLock<std::result::Result<Value, String>> = OnceLock::new();

@@ -18,7 +18,12 @@ integration = ["jayt-core/integration", "jayt-serial/integration"]
 jayt-core = { path = "../jayt-core" }
 jayt-serial = { path = "../jayt-serial" }
 clap.workspace = true
+base64.workspace = true
 serde_json.workspace = true
+# MCP server (SPEC R12, Stack): the official Rust SDK, server side and stdio only; the tool table is written by hand, so no
+# macros. tokio only for the async handlers of rmcp (a current-thread runtime; serial work goes to spawn_blocking).
+rmcp.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 sha2.workspace = true

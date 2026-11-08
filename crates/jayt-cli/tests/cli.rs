@@ -123,10 +123,10 @@ fn detect_text_output_and_exit_codes() {
 }
 
 #[test]
-fn other_subcommands_are_not_implemented_yet() {
-    let (code, _, err) = jayt(&["mcp"]);
+fn the_mcp_write_tier_is_not_enabled_in_this_build() {
+    let (code, _, err) = jayt(&["mcp", "--allow-write", "--backup-dir", "/tmp/x"]);
     assert_eq!(code, 2);
-    assert!(err.contains("not implemented yet"), "{err}");
+    assert!(err.contains("write tier is not enabled"), "{err}");
 }
 
 #[test]

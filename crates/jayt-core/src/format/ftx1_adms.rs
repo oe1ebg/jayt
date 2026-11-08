@@ -858,9 +858,8 @@ pub(crate) struct Template {
 
 /// Read a template: a lossless JSON radio document, an ADMS-19 file, or a bare FTX-1 image.
 pub(crate) fn template_of(bytes: &[u8]) -> Result<Template> {
-    if bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
-        let doc: Value = serde_json::from_slice(bytes)
-            .map_err(|e| Error::Document(format!("the template is not a JSON document: {e}")))?;
+    if let Some(doc) = crate::yaml::sniff_document(bytes) {
+        let doc: Value = doc.map_err(|e| Error::Document(format!("the template: {e}")))?;
         return Ok(Template {
             doc: Some(doc),
             image: None,

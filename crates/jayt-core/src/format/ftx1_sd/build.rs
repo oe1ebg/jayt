@@ -56,9 +56,8 @@ fn kind_layout_of_doc(doc: &Value) -> Option<&'static str> {
 }
 
 fn template_of(codec: &Codec, s: &'static Spec, bytes: &[u8]) -> Result<Tpl> {
-    if bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
-        let doc: Value = serde_json::from_slice(bytes)
-            .map_err(|e| doc_err(format!("the template is not a JSON document: {e}")))?;
+    if let Some(doc) = crate::yaml::sniff_document(bytes) {
+        let doc: Value = doc.map_err(|e| doc_err(format!("the template: {e}")))?;
         let layout = kind_layout_of_doc(&doc).map(str::to_owned);
         return Ok(Tpl {
             doc: Some(doc),

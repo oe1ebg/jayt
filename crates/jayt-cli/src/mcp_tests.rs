@@ -643,3 +643,61 @@ fn the_scratch_directory_is_removed() {
     }
     assert!(!path.exists());
 }
+
+// ---- YAML radio documents ------------------------------------------------------------------------------------------
+
+#[test]
+fn file_export_takes_a_format_and_the_tools_read_yaml_documents_by_content() {
+    let dir = scratch("yaml");
+    let original = fixture("synthetic_ft3185_image_basic.bin");
+    // without output: the text comes back in an object; json stays the default
+    let json_doc = ok("file_export", json!({"path": original, "lossless": true}));
+    let y = ok(
+        "file_export",
+        json!({"path": original, "lossless": true, "format": "yaml"}),
+    );
+    assert_eq!(y["format"], "yaml");
+    let text = y["text"].as_str().unwrap();
+    assert_eq!(jayt_core::yaml::document_from_yaml(text).unwrap(), json_doc);
+    let e = err("file_export", json!({"path": original, "format": "toml"}));
+    assert!(e.contains("json or yaml"), "{e}");
+    // with output: the file holds YAML whatever its name says
+    let named_json = out(&dir, "doc.json");
+    let r = ok(
+        "file_export",
+        json!({"path": original, "lossless": true, "format": "yaml", "output": named_json}),
+    );
+    assert_eq!(r["output"], named_json.as_str());
+    let written = std::fs::read_to_string(&named_json).unwrap();
+    assert!(!written.starts_with('{'));
+    assert_eq!(
+        jayt_core::yaml::document_from_yaml(&written).unwrap(),
+        json_doc
+    );
+    let named_yaml = out(&dir, "doc.yaml");
+    ok(
+        "file_export",
+        json!({"path": original, "output": named_yaml}),
+    );
+    assert!(std::fs::read_to_string(&named_yaml)
+        .unwrap()
+        .starts_with('{'));
+    // the document tools take the YAML file as it is
+    let from_file = ok("channels_get", json!({"path": original}));
+    let from_doc = ok("channels_get", json!({"path": named_json}));
+    assert_eq!(from_doc["entries"], from_file["entries"]);
+    let s = ok("settings_get", json!({"path": named_json}));
+    assert_eq!(s["radio"], "FT-3185");
+    // check and import
+    let checked = ok("file_check", json!({"path": named_json}));
+    assert!(checked.is_object() || checked.is_array(), "{checked}");
+    let built = out(&dir, "built.bin");
+    ok(
+        "file_import",
+        json!({"document": named_json, "output": built}),
+    );
+    assert_eq!(
+        std::fs::read(&built).unwrap(),
+        std::fs::read(&original).unwrap()
+    );
+}

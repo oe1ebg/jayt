@@ -234,13 +234,11 @@ pub fn check_report(bytes: &[u8]) -> Result<Report> {
 /// Like [`check_report`], with the optional inputs of [`CheckOptions`].
 pub fn check_with(bytes: &[u8], options: &CheckOptions) -> Result<Report> {
     let mut ctx = Ctx::new()?;
-    // a radio document is a JSON object; anything else (a binary file that happens to start with 0x7B
-    // included) is identified by content
-    if bytes.trim_ascii_start().first() == Some(&b'{') {
-        if let Ok(doc @ Value::Object(_)) = serde_json::from_slice::<Value>(bytes) {
-            check_document(&mut ctx, &doc);
-            return Ok(finish(ctx, None));
-        }
+    // a radio document is a JSON object or a YAML mapping with a `radio` key (by content, never by file name);
+    // anything else (a binary file that happens to start with 0x7B included) is identified by content
+    if let Some(Ok(doc @ Value::Object(_))) = crate::yaml::sniff_document(bytes) {
+        check_document(&mut ctx, &doc);
+        return Ok(finish(ctx, None));
     }
     let format = identify(bytes)?;
     match format.as_str() {

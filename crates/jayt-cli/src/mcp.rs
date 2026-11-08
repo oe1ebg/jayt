@@ -122,11 +122,12 @@ fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "file_export",
             tier: FILE_OUT,
-            about: "Export a file as a radio document (JSON). Without `output` the document is returned; with it, a new file is written.",
+            about: "Export a file as a radio document. Without `output` the document is returned (JSON; with format yaml an object {format, text}); with it, a new file is written in the chosen format (the file name does not choose it).",
             schema: || props(
                 vec![
                     ("path", path_arg()),
                     ("output", output_arg()),
+                    ("format", st("Text format of the document: `json` (default) or `yaml` (block style, stable key order, readable in git diffs).")),
                     ("lossless", bo("Lossless export: add the keys only a lossless document holds (raw container bytes).")),
                     ("country", st("RadioCountry for the conversion (name such as UK or EU, or its number).")),
                     ("force", bo(FORCE)),
@@ -612,6 +613,14 @@ fn file_info(c: &Ctx, a: &Args) -> Result<Value, String> {
 
 fn file_export(c: &Ctx, a: &Args) -> Result<Value, String> {
     let mut args = argv(&["export", req_s(a, "path")?]);
+    let yaml = match opt_s(a, "format") {
+        None | Some("json") => false,
+        Some("yaml") => true,
+        Some(other) => return Err(format!("`format` must be json or yaml, not `{other}`")),
+    };
+    if yaml {
+        args.extend(["--format".into(), "yaml".into()]);
+    }
     if flag(a, "lossless") {
         args.push("--lossless".into());
     }
@@ -619,6 +628,11 @@ fn file_export(c: &Ctx, a: &Args) -> Result<Value, String> {
         args.extend(["--country".into(), country.to_owned()]);
     }
     let Some(output) = opt_s(a, "output") else {
+        if yaml {
+            // the document as YAML text, not parsed as JSON
+            let ran = c.cli(&args);
+            return finish(&ran, &[OK]).map(|_| json!({"format": "yaml", "text": ran.out}));
+        }
         return finish(&c.cli(&args), &[OK]);
     };
     new_output(output, flag(a, "force"))?;
@@ -707,7 +721,11 @@ fn load_document(path: &str) -> Result<Value, String> {
     document_of(&bytes, ExportMode::Plain).map_err(|e| format!("{path}: {e}"))
 }
 
+/// The document of a file; a radio document (JSON or YAML, recognised by content) is its own document.
 fn document_of(bytes: &[u8], mode: ExportMode) -> Result<Value, jayt_core::Error> {
+    if let Some(doc) = jayt_core::yaml::sniff_document(bytes) {
+        return doc;
+    }
     jayt_core::parse(bytes)?.export(ExportOptions {
         mode,
         country: None,

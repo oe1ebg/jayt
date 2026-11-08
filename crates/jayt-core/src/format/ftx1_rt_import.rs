@@ -180,9 +180,8 @@ impl Template {
                 file: None,
             });
         };
-        if bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
-            let doc = serde_json::from_slice(bytes)
-                .map_err(|e| bad(format!("the template is not a JSON document: {e}")))?;
+        if let Some(doc) = crate::yaml::sniff_document(bytes) {
+            let doc = doc.map_err(|e| bad(format!("the template: {e}")))?;
             return Ok(Template {
                 doc: Some(doc),
                 file: None,

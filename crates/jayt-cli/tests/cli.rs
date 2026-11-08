@@ -82,3 +82,34 @@ fn other_subcommands_are_not_implemented_yet() {
         assert!(err.contains("not implemented yet"), "{err}");
     }
 }
+
+#[test]
+fn export_every_sd_fixture_equals_its_expected_document() {
+    let dir = conformance().join("files");
+    let mut n = 0;
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let p = e.unwrap().path();
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        if !(name.starts_with("synthetic_ftx1_sd_") && name.ends_with(".dat")) {
+            continue;
+        }
+        let stem = name.trim_end_matches(".dat");
+        let file = p.to_str().unwrap();
+        for (args, suffix) in [
+            (vec!["export", file], ".json"),
+            (vec!["export", "--lossless", file], ".lossless.json"),
+        ] {
+            let (code, out, err) = jayt(&args);
+            assert_eq!(code, 0, "{name}: {err}");
+            let want = std::fs::read(dir.join(format!("{stem}{suffix}"))).unwrap();
+            let want: serde_json::Value = serde_json::from_slice(&want).unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&out).unwrap(),
+                want,
+                "{name} {args:?}"
+            );
+        }
+        n += 1;
+    }
+    assert_eq!(n, 11);
+}

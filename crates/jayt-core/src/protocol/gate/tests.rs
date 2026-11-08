@@ -1525,6 +1525,25 @@ fn malformed_documents_are_refused_at_load() {
 }
 
 #[test]
+fn a_block_write_whose_frame_size_does_not_fit_max_len_admits_nothing() {
+    // frame_size 13 leaves 8 payload bytes, but 5 + max_len 2 = 7: no frame can be both, so none is admitted
+    let doc = json!({
+        "read_allowlist": [],
+        "write_set": [{"id": "BW", "match": {"kind": "block_write", "command": "BW", "frame_size": 13,
+                                              "min_len": 1, "max_len": 2,
+                                              "regions": [{"name": "a", "start": 0, "end": 8}]}}],
+        "deny": [], "opt_ins": []});
+    let gate = Gate::from_documents(&doc, None, Path::Write, &set(&[]), None).unwrap();
+    let mut p = 0u32.to_be_bytes()[1..].to_vec();
+    p.extend(2u16.to_be_bytes());
+    p.extend([1, 1, 0]);
+    assert_eq!(
+        gate.check(&keyed(b"BW", 7, &p)),
+        Err(Refused::NoEntry(Path::Write))
+    );
+}
+
+#[test]
 fn block_frame_matchers_on_a_synthetic_dictionary() {
     // a tiny block format: command "BW", frame = BW key payload(5 + 2 data) bcc ; = 2 + 1 + 7 + 2 = 12
     let doc = json!({

@@ -1,6 +1,6 @@
 [package]
 name = "jayt-py"
-description = "Python binding of jayt (PyO3, abi3 wheels): type conversion over jayt-core and the read-path protocol machines; no logic of its own"
+description = "Python binding of jayt (PyO3, abi3 wheels): type conversion over the plain-data API of jayt-core and its read-path protocol machines; no logic of its own"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,13 +16,10 @@ doctest = false
 
 [features]
 # integration tier (SPEC R22); lets `cargo test --workspace --features integration` resolve in every member
-integration = ["jayt-core/integration", "jayt-serial/integration"]
+integration = ["jayt-core/integration"]
 
 [dependencies]
 jayt-core = { path = "../jayt-core" }
-# only for `classify_ports` (the pure classification of enumerated ports) and the read-path machine constructor; this
-# crate never opens a port
-jayt-serial = { path = "../jayt-serial" }
 pyo3.workspace = true
 serde.workspace = true
 serde_json.workspace = true

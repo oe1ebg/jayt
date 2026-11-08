@@ -51,11 +51,11 @@ describe('files', () => {
     expect(lossless.radio).toBe('FTX-1');
     expect(jayt.exportDocument(image()).radio).toBe('FTX-1');
     const built = jayt.build(lossless, { to: 'ftx1_image' });
-    expect(built.bytes).toEqual(image());
+    expect(built.data).toEqual(image());
     expect(built.errors).toBe(0);
     expect(built.notes.length).toBeGreaterThan(0);
-    expect(built.bytes).toBeInstanceOf(Uint8Array);
-    expect(jayt.build(lossless).bytes).toEqual(image());
+    expect(built.data).toBeInstanceOf(Uint8Array);
+    expect(jayt.build(lossless).data).toEqual(image());
   });
 
   it('`export` is the same function as exportDocument', () => {
@@ -77,7 +77,7 @@ describe('files', () => {
     expect(c.document.radio).toBe('FT-3185');
     expect(c.file).toBeUndefined();
     const built = jayt.convert(fragment, 'FT-3185', { to: 'ft3185_image', region: 'USA' });
-    expect(built.file?.bytes.length ?? 0).toBeGreaterThan(0);
+    expect(built.file?.data.length ?? 0).toBeGreaterThan(0);
     expect(built.file?.errors).toBe(0);
     // a template is a document or the bytes of a file
     const notFt3185 = { radio: 'FTX-1' } as unknown as RadioDocument;
@@ -146,9 +146,9 @@ describe('documents', () => {
 
   it('setting edits return a new document', () => {
     const d = doc();
-    expect(jayt.settingsGet(d, 'apo').value).toBe(3);
+    expect(jayt.settingsGet(d, { setting: 'apo' }).value).toBe(3);
     expect(typeof jayt.settingsGet(d).value).toBe('object');
-    expect(thrown(() => jayt.settingsGet(d, 'nope')).kind).toBe('request');
+    expect(thrown(() => jayt.settingsGet(d, { setting: 'nope' })).kind).toBe('request');
     const set = jayt.settingsSet(d, 'apo', 5);
     expect(set).toMatchObject({ old: 3, new: 5 });
     expect((set.document as unknown as { settings: { apo: number } }).settings.apo).toBe(5);
@@ -176,8 +176,8 @@ describe('the spec', () => {
   });
 
   it('link settings of both radios', () => {
-    expect(jayt.linkSettings('ftx1')).toMatchObject({ baud: 38400, data_bits: 8, parity: 'none', assert_dtr_rts: false });
-    expect(jayt.linkSettings('ft3185')).toMatchObject({ baud: 115200, stop_bits: 2, assert_dtr_rts: true });
+    expect(jayt.linkSettings('ftx1')).toMatchObject({ default_baud: 38400, data_bits: 8, parity: 'none', assert_dtr_rts: false });
+    expect(jayt.linkSettings('ft3185')).toMatchObject({ default_baud: 115200, stop_bits: 2, assert_dtr_rts: true });
     expect(thrown(() => jayt.linkSettings('ic7300' as 'ftx1')).kind).toBe('request');
   });
 });

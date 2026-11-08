@@ -32,11 +32,33 @@ pub enum Parity {
     Odd,
 }
 
+impl Parity {
+    /// The word the dictionary uses.
+    pub fn key(self) -> &'static str {
+        match self {
+            Parity::None => "none",
+            Parity::Even => "even",
+            Parity::Odd => "odd",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FlowControl {
     None,
     Software,
     Hardware,
+}
+
+impl FlowControl {
+    /// The word the dictionary uses.
+    pub fn key(self) -> &'static str {
+        match self {
+            FlowControl::None => "none",
+            FlowControl::Software => "software",
+            FlowControl::Hardware => "hardware",
+        }
+    }
 }
 
 /// The link description could not be used.
@@ -103,7 +125,7 @@ fn small(doc: &Value, pointer: &str) -> Result<u8, LinkError> {
 impl Link {
     /// The link of `radio` from the embedded dictionary.
     pub fn for_radio(radio: Radio) -> Result<Link, LinkError> {
-        let spec = jayt_core::spec::spec().map_err(|e| bad(e.to_string()))?;
+        let spec = crate::spec::spec().map_err(|e| bad(e.to_string()))?;
         let doc = match radio {
             Radio::Ftx1 => &spec.protocol_ftx1,
             Radio::Ft3185 => &spec.protocol_ft3185,
@@ -265,6 +287,24 @@ mod tests {
         let b = Link::for_radio(Radio::Ft3185).unwrap();
         assert_eq!((b.default_baud, b.stop_bits), (115200, 2));
         assert!(b.assert_dtr_rts);
+    }
+
+    #[test]
+    fn parity_and_flow_control_have_the_dictionary_words() {
+        let words: Vec<_> = [Parity::None, Parity::Even, Parity::Odd]
+            .into_iter()
+            .map(Parity::key)
+            .collect();
+        assert_eq!(words, ["none", "even", "odd"]);
+        let words: Vec<_> = [
+            FlowControl::None,
+            FlowControl::Software,
+            FlowControl::Hardware,
+        ]
+        .into_iter()
+        .map(FlowControl::key)
+        .collect();
+        assert_eq!(words, ["none", "software", "hardware"]);
     }
 
     #[test]

@@ -49,7 +49,7 @@ export class WebSerialTransport implements Transport {
    * Open `port` with the serial settings of `link` (`linkSettings('ftx1')`) at `baud` (default: the link's default,
    * or `machine.openBaud`).
    */
-  static async open(port: WebSerialPortLike, link: LinkSettings, baud: number = link.baud): Promise<WebSerialTransport> {
+  static async open(port: WebSerialPortLike, link: LinkSettings, baud: number = link.default_baud): Promise<WebSerialTransport> {
     if (link.flow_control === 'software') {
       throw new JaytError('transport', 'WebSerial cannot do software flow control, which this radio asks for');
     }

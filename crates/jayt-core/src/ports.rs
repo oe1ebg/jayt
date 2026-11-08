@@ -7,7 +7,51 @@
 //! *candidate*, never proof: only the identify reads show which radio answers.
 
 use crate::link::{Link, LinkPort, Radio};
-use crate::serial::PortInfo;
+
+/// One serial port of a computer, as the operating system describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortInfo {
+    pub name: String,
+    /// `usb`, `pci`, `bluetooth` or `unknown`.
+    pub kind: &'static str,
+    pub vid: Option<u16>,
+    pub pid: Option<u16>,
+    pub manufacturer: Option<String>,
+    pub product: Option<String>,
+    /// The USB interface number the OS reports (not every OS does).
+    pub interface: Option<u8>,
+    /// Radios whose USB bridge has this vendor and product id (informational: a port is never chosen for the user,
+    /// and a radio with two ports shows both).
+    pub radios: Vec<&'static str>,
+}
+
+impl PortInfo {
+    /// `Silicon Labs CP2105 ...`: manufacturer and product, as far as known.
+    pub fn description(&self) -> String {
+        [self.manufacturer.as_deref(), self.product.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+/// The links of both radios, from the embedded spec: what ports are matched against.
+pub fn all_links() -> Vec<Link> {
+    Radio::ALL
+        .into_iter()
+        .filter_map(|r| Link::for_radio(r).ok())
+        .collect()
+}
+
+/// Radios whose USB bridge has this vendor and product id.
+pub fn radios_of(links: &[Link], vid: Option<u16>, pid: Option<u16>) -> Vec<&'static str> {
+    links
+        .iter()
+        .filter(|l| Some(l.vid) == vid && Some(l.pid) == pid)
+        .map(|l| l.radio.key())
+        .collect()
+}
 
 /// What a port is good for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

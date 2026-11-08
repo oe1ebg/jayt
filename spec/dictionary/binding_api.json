@@ -1,0 +1,377 @@
+{
+  "$schema": "../schema/binding_api.schema.json",
+  "spec_version": "0.10.1",
+  "doc": "The API contract of the language bindings (ADR 0015): the Python package `jayt` and the JavaScript package `jayt` offer the same functions, with the same arguments, results, errors and protocol machines. Names are written here in snake_case; JavaScript spells them in camelCase (`js_name` where that is not the plain conversion). A required argument is positional in both languages; an optional argument is a keyword/defaulted parameter in Python and a property of the trailing options object in JavaScript. Documents are plain data (dict/list in Python, plain objects in JavaScript), files are `bytes` / `Uint8Array`. Types: string, int, number, bool, bytes, any, object (open), document (a radio document, spec/schema/radio.schema.json), finding (spec/schema/findings.schema.json), `$Name` (a shape of `shapes`), `enum:a|b` (one of the strings), `baud` (`\"default\"`, `\"auto\"` or a rate), with the suffixes `[]` (list) and `?` (may be null). Both test suites check their binding against this file; the TypeScript types of the JavaScript package are generated from it.",
+  "samples": {
+    "garbage": {"op": "bytes", "value": [0, 1, 2], "doc": "Three bytes that are no file."},
+    "ftx1_image": {"op": "zeros", "size": 129011, "doc": "An all-zero FTX-1 memory-channel image: the smallest file that detects and parses."},
+    "ftx1_document": {"op": "export", "of": "ftx1_image", "lossless": true, "doc": "Its lossless radio document."},
+    "ftx1_fragment": {"op": "literal", "value": {"radio": "FTX-1", "channels": []}, "doc": "A minimal FTX-1 document, enough to convert."},
+    "channel_document": {"op": "literal", "value": {"radio": "FTX-1", "channels": [{"slot": 1, "number": 1, "name": "ONE"}], "settings": {"apo": 3}}, "doc": "A hand-written document with one channel and a setting."},
+    "ft3185_wire": {"op": "build", "document": {"radio": "FT-3185", "source": {"format": "ft3185_wire"}}, "region": "USA", "doc": "A small FT-3185 clone stream built from the minimal document."},
+    "ft3185_document": {"op": "export", "of": "ft3185_wire", "lossless": true, "doc": "Its lossless radio document (it has settings)."},
+    "ft3185_wire_bad_checksum": {"op": "xor", "of": "ft3185_wire", "offset": 394, "mask": 1, "doc": "The stream with the checksum of a frame broken."},
+    "ft3185_image": {"op": "build", "document": {"radio": "FT-3185", "source": {"format": "ft3185_image"}}, "region": "USA", "doc": "A small FT-3185 memory image."},
+    "ft3185_image_document": {"op": "export", "of": "ft3185_image", "lossless": true, "doc": "Its lossless radio document."},
+    "ft3185_document_bad_pmg": {"op": "set", "of": "ft3185_image_document", "path": "pmg.count", "value": 6, "doc": "A document whose PMG count is outside 0 to 5: the file built from it has a check error."}
+  },
+  "error_attributes": {
+    "kind": "One of error_kinds.",
+    "message": "The text of the error.",
+    "offset": "The byte offset of a parse error, else null / undefined.",
+    "region": "The region key of a parse error, else null / undefined."
+  },
+  "error_kinds": [
+    {"name": "parse", "reach": "function", "doc": "The bytes are not (or not completely) a file of the format; offset and region say where.", "example": {"function": "export", "args": {"data": {"$sample": "ft3185_wire_bad_checksum"}}}},
+    {"name": "unknown_format", "reach": "function", "doc": "Content detection found no known format.", "example": {"function": "detect", "args": {"data": {"$sample": "garbage"}}}},
+    {"name": "document", "reach": "function", "doc": "An invalid radio document (also: a value outside its enum, an unknown RadioCountry).", "example": {"function": "build", "args": {"document": {"radio": "FTX-1"}}}},
+    {"name": "request", "reach": "function", "doc": "A call that cannot be served as asked (an unknown name or region, a value of the wrong kind where the language cannot refuse it earlier).", "example": {"function": "dump", "args": {"data": {"$sample": "ftx1_image"}, "region": "no.such.region"}}},
+    {"name": "template_required", "reach": "function", "doc": "A build or conversion that needs a template file was given none.", "example": {"function": "build", "args": {"document": {"radio": "FTX-1", "source": {"format": "ftx1_rt"}}, "country": "US"}}},
+    {"name": "missing_country", "reach": "function", "doc": "An RT Systems build without a RadioCountry.", "example": {"function": "build", "args": {"document": {"radio": "FTX-1", "source": {"format": "ftx1_rt"}}}}},
+    {"name": "refused", "reach": "function", "doc": "A gate said no: a built file whose own check found errors (or could not be checked) and was not forced; a write-path machine on a real port.", "example": {"function": "build", "args": {"document": {"$sample": "ft3185_document_bad_pmg"}, "template": {"$sample": "ft3185_image"}}}},
+    {"name": "unsupported", "reach": "function", "doc": "The operation exists but not for this format.", "example": {"function": "build", "args": {"document": {"radio": "FTX-1"}, "to": "nope"}}},
+    {"name": "spec", "reach": "internal", "doc": "The embedded spec is inconsistent or lacks a fact the operation needs: a bug in spec/ or in the core. Not provoked by any call."},
+    {"name": "json", "reach": "internal", "doc": "A value could not be converted to or from JSON: a bug in the binding or the core. Not provoked by any call."},
+    {"name": "transport", "reach": "transport", "doc": "A serial port could not be opened, or failed or went away (the transports only)."},
+    {"name": "driver", "reach": "driver", "doc": "The driver could not run a machine to one of its endings (stalled, runaway, a request it never serves); raised by the driver only."},
+    {"name": "internal", "reach": "internal", "doc": "The binding failed in a way that is not an error of the core (a trap of the WebAssembly module, a broken installation)."}
+  ],
+  "shapes": {
+    "Detected": {
+      "doc": "What `detect` found out about a file.",
+      "keys": {"format": "string", "layout": "string", "radio": "string", "size": "int", "image_state": "string?", "sd_kind": "string?", "notes": "string[]"}
+    },
+    "CheckReport": {
+      "doc": "The result of `check`: findings are data, a file with errors is not an error. `ok`: no error finding; with `strict`, no finding at all.",
+      "keys": {"format": "string?", "findings": "finding[]", "notes": "string[]", "ok": "bool"}
+    },
+    "BuildResult": {
+      "doc": "A built file with the facts of its check: `data` the bytes, `bytes` their number, `errors` / `warnings` the counts of the check of the built file (a check that could not run counts as one error), `notes` what the builder changed or defaulted, `findings` the findings, `check_failed` why the check could not run (only with force).",
+      "keys": {"data": "bytes", "bytes": "int", "errors": "int", "warnings": "int", "notes": "string[]", "findings": "finding[]"},
+      "optional_keys": {"check_failed": "string"}
+    },
+    "ConvertResult": {
+      "doc": "The converted document and its notes; `file` is the converted document built as a file, only when `to` was given.",
+      "keys": {"document": "document", "notes": "string[]"},
+      "optional_keys": {"file": "$BuildResult"}
+    },
+    "Difference": {
+      "doc": "One named value that differs.",
+      "keys": {"path": "string", "old": "any", "new": "any"}
+    },
+    "ByteRange": {
+      "doc": "A byte range that no named value explains.",
+      "keys": {"offset": "int", "length": "int", "region": "string"}
+    },
+    "DiffReport": {
+      "doc": "The result of `diff`.",
+      "keys": {"radio": "string", "named": "$Difference[]", "ranges": "$ByteRange[]", "bytes_skipped": "string?", "differs": "bool"}
+    },
+    "RegionDump": {
+      "doc": "One region of a file with its bytes as one hex string.",
+      "keys": {"region": "string", "name": "string", "kind": "string", "format": "string", "offset": "int", "size": "int", "note": "string?", "hex": "string"}
+    },
+    "SpecVersionResult": {
+      "doc": "The version of the embedded spec.",
+      "keys": {"spec_version": "string", "date": "string", "radios": "string[]"}
+    },
+    "DictLookupResult": {
+      "doc": "Dictionary entries with a key.",
+      "keys": {"count": "int", "entries": "$DictEntry[]"}
+    },
+    "DictEntry": {
+      "doc": "One entry of a dictionary file.",
+      "keys": {"dictionary": "string", "section": "string", "entry": "object"}
+    },
+    "DictSearchResult": {
+      "doc": "Dictionary entries that match every word of a query.",
+      "keys": {"total": "int", "shown": "int", "hits": "object[]"}
+    },
+    "CatDescription": {
+      "doc": "What a CAT command means; for a whole frame (ending in `;`) also what the read and the write gate say about it.",
+      "keys": {"radio": "string", "code": "string", "command": "object?"},
+      "optional_keys": {"read_path": "object", "write_path": "object", "note": "string"}
+    },
+    "ChannelsGetResult": {
+      "doc": "The entries of a channel list.",
+      "keys": {"radio": "string", "list": "string", "count": "int", "entries": "object[]"}
+    },
+    "ChannelsSetResult": {
+      "doc": "What changed, and the edited document (the input is not changed).",
+      "keys": {"document": "document", "list": "string", "slot": "int", "created": "bool", "changed": "string[]"}
+    },
+    "ChannelsDeleteResult": {
+      "doc": "How many entries were removed, and the edited document (the input is not changed).",
+      "keys": {"document": "document", "list": "string", "removed": "int", "slots": "int[]"}
+    },
+    "SettingsGetResult": {
+      "doc": "The settings of a document, or one setting.",
+      "keys": {"radio": "string", "setting": "string?", "value": "any"}
+    },
+    "SettingsSetResult": {
+      "doc": "The old and the new value, and the edited document (the input is not changed).",
+      "keys": {"document": "document", "setting": "string", "old": "any", "new": "any"}
+    },
+    "LinkSettings": {
+      "doc": "The serial settings of a radio (`link.serial` of its protocol dictionary), which a transport needs to open a port.",
+      "keys": {"radio": "enum:ftx1|ft3185", "radio_name": "string", "default_baud": "int", "allowed_bauds": "int[]", "data_bits": "int", "parity": "enum:none|even|odd", "stop_bits": "int", "flow_control": "enum:none|software|hardware", "assert_dtr_rts": "bool"}
+    },
+    "PortDescription": {
+      "doc": "A serial port as the operating system describes it (the argument of classify_ports); only `name` is required.",
+      "keys": {"name": "string"},
+      "optional_keys": {"kind": "enum:usb|pci|bluetooth|unknown", "vid": "int?", "pid": "int?", "manufacturer": "string?", "product": "string?", "interface": "int?"}
+    },
+    "ClassifiedPort": {
+      "doc": "A port with the verdict about it: can it be a radio's programming port? `class`: candidate, interface_unknown, not_programming or other; `offered` whether it is worth offering to a user.",
+      "keys": {"name": "string", "kind": "string", "vid": "int?", "pid": "int?", "manufacturer": "string?", "product": "string?", "interface": "int?", "radios": "string[]", "class": "enum:candidate|interface_unknown|not_programming|other", "offered": "bool", "radio": "string?", "radio_name": "string?", "role": "string?", "role_text": "string?", "reason": "string"}
+    }
+  },
+  "functions": {
+    "detect": {
+      "doc": "Identify the format of a file by its content.",
+      "args": [{"name": "data", "type": "bytes", "example": {"$sample": "ftx1_image"}}],
+      "result": {"type": "$Detected"},
+      "errors": ["unknown_format"]
+    },
+    "check": {
+      "doc": "Run the check rules over a file, or a radio document (JSON or YAML text as bytes).",
+      "args": [
+        {"name": "data", "type": "bytes", "example": {"$sample": "ftx1_image"}},
+        {"name": "strict", "type": "bool", "optional": true, "default": false, "example": true}
+      ],
+      "result": {"type": "$CheckReport"},
+      "errors": ["unknown_format", "parse", "document"]
+    },
+    "info": {
+      "doc": "The facts of a file (their keys depend on the format).",
+      "args": [{"name": "data", "type": "bytes", "example": {"$sample": "ftx1_image"}}],
+      "result": {"type": "object", "open": true},
+      "errors": ["unknown_format", "parse", "unsupported"]
+    },
+    "export": {
+      "js_name": "exportDocument",
+      "doc": "The radio document of a file. `lossless` keeps every byte the document can express (unknown ranges as `unknown_hex`); `country` names the RT Systems RadioCountry (a name such as `US`, or its number) for the ARS tables.",
+      "args": [
+        {"name": "data", "type": "bytes", "example": {"$sample": "ftx1_image"}},
+        {"name": "lossless", "type": "bool", "optional": true, "default": false, "example": true},
+        {"name": "country", "type": "string", "optional": true, "default": null, "example": "US"}
+      ],
+      "result": {"type": "document"},
+      "errors": ["unknown_format", "parse", "document", "unsupported"]
+    },
+    "build": {
+      "doc": "Build a file from a radio document (the CLI's import). `template` is the bytes of a file or a document that supplies what the document lacks; `to` the format key (default: source.format of the document); `country` the RT RadioCountry; `region` the FT-3185 region whose factory defaults a template-free build uses. The built file is checked first: with errors, or if it cannot be checked, the call is refused unless `force`.",
+      "args": [
+        {"name": "document", "type": "document", "example": {"$sample": "ftx1_document"}},
+        {"name": "template", "type": "bytes|document", "optional": true, "default": null, "example": {"$sample": "ftx1_image"}},
+        {"name": "to", "type": "string", "optional": true, "default": null, "example": "ftx1_image"},
+        {"name": "country", "type": "string", "optional": true, "default": null, "example": "US"},
+        {"name": "region", "type": "string", "optional": true, "default": null, "example": "USA"},
+        {"name": "force", "type": "bool", "optional": true, "default": false, "example": true}
+      ],
+      "result": {"type": "$BuildResult"},
+      "errors": ["document", "request", "template_required", "missing_country", "unsupported", "refused"]
+    },
+    "convert": {
+      "doc": "Convert a radio document to the other radio (`FTX-1` or `FT-3185`). `template` is a document or the bytes of a file of the target radio; `region` names the FT-3185 region (validated); with `to` the converted document is also built as a file of that format (checked like build, refused on errors unless `force`).",
+      "args": [
+        {"name": "document", "type": "document", "example": {"$sample": "ftx1_fragment"}},
+        {"name": "to_radio", "type": "string", "example": "FT-3185"},
+        {"name": "template", "type": "bytes|document", "optional": true, "default": null, "example": {"$sample": "ft3185_wire"}},
+        {"name": "region", "type": "string", "optional": true, "default": null, "example": "USA"},
+        {"name": "to", "type": "string", "optional": true, "default": null, "example": "ft3185_image", "requires": ["region"]},
+        {"name": "force", "type": "bool", "optional": true, "default": false, "example": true}
+      ],
+      "result": {"type": "$ConvertResult"},
+      "errors": ["document", "request", "template_required", "unknown_format", "refused"]
+    },
+    "diff": {
+      "doc": "Compare two files: the named values that differ and the byte ranges no named value explains.",
+      "args": [
+        {"name": "old", "type": "bytes", "example": {"$sample": "ftx1_image"}},
+        {"name": "new", "type": "bytes", "example": {"$sample": "ftx1_image"}}
+      ],
+      "result": {"type": "$DiffReport"},
+      "errors": ["unknown_format", "parse", "request"]
+    },
+    "dump": {
+      "doc": "One region of a file: its bytes as hex, or with `decoded` its decoded values.",
+      "args": [
+        {"name": "data", "type": "bytes", "example": {"$sample": "ftx1_image"}},
+        {"name": "region", "type": "string", "example": "ftx1_image.home"},
+        {"name": "decoded", "type": "bool", "optional": true, "default": false, "example": true}
+      ],
+      "result": {"by_arg": "decoded", "false": {"type": "$RegionDump"}, "true": {"type": "any"}},
+      "errors": ["unknown_format", "parse", "request"]
+    },
+    "document_to_yaml": {
+      "doc": "The YAML text of a radio document (stable layout).",
+      "args": [{"name": "document", "type": "document", "example": {"$sample": "channel_document"}}],
+      "result": {"type": "string"},
+      "errors": ["document"]
+    },
+    "document_from_yaml": {
+      "doc": "The radio document in a YAML (or JSON) text.",
+      "args": [{"name": "text", "type": "string", "example": "radio: FTX-1\n"}],
+      "result": {"type": "document"},
+      "errors": ["document"]
+    },
+    "spec_version": {
+      "doc": "The version of the embedded spec.",
+      "args": [],
+      "result": {"type": "$SpecVersionResult"},
+      "errors": []
+    },
+    "dict_lookup": {
+      "doc": "The dictionary entries (fields, menu items, CAT commands, check codes) with this key. `limit` is an integer clamped to 1 to 200 (default 20).",
+      "args": [
+        {"name": "key", "type": "string", "example": "FA"},
+        {"name": "limit", "type": "int", "optional": true, "default": null, "example": 5}
+      ],
+      "result": {"type": "$DictLookupResult"},
+      "errors": ["request"]
+    },
+    "dict_search": {
+      "doc": "The dictionary entries that match every word of the query. `limit` is an integer clamped to 1 to 200 (default 20).",
+      "args": [
+        {"name": "query", "type": "string", "example": "frequency"},
+        {"name": "limit", "type": "int", "optional": true, "default": null, "example": 5}
+      ],
+      "result": {"type": "$DictSearchResult"},
+      "errors": ["request"]
+    },
+    "cat_describe": {
+      "doc": "What a CAT command (or a whole frame) means on a radio, and what the gates say about a frame. Nothing is sent.",
+      "args": [
+        {"name": "command", "type": "string", "example": "FA"},
+        {"name": "radio", "type": "string", "optional": true, "default": "FTX-1", "example": "FT-3185"}
+      ],
+      "result": {"type": "$CatDescription"},
+      "errors": ["request"]
+    },
+    "tones": {
+      "doc": "The CTCSS tones, DCS codes and tone modes of the spec, for one radio or both.",
+      "args": [{"name": "radio", "type": "string", "optional": true, "default": null, "example": "FTX-1"}],
+      "result": {"type": "object", "open": true},
+      "errors": ["request"]
+    },
+    "channels_get": {
+      "doc": "The entries of a channel list (`channels` or `pms`) of a document: all, or those in `slots`.",
+      "args": [
+        {"name": "document", "type": "document", "example": {"$sample": "channel_document"}},
+        {"name": "list", "type": "string", "optional": true, "default": "channels", "example": "channels"},
+        {"name": "slots", "type": "int[]", "optional": true, "default": null, "example": [1]}
+      ],
+      "result": {"type": "$ChannelsGetResult"},
+      "errors": ["request", "document"]
+    },
+    "channels_set": {
+      "doc": "Set fields of the entry in a slot (a `channels` slot without an entry gets a new one). The input document is not changed.",
+      "args": [
+        {"name": "document", "type": "document", "example": {"$sample": "channel_document"}},
+        {"name": "slot", "type": "int", "example": 1},
+        {"name": "fields", "type": "object", "example": {"name": "TWO"}},
+        {"name": "list", "type": "string", "optional": true, "default": "channels", "example": "channels"}
+      ],
+      "result": {"type": "$ChannelsSetResult"},
+      "errors": ["request", "document"]
+    },
+    "channels_delete": {
+      "doc": "Remove the entries in `slots`. The input document is not changed.",
+      "args": [
+        {"name": "document", "type": "document", "example": {"$sample": "channel_document"}},
+        {"name": "slots", "type": "int[]", "example": [1]},
+        {"name": "list", "type": "string", "optional": true, "default": "channels", "example": "channels"}
+      ],
+      "result": {"type": "$ChannelsDeleteResult"},
+      "errors": ["request", "document"]
+    },
+    "settings_get": {
+      "doc": "The settings of a document, or the one at the dotted path `setting`.",
+      "args": [
+        {"name": "document", "type": "document", "example": {"$sample": "channel_document"}},
+        {"name": "setting", "type": "string", "optional": true, "default": null, "example": "apo"}
+      ],
+      "result": {"type": "$SettingsGetResult"},
+      "errors": ["request", "document"]
+    },
+    "settings_set": {
+      "doc": "Set one setting by dotted path. The input document is not changed.",
+      "args": [
+        {"name": "document", "type": "document", "example": {"$sample": "channel_document"}},
+        {"name": "setting", "type": "string", "example": "apo"},
+        {"name": "value", "type": "any", "example": 5}
+      ],
+      "result": {"type": "$SettingsSetResult"},
+      "errors": ["request", "document"]
+    },
+    "classify_ports": {
+      "doc": "Which of the described serial ports can be a radio's programming port. Pure: opens nothing.",
+      "args": [{"name": "ports", "type": "$PortDescription[]", "example": [{"name": "/dev/cu.example", "kind": "usb", "vid": 4292, "pid": 60016, "interface": 0}, {"name": "/dev/cu.other", "kind": "unknown"}]}],
+      "result": {"type": "$ClassifiedPort[]"},
+      "errors": ["request"]
+    },
+    "link_settings": {
+      "doc": "The serial settings of `ftx1` or `ft3185` from the spec.",
+      "args": [{"name": "radio", "type": "enum:ftx1|ft3185", "example": "ftx1"}],
+      "result": {"type": "$LinkSettings"},
+      "errors": ["request"]
+    }
+  },
+  "actions": {
+    "doc": "What a protocol machine asks its caller to do, as plain records with a `type`. Only a machine's own core can make a `send` record, after its gate has admitted the frame.",
+    "records": {
+      "send": {"doc": "Write these bytes; `entry` is the dictionary entry that admitted the frame.", "keys": {"frame": "bytes", "entry": "string"}},
+      "wait": {"doc": "From now on wait up to `seconds` for input; if nothing completes the wait, call tick with that time.", "keys": {"seconds": "number"}},
+      "set_baud": {"doc": "Change the serial rate before anything else is sent.", "keys": {"baud": "int"}},
+      "save_backup": {"doc": "Store this backup, then call backup_saved (write machines only; none exists in this build).", "keys": {"image": "bytes", "ex": "object", "cat": "object", "identity": "object"}},
+      "progress": {"doc": "How far the sequence is; it changes nothing that is sent.", "keys": {"phase": "string", "unit": "string", "done": "int", "total": "int"}},
+      "done": {"doc": "The sequence ran to its end.", "keys": {"status": "string", "image": "bytes?", "details": "object"}},
+      "failed": {"doc": "The sequence stopped: `aborted` (by the radio or the link) or `refused` (it would not start or continue); `gate` says why the gate refused a frame.", "keys": {"status": "enum:aborted|refused", "reason": "string", "gate": "string?", "message": "string", "details": "object"}}
+    }
+  },
+  "machines": {
+    "doc": "The sans-IO protocol machines of the read path (ADR 0004, 0005). Every constructor loads a read-path gate from the embedded spec; no constructor makes a write machine, and an option that names an opt-in the read path does not know is refused. `Ftx1Read`: `cat` and `p105` default to what the opt-ins `cat_settings` and `p105` open; a caller may ask for a read its opt-ins do not open, and the gate then ends the sequence `refused` (as the conformance transcript `ftx1_read_p105_gated` does).",
+    "members": {
+      "properties": [
+        {"name": "radio", "type": "enum:ftx1|ft3185", "doc": "The radio the machine speaks to."},
+        {"name": "open_baud", "type": "int", "doc": "The serial rate to open the port at (the machine may change it later with a set_baud action)."},
+        {"name": "path", "type": "string", "doc": "The gate path of the machine: `read` for every machine of this build."}
+      ],
+      "methods": [
+        {"name": "start", "args": [], "doc": "Begin the sequence."},
+        {"name": "feed", "args": [{"name": "data", "type": "bytes"}], "doc": "Bytes arrived from the radio."},
+        {"name": "tick", "args": [{"name": "seconds", "type": "number"}], "doc": "That many seconds have passed since the previous call into the machine (the wait in force ran out)."},
+        {"name": "disconnected", "args": [], "doc": "The radio has gone."},
+        {"name": "backup_saved", "args": [], "doc": "The caller stored the backup of a save_backup action (read machines never ask for one)."}
+      ],
+      "returns": "action[]"
+    },
+    "classes": {
+      "Ftx1Identify": {
+        "doc": "FTX-1 identification: the optional baud search, `ID;`, `VE0;`..`VE5;` and the identity reads.",
+        "radio": "ftx1",
+        "options": [
+          {"name": "baud", "type": "baud", "optional": true, "default": null, "example": 9600, "doc": "`default` (or none), `auto` (the baud search) or one rate the radio offers."}
+        ]
+      },
+      "Ftx1Read": {
+        "doc": "FTX-1 read: identity, the image (plan `rt`, `adms` or `none`) and the optional EX / CAT / P1 05 reads.",
+        "radio": "ftx1",
+        "options": [
+          {"name": "baud", "type": "baud", "optional": true, "default": null, "example": "auto", "doc": "As for Ftx1Identify."},
+          {"name": "plan", "type": "enum:rt|adms|none", "optional": true, "default": "rt", "example": "adms", "doc": "Which blocks to read: the whole image (`rt`), the regions the ADMS-19 reads (`adms`), or none."},
+          {"name": "ex_keys", "type": "string[]", "optional": true, "default": null, "example": ["01-01-01"], "doc": "EX keys (`PP-QQ-RR`) to read after the image."},
+          {"name": "opt_ins", "type": "string[]", "optional": true, "default": null, "example": ["cat_settings"], "doc": "Opt-ins of the read path by key; the keys are the ones the read_allowlist of the protocol dictionary names (`cat_settings`, `p105`)."},
+          {"name": "cat", "type": "bool?", "optional": true, "default": null, "example": true, "doc": "Do the CAT settings reads; default: whether the opt-in `cat_settings` is open."},
+          {"name": "p105", "type": "bool?", "optional": true, "default": null, "example": true, "doc": "Do the P1 05 reads; default: whether the opt-in `p105` is open."}
+        ]
+      },
+      "Ft3185Read": {
+        "doc": "FT-3185 read: the clone receive. It takes no options.",
+        "radio": "ft3185",
+        "options": []
+      }
+    }
+  }
+}

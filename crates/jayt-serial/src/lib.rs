@@ -17,16 +17,21 @@
 //! The crate never picks a port by itself, reads no environment variable and no configuration file.
 
 pub mod capture;
-pub mod classify;
 pub mod driver;
 pub mod fake;
 mod hex;
 pub mod identity;
-pub mod link;
 pub mod live;
 pub mod serial;
 pub mod transcript;
 pub mod transport;
+
+/// The port settings of a radio and the classification of ports are sans-IO and live in `jayt-core`; they are
+/// re-exported here under their old paths.
+pub use jayt_core::link;
+pub mod classify {
+    pub use jayt_core::ports::{classify, drop_macos_tty_twins, ClassifiedPort, PortClass};
+}
 
 pub use capture::{decode_document, Capture, Decoded, Verdict};
 pub use classify::{classify, ClassifiedPort, PortClass};

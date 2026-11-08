@@ -11,6 +11,7 @@ export {
   channelsGet,
   channelsSet,
   check,
+  classifyPorts,
   convert,
   detect,
   dictLookup,
@@ -28,8 +29,23 @@ export {
   specVersion,
   tones,
 } from './api.js';
-export type { BuildOptions, CheckOptions, ConvertOptions, DumpOptions, ExportOptions, ListOption } from './api.js';
-export { JaytError } from './errors.js';
+export type {
+  BuildOptions,
+  CatDescribeOptions,
+  ChannelsDeleteOptions,
+  ChannelsGetOptions,
+  ChannelsSetOptions,
+  CheckOptions,
+  ConvertOptions,
+  DictLookupOptions,
+  DictSearchOptions,
+  DumpOptions,
+  ExportDocumentOptions,
+  ExportOptions,
+  SettingsGetOptions,
+  TonesOptions,
+} from './api.js';
+export { ERROR_KINDS, JaytError } from './errors.js';
 export type { JaytErrorDetails, JaytErrorKind } from './errors.js';
 export { Ft3185Read, Ftx1Identify, Ftx1Read, Machine } from './machines.js';
 export type { Baud, Ftx1IdentifyOptions, Ftx1ReadOptions } from './machines.js';

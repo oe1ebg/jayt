@@ -11,15 +11,32 @@ import pytest
 
 import jayt
 import jayt.serial as js
+from contract import check_action, load
 from corpus import CONFORMANCE, read_json, transcripts
 from support import Clock, FakePort
 
 import protocol_fixtures as pf  # tools/ (put on sys.path by corpus): decodes the block frames of a transcript
 
+ACTION_TYPES = set()
 ALL = transcripts()
 READS = [p for p in ALL if read_json(p)["path"] == "read"]
 WRITES = [p for p in ALL if read_json(p)["path"] == "write"]
-READ_OPT_INS = {"cat_settings", "p105"}
+CONTRACT = load()
+
+
+def read_opt_ins():
+    """The opt-ins of the read path: the ones the read_allowlist of the FTX-1 dictionary names (from the spec)."""
+    doc = read_json(CONFORMANCE.parent / "spec" / "dictionary" / "protocol_ftx1.json")
+    found = set()
+    for e in doc["read_allowlist"]:
+        found.update([e["opt_in"]] if "opt_in" in e else [])
+        match = e.get("match", {})
+        found.update(r["opt_in"] for r in match.get("regions", []) if "opt_in" in r)
+        found.update(g["opt_in"] for g in match.get("gated_keys", []))
+    return found
+
+
+READ_OPT_INS = read_opt_ins()
 
 
 def name(p):
@@ -52,6 +69,10 @@ def script_of(doc):
         else:
             script.append(("radio", ev["data"]))
     return script
+
+
+def test_the_read_opt_ins_of_the_spec_are_the_two_the_package_accepts():
+    assert READ_OPT_INS == {"cat_settings", "p105"}
 
 
 def test_the_corpus_is_there():
@@ -111,6 +132,9 @@ def test_every_recorded_frame_is_admitted_under_its_recorded_entry(path):
             def call(*a):
                 out = fn(*a)
                 sent.extend((x["frame"], x["entry"]) for x in out if x["type"] == "send")
+                for x in out:
+                    check_action(x, CONTRACT, "action")
+                    ACTION_TYPES.add(x["type"])
                 return out
 
             return call
@@ -168,3 +192,10 @@ def test_the_whole_corpus_runs_on_a_virtual_clock():
     clock = Clock()
     final = js.run(jayt.Ft3185Read(), FakePort([], clock), clock=clock)
     assert final["type"] == "failed" and clock.now >= 300
+
+
+def test_the_replays_produced_every_action_record_but_the_write_machines():
+    """After the replays above, the records seen (all checked against the contract) are the ones a read machine makes."""
+    if not ACTION_TYPES:
+        pytest.skip("the shape replay did not run (run the whole module)")
+    assert ACTION_TYPES == set(CONTRACT["actions"]["records"]) - {"save_backup"}

@@ -500,7 +500,6 @@ name = "jayt-py"
 version = "0.1.0"
 dependencies = [
  "jayt-core",
- "jayt-serial",
  "pyo3",
  "serde",
  "serde_json",

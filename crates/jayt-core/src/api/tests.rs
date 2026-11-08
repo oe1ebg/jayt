@@ -1,9 +1,8 @@
-//! Unit tests of `api.rs` (SPEC R22 unit tier): tiny synthetic inputs, no files.
+//! Unit tests of the plain-data API (SPEC R22 unit tier): tiny synthetic inputs, no files.
 
 use serde_json::json;
 
-use crate::api::*;
-use jayt_core::{Report, Severity};
+use super::*;
 
 /// A zero FTX-1 image: the smallest input every file function accepts.
 fn image() -> Vec<u8> {
@@ -19,37 +18,31 @@ fn err(r: ApiResult<impl std::fmt::Debug>) -> ApiError {
 
 #[test]
 fn errors_carry_kind_offset_and_region() {
-    let e: ApiError = jayt_core::Error::parse(93, "ft3185_rt.header", "bad checksum").into();
+    let e: ApiError = crate::Error::parse(93, "ft3185_rt.header", "bad checksum").into();
     assert_eq!(
         (e.kind, e.offset, e.region.as_deref()),
         ("parse", Some(93), Some("ft3185_rt.header"))
     );
     assert!(e.message.contains("bad checksum"));
     let kinds = [
+        (crate::Error::UnknownFormat("x".into()), "unknown_format"),
+        (crate::Error::Spec("x".into()), "spec"),
+        (crate::Error::Document("x".into()), "document"),
+        (crate::Error::Unsupported("x"), "unsupported"),
         (
-            jayt_core::Error::UnknownFormat("x".into()),
-            "unknown_format",
-        ),
-        (jayt_core::Error::Spec("x".into()), "spec"),
-        (jayt_core::Error::Document("x".into()), "document"),
-        (jayt_core::Error::Unsupported("x"), "unsupported"),
-        (
-            jayt_core::Error::TemplateRequired("x".into()),
+            crate::Error::TemplateRequired("x".into()),
             "template_required",
         ),
-        (
-            jayt_core::Error::MissingCountry("x".into()),
-            "missing_country",
-        ),
-        (jayt_core::Error::Request("x".into()), "request"),
+        (crate::Error::MissingCountry("x".into()), "missing_country"),
+        (crate::Error::Request("x".into()), "request"),
     ];
     for (core, kind) in kinds {
         let e = ApiError::from(core);
         assert_eq!((e.kind, e.offset, e.region), (kind, None, None));
     }
-    let json: jayt_core::Error = serde_json::from_str::<u8>("x").unwrap_err().into();
+    let json: crate::Error = serde_json::from_str::<u8>("x").unwrap_err().into();
     assert_eq!(ApiError::from(json).kind, "json");
-    use jayt_core::protocol::GateError;
+    use crate::protocol::GateError;
     assert_eq!(
         ApiError::from(GateError::UnknownRadio("x".into())).kind,
         "request"
@@ -105,6 +98,7 @@ fn export_build_round_trip_and_the_options() {
     .unwrap();
     assert_eq!(built.bytes, image());
     assert_eq!(built.facts["errors"], 0);
+    assert_eq!(built.facts["bytes"], 129_011);
     assert!(built.facts["notes"].is_array());
     assert!(built.facts["findings"].is_array());
     // the format comes from the document when `to` is absent
@@ -121,7 +115,7 @@ fn export_build_round_trip_and_the_options() {
 fn report(severity: Severity) -> Report {
     Report {
         format: None,
-        findings: vec![jayt_core::Finding {
+        findings: vec![crate::Finding {
             code: "c".into(),
             severity,
             rule: "r".into(),
@@ -154,7 +148,7 @@ fn a_built_file_with_check_errors_is_refused_unless_forced() {
         (json!(0), json!(1))
     );
     // a check that cannot run refuses as well, and is reported when forced
-    let broken = || Err(jayt_core::Error::Spec("boom".into()));
+    let broken = || Err(crate::Error::Spec("boom".into()));
     assert_eq!(
         err(gate_built(vec![1], vec![], false, broken())).kind,
         "refused"
@@ -345,7 +339,8 @@ fn setting_edits_return_a_new_document() {
 #[test]
 fn link_settings_come_from_the_spec() {
     let f = link_settings("ftx1").unwrap();
-    assert_eq!(f["baud"], 38400);
+    assert_eq!(f["default_baud"], 38400);
+    assert_eq!(f["radio_name"], "FTX-1");
     assert_eq!(f["data_bits"], 8);
     assert_eq!(f["parity"], "none");
     assert!(f["allowed_bauds"]
@@ -355,4 +350,104 @@ fn link_settings_come_from_the_spec() {
     assert_eq!(f["assert_dtr_rts"], false);
     assert_eq!(link_settings("ft3185").unwrap()["assert_dtr_rts"], true);
     assert_eq!(err(link_settings("ic7300")).kind, "request");
+}
+
+#[test]
+fn a_build_template_is_a_file_or_a_document() {
+    let lossless = export_document(&image(), true, None).unwrap();
+    for template in [
+        Template::Bytes(image()),
+        Template::Document(lossless.clone()),
+    ] {
+        let o = BuildOptions {
+            template: Some(template),
+            ..BuildOptions::default()
+        };
+        assert_eq!(build(&lossless, &o).unwrap().bytes, image());
+    }
+}
+
+#[test]
+fn a_convert_region_is_validated_with_or_without_a_build() {
+    let o = ConvertOptions {
+        region: Some("Atlantis".into()),
+        ..ConvertOptions::default()
+    };
+    assert_eq!(err(convert(&ftx1_doc(), "FT-3185", &o)).kind, "request");
+}
+
+#[test]
+fn the_limit_is_clamped_to_one_to_two_hundred() {
+    assert_eq!(clamp(None), 20);
+    assert_eq!(clamp(Some(-5)), 1);
+    assert_eq!(clamp(Some(0)), 1);
+    assert_eq!(clamp(Some(7)), 7);
+    assert_eq!(clamp(Some(5000)), 200);
+}
+
+fn port(name: &str, vid: u64, pid: u64, interface: u64) -> serde_json::Value {
+    json!({"name": name, "kind": "usb", "vid": vid, "pid": pid, "interface": interface})
+}
+
+#[test]
+fn ports_are_classified_from_their_description() {
+    let out = classify_ports(&json!([
+        port("/dev/cu.A", 0x10c4, 0xea70, 0),
+        port("/dev/cu.B", 0x10c4, 0xea70, 1),
+        {"name": "/dev/cu.C", "kind": "weird"},
+        {"name": "/dev/cu.D", "vid": 1, "pid": 2, "manufacturer": null},
+    ]))
+    .unwrap();
+    let classes: Vec<_> = out
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].as_str().unwrap(), p["class"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        classes,
+        [
+            ("/dev/cu.A", "candidate"),
+            ("/dev/cu.B", "not_programming"),
+            ("/dev/cu.C", "other"),
+            ("/dev/cu.D", "other"),
+        ]
+    );
+    assert_eq!(out[0]["radios"], json!(["ftx1"]));
+    assert_eq!(out[0]["offered"], true);
+    assert_eq!(out[2]["kind"], "unknown");
+    assert_eq!(classify_ports(&json!([])).unwrap(), json!([]));
+    for bad in [json!({}), json!([5]), json!([{"vid": 1}])] {
+        assert_eq!(err(classify_ports(&bad)).kind, "request");
+    }
+}
+
+#[test]
+fn every_error_kind_the_api_produces_is_in_the_contract() {
+    let contract = error_kinds().unwrap();
+    assert_eq!(contract.len(), 13);
+    let produced = [
+        "parse",
+        "unknown_format",
+        "spec",
+        "document",
+        "unsupported",
+        "template_required",
+        "missing_country",
+        "request",
+        "json",
+        "refused",
+    ];
+    for k in produced {
+        assert!(
+            contract.iter().any(|c| c == k),
+            "{k} is not in the contract"
+        );
+    }
+    let link: ApiError = crate::link::LinkError::Spec("x".into()).into();
+    assert_eq!(link.kind, "spec");
+    let baud: ApiError = crate::link::LinkError::Baud(1, vec![2]).into();
+    assert_eq!(baud.kind, "request");
+    let json: ApiError = serde_json::from_str::<u8>("x").unwrap_err().into();
+    assert_eq!(json.kind, "json");
 }

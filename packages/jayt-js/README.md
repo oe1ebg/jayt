@@ -28,7 +28,7 @@ const doc = jayt.exportDocument(bytes, { lossless: true });     // the radio doc
 doc.channels;                        // [{ slot: 1, name: 'DEMO 1', freq_hz: 145500000, ... }]
 
 const edited = jayt.channelsSet(doc, 5, { name: 'TEST' });      // { document, created, changed }; `doc` is not changed
-const built = jayt.build(edited.document, { template: bytes }); // { bytes, errors, warnings, notes, findings }
+const built = jayt.build(edited.document, { template: bytes }); // { data, bytes, errors, warnings, notes, findings }
 ```
 
 `jayt.export` is the same function as `jayt.exportDocument`. A built file is checked before it is returned: if the check
@@ -36,15 +36,20 @@ finds errors (or cannot run) `build` throws a `JaytError` of kind `refused`, unl
 
 The functions: `detect`, `check`, `info`, `exportDocument` (`export`), `build`, `convert`, `diff`, `dump`,
 `documentToYaml`, `documentFromYaml`, `channelsGet`, `channelsSet`, `channelsDelete`, `settingsGet`, `settingsSet`,
-`specVersion`, `dictLookup`, `dictSearch`, `catDescribe`, `tones`, `linkSettings`. Optional arguments are one options object.
-The data keeps the keys of the command-line tool's `--json` output (`image_state`, `check_failed`, ...).
+`specVersion`, `dictLookup`, `dictSearch`, `catDescribe`, `tones`, `linkSettings`, `classifyPorts`. Required arguments are
+positional, optional ones are one trailing options object (an unknown option is a `request` error). The data keeps the keys
+of the command-line tool's `--json` output (`image_state`, `check_failed`, ...); `build` returns the file as `data` and its
+size as `bytes`, and `convert` with `to` also builds the converted document (`file`). The functions, arguments, results and
+error kinds are those of the contract `spec/dictionary/binding_api.json`, which the Python package follows as well (the same
+names in snake_case).
 
 ## Types
 
 `RadioDocument` (`Ftx1Document | Ft3185Document`), `Finding`, `SpecVersion` and the protocol transcript types are generated
 from `spec/schema/` by `scripts/gen-types.mjs` (config: `scripts/types.config.json`) when the package is built; the
-generated files are not committed. The result envelopes (`Detected`, `CheckReport`, `BuildResult`, the action records) are in
-`src/types.ts`.
+generated files are not committed. The result envelopes (`Detected`, `CheckReport`, `BuildResult`, ...), the action records,
+the option objects and the error kinds are generated from the API contract `spec/dictionary/binding_api.json` (the same
+script, `scripts/contract-ts.mjs`), so they cannot drift from the Python package's.
 
 ## Errors
 

@@ -13,6 +13,10 @@ use crate::error::{Error, Result};
 /// Every file of `spec/dictionary/`, embedded. A unit test fails when the directory holds a file that is not listed.
 pub const DICTIONARY_FILES: &[(&str, &str)] = &[
     (
+        "binding_api.json",
+        include_str!("../../../spec/dictionary/binding_api.json"),
+    ),
+    (
         "check.json",
         include_str!("../../../spec/dictionary/check.json"),
     ),

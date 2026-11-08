@@ -91,7 +91,7 @@ export class NodeSerialTransport implements Transport {
   static async open(
     path: string,
     link: LinkSettings,
-    baud: number = link.baud,
+    baud: number = link.default_baud,
     SerialPort?: NodeSerialPortConstructor,
   ): Promise<NodeSerialTransport> {
     const Port = SerialPort ?? (await importSerialPort());

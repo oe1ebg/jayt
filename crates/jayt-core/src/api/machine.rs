@@ -6,18 +6,15 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use jayt_core::protocol::gate::{Gate, Path};
-use jayt_core::protocol::session::{
+use crate::link::{Link, Radio};
+use crate::protocol::gate::{read_opt_ins, Gate, Path};
+use crate::protocol::session::{
     Action, BaudMode, Failure, Ft3185Read, Ftx1Identify, Ftx1Read, Ftx1ReadConfig,
     Machine as CoreMachine, ReadPlan,
 };
 use serde_json::{json, Value};
 
-use crate::api::{link_settings, ApiError, ApiResult};
-
-/// The opt-ins the FTX-1 read implements (the others of the dictionary belong to the write path); the same two as the
-/// `jayt` command-line tool (`jayt-serial`, `READ_OPT_INS`).
-pub const READ_OPT_INS: [&str; 2] = ["cat_settings", "p105"];
+use super::{ApiError, ApiResult};
 
 /// What a machine asks its caller to do, as plain data (ADR 0015).
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +74,11 @@ pub struct ReadOptions {
     pub plan: Option<String>,
     pub ex_keys: Vec<String>,
     pub opt_ins: Vec<String>,
+    /// Do the CAT settings reads; default: whether the opt-in `cat_settings` is open. A caller may ask for a read its
+    /// opt-ins do not open: the gate then ends the sequence `refused`.
+    pub cat: Option<bool>,
+    /// Do the P1 05 reads; default: whether the opt-in `p105` is open.
+    pub p105: Option<bool>,
 }
 
 /// A protocol machine of the read path.
@@ -135,28 +137,11 @@ fn records(actions: Vec<Action>) -> Vec<Record> {
 }
 
 /// The rate to open the port at, after the rate was checked against the rates the radio offers.
-fn open_baud(radio: &str, baud: BaudArg) -> ApiResult<u32> {
-    let link = link_settings(radio)?;
-    let default = link["baud"].as_u64().and_then(|n| u32::try_from(n).ok());
-    let Some(default) = default else {
-        return Err(ApiError::new(
-            "spec",
-            "protocol dictionary: no default baud",
-        ));
-    };
+fn open_baud(radio: Radio, baud: BaudArg) -> ApiResult<u32> {
+    let link = Link::for_radio(radio)?;
     match baud {
-        BaudArg::Default | BaudArg::Auto => Ok(default),
-        BaudArg::Fixed(n) => {
-            let allowed = link["allowed_bauds"].as_array().into_iter().flatten();
-            if allowed.filter_map(Value::as_u64).any(|a| a == u64::from(n)) {
-                Ok(n)
-            } else {
-                Err(ApiError::request(format!(
-                    "baud rate {n} is not one the radio offers ({})",
-                    link["allowed_bauds"]
-                )))
-            }
-        }
+        BaudArg::Default | BaudArg::Auto => Ok(link.default_baud),
+        BaudArg::Fixed(n) => Ok(link.check_baud(n)?),
     }
 }
 
@@ -175,7 +160,7 @@ fn read_gate(radio: &str, opt_ins: &BTreeSet<String>) -> ApiResult<Gate> {
 impl Machine {
     /// FTX-1 identity: the optional baud search, `ID;`, `VE0;`..`VE5;`, A2 and A1.
     pub fn ftx1_identify(baud: BaudArg) -> ApiResult<Machine> {
-        let open = open_baud("ftx1", baud)?;
+        let open = open_baud(Radio::Ftx1, baud)?;
         let gate = read_gate("ftx1", &BTreeSet::new())?;
         Ok(Machine {
             inner: Box::new(Ftx1Identify::new(gate, mode(baud))?),
@@ -186,14 +171,12 @@ impl Machine {
 
     /// FTX-1 read: identity, the image blocks of the plan, EX reads and the optional reads the opt-ins open.
     pub fn ftx1_read(options: &ReadOptions) -> ApiResult<Machine> {
-        if let Some(k) = options
-            .opt_ins
-            .iter()
-            .find(|k| !READ_OPT_INS.contains(&k.as_str()))
-        {
+        // (the opt-ins of the read path are the ones the read_allowlist of the dictionary names)
+        let read = read_opt_ins("ftx1")?;
+        if let Some(k) = options.opt_ins.iter().find(|k| !read.contains(*k)) {
             return Err(ApiError::request(format!(
                 "opt-in {k:?} does not belong to the read path ({})",
-                READ_OPT_INS.join(", ")
+                read.iter().cloned().collect::<Vec<_>>().join(", ")
             )));
         }
         let plan = match options.plan.as_deref().unwrap_or("rt") {
@@ -206,15 +189,17 @@ impl Machine {
                 )))
             }
         };
-        let open = open_baud("ftx1", options.baud)?;
+        let open = open_baud(Radio::Ftx1, options.baud)?;
         let opt_ins: BTreeSet<String> = options.opt_ins.iter().cloned().collect();
         let gate = read_gate("ftx1", &opt_ins)?;
         let cfg = Ftx1ReadConfig {
             baud: mode(options.baud),
             plan,
             ex_keys: options.ex_keys.clone(),
-            cat: opt_ins.contains("cat_settings"),
-            p105: opt_ins.contains("p105"),
+            cat: options
+                .cat
+                .unwrap_or_else(|| opt_ins.contains("cat_settings")),
+            p105: options.p105.unwrap_or_else(|| opt_ins.contains("p105")),
         };
         Ok(Machine {
             inner: Box::new(Ftx1Read::new(gate, cfg)?),
@@ -225,7 +210,7 @@ impl Machine {
 
     /// FT-3185 clone receive.
     pub fn ft3185_read() -> ApiResult<Machine> {
-        let open = open_baud("ft3185", BaudArg::Default)?;
+        let open = open_baud(Radio::Ft3185, BaudArg::Default)?;
         let gate = read_gate("ft3185", &BTreeSet::new())?;
         Ok(Machine {
             inner: Box::new(Ft3185Read::new(gate)?),
@@ -282,7 +267,7 @@ impl Machine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jayt_core::protocol::session::{Backup, Details};
+    use crate::protocol::session::{Backup, Details};
     use std::collections::BTreeMap;
 
     /// The first frame the machine sends: it sets the rate and drains the line first, so the send follows the first wait.
@@ -322,10 +307,10 @@ mod tests {
 
     #[test]
     fn baud_arguments() {
-        assert_eq!(open_baud("ftx1", BaudArg::Auto).unwrap(), 38400);
-        assert_eq!(open_baud("ftx1", BaudArg::Fixed(9600)).unwrap(), 9600);
-        assert_eq!(open_baud("ft3185", BaudArg::Default).unwrap(), 115_200);
-        let e = open_baud("ftx1", BaudArg::Fixed(1234)).unwrap_err();
+        assert_eq!(open_baud(Radio::Ftx1, BaudArg::Auto).unwrap(), 38400);
+        assert_eq!(open_baud(Radio::Ftx1, BaudArg::Fixed(9600)).unwrap(), 9600);
+        assert_eq!(open_baud(Radio::Ft3185, BaudArg::Default).unwrap(), 115_200);
+        let e = open_baud(Radio::Ftx1, BaudArg::Fixed(1234)).unwrap_err();
         assert_eq!(e.kind, "request");
         assert!(e.message.contains("1234"));
         assert!(Machine::ftx1_identify(BaudArg::Fixed(1234)).is_err());
@@ -338,6 +323,8 @@ mod tests {
             plan: plan.map(str::to_owned),
             ex_keys: ex.iter().map(|s| (*s).to_owned()).collect(),
             opt_ins: opt_ins.iter().map(|s| (*s).to_owned()).collect(),
+            cat: None,
+            p105: None,
         };
         assert!(Machine::ftx1_read(&opts(None, &[], &[])).is_ok());
         assert!(Machine::ftx1_read(&opts(
@@ -364,6 +351,29 @@ mod tests {
             .err()
             .unwrap();
         assert_eq!(e.kind, "request");
+    }
+
+    #[test]
+    fn cat_and_p105_follow_the_opt_ins_unless_asked_otherwise() {
+        let base = ReadOptions {
+            plan: Some("none".into()),
+            ..ReadOptions::default()
+        };
+        // a read whose opt-in is not open can be asked for: the machine is made, the gate refuses the frame later
+        for (cat, p105) in [(Some(true), None), (None, Some(true)), (Some(false), None)] {
+            let o = ReadOptions {
+                opt_ins: vec!["cat_settings".into(), "p105".into()],
+                cat,
+                p105,
+                ..base.clone()
+            };
+            assert!(Machine::ftx1_read(&o).is_ok());
+        }
+        let o = ReadOptions {
+            p105: Some(true),
+            ..base
+        };
+        assert!(Machine::ftx1_read(&o).is_ok());
     }
 
     #[test]
@@ -412,7 +422,7 @@ mod tests {
 
     #[test]
     fn every_action_kind_has_a_record() {
-        use jayt_core::protocol::session::{Done, Failed, Progress, Status};
+        use crate::protocol::session::{Done, Failed, Progress, Status};
         let b = Backup {
             image: vec![1, 2],
             ex: BTreeMap::from([("01-01-01".to_owned(), Some("+00".to_owned()))]),
@@ -464,7 +474,7 @@ mod tests {
                 details: json!({})
             }
         );
-        use jayt_core::protocol::session::Refuse;
+        use crate::protocol::session::Refuse;
         let refused = Failed {
             failure: Failure::Refused {
                 reason: Refuse::NoBackup,

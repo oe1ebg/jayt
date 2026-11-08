@@ -115,6 +115,18 @@
           "*_tests.rs"
         ],
         "min": 85
+      },
+      {
+        "name": "jayt-core api, link, ports",
+        "include": [
+          "crates/jayt-core/src/api/*.rs",
+          "crates/jayt-core/src/link.rs",
+          "crates/jayt-core/src/ports.rs"
+        ],
+        "exclude": [
+          "*/tests.rs"
+        ],
+        "min": 90
       }
     ]
   }

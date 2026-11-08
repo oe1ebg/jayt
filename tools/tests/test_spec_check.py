@@ -42,12 +42,13 @@ UNDECODED = {'spec_version': '0.1.0', 'ranges': [
          field='rec.pad', **MARK)]}
 
 
-def build(tmp_path, fields=FIELDS, ksy=KSY, enums=ENUMS, undecoded=None):
+def build(tmp_path, fields=FIELDS, ksy=KSY, enums=ENUMS, undecoded=None, binding=None):
     for sub in ('schema', 'dictionary', 'ksy'):
         (tmp_path / 'spec' / sub).mkdir(parents=True, exist_ok=True)
     for p in (REAL / 'spec' / 'schema').glob('*.json'):
         shutil.copy(p, tmp_path / 'spec' / 'schema' / p.name)
-    for name, doc in (('fields', fields), ('enums', enums), ('version', VERSION), ('undecoded', undecoded)):
+    for name, doc in (('fields', fields), ('enums', enums), ('version', VERSION), ('undecoded', undecoded),
+                      ('binding_api', binding)):
         if doc is not None:
             (tmp_path / 'spec' / 'dictionary' / (name + '.json')).write_text(json.dumps(doc), encoding='utf-8')
     (tmp_path / 'spec' / 'ksy' / 'm.ksy').write_text(yaml.safe_dump(ksy), encoding='utf-8')
@@ -797,3 +798,39 @@ def test_import_merge_rule_inconsistencies():
     errs = _norm_errors(rules)
     assert any('used twice' in e for e in errs) and any('template_keys' in e for e in errs)
     assert any('not a format' in e for e in errs) and any('pmg_source_row' in e for e in errs)
+
+
+# ------------------------------------------------------------------------------------------------ binding_api.json
+
+def contract(**edit):
+    """The real API contract of the bindings, at the version of the fixture; `edit` is applied by the caller's function."""
+    doc = json.loads((REAL / 'spec' / 'dictionary' / 'binding_api.json').read_text(encoding='utf-8'))
+    doc['spec_version'] = VERSION['spec_version']
+    return doc
+
+
+def test_the_real_binding_contract_passes(tmp_path):
+    rep = run(tmp_path, binding=contract())
+    assert rep.errors == [] and rep.warnings == []
+
+
+@pytest.mark.parametrize('mutate,text', [
+    (lambda c: c['functions']['detect']['errors'].append('no_such_kind'), "unknown error kind 'no_such_kind'"),
+    (lambda c: c['shapes']['Detected']['keys'].update(x='$Missing'), "unknown shape 'Missing'"),
+    (lambda c: c['functions']['detect']['args'][0].update(example={'$sample': 'nope'}), "unknown sample 'nope'"),
+    (lambda c: c['functions']['build']['args'][2].update(requires=['nope']), "requires unknown argument 'nope'"),
+    (lambda c: c['functions']['check']['args'].insert(0, {'name': 'x', 'type': 'bool', 'optional': True, 'default': False, 'example': True}),
+     'required argument data after an optional one'),
+    (lambda c: c['functions']['dump']['result'].update(by_arg='nope'), "by_arg 'nope' is no argument"),
+    (lambda c: c['error_kinds'][0]['example'].update(function='nope'), "unknown function 'nope'"),
+    (lambda c: c['error_kinds'][0]['example']['args'].update(extra=1), "has no argument 'extra'"),
+    (lambda c: c['error_kinds'][0]['example']['args'].pop('data'), "required argument 'data' missing"),
+    (lambda c: c['error_kinds'].append(dict(c['error_kinds'][0])), 'duplicate kind'),
+    (lambda c: c['samples']['ftx1_document'].update(of='nope'), "unknown sample 'nope'"),
+    (lambda c: c['shapes']['Detected'].update(optional_keys={'format': 'string'}), 'both required and optional'),
+    (lambda c: c['machines']['classes']['Ftx1Read']['options'][0].update(optional=False), 'must be optional'),
+])
+def test_binding_contract_mistakes(tmp_path, mutate, text):
+    c = contract()
+    mutate(c)
+    assert has(run(tmp_path, binding=c), text)

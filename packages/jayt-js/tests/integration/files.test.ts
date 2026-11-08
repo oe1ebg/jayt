@@ -59,7 +59,7 @@ describe('conformance/files', () => {
           ...(to === undefined ? {} : { to }),
           ...(buildWith === undefined ? {} : { country: buildWith }),
         });
-        expect(Buffer.from(built.bytes).equals(Buffer.from(bytes))).toBe(true);
+        expect(Buffer.from(built.data).equals(Buffer.from(bytes))).toBe(true);
         // the file is the same bytes, so the check of the build finds what the check of the fixture finds
         const own = jayt.check(bytes).findings;
         expect(built.errors).toBe(own.filter((f) => f.severity === 'error').length);

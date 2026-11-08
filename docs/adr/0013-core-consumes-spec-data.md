@@ -1,6 +1,6 @@
 # 13. How the Rust core consumes the spec
 
-**Status:** proposed
+**Status:** accepted
 **Date:** 2026-11-08
 
 ## Context

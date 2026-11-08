@@ -17,9 +17,11 @@
 //! The crate never picks a port by itself, reads no environment variable and no configuration file.
 
 pub mod capture;
+pub mod classify;
 pub mod driver;
 pub mod fake;
 mod hex;
+pub mod identity;
 pub mod link;
 pub mod live;
 pub mod serial;
@@ -27,8 +29,9 @@ pub mod transcript;
 pub mod transport;
 
 pub use capture::{decode_document, Capture, Decoded, Verdict};
+pub use classify::{classify, ClassifiedPort, PortClass};
 pub use driver::{drive, DriverError, End};
 pub use fake::ScriptedTransport;
 pub use link::{Link, Radio};
-pub use serial::{list_ports, PortInfo, SerialTransport};
+pub use serial::{list_classified, list_ports, PortInfo, SerialTransport};
 pub use transport::{Transport, TransportError};

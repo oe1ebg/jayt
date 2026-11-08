@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use jayt_serial::{Link, Radio};
 use serde_json::{json, Value};
 
 use super::{run, FAILED, NOT_IMPLEMENTED, OK, REFUSED};
@@ -55,11 +56,9 @@ fn s(p: &Path) -> &str {
 
 #[test]
 fn live_commands_need_an_explicit_port() {
-    for args in [&["identify"][..], &["read", "-o", "x"]] {
-        let (code, _, err) = run_args(args);
-        assert_eq!(code, NOT_IMPLEMENTED, "{args:?}");
-        assert!(err.contains("--port"), "{err}");
-    }
+    let (code, _, err) = run_args(&["read", "-o", "x"]);
+    assert_eq!(code, NOT_IMPLEMENTED);
+    assert!(err.contains("--port"), "{err}");
 }
 
 #[test]
@@ -504,4 +503,436 @@ fn a_release_build_has_no_test_option() {
     // in this (test) build the option parses; tests/no_test_hook.rs proves it is absent from the real binary
     let (code, _, _) = run_args(&["--test-transcript", "x", "ports"]);
     assert_eq!(code, OK);
+}
+
+// ---- ports and identify without --port ----------------------------------------------------------------------------
+
+/// The identity reads of an FTX-1 that answers (made-up firmware numbers).
+fn identity_events() -> Value {
+    let pairs = [
+        ("49 44 3b", "49 44 30 38 34 30 3b"),
+        ("56 45 30 3b", "56 45 30 30 31 31 33 3b"),
+        ("56 45 31 3b", "56 45 31 30 31 31 30 3b"),
+        ("56 45 32 3b", "56 45 32 30 31 30 36 3b"),
+        ("56 45 33 3b", "56 45 33 30 31 31 30 3b"),
+        ("56 45 34 3b", "56 45 34 30 31 31 34 3b"),
+        ("56 45 35 3b", "3f 3b"),
+        ("41 32 73 3b", "41 32 23 64 6b 53 5b 57 70 23 23 20 3b"),
+        ("41 31 72 3b", "41 31 92 93 89 85 a5 3b"),
+    ];
+    let mut ev = Vec::new();
+    for (h, r) in pairs {
+        ev.push(json!({"dir": "h2r", "label": "request", "hex": h}));
+        ev.push(json!({"dir": "r2h", "label": "answer", "hex": r}));
+    }
+    Value::Array(ev)
+}
+
+fn answering(dir: &Path) -> PathBuf {
+    script(dir, "answers.json", "ftx1", identity_events())
+}
+
+/// The identity of a unit whose VE4 answer is `ve4` (`None`: VE4 says nothing).
+fn variant_script(dir: &Path, name: &str, ve4: Option<&str>) -> PathBuf {
+    let mut ev = identity_events().as_array().unwrap().clone();
+    // events 10 and 11 are VE4 and its answer
+    match ve4 {
+        Some(hex) => ev[11] = json!({"dir": "r2h", "label": "answer", "hex": hex}),
+        None => {
+            ev.remove(11);
+        }
+    }
+    script(dir, name, "ftx1", Value::Array(ev))
+}
+
+/// The radio hears every identity read and says nothing: the machine still ends as completed, with no ID.
+fn silent(dir: &Path) -> PathBuf {
+    script(
+        dir,
+        "silent.json",
+        "ftx1",
+        json!([
+            {"dir": "h2r", "label": "ID", "hex": "49 44 3b"},
+            {"dir": "h2r", "label": "VE0", "hex": "56 45 30 3b"},
+            {"dir": "h2r", "label": "VE1", "hex": "56 45 31 3b"},
+            {"dir": "h2r", "label": "VE2", "hex": "56 45 32 3b"},
+            {"dir": "h2r", "label": "VE3", "hex": "56 45 33 3b"},
+            {"dir": "h2r", "label": "VE4", "hex": "56 45 34 3b"},
+            {"dir": "h2r", "label": "VE5", "hex": "56 45 35 3b"},
+            {"dir": "h2r", "label": "A2", "hex": "41 32 73 3b"},
+            {"dir": "h2r", "label": "A1", "hex": "41 31 72 3b"}
+        ]),
+    )
+}
+
+/// The radio answers `ID;` as another radio.
+fn other_radio(dir: &Path) -> PathBuf {
+    script(
+        dir,
+        "other.json",
+        "ftx1",
+        json!([
+            {"dir": "h2r", "label": "ID", "hex": "49 44 3b"},
+            {"dir": "r2h", "label": "ID answer", "hex": "49 44 30 38 34 31 3b"}
+        ]),
+    )
+}
+
+fn ports_file(dir: &Path, ports: Value) -> PathBuf {
+    let p = dir.join("ports.json");
+    std::fs::write(&p, ports.to_string()).unwrap();
+    p
+}
+
+fn cp2105(name: &str, interface: Option<u8>, transcript: Option<&Path>) -> Value {
+    let mut v = json!({
+        "name": name, "vid": "10c4", "pid": "ea70",
+        "manufacturer": "Silicon Labs", "product": "CP2105 Dual USB to UART Bridge"
+    });
+    if let Some(i) = interface {
+        v["interface"] = json!(i);
+    }
+    if let Some(t) = transcript {
+        v["transcript"] = json!(s(t));
+    }
+    v
+}
+
+#[test]
+fn ports_offers_only_candidates_and_all_explains_the_rest() {
+    let dir = scratch("ports");
+    let list = ports_file(
+        &dir,
+        json!([
+            cp2105("/dev/cu.A", Some(0), None),
+            cp2105("/dev/cu.B", Some(1), None),
+            cp2105("/dev/cu.C", None, None),
+            {"name": "/dev/cu.hri", "vid": "26aa", "pid": "0030"},
+            {"name": "/dev/cu.clone", "vid": "26aa", "pid": "002d", "interface": 0},
+            {"name": "/dev/cu.Bluetooth-Incoming-Port"},
+            {"name": "/dev/tty.A", "vid": "10c4", "pid": "ea70", "interface": 0}
+        ]),
+    );
+    let (code, out, err) = run_args(&["ports", "--test-ports", s(&list)]);
+    assert_eq!(code, OK, "{err}");
+    assert!(
+        out.contains("/dev/cu.A  FTX-1 CAT-1 Enhanced, programming port  (Silicon Labs CP2105 Dual USB to UART Bridge, 10c4:ea70)"),
+        "{out}"
+    );
+    assert!(out.contains("/dev/cu.C  FTX-1, CAT-1 or CAT-2"), "{out}");
+    assert!(out.contains("note: the USB interface is unknown"), "{out}");
+    assert!(
+        out.contains("/dev/cu.clone  FT-3185 clone"),
+        "the FT-3185 port is offered: {out}"
+    );
+    for hidden in ["/dev/cu.B", "/dev/cu.hri", "Bluetooth", "/dev/tty.A"] {
+        assert!(!out.contains(hidden), "{hidden} must not be offered: {out}");
+    }
+    assert!(out.contains("3 other port(s) not shown"), "{out}");
+
+    let (code, out, _) = run_args(&["ports", "--all", "--test-ports", s(&list)]);
+    assert_eq!(code, OK);
+    assert!(out.contains("/dev/cu.B  [not_programming]"), "{out}");
+    assert!(
+        out.contains("CAT-2 Standard, which is not a programming port"),
+        "{out}"
+    );
+    assert!(out.contains("/dev/cu.hri  [other]"), "{out}");
+    assert!(out.contains("belongs to no supported radio"), "{out}");
+    assert!(out.contains("/dev/cu.A  [candidate]"), "{out}");
+    assert!(out.contains("/dev/cu.C  [interface_unknown]"), "{out}");
+    assert!(
+        !out.contains("/dev/tty.A"),
+        "the tty twin is dropped: {out}"
+    );
+}
+
+#[test]
+fn ports_json_carries_the_class_of_every_port() {
+    let dir = scratch("ports-json");
+    let list = ports_file(
+        &dir,
+        json!([
+            cp2105("COM3", Some(0), None),
+            cp2105("COM4", Some(1), None),
+            {"name": "COM1"}
+        ]),
+    );
+    let (code, out, _) = run_args(&["--json", "ports", "--test-ports", s(&list)]);
+    assert_eq!(code, OK);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    let ports = v["ports"].as_array().unwrap();
+    let class = |n: &str| {
+        ports
+            .iter()
+            .find(|p| p["name"] == n)
+            .map(|p| p["class"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(class("COM3").as_deref(), Some("candidate"));
+    assert_eq!(class("COM4").as_deref(), Some("not_programming"));
+    assert_eq!(class("COM1").as_deref(), Some("other"));
+    let com3 = &ports[0];
+    assert_eq!(
+        (
+            com3["offered"].clone(),
+            com3["role"].clone(),
+            com3["interface"].clone()
+        ),
+        (json!(true), json!("CAT-1 Enhanced"), json!(0))
+    );
+    assert_eq!(ports[1]["offered"], false);
+    assert!(ports[1]["reason"].as_str().unwrap().contains("CAT-2"));
+}
+
+#[test]
+fn ports_says_so_when_nothing_can_work() {
+    let dir = scratch("ports-none");
+    let list = ports_file(
+        &dir,
+        json!([cp2105("COM4", Some(1), None), {"name": "COM1"}]),
+    );
+    let (code, out, _) = run_args(&["ports", "--test-ports", s(&list)]);
+    assert_eq!(code, OK);
+    assert!(
+        out.contains("no serial port can be a radio's programming port"),
+        "{out}"
+    );
+    assert!(
+        out.contains("--all") && out.contains("cable") && out.contains("driver"),
+        "{out}"
+    );
+    let empty = ports_file(&dir, json!([]));
+    let (_, out, _) = run_args(&["ports", "--all", "--test-ports", s(&empty)]);
+    assert!(out.contains("no serial ports"), "{out}");
+}
+
+#[test]
+fn identify_probes_candidates_only_and_never_opens_the_others() {
+    let dir = scratch("identify-all");
+    let (yes, no, wrong) = (answering(&dir), silent(&dir), other_radio(&dir));
+    // the ports without a transcript must stay closed: opening one is an error of the test backend
+    let list = ports_file(
+        &dir,
+        json!([
+            cp2105("/dev/cu.cat1", Some(0), Some(&yes)),
+            cp2105("/dev/cu.cat2", Some(1), None),
+            cp2105("/dev/cu.quiet", None, Some(&no)),
+            {"name": "/dev/cu.wrong", "vid": "10c4", "pid": "ea70", "interface": 0, "transcript": s(&wrong)},
+            {"name": "/dev/cu.other", "vid": "0403", "pid": "6001"},
+            {"name": "/dev/cu.clone", "vid": "26aa", "pid": "002d"}
+        ]),
+    );
+    let (code, out, err) = run_args(&["identify", "--test-ports", s(&list)]);
+    assert_eq!(code, OK, "{err}");
+    assert!(err.is_empty() && !out.contains("TEST-ONLY"), "{err}{out}");
+    assert!(
+        out.contains("FTX-1 (Optima) — firmware V01-13 — /dev/cu.cat1\n    FTX-1 CAT-1 Enhanced, programming port\n    ID 0840, model AH084M, variant optima, VE0=0113"),
+        "{out}"
+    );
+    assert!(
+        out.contains("read it with: jayt read --port /dev/cu.cat1 -o <file>"),
+        "{out}"
+    );
+    assert!(
+        out.contains("/dev/cu.quiet") && out.contains("no answer"),
+        "{out}"
+    );
+    assert!(
+        out.contains("not an FTX-1 (it answered ID with 0841)"),
+        "{out}"
+    );
+    assert!(
+        out.contains("not probed")
+            && out.contains("clone mode")
+            && out.contains("jayt read --radio ft3185 --port /dev/cu.clone"),
+        "{out}"
+    );
+    for never in ["/dev/cu.cat2", "/dev/cu.other"] {
+        assert!(!out.contains(never), "{never} listed: {out}");
+    }
+
+    let (code, out, _) = run_args(&["--json", "identify", "--test-ports", s(&list)]);
+    assert_eq!(code, OK);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(v["identified"], 1);
+    let probes = v["probes"].as_array().unwrap();
+    let status = |n: &str| {
+        probes
+            .iter()
+            .find(|p| p["port"] == n)
+            .map(|p| p["status"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(status("/dev/cu.cat1").as_deref(), Some("identified"));
+    assert_eq!(status("/dev/cu.quiet").as_deref(), Some("no_radio"));
+    assert_eq!(status("/dev/cu.wrong").as_deref(), Some("no_radio"));
+    assert_eq!(status("/dev/cu.clone").as_deref(), Some("not_probed"));
+    assert_eq!(status("/dev/cu.cat2"), None);
+    assert_eq!(probes[0]["details"]["model"], "AH084M");
+    assert_eq!(
+        probes[0]["display"],
+        "FTX-1 (Optima) — firmware V01-13 — /dev/cu.cat1"
+    );
+    assert!(probes[0]["read_command"]
+        .as_str()
+        .unwrap()
+        .starts_with("jayt read --port"));
+}
+
+#[test]
+fn identify_without_a_radio_exits_1_and_hints() {
+    let dir = scratch("identify-none");
+    let no = silent(&dir);
+    let list = ports_file(&dir, json!([cp2105("COM3", Some(0), Some(&no))]));
+    let (code, out, _) = run_args(&["identify", "--test-ports", s(&list)]);
+    assert_eq!(code, FAILED);
+    assert!(out.contains("no answer"), "{out}");
+    let list = ports_file(&dir, json!([cp2105("COM4", Some(1), None)]));
+    let (code, out, _) = run_args(&["identify", "--test-ports", s(&list)]);
+    assert_eq!(code, FAILED);
+    assert!(
+        out.contains("no serial port can be a radio's programming port"),
+        "{out}"
+    );
+    assert!(out.contains("--all"), "{out}");
+    let (code, out, _) = run_args(&["--json", "identify", "--test-ports", s(&list)]);
+    assert_eq!(code, FAILED);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(v["probes"], json!([]));
+}
+
+#[test]
+fn identify_probing_takes_the_baud_flag_and_refuses_capture_without_a_port() {
+    let dir = scratch("identify-flags");
+    let no = silent(&dir);
+    let list = ports_file(&dir, json!([cp2105("COM3", Some(0), Some(&no))]));
+    let (code, _, err) = run_args(&["identify", "--baud", "1234", "--test-ports", s(&list)]);
+    assert_eq!(code, NOT_IMPLEMENTED);
+    assert!(err.contains("baud"), "{err}");
+    let (code, _, err) = run_args(&["identify", "--capture", "x.json", "--test-ports", s(&list)]);
+    assert_eq!(code, NOT_IMPLEMENTED);
+    assert!(err.contains("--port"), "{err}");
+}
+
+#[test]
+fn a_port_that_cannot_be_opened_is_reported_and_probing_goes_on() {
+    use jayt_serial::{classify, PortInfo};
+    let info = |name: &str, i: u8| PortInfo {
+        name: name.to_owned(),
+        kind: "usb",
+        vid: Some(0x10c4),
+        pid: Some(0xea70),
+        manufacturer: None,
+        product: None,
+        interface: Some(i),
+        radios: vec![],
+    };
+    let links: Vec<Link> = Radio::ALL
+        .into_iter()
+        .map(|r| Link::for_radio(r).unwrap())
+        .collect();
+    let ports = classify(
+        vec![info("busy", 0), info("cat2", 1), info("free", 0)],
+        &links,
+    );
+    let mut opened = Vec::new();
+    let probes = crate::radio_cmds::probe_ports(&ports, &mut |name| {
+        opened.push(name.to_owned());
+        Err(jayt_serial::live::LiveError::Request("busy".into()))
+    });
+    assert_eq!(opened, ["busy", "free"], "CAT-2 is never opened");
+    assert_eq!(probes.len(), 2);
+    assert!(probes
+        .iter()
+        .all(|p| matches!(p.result, crate::radio_cmds::ProbeResult::CouldNotOpen(_))));
+}
+
+#[test]
+fn a_port_name_with_a_space_is_quoted_in_the_read_command() {
+    let dir = scratch("identify-quote");
+    let yes = answering(&dir);
+    let list = ports_file(&dir, json!([cp2105("COM 3", Some(0), Some(&yes))]));
+    let (code, out, _) = run_args(&["identify", "--test-ports", s(&list)]);
+    assert_eq!(code, OK);
+    assert!(
+        out.contains("jayt read --port \"COM 3\" -o <file>"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_broken_test_port_list_is_reported() {
+    let dir = scratch("ports-broken");
+    let (code, _, err) = run_args(&["ports", "--test-ports", s(&dir.join("missing.json"))]);
+    assert_eq!(code, FAILED);
+    assert!(err.contains("--test-ports"), "{err}");
+    for bad in ["{}", "[{}]", "nonsense"] {
+        let p = dir.join("bad.json");
+        std::fs::write(&p, bad).unwrap();
+        let (code, _, err) = run_args(&["ports", "--test-ports", s(&p)]);
+        assert_eq!(code, FAILED, "{bad}");
+        assert!(err.contains("--test-ports"), "{err}");
+    }
+}
+
+#[test]
+fn the_first_line_names_the_radio_variant_firmware_and_port() {
+    let dir = scratch("display");
+    let cases = [
+        (answering(&dir), "FTX-1 (Optima) — firmware V01-13 — P"),
+        (
+            variant_script(&dir, "field.json", Some("3f 3b")),
+            "FTX-1 (Field) — firmware V01-13 — P",
+        ),
+        (
+            variant_script(&dir, "unknown.json", None),
+            "FTX-1 (variant unknown) — firmware V01-13 — P",
+        ),
+    ];
+    for (t, line) in cases {
+        // with --port: the line leads, the raw answers stay below it
+        let (code, out, err) = run_args(&["identify", "--port", "P", "--test-transcript", s(&t)]);
+        assert_eq!(code, OK, "{err}");
+        assert!(
+            out.starts_with(&format!("{line}\nidentify: completed\n")),
+            "{out}"
+        );
+        assert!(out.contains("  id: 0840"), "{out}");
+        let (_, out, _) = run_args(&[
+            "--json",
+            "identify",
+            "--port",
+            "P",
+            "--test-transcript",
+            s(&t),
+        ]);
+        let v: Value = serde_json::from_str(out.trim()).unwrap();
+        assert_eq!(v["display"], line);
+        assert_eq!(v["details"]["id"], "0840");
+        // without --port
+        let list = ports_file(&dir, json!([cp2105("P", Some(0), Some(&t))]));
+        let (code, out, err) = run_args(&["identify", "--test-ports", s(&list)]);
+        assert_eq!(code, OK, "{err}");
+        assert!(
+            out.starts_with(&format!("{line}\n    FTX-1 CAT-1 Enhanced")),
+            "{out}"
+        );
+    }
+}
+
+#[test]
+fn a_silent_radio_has_no_display_line() {
+    let dir = scratch("display-none");
+    let t = silent(&dir);
+    let (_, out, _) = run_args(&[
+        "--json",
+        "identify",
+        "--port",
+        "P",
+        "--test-transcript",
+        s(&t),
+    ]);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(v["display"], Value::Null);
+    let (_, out, _) = run_args(&["identify", "--port", "P", "--test-transcript", s(&t)]);
+    assert!(out.starts_with("identify: completed"), "{out}");
 }

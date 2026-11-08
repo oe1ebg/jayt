@@ -260,3 +260,87 @@ fn ports_runs_in_the_built_binary() {
     let v: Value = serde_json::from_str(out.trim()).unwrap();
     assert!(v["ports"].is_array());
 }
+
+#[test]
+fn ports_and_identify_offer_only_programming_ports_in_the_built_binary() {
+    let dir = scratch("ports-fake");
+    let t = |n: &str| conformance().join("protocol").join(n);
+    let (ok, wrong) = (
+        t("ftx1_read_ok.transcript.json"),
+        t("ftx1_read_wrong_radio.transcript.json"),
+    );
+    let cp = |name: &str, interface: Option<u8>, script: Option<&Path>| {
+        let mut v = serde_json::json!({"name": name, "vid": "10c4", "pid": "ea70"});
+        if let Some(i) = interface {
+            v["interface"] = serde_json::json!(i);
+        }
+        if let Some(p) = script {
+            v["transcript"] = serde_json::json!(p.to_str().unwrap());
+        }
+        v
+    };
+    let list = serde_json::json!([
+        cp("/dev/cu.cat1", Some(0), Some(&ok)),
+        cp("/dev/tty.cat1", Some(0), None),
+        cp("/dev/cu.cat2", Some(1), None),
+        cp("/dev/cu.unknown", None, Some(&wrong)),
+        {"name": "/dev/cu.hri", "vid": "26aa", "pid": "0030"},
+        {"name": "/dev/cu.clone", "vid": "26aa", "pid": "002d"}
+    ]);
+    let file = dir.join("ports.json");
+    std::fs::write(&file, list.to_string()).unwrap();
+    let f = file.to_str().unwrap();
+
+    let (code, out, err) = jayt(&["ports", "--test-ports", f]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("/dev/cu.cat1  FTX-1 CAT-1 Enhanced, programming port"),
+        "{out}"
+    );
+    assert!(
+        out.contains("/dev/cu.unknown") && out.contains("/dev/cu.clone"),
+        "{out}"
+    );
+    assert!(
+        !out.contains("cat2") && !out.contains("hri") && !out.contains("/dev/tty"),
+        "{out}"
+    );
+
+    let (code, out, _) = jayt(&["--json", "ports", "--test-ports", f]);
+    assert_eq!(code, 0);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    let classes: Vec<_> = v["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].as_str().unwrap(), p["class"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        classes,
+        [
+            ("/dev/cu.cat1", "candidate"),
+            ("/dev/cu.cat2", "not_programming"),
+            ("/dev/cu.unknown", "interface_unknown"),
+            ("/dev/cu.hri", "other"),
+            ("/dev/cu.clone", "candidate"),
+        ]
+    );
+
+    // identify: only the offered ports are opened (cat2 and hri have no script: opening them would fail loudly)
+    let (code, out, err) = jayt(&["identify", "--test-ports", f]);
+    assert_eq!(code, 0, "{err}{out}");
+    assert!(err.is_empty() && !out.contains("TEST-ONLY"), "{err}{out}");
+    assert!(
+        out.contains("FTX-1 (Optima) — firmware V01-13 — /dev/cu.cat1"),
+        "{out}"
+    );
+    assert!(
+        out.contains("read it with: jayt read --port /dev/cu.cat1"),
+        "{out}"
+    );
+    assert!(out.contains("not an FTX-1"), "{out}");
+    assert!(
+        out.contains("jayt read --radio ft3185 --port /dev/cu.clone"),
+        "{out}"
+    );
+}

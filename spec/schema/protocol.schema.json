@@ -11,6 +11,27 @@
     "spec_version": {"type": "string"},
     "radio": {"$ref": "common.schema.json#/$defs/radio"},
     "link": {"$ref": "#/$defs/link"},
+    "identity": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "description": "How a host shows the identity answers: display names of the variants (decided by the identify machine) and the form of the firmware version.",
+      "unevaluatedProperties": false,
+      "required": ["variants", "version", "evidence", "source"],
+      "properties": {
+        "variants": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/note_named"}},
+        "version": {
+          "type": "object", "additionalProperties": false,
+          "required": ["unit", "major_digits", "display"],
+          "properties": {
+            "unit": {"type": "integer", "minimum": 0, "description": "The VE unit whose version is the firmware shown."},
+            "major_digits": {"type": "integer", "minimum": 1},
+            "display": {"type": "string", "description": "Template with {major} and {minor}."},
+            "doc": true
+          }
+        },
+        "evidence": true, "source": true, "doc": true
+      }
+    },
     "frames": {"type": "array", "description": "The frame forms of the protocol (ASCII commands and binary frames).", "items": {"$ref": "#/$defs/frame"}},
     "commands": {"type": "array", "description": "Command table with documented true/false and the ids of the safety-list entries that admit a command.", "items": {"$ref": "#/$defs/command"}},
     "address_map": {"type": "array", "description": "Image ranges and which program reads or writes them.", "items": {"$ref": "#/$defs/address_row"}},
@@ -137,6 +158,11 @@
         "quirks": {"type": "array", "items": {"$ref": "#/$defs/note"}, "description": "Behaviours of the link a host must know."},
         "evidence": true, "source": true, "doc": true
       }
+    },
+    "note_named": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "name"],
+      "properties": {"key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "name": {"type": "string"}, "doc": {"type": "string"}}
     },
     "note": {
       "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],

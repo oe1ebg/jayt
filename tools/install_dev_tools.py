@@ -28,6 +28,12 @@ DEPS = json.loads((ROOT / 'tools' / 'build_deps.json').read_text(encoding='utf-8
 KINDS = ('cargo-install', 'npm-global')
 
 
+def exe(name):
+    """The program to start for `name`: on Windows npm, pnpm and the like are `.cmd` files that CreateProcess finds only
+    by their full path, so resolve through PATH (PATHEXT included) and fall back to the bare name."""
+    return shutil.which(name) or name
+
+
 def tools(deps=DEPS):
     return {k: v for k, v in sorted(deps.items()) if not k.startswith('_') and v.get('kind') in KINDS}
 
@@ -35,7 +41,7 @@ def tools(deps=DEPS):
 def npm_version(package, run=subprocess.run):
     """The version `<package> --version` reports, or None."""
     try:
-        r = run([package, '--version'], capture_output=True, text=True, encoding='utf-8', cwd=ROOT)
+        r = run([exe(package), '--version'], capture_output=True, text=True, encoding='utf-8', cwd=ROOT)
     except OSError:
         return None
     m = re.search(r'(\d+\.\d+\.\d+)', r.stdout) if r.returncode == 0 else None
@@ -44,7 +50,7 @@ def npm_version(package, run=subprocess.run):
 
 def installed_version(crate, run=subprocess.run):
     """The version `cargo <sub> --version` reports for a `cargo-<sub>` crate (`<crate> --version` for any other), or None."""
-    cmd = ['cargo', crate[len('cargo-'):], '--version'] if crate.startswith('cargo-') else [crate, '--version']
+    cmd = ['cargo', crate[len('cargo-'):], '--version'] if crate.startswith('cargo-') else [exe(crate), '--version']
     try:
         r = run(cmd, capture_output=True, text=True, encoding='utf-8', cwd=ROOT)
     except OSError:
@@ -135,7 +141,7 @@ def main(argv=None, run=subprocess.run):
             bad += 1
             continue
         if npm:
-            run(['npm', 'install', '-g', '%s@%s' % (t['package'], t['version'])], check=True, cwd=ROOT)
+            run([exe('npm'), 'install', '-g', '%s@%s' % (t['package'], t['version'])], check=True, cwd=ROOT)
             print('%s %s: installed now' % (label, t['version']))
             continue
         add_rustup(t, run)

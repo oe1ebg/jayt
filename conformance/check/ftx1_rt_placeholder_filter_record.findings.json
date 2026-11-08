@@ -1,0 +1,8 @@
+{
+  "case": "ftx1_rt_placeholder_filter_record",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the filter record of the 5 MHz slot 1 starts with five 0xff bytes (agc code 7 is not in ftx1.agc): a placeholder record, not checked",
+  "findings": []
+}

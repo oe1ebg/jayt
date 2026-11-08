@@ -1,0 +1,8 @@
+{
+  "case": "ftx1_rt_placeholder_document_record",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the 5 MHz document record 1 (used) has the receive frequency is ffffffff and its encode tone is the code 255: a placeholder record, not checked",
+  "findings": []
+}

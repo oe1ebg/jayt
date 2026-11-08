@@ -231,6 +231,9 @@ pub struct Enum {
     #[serde(default)]
     pub unit: Option<String>,
     pub values: Vec<EnumValue>,
+    /// Valid stored codes without a name (the document shows the number).
+    #[serde(default)]
+    pub raw_values: Vec<i64>,
 }
 
 #[derive(Debug, Deserialize)]

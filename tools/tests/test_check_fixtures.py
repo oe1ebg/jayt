@@ -39,10 +39,10 @@ def env():
 
 def test_case_list(env):
     _, cases, _ = env
-    assert len(cases) == 20 + 17 + 44
+    assert len(cases) == 27 + 17 + 45
     assert {c['findings']['format'] for c in cases.values()} == {'ftx1_adms', 'ftx1_rt', 'ftx1_sd', 'ft3185_image', 'ft3185_rt', 'ft3185_wire'}
     assert sum(1 for c in cases.values() if c['findings']['format'] == 'ftx1_sd') == 17
-    assert [sum(1 for c in cases.values() if c['findings']['format'] == f) for f in ('ft3185_image', 'ft3185_rt', 'ft3185_wire')] == [12, 15, 17]
+    assert [sum(1 for c in cases.values() if c['findings']['format'] == f) for f in ('ft3185_image', 'ft3185_rt', 'ft3185_wire')] == [13, 15, 17]
     assert sum(1 for c in cases.values() if c['ext'] == 'json') == 1
 
 
@@ -88,6 +88,8 @@ def test_mutants_differ_from_the_base_exactly_at_the_findings(env):
             assert len(diff) == 1 and min(offsets) <= min(diff) <= min(offsets) + 60
         elif name.endswith('newer_version'):
             assert len(offsets) == 2 and max(offsets) in diff
+        elif not offsets:
+            assert name.startswith(('ftx1_adms_placeholder', 'ftx1_rt_placeholder', 'ftx1_rt_version_')), name   # valid files that differ from the base
         else:
             assert diff == offsets, name
 

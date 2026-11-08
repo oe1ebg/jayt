@@ -348,6 +348,23 @@ fn info_region_of(channel_region: &str) -> Option<String> {
     None
 }
 
+/// The placeholder records of rule `zero_range_nonzero`: (record key, byte offset, bytes).
+fn placeholder_records(ctx: &Ctx) -> Result<Vec<(String, usize, Vec<u8>)>> {
+    let mut out = Vec::new();
+    for e in ctx
+        .param("zero_range_nonzero", "placeholder_records")?
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        let record = e["record"].as_str().unwrap_or_default().to_owned();
+        let offset = e["offset"].as_u64().unwrap_or(0) as usize;
+        let hex = e["hex"].as_str().unwrap_or_default();
+        out.push((record, offset, super::hex_bytes(hex)?));
+    }
+    Ok(out)
+}
+
 fn is_used(
     spec: &Spec,
     usage: &Usage,
@@ -444,6 +461,7 @@ pub(crate) fn check_mount(ctx: &mut Ctx, view: &View, m: &Mount) -> Result<()> {
 
     // 3. records
     let usage = usage(spec, view, m, &regions);
+    let placeholders = placeholder_records(ctx)?;
     for r in &regions {
         if r.kind == "structure" {
             continue;
@@ -474,6 +492,16 @@ pub(crate) fn check_mount(ctx: &mut Ctx, view: &View, m: &Mount) -> Result<()> {
                 break;
             };
             if !is_used(spec, &usage, r, idx, bytes, own_used) {
+                continue;
+            }
+            // rule `zero_range_nonzero`, params.placeholder_records: a record the vendor program stores for a slot
+            // without a channel (or its own default block) is kept verbatim and no record rule applies to it; it
+            // still counts as a used slot (the document lists it)
+            if placeholders
+                .iter()
+                .any(|(k, off, want)| k == rk && bytes.get(*off..*off + want.len()) == Some(want))
+            {
+                rank += 1;
                 continue;
             }
             record_instance(
@@ -636,9 +664,9 @@ fn record_instance(
         for (at, raw) in raw_values(f, b) {
             let off = off + at;
             if let Some(ek) = f.enum_key.as_deref() {
-                let known = spec
-                    .enumeration(ek)
-                    .is_some_and(|e| e.values.iter().any(|v| v.value == raw));
+                let known = spec.enumeration(ek).is_some_and(|e| {
+                    e.values.iter().any(|v| v.value == raw) || e.raw_values.contains(&raw)
+                });
                 if !known {
                     let path = path_of(m, r, rank, idx, leaf);
                     ctx.emit(

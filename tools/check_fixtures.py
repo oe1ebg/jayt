@@ -130,6 +130,24 @@ def adms_cases(dd):
         finding('enum_member', off, 'ftx1_image.mem_ch_new.normal', 'operating mode code 15 is not in enum ftx1.mode',
                 '$.channels[0].mode')]))
 
+    # placeholder records (check.json, rule zero_range_nonzero, params.placeholder_records): no record rule applies
+    freq_f = next(f for f in dd.fields['ftx1.channel_record'] if f['key'] == 'ftx1.channel_record.freq')
+    off_freq = pre + cats[0][1] + freq_f['offset']
+    m = Mutant(data)
+    m.replace(off_freq, bytes(data[off_freq:off_freq + 4]), b'\xff\xff\xff\xff')
+    m.set(off, (data[off] & ~mask) | bad)
+    out.append(case_doc('ftx1_adms_placeholder_frequency_unset', 'ftx1_adms', base_name, 'FTX-1', bytes(m.data),
+                        'the frequency word of channel 1 (slot 0, used) is ffffffff and its operating mode is the code 15: a '
+                        'placeholder record, kept verbatim and not checked', []))
+    default_block = bytes.fromhex(next(p for p in next(r for r in CHECK['rules'] if r['key'] == 'zero_range_nonzero')['params']
+                                       ['placeholder_records'] if p['name'] == 'ADMS-19 default record')['hex'])
+    off_blk = pre + cats[0][1] + 1
+    m = Mutant(data)
+    m.replace(off_blk, bytes(data[off_blk:off_blk + len(default_block)]), default_block)
+    out.append(case_doc('ftx1_adms_placeholder_default_block', 'ftx1_adms', base_name, 'FTX-1', bytes(m.data),
+                        'bytes 1 to 46 of channel 1 (slot 0) are the default block that ADMS-19 stores into a slot that was blank '
+                        '(unnamed bits set, contour frequency 0xffff): not checked', []))
+
     m = Mutant(data)
     m.append(b'\x00\x01\x02\x03')
     out.append(case_doc('ftx1_adms_trailing_bytes', 'ftx1_adms', base_name, 'FTX-1', bytes(m.data),
@@ -201,6 +219,42 @@ def rt_cases(dd):
                         'the program version 6.1.71 that saved the file is not a known one', '$.vendor.rtsystems.common.save.version')
     out.append(case_doc('ftx1_rt_version_bumped', 'ftx1_rt', base_name, 'FTX1', bytes(version_mutant().data),
                         'the version of the program that saved the file is 6.1.71 instead of 6.1.70', [f_version]))
+
+    m = Mutant(data)
+    for step in ('new', 'read_from', 'save'):
+        for part, size in (('major', 1), ('minor', 1), ('build', 2)):
+            at = common + spec.fkey['ftx1_rt.common.%s_version_%s' % (step, part)]['offset']
+            for k in range(size):
+                if m.data[at + k]:
+                    m.set(at + k, 0)
+    out.append(case_doc('ftx1_rt_version_zero_all_steps', 'ftx1_rt', base_name, 'FTX1', bytes(m.data),
+                        'the versions of the steps new, read_from and save are 0.0.0, as in a document the program wrote without '
+                        'authorisation (zero_allowed): a valid file', []))
+    m = Mutant(data)
+    m.set(off_build, 69)
+    out.append(case_doc('ftx1_rt_version_previous', 'ftx1_rt', base_name, 'FTX1', bytes(m.data),
+                        'the version of the program that saved the file is 6.1.69, a known one: a valid file', []))
+
+    o5 = g.rs('five_mhz')
+    dr_ctcss = spec.fkey['ftx1_rt.document_record.ctcss_enc']['offset']
+    assert data[o5] & 1 and 255 not in dd.enum_by_value['ftx1.ctcss']
+    m = Mutant(data)
+    m.set(o5 + dr_ctcss, 255)
+    out.append(case_doc('ftx1_rt_five_mhz_enum_out_of_range', 'ftx1_rt', base_name, 'FTX1', bytes(m.data),
+                        'the 5 MHz document record 1 (used) has the encode tone is the code 255, which ftx1.ctcss does not define', [
+        finding('enum_member', o5 + dr_ctcss, 'ftx1_rt.rs_five_mhz', 'encode tone code 255 is not in enum ftx1.ctcss')]))
+    m = Mutant(data)
+    m.replace(o5 + 1, bytes(data[o5 + 1:o5 + 5]), b'\xff\xff\xff\xff')
+    m.set(o5 + dr_ctcss, 255)
+    out.append(case_doc('ftx1_rt_placeholder_document_record', 'ftx1_rt', base_name, 'FTX1', bytes(m.data),
+                        'the 5 MHz document record 1 (used) has the receive frequency is ffffffff and its encode tone is the code 255: '
+                        'a placeholder record, not checked', []))
+    odf = g.r['rs_df']['offset'] + 1099 * rf.FR_SIZE
+    m = Mutant(data)
+    m.replace(odf, bytes(data[odf:odf + 5]), b'\xff\xff\xff\xff\xff')
+    out.append(case_doc('ftx1_rt_placeholder_filter_record', 'ftx1_rt', base_name, 'FTX1', bytes(m.data),
+                        'the filter record of the 5 MHz slot 1 starts with five 0xff bytes (agc code 7 is not in ftx1.agc): a '
+                        'placeholder record, not checked', []))
 
     off = g.r['dtmf']['offset'] + 10
     m = Mutant(data)
@@ -602,6 +656,12 @@ def ft3185_cases(dd):
     i_case('ft3185_image_enum_out_of_range', m, 'the tone mode of channel 1 (slot 0) is the code 15, which ft3185.tone_mode does not define', [
         finding('enum_member', off_tone, 'ft3185_image.mem_chan', 'tone mode code 15 is not in enum ft3185.tone_mode', '$.channels[0].tone')],
            touched=[off_tone])
+    off_pwr = ff.img_off('mem_chan') + ff.FBY['ft3185.channel_record.tx_power']['offset']
+    assert img[off_pwr] & 0xF0
+    m = Mutant(img)
+    m.set(off_pwr, img[off_pwr] & 0x0F)
+    i_case('ft3185_image_tx_power_raw_zero', m, 'the power nibble of channel 1 (slot 0) is 0, which radio-written channels carry '
+           '(raw_values of ft3185.tx_power): a valid image', [], touched=[off_pwr])
     m = Mutant(img)
     m.set(off_count, 6)
     i_case('ft3185_image_field_range', m, 'the PMG count is 6 (0 to 5)', [

@@ -17,10 +17,12 @@ class Runner:
 
     def __call__(self, cmd, **kw):
         self.calls.append(cmd)
-        if cmd[:2] == ['cargo', 'llvm-cov'] and cmd[2:] == ['--version']:
+        if cmd[2:] == ['--version'] and cmd[0] == 'cargo':
             if self.version is None:
                 return subprocess.CompletedProcess(cmd, 101, '', 'no such command')
-            return subprocess.CompletedProcess(cmd, 0, 'cargo-llvm-cov %s\n' % self.version, '')
+            crate = 'cargo-' + cmd[1]
+            version = self.version if crate == 'cargo-llvm-cov' else idt.tools()['cargo_deny']['version']
+            return subprocess.CompletedProcess(cmd, 0, '%s %s\n' % (crate, version), '')
         return subprocess.CompletedProcess(cmd, 0, '', '')
 
 
@@ -30,7 +32,8 @@ def pinned():
 
 def test_the_coverage_tool_is_pinned_as_a_cargo_install_entry():
     t = idt.tools()
-    assert list(t) == ['cargo_llvm_cov']
+    assert list(t) == ['cargo_deny', 'cargo_llvm_cov']
+    assert t['cargo_deny']['crate'] == 'cargo-deny'
     assert t['cargo_llvm_cov']['crate'] == 'cargo-llvm-cov'
     assert t['cargo_llvm_cov']['rustup_components'] == ['llvm-tools-preview']
 
@@ -55,7 +58,7 @@ def test_reinstalls_another_version_and_leaves_the_pinned_one_alone():
 def test_check_mode_installs_nothing_and_fails_on_a_difference():
     r = Runner(None)
     assert idt.main(['--check'], run=r) == 1
-    assert r.calls == [['cargo', 'llvm-cov', '--version']]
+    assert r.calls == [['cargo', 'deny', '--version'], ['cargo', 'llvm-cov', '--version']]
     assert idt.main(['--check'], run=Runner(pinned())) == 0
 
 

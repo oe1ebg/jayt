@@ -220,3 +220,23 @@ fn container_facts_are_validated() {
     image.truncate(100_000);
     assert!(menu_image(spec().unwrap(), &doc, Some(&image)).is_err());
 }
+
+#[test]
+fn derived_bits_follow_the_slots_of_a_memlist_file() {
+    // rule derived_bitmaps_follow_slots: no slot has a channel, so only the extra bits survive in the derived bitmaps
+    let f = zero_file("MemList");
+    let (_, mut doc) = doc_of(&f, "memlist");
+    doc["vendor"]["sd_memlist"]["mem_ch_info"] = json!({
+        "derived_bits": {"mag_all": [3, 5], "mag_vhf": [3]},
+        "extra_bits": {"mag_all": [7]},
+    });
+    let built = import(&doc, None).unwrap();
+    let (p, back) = doc_of(&built, "memlist");
+    let info = &back["vendor"]["sd_memlist"]["mem_ch_info"];
+    assert_eq!(info["derived_bits"]["mag_all"], json!([]));
+    assert_eq!(info["derived_bits"]["mag_vhf"], json!([]));
+    assert_eq!(info["extra_bits"]["mag_all"], json!([7]));
+    // the file with the stale bit builds back to itself, with and without the document
+    assert_eq!(build(&p).unwrap(), built);
+    assert_eq!(import(&back, Some(&built)).unwrap(), built);
+}

@@ -2178,7 +2178,7 @@
             "extra_bits": {
               "type": "object",
               "additionalProperties": false,
-              "description": "Bits of the used, scan-skip and mgrp bitmaps that no listed entry carries: scan-skip and mgrp bits of slots that are not listed (unused slots) and any bit at the padding positions 1125 to 1127 (used, scan_skip, mgrp). A used bit of a listed slot is the entry's, so `used` lists padding positions only. Absent when there are none. fields: ftx1.mem_ch_info",
+              "description": "Bits of the used, scan-skip and mgrp bitmaps that no listed entry carries: scan-skip and mgrp bits of slots that are not listed (unused slots) and any bit at the padding positions 1125 to 1127 (used, scan_skip, mgrp). A used bit of a listed slot is the entry's, so `used` lists padding positions only. The derived bitmaps (mag_*) list the same for their bits on slots without a used bit. Absent when there are none. fields: ftx1.mem_ch_info",
               "properties": {
                 "used": {
                   "type": "array",
@@ -2209,6 +2209,76 @@
                   },
                   "uniqueItems": true,
                   "description": "Slot numbers in ascending order (bit g of the bitmap = slot g, 1125 to 1127 are the padding bits)."
+                },
+                "mag_all": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order: bits of the derived bitmap mag_all on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                },
+                "mag_hf": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order: bits of the derived bitmap mag_hf on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                },
+                "mag_50": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order: bits of the derived bitmap mag_50 on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                },
+                "mag_air": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order: bits of the derived bitmap mag_air on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                },
+                "mag_vhf": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order: bits of the derived bitmap mag_vhf on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                },
+                "mag_uhf": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order: bits of the derived bitmap mag_uhf on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                },
+                "mag_mgrp": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1127
+                  },
+                  "uniqueItems": true,
+                  "description": "Slot numbers in ascending order: bits of the derived bitmap mag_mgrp on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
                 }
               }
             }
@@ -5942,7 +6012,7 @@
                 "extra_bits": {
                   "type": "object",
                   "additionalProperties": false,
-                  "description": "Bits of the used, scan-skip and mgrp bitmaps that no listed entry carries: scan-skip and mgrp bits of slots that are not listed (unused slots) and any bit at the padding positions 1125 to 1127 (used, scan_skip, mgrp). A used bit of a listed slot is the entry's, so `used` lists padding positions only. Absent when there are none. fields: ftx1.mem_ch_info",
+                  "description": "Bits of the used, scan-skip and mgrp bitmaps that no listed entry carries: scan-skip and mgrp bits of slots that are not listed (unused slots) and any bit at the padding positions 1125 to 1127 (used, scan_skip, mgrp). A used bit of a listed slot is the entry's, so `used` lists padding positions only. The derived bitmaps (mag_*) list the same for their bits on slots without a used bit. Absent when there are none. fields: ftx1.mem_ch_info",
                   "properties": {
                     "used": {
                       "type": "array",
@@ -5973,6 +6043,76 @@
                       },
                       "uniqueItems": true,
                       "description": "Slot numbers in ascending order (bit g of the bitmap = slot g, 1125 to 1127 are the padding bits)."
+                    },
+                    "mag_all": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order: bits of the derived bitmap mag_all on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                    },
+                    "mag_hf": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order: bits of the derived bitmap mag_hf on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                    },
+                    "mag_50": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order: bits of the derived bitmap mag_50 on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                    },
+                    "mag_air": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order: bits of the derived bitmap mag_air on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                    },
+                    "mag_vhf": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order: bits of the derived bitmap mag_vhf on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                    },
+                    "mag_uhf": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order: bits of the derived bitmap mag_uhf on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
+                    },
+                    "mag_mgrp": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1127
+                      },
+                      "uniqueItems": true,
+                      "description": "Slot numbers in ascending order: bits of the derived bitmap mag_mgrp on a slot without a used bit or at a padding position (rule derived_bitmaps_follow_slots)."
                     }
                   }
                 }

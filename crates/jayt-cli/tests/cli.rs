@@ -282,3 +282,94 @@ fn import_rebuilds_every_adms19_fixture_from_both_documents() {
     }
     assert_eq!(n, 9);
 }
+
+/// The messages of the findings `jayt check --json` reports for a file.
+fn finding_texts(file: &str) -> std::collections::BTreeSet<String> {
+    let (_, out, err) = jayt(&["check", "--json", file]);
+    let v: serde_json::Value =
+        serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("{file}: {e}: {out} {err}"));
+    v["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| format!("{} {}", f["rule"], f["message"]))
+        .collect()
+}
+
+#[test]
+fn a_channel_deleted_from_an_exported_document_leaves_no_trace_in_the_imported_file() {
+    // rule derived_bitmaps_follow_slots: export, drop the first and the last channel, import with the file as template
+    let dir = conformance().join("files");
+    let tmp = std::env::temp_dir().join(format!("jayt-cli-delete-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let mut done = 0;
+    for p in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()) {
+        if p.extension().is_none_or(|e| e == "json") {
+            continue;
+        }
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        let f = p.to_str().unwrap();
+        let doc_path = tmp.join("doc.json");
+        let (code, _, err) = jayt(&["export", "--lossless", f, "-o", doc_path.to_str().unwrap()]);
+        assert_eq!(code, 0, "{name}: {err}");
+        let doc: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&doc_path).unwrap()).unwrap();
+        let Some(list) = doc["channels"].as_array().filter(|a| !a.is_empty()) else {
+            continue;
+        };
+        let baseline = finding_texts(f);
+        let slots: Vec<i64> = list.iter().map(|e| e["slot"].as_i64().unwrap()).collect();
+        for gone in [slots[0], *slots.last().unwrap()] {
+            let mut d = doc.clone();
+            d["channels"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|e| e["slot"] != gone);
+            std::fs::write(&doc_path, serde_json::to_vec(&d).unwrap()).unwrap();
+            let out = tmp.join(format!("out-{name}"));
+            let _ = std::fs::remove_file(&out);
+            let mut args = vec![
+                "import",
+                doc_path.to_str().unwrap(),
+                "-o",
+                out.to_str().unwrap(),
+                "--template",
+                f,
+            ];
+            // a fixture whose own check has errors (unknown bits) is written only with --force: the gate of R10
+            if jayt(&["check", f]).0 == 1 {
+                args.push("--force");
+            }
+            let (code, _, err) = jayt(&args);
+            assert_eq!(code, 0, "{name} slot {gone}: {err}");
+            let now = finding_texts(out.to_str().unwrap());
+            assert!(
+                now.is_subset(&baseline),
+                "{name} slot {gone}: {:?}",
+                now.difference(&baseline).collect::<Vec<_>>()
+            );
+            // the channel is gone from the file, the others are not
+            let again = tmp.join("again.json");
+            let (code, _, err) = jayt(&[
+                "export",
+                "--lossless",
+                out.to_str().unwrap(),
+                "-o",
+                again.to_str().unwrap(),
+            ]);
+            assert_eq!(code, 0, "{name}: {err}");
+            let back: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&again).unwrap()).unwrap();
+            let left: Vec<i64> = back["channels"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["slot"].as_i64().unwrap())
+                .collect();
+            let expect: Vec<i64> = slots.iter().copied().filter(|s| *s != gone).collect();
+            assert_eq!(left, expect, "{name} slot {gone}");
+            done += 1;
+        }
+    }
+    assert!(done >= 50, "{done}");
+}

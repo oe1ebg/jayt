@@ -588,3 +588,72 @@ fn what_the_read_path_gate_refuses_is_refused_through_the_tools_too() {
     );
     assert!(e.contains("unknown argument"), "{e}");
 }
+
+fn finding_texts(m: &mut Mcp, path: &str) -> BTreeSet<String> {
+    m.ok("file_check", json!({"path": path}))["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| format!("{} {}", f["rule"], f["message"]))
+        .collect()
+}
+
+#[test]
+fn channels_delete_of_the_first_and_the_last_channel_leaves_no_trace_in_any_fixture() {
+    // rule derived_bitmaps_follow_slots, through the MCP tool: the built file has no finding the input did not have,
+    // the channel is gone and the others are there
+    let dir = scratch("delete");
+    let mut m = Mcp::start(&[]);
+    let mut done = 0;
+    let mut names: Vec<String> = std::fs::read_dir(conformance().join("files"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.ends_with(".json"))
+        .collect();
+    names.sort();
+    for name in names {
+        let path = file(&name);
+        let (is_error, text) = m.call("channels_get", json!({"path": path}));
+        if is_error {
+            continue; // a file without a channel list (a MENU file)
+        }
+        let all: Value = serde_json::from_str(&text).unwrap();
+        let slots: Vec<i64> = all["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["slot"].as_i64().unwrap())
+            .collect();
+        if slots.is_empty() {
+            continue;
+        }
+        if m.ok("file_check", json!({"path": path}))["ok"] != true {
+            continue; // a fixture with check errors of its own (unknown bits): the tool writes nothing from it
+        }
+        let baseline = finding_texts(&mut m, &path);
+        for (i, gone) in [slots[0], *slots.last().unwrap()].into_iter().enumerate() {
+            let out = p(&dir, &format!("{name}.{i}"));
+            let r = m.ok(
+                "channels_delete",
+                json!({"path": path, "output": out, "slots": [gone]}),
+            );
+            assert_eq!(r["errors"], 0, "{name}: {r}");
+            let now = finding_texts(&mut m, &out);
+            assert!(
+                now.is_subset(&baseline),
+                "{name} slot {gone}: {:?}",
+                now.difference(&baseline).collect::<Vec<_>>()
+            );
+            let left: Vec<i64> = m.ok("channels_get", json!({"path": out}))["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["slot"].as_i64().unwrap())
+                .collect();
+            let expect: Vec<i64> = slots.iter().copied().filter(|s| *s != gone).collect();
+            assert_eq!(left, expect, "{name} slot {gone}");
+            done += 1;
+        }
+    }
+    assert!(done >= 50, "{done}");
+}

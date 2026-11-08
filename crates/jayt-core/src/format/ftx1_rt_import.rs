@@ -963,16 +963,22 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
     if let Some(m) = doc.get("memory_info") {
         info.insert("memory_info".into(), m.clone());
     }
-    if let Some(d) = get_path(vs, "image.mem_ch_info.derived_bits") {
-        set_path(&mut info, DERIVED_PATH, d.clone());
-    }
-    walker::encode_record(
-        INFO,
-        &Value::Object(info),
-        buf,
-        g.image("mem_ch_info")?,
-        EncodeOptions::KEEP,
-    )?;
+    // rule derived_bitmaps_follow_slots: a slot without a channel has no bit in a derived bitmap
+    let at = g.image("mem_ch_info")?;
+    let derived = {
+        let record = buf
+            .get(at..)
+            .ok_or_else(|| Error::Document("the image ends before MEM-CH INFO".into()))?;
+        crate::format::ftx1_image::derived_for_slots(
+            record,
+            walker::At::new(at, "ftx1_rt.image.mem_ch_info"),
+            get_path(vs, "image.mem_ch_info.derived_bits"),
+            get_path(vs, "image.mem_ch_info.extra_bits"),
+            |s| s < k.nimg && used.contains(&s),
+        )?
+    };
+    set_path(&mut info, DERIVED_PATH, derived);
+    walker::encode_record(INFO, &Value::Object(info), buf, at, EncodeOptions::KEEP)?;
     // HOME of the image
     put_entries(
         rd,
@@ -1071,6 +1077,27 @@ mod tests {
 
     fn lossless(bytes: &[u8]) -> Value {
         export_of(bytes, ExportMode::Lossless)
+    }
+
+    #[test]
+    fn derived_bits_of_the_image_follow_its_slots() {
+        // rule derived_bitmaps_follow_slots: no image slot has a channel, so only the extra bits survive
+        let bytes = blank("new");
+        let mut doc = lossless(&bytes);
+        doc["vendor"]["rtsystems"]["image"]["mem_ch_info"] = json!({
+            "derived_bits": {"mag_all": [3, 5], "mag_vhf": [3]},
+            "extra_bits": {"mag_all": [7]},
+        });
+        let built = import(&doc, None, None).unwrap();
+        let back = lossless(&built);
+        let info = &back["vendor"]["rtsystems"]["image"]["mem_ch_info"];
+        assert_eq!(info["derived_bits"]["mag_all"], json!([]));
+        assert_eq!(info["derived_bits"]["mag_vhf"], json!([]));
+        assert_eq!(info["extra_bits"]["mag_all"], json!([7]));
+        // the stale bit is kept by a rebuild and by an import of the document, with the file as template or without
+        assert!(crate::parse(&built).unwrap().build().unwrap() == built);
+        assert!(import(&back, Some(&built), None).unwrap() == built);
+        assert!(import(&back, None, None).unwrap() == built);
     }
 
     #[test]

@@ -371,7 +371,7 @@
     ]
   },
   "notes": [
-    "no 2 m HOME channel: the HOME comes from the template",
+    "no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region",
     "tone PR FREQ has no FT-3185 equivalent, written as OFF"
   ],
   "template": true

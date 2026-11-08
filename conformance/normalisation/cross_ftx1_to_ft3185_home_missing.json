@@ -189,7 +189,7 @@
   "expected": {},
   "notes": [
     "channel with mode USB dropped (the FT-3185 has FM / FM-N only)",
-    "no 2 m HOME channel: the HOME comes from the template"
+    "no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region"
   ],
   "template": true
 }

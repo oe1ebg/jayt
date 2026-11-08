@@ -211,7 +211,7 @@
   "notes": [
     "5 MHz and EMG channels dropped (not on the FT-3185)",
     "band_stack not carried over (radio-specific)",
-    "no 2 m HOME channel: the HOME comes from the template"
+    "no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region"
   ],
   "template": true
 }

@@ -1,7 +1,7 @@
 {
   "rule": "cross_ftx1_to_ft3185",
   "target": "ft3185",
-  "description": "Without a template (an FT-3185 image or document) the conversion to the FT-3185 is refused with the text of rule cross_template.",
+  "description": "Without a template (an FT-3185 image or document) the conversion still gives the fragment; the file builder fills settings, PMG, VFO, weather names and the undecoded bytes from the defaults of rule template_free, and the HOME note says so.",
   "document": {
     "channels": [
       {
@@ -99,10 +99,39 @@
       }
     ]
   },
-  "expected": {},
+  "expected": {
+    "channels": [
+      {
+        "slot": 0,
+        "number": "0",
+        "used": true,
+        "scan_skip": false,
+        "show_name": true,
+        "priority": false,
+        "name": "ALPHA",
+        "freq_hz": 145500000,
+        "offset_hz": 600000,
+        "mode": "FM",
+        "rpt": "SIMP",
+        "split": false,
+        "tone": "OFF",
+        "ctcss_hz": "100.0",
+        "ctcss_dec_hz": "100.0",
+        "dcs": "023",
+        "dcs_dec": "023",
+        "step": "12.5k",
+        "tx_power": "HIGH",
+        "step_change": false,
+        "clock_shift": false,
+        "auto_step": true,
+        "dcs_invert": false,
+        "reference": 0,
+        "bell": 0
+      }
+    ]
+  },
   "notes": [
-    "no 2 m HOME channel: the HOME comes from the template"
+    "no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region"
   ],
-  "template": false,
-  "refusal": "converting to the FT-3185 needs an FT-3185 image or radio document as template (settings, PMG, VFO, weather names, HOME and the undecoded bytes come from it)"
+  "template": false
 }

@@ -26,7 +26,7 @@ use crate::menu;
 use crate::spec::{spec, Spec};
 
 mod build;
-pub(crate) use build::build;
+pub(crate) use build::{build, doc_kind};
 pub use build::{import, import_noted, Built};
 
 const FORMAT: &str = "ftx1_sd";

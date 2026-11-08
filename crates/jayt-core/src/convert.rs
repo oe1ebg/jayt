@@ -6,7 +6,9 @@
 //! `conformance/normalisation/cross_*.json` were agreed on.
 //!
 //! The result of a rule is a *fragment* (`channels`, `pms`, `home`) plus the notes of the whole conversion. A
-//! conversion to the FT-3185 needs a template (rule `cross_template`); [`convert`] merges the fragment into it.
+//! conversion to the FT-3185 may name a template (rule `cross_template`); [`convert`] merges the fragment into it.
+//! Without one the fragment stands alone and the builder of the target file fills the rest from the defaults of rule
+//! `template_free`.
 
 use std::collections::BTreeMap;
 
@@ -380,6 +382,40 @@ fn list<'a>(doc: &'a Value, key: &str) -> Result<Option<&'a Vec<Value>>> {
     }
 }
 
+/// The FTX-1 HOME entry of band default `d` (rule `cross_home`): the entry `e` without the keys of `omit_keys`, under
+/// the band name and index.
+fn home_entry(mut e: Map<String, Value>, d: &Value, h: &Value) -> Result<Value> {
+    for k in strings(p(h, "omit_keys")?) {
+        e.remove(k);
+    }
+    let head = obj(&serde_json::json!({"band": p(d, "band")?, "index": p(d, "index")?}));
+    Ok(merge(head, e))
+}
+
+/// The FTX-1 HOME entry a band gets when nothing names its frequency: the FTX-1 entry defaults with the frequency and
+/// mode of the band's default (rule `cross_home`).
+fn home_default(rp: &Value, h: &Value, d: &Value) -> Result<Value> {
+    let mut e = obj(p(rp, "ftx1_defaults")?);
+    e.insert("name".into(), Value::String(String::new()));
+    e.insert("freq_hz".into(), p(d, "freq_hz")?.clone());
+    e.insert("mode".into(), p(d, "mode")?.clone());
+    home_entry(e, d, h)
+}
+
+/// The five FTX-1 HOME entries of the defaults of rule `cross_home` (HF, 50 MHz, AIR, 144 MHz, 430 MHz), in index
+/// order. One table serves the conversion from the FT-3185 and every FTX-1 file built without a template (rule
+/// `template_free`).
+pub fn ftx1_home_defaults() -> Result<Vec<Value>> {
+    let rp = rule("cross_ft3185_to_ftx1")?;
+    let h = p(rule("cross_home")?, "ft3185_to_ftx1")?;
+    p(h, "defaults")?
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| home_default(rp, h, d))
+        .collect()
+}
+
 fn from_ft3185(doc: &Value) -> Result<Conversion> {
     let rp = rule("cross_ft3185_to_ftx1")?;
     let slots = rule("cross_slot_map")?;
@@ -424,21 +460,13 @@ fn from_ft3185(doc: &Value) -> Result<Conversion> {
             .find(|e| int_of(e, "index", home_index) == home_index && int_of(e, "freq_hz", 0) != 0);
         let mut v = Vec::new();
         for d in p(h, "defaults")?.as_array().into_iter().flatten() {
-            let mut e = match given {
-                Some(g) if n(d, "index")? == band_index => ftx1_from_ft3185(g, rp, &mut notes)?,
-                _ => {
-                    let mut e = obj(p(rp, "ftx1_defaults")?);
-                    e.insert("name".into(), Value::String(String::new()));
-                    e.insert("freq_hz".into(), p(d, "freq_hz")?.clone());
-                    e.insert("mode".into(), p(d, "mode")?.clone());
-                    e
+            match given {
+                Some(g) if n(d, "index")? == band_index => {
+                    let e = home_entry(ftx1_from_ft3185(g, rp, &mut notes)?, d, h)?;
+                    v.push(e);
                 }
-            };
-            for k in strings(p(h, "omit_keys")?) {
-                e.remove(k);
+                _ => v.push(home_default(rp, h, d)?),
             }
-            let head = obj(&serde_json::json!({"band": p(d, "band")?, "index": p(d, "index")?}));
-            v.push(merge(head, e));
         }
         out.insert("home".into(), Value::Array(v));
     }
@@ -573,11 +601,11 @@ pub fn convert_fragment(rule_key: &str, doc: &Value, has_template: bool) -> Resu
 
 /// Convert a radio document (its `radio` key names the source) to radio `to_radio` ("FTX-1" or "FT-3185").
 ///
-/// To the FT-3185 a template (an FT-3185 radio document) is required: the result is the template with its `channels`
-/// and `pms` replaced by the converted ones (template slots the conversion does not list are dropped) and its `home`
-/// replaced when the conversion has one; everything else (settings, PMG, VFO, weather names, `unknown_hex`) stays the
-/// template's. To the FTX-1 the result is the converted fragment with `radio` set, since the rule does not decide
-/// what an FTX-1 target starts from.
+/// To the FT-3185 a template (an FT-3185 radio document) is optional: with one the result is the template with its
+/// `channels` and `pms` replaced by the converted ones (template slots the conversion does not list are dropped) and
+/// its `home` replaced when the conversion has one; everything else (settings, PMG, VFO, weather names, `unknown_hex`)
+/// stays the template's. Without one, and to the FTX-1, the result is the converted fragment with `radio` set; the
+/// builder of the target file supplies the rest (rule `template_free`).
 pub fn convert(doc: &Value, to_radio: &str, template: Option<&Value>) -> Result<Conversion> {
     let from = doc
         .get("radio")
@@ -629,11 +657,10 @@ mod tests {
     }
 
     #[test]
-    fn ftx1_to_ft3185_is_refused_without_a_template() {
-        let e = convert_fragment("cross_ftx1_to_ft3185", &json!({}), false).unwrap_err();
-        assert!(
-            matches!(e, Error::TemplateRequired(t) if t.starts_with("converting to the FT-3185 needs"))
-        );
+    fn neither_direction_needs_a_template_any_more() {
+        // rule cross_template: requires_template is false since the template-free builds
+        let c = convert_fragment("cross_ftx1_to_ft3185", &json!({}), false).unwrap();
+        assert!(c.notes.iter().any(|t| t.starts_with("no 2 m HOME")));
         assert!(convert_fragment("cross_ft3185_to_ftx1", &json!({}), false).is_ok());
         assert!(convert_fragment("cross_template", &json!({}), true).is_err());
         assert!(convert_fragment("nope", &json!({}), true).is_err());
@@ -679,6 +706,17 @@ mod tests {
     }
 
     #[test]
+    fn the_home_defaults_are_the_five_bands_of_rule_cross_home() {
+        let home = ftx1_home_defaults().unwrap();
+        assert_eq!(home.len(), 5);
+        assert_eq!(home[0]["band"], "HF");
+        assert_eq!(home[3]["band"], "144MHz");
+        assert_eq!(home[3]["freq_hz"], 145_500_000);
+        assert_eq!(home[4]["mode"], "FM");
+        assert!(home.iter().all(|h| h["name"] == ""));
+    }
+
+    #[test]
     fn convert_checks_radio_and_template() {
         let ft = json!({"radio": "FT-3185", "channels": [], "home": [], "settings": {"x": 1}});
         let x = convert(&ft, "FTX-1", None).unwrap();
@@ -690,10 +728,11 @@ mod tests {
 
         let f1 = json!({"radio": "FTX-1", "channels": [
             {"slot": 0, "freq_hz": 145500000, "mode": "FM", "name": "A"}]});
-        assert!(matches!(
-            convert(&f1, "FT-3185", None),
-            Err(Error::TemplateRequired(_))
-        ));
+        let bare = convert(&f1, "FT-3185", None).unwrap();
+        assert_eq!(bare.fragment["radio"], "FT-3185");
+        assert_eq!(bare.fragment["channels"].as_array().unwrap().len(), 1);
+        assert!(bare.fragment.get("settings").is_none());
+        assert!(bare.notes.iter().any(|t| t.starts_with("no 2 m HOME")));
         assert!(convert(&f1, "FT-3185", Some(&json!({"radio": "FTX-1"}))).is_err());
         let tpl = json!({"radio": "FT-3185", "settings": {"x": 1},
             "channels": [{"slot": 5}], "home": [{"index": 0, "freq_hz": 146000000}]});

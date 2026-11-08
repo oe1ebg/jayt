@@ -46,6 +46,7 @@ import hashlib
 import importlib.util
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -577,6 +578,49 @@ def check_value_spec(where, v, rep):
             rep.error(where, 'count and chars must be positive')
 
 
+REGIONS = ('USA', 'Asia', 'Europe')
+
+
+def check_default(where, it, rep, siblings):
+    """The defaults of a menu item (`default`, `default_by_region`, `default_doc`) are values of the item."""
+    v = it.get('value')
+    texts = []
+    if it.get('default') is not None and it.get('kind') == 'value' and not it.get('default_by_region'):
+        texts.append(it['default'])      # with a default per region `default` is the text the manual prints
+    texts += list((it.get('default_by_region') or {}).values())
+    if not v:
+        return
+    for text in texts:
+        t = v.get('type')
+        if t == 'enum':
+            if text not in {str(e['value']) for e in v['values']}:
+                rep.error(where, 'default %r is no value of the item' % text)
+        elif t == 'int':
+            if not re.fullmatch(r'-?\d+', text) or not v['min'] <= int(text) <= v['max']:
+                rep.error(where, 'default %r is not an integer in %d..%d' % (text, v['min'], v['max']))
+        elif t == 'pair':
+            m = re.fullmatch(r'(\d+)\.(\d+)', text)
+            if not m or not all(v['min'] <= int(g) <= v['max'] for g in m.groups()):
+                rep.error(where, 'default %r is not a pair in %d..%d' % (text, v['min'], v['max']))
+        elif t == 'text_list' and text != '':
+            rep.error(where, 'the default of a text list is the empty text')
+    for r in (it.get('default_by_region') or {}):
+        if r not in REGIONS:
+            rep.error(where, 'region %r is unknown' % r)
+    if it.get('default_doc') is not None and v.get('type') != 'function_list':
+        rep.error(where, 'default_doc is only for a function list')
+    elif it.get('default_doc') is not None:
+        keys = {i_['key'] for arr in MENU_ARRAYS for i_ in (siblings.get(arr) or [])}
+        for slot, item in it['default_doc'].items():
+            if not re.fullmatch(r'F[1-9]', slot) or item not in keys:
+                rep.error(where, 'default_doc %s: %r is no function slot or menu item' % (slot, item))
+    has = it.get('default') is not None or it.get('default_by_region') or it.get('default_doc') is not None
+    if (it.get('default_evidence') or it.get('default_source')) and not has:
+        rep.error(where, 'a default mark without a default')
+    if bool(it.get('default_evidence')) != bool(it.get('default_source')):
+        rep.error(where, 'default_evidence and default_source go together')
+
+
 def schema_settings_leaves(radio, schemas):
     """{dotted path below `settings`: node} for every leaf: a node without properties; a node named by `leaf_paths` is
     handled by the caller (objects that are leaves because an item names them)."""
@@ -635,6 +679,7 @@ def check_menu(docs, schemas, rep):
                     rep.error(where, 'an item of kind value needs a value spec (type unspecified when the manual prints none)')
                 if v:
                     check_value_spec(where + '.value', v, rep)
+                    check_default(where, it, rep, d)
                 dk = it.get('doc_key')
                 if dk:
                     if dk in all_dk:
@@ -871,6 +916,32 @@ def check_normalisation(docs, rep, schemas=None):
             for fk in p['template_keys']:
                 if fk.split('_where')[0] not in fmt_keys:
                     rep.error(where, 'template_keys names the unknown format %r' % fk)
+        elif k == 'template_free':
+            ranges = {u_['key']: u_ for u_ in (docs.get('undecoded.json') or {}).get('ranges', [])}
+            known_fmt = {f_['key'] for f_ in fl.get('formats') or []}
+            for fk, f_ in p['formats'].items():
+                base = fk[:-len('_memlist')] if fk.endswith('_memlist') else fk[:-len('_menu')] if fk.endswith('_menu') else fk
+                if base not in known_fmt:
+                    rep.error(where, 'unknown format %r' % fk)
+                if not f_['allowed'] and not f_.get('refusal'):
+                    rep.error(where, 'format %s is refused without a text' % fk)
+                if f_.get('same_as') and f_['same_as'] not in p['formats']:
+                    rep.error(where, 'format %s: same_as %r is not a format of the rule' % (fk, f_['same_as']))
+                ids = [s_['id'] for s_ in f_.get('statements', [])]
+                if len(set(ids)) != len(ids):
+                    rep.error(where, 'format %s: a statement id is used twice' % fk)
+                for s_ in f_.get('statements', []):
+                    if s_['evidence'] not in ('C', 'E', '?') or not s_['source'] or not set(s_['source']) <= IMPORT_SOURCES:
+                        rep.error(where, 'format %s statement %s: evidence %r source %r' % (fk, s_['id'], s_['evidence'], s_['source']))
+                pv = f_.get('program_version_from')
+                if pv and pv not in {r_['key'] for r_ in (docs.get('check.json') or {}).get('rules', [])}:
+                    rep.error(where, 'format %s: program_version_from %r is no rule of check.json' % (fk, pv))
+                for rk, hx in (f_.get('fillers') or {}).items():
+                    seen = (ranges.get(rk) or {}).get('values_seen') or []
+                    if hx not in seen:
+                        rep.error(where, 'filler of %s is not one of the values_seen of the undecoded range' % rk)
+            if sorted(p['regions']) != sorted(REGIONS):
+                rep.error(where, 'regions must be %s' % (REGIONS,))
         elif k == 'document_shape':
             if p['source_format'] not in {f_['key'] for f_ in fl.get('formats') or []}:
                 rep.error(where, 'source_format %r is not a format' % p['source_format'])

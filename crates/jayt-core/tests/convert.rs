@@ -1,13 +1,12 @@
 //! Conformance of the cross-radio conversion (SPEC R9/R11/R22, integration tier): every `cross_*.json` case of
-//! `conformance/normalisation/` must give its `expected` sections and `notes`; a case without a template must be
-//! refused with its `refusal` text.
+//! `conformance/normalisation/` must give its `expected` sections and `notes`, with or without a template (rule
+//! `cross_template` no longer requires one).
 #![cfg(feature = "integration")]
 
 use std::fs;
 use std::path::Path;
 
 use jayt_core::convert::{convert, convert_fragment};
-use jayt_core::Error;
 use serde_json::Value;
 
 fn cases() -> Vec<(String, Value)> {
@@ -38,15 +37,6 @@ fn every_cross_case_agrees() {
         let rule = case["rule"].as_str().unwrap();
         let with_template = case.get("template") != Some(&Value::Bool(false));
         let res = convert_fragment(rule, &case["document"], with_template);
-        if !with_template {
-            match res {
-                Err(Error::TemplateRequired(t)) => {
-                    assert_eq!(t, case["refusal"].as_str().unwrap(), "{name}")
-                }
-                other => panic!("{name}: expected a refusal, got {other:?}"),
-            }
-            continue;
-        }
         let res = res.unwrap_or_else(|e| panic!("{name}: {e}"));
         for (k, want) in case["expected"].as_object().unwrap() {
             assert_eq!(&res.fragment[k], want, "{name}: section {k}");

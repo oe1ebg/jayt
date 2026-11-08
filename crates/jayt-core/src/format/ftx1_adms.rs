@@ -928,7 +928,7 @@ pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
 }
 
 /// The file bytes of a complete document and its image.
-fn build_file(doc: &Value, image: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn build_file(doc: &Value, image: &[u8]) -> Result<Vec<u8>> {
     let (prefix, trailer) = container_bytes(doc, image.len())?;
     let mut out = prefix;
     out.extend_from_slice(image);

@@ -39,6 +39,9 @@ pub struct ImportOptions {
     pub template: Option<Vec<u8>>,
     /// RT Systems `RadioCountry` for the ARS tables (not stored in the file).
     pub country: Option<u32>,
+    /// Region of an FT-3185 (`USA`, `Asia`, `Europe`; rule `template_free`) whose factory defaults a build without a
+    /// template uses where they depend on it. Required then, never defaulted silently.
+    pub region: Option<String>,
 }
 
 /// What a format module decoded: the plain document, the keys only a lossless export adds (dotted path, value) and

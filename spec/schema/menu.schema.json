@@ -771,7 +771,38 @@
         },
         "default": {
           "type": "string",
-          "description": "Factory default as the manual prints it."
+          "description": "Factory default: the value text of the item (the name of an enum value, the number of an int, the dotted form of a pair), as the manual prints it. Items whose default depends on the region name the printed text and give `default_by_region`."
+        },
+        "default_by_region": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "enum": [
+              "USA",
+              "Asia",
+              "Europe"
+            ]
+          },
+          "description": "Factory default per region where it depends on the region (the regions of rule `template_free` of normalisation.json), as the value text of the item. A region that is not listed has no default of its own (the item does not exist there, or the default is not known)."
+        },
+        "default_doc": {
+          "description": "The default as a document value, for an item whose value is not one enum text or number (the function list)."
+        },
+        "default_evidence": {
+          "$ref": "common.schema.json#/$defs/evidence",
+          "description": "Evidence mark of the default when it differs from the mark of the item (the item says what the value means, the default says what the factory sets)."
+        },
+        "default_source": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/source"
+          },
+          "description": "Sources of the default when they differ from those of the item."
         },
         "pages": {
           "type": "string",

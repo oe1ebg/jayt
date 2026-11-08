@@ -93,21 +93,27 @@ fn template_of(codec: &Codec, s: &'static Spec, bytes: &[u8]) -> Result<Tpl> {
     })
 }
 
+/// The kind (`memlist` or `menu`) a document says it is without a template: its `vendor.sd_*` section, else the
+/// sections it has.
+pub(crate) fn doc_kind(doc: &Value) -> Option<&'static str> {
+    kind_layout_of_doc(doc).or_else(|| {
+        let has = |k: &str| doc.get(k).is_some();
+        if has("settings") || has("qmb") {
+            Some("menu")
+        } else if has("channels") || has("home") || has("pmg") {
+            Some("memlist")
+        } else {
+            None
+        }
+    })
+}
+
 /// Which file kind the document is: its `vendor.sd_*` section, else the template's kind, else the sections it has.
 fn kind_of<'c>(codec: &'c Codec, doc: &Value, tpl: Option<&Tpl>) -> Result<&'c Kind> {
     let layout = kind_layout_of_doc(doc)
         .map(str::to_owned)
         .or_else(|| tpl.and_then(|t| t.layout.clone()))
-        .or_else(|| {
-            let has = |k: &str| doc.get(k).is_some();
-            if has("settings") || has("qmb") {
-                Some("menu".into())
-            } else if has("channels") || has("home") || has("pmg") {
-                Some("memlist".into())
-            } else {
-                None
-            }
-        })
+        .or_else(|| doc_kind(doc).map(str::to_owned))
         .ok_or_else(|| {
             doc_err("the document does not say whether it is a MEM LIST or a MENU file")
         })?;

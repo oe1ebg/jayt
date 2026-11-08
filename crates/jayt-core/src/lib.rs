@@ -10,6 +10,7 @@
 //! * [`error`]: errors that carry offset and region name.
 
 pub mod check;
+pub mod convert;
 pub mod detect;
 pub mod document;
 pub mod error;

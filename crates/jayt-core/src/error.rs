@@ -46,6 +46,9 @@ pub enum Error {
     /// The operation exists in the API but its module has not been written yet.
     #[error("not implemented yet: {0}")]
     Unsupported(&'static str),
+    /// A conversion that needs a template (rule `cross_template`) was asked for without one.
+    #[error("{0}")]
+    TemplateRequired(String),
     #[error("json: {0}")]
     Json(#[from] serde_json::Error),
 }

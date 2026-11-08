@@ -83,8 +83,9 @@ enum Command {
         document: PathBuf,
         #[arg(long)]
         to_radio: String,
+        /// FT-3185 radio document or file (needed for FT-3185 output; the base the converted channels go into).
         #[arg(long)]
-        template: PathBuf,
+        template: Option<PathBuf>,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -153,6 +154,20 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             lossless,
             all,
             country.as_deref(),
+            out,
+            err,
+        ),
+        Command::Convert {
+            document,
+            to_radio,
+            template,
+            output,
+        } => convert_cmd(
+            &document,
+            &to_radio,
+            template.as_deref(),
+            &output,
+            cli.json,
             out,
             err,
         ),
@@ -337,6 +352,71 @@ fn export(
     }
 }
 
+/// A template: a JSON radio document, or any file jayt can export (lossless).
+fn load_template(path: &std::path::Path) -> Result<serde_json::Value, jayt_core::Error> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| jayt_core::Error::Document(format!("{}: {e}", path.display())))?;
+    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+        if v.get("radio").is_some() {
+            return Ok(v);
+        }
+    }
+    jayt_core::parse(&bytes)?.export(ExportOptions {
+        mode: ExportMode::Lossless,
+        country: None,
+    })
+}
+
+/// `jayt convert DOC --to-radio FTX-1|FT-3185 [--template FILE] -o OUT`: cross-radio conversion of a radio
+/// document. The notes go to stderr, or with `--json` into the one JSON value on stdout.
+fn convert_cmd(
+    document: &std::path::Path,
+    to_radio: &str,
+    template: Option<&std::path::Path>,
+    output: &std::path::Path,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let fail = |err: &mut dyn Write, e: &dyn std::fmt::Display, code: u8| {
+        let _ = writeln!(err, "{e}");
+        code
+    };
+    let doc: serde_json::Value = match std::fs::read(document)
+        .map_err(|e| format!("{}: {e}", document.display()))
+        .and_then(|b| {
+            serde_json::from_slice(&b).map_err(|e| format!("{}: not JSON: {e}", document.display()))
+        }) {
+        Ok(d) => d,
+        Err(e) => return fail(err, &e, FAILED),
+    };
+    let tpl = match template.map(load_template).transpose() {
+        Ok(t) => t,
+        Err(e @ jayt_core::Error::Unsupported(_)) => return fail(err, &e, NOT_IMPLEMENTED),
+        Err(e) => return fail(err, &e, FAILED),
+    };
+    let result = match jayt_core::convert::convert(&doc, to_radio, tpl.as_ref()) {
+        Ok(r) => r,
+        // a conversion that needs a template: refused before anything is converted (usage error)
+        Err(e @ jayt_core::Error::TemplateRequired(_)) => return fail(err, &e, NOT_IMPLEMENTED),
+        Err(e) => return fail(err, &e, FAILED),
+    };
+    let mut text = serde_json::to_string_pretty(&result.fragment).unwrap_or_default();
+    text.push('\n');
+    if let Err(e) = std::fs::write(output, text) {
+        return fail(err, &format!("{}: {e}", output.display()), FAILED);
+    }
+    if json {
+        let v = serde_json::json!({"output": output.display().to_string(), "notes": result.notes});
+        let _ = writeln!(out, "{v}");
+    } else {
+        for n in &result.notes {
+            let _ = writeln!(err, "note: {n}");
+        }
+    }
+    OK
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
@@ -375,16 +455,6 @@ mod tests {
             &["info", "f"][..],
             &["dump", "f", "r"],
             &["diff", "a", "b"],
-            &[
-                "convert",
-                "d",
-                "--to-radio",
-                "FT-3185",
-                "--template",
-                "t",
-                "-o",
-                "o",
-            ],
             &["ports"],
             &["identify", "--port", "p"],
             &["import", "d"],
@@ -619,5 +689,121 @@ mod tests {
         assert_eq!(code, 0, "{err}");
         let doc: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(doc["vendor"]["wire"]["end"], "E");
+    }
+    const FTX1_DOC: &str = r#"{"radio":"FTX-1","channels":[{"slot":0,"name":"abc","freq_hz":145600000,"mode":"FM","rpt":"-"}]}"#;
+
+    #[test]
+    fn convert_needs_a_template_for_the_ft3185_and_merges_it() {
+        let doc = temp("conv_ftx1.json", FTX1_DOC.as_bytes());
+        let target = temp("conv_out.json", b"");
+        let args = |tpl: Option<&str>| {
+            let mut a = vec![
+                "convert".to_owned(),
+                doc.to_str().unwrap().to_owned(),
+                "--to-radio".into(),
+                "FT-3185".into(),
+                "-o".into(),
+                target.to_str().unwrap().to_owned(),
+            ];
+            if let Some(t) = tpl {
+                a.push("--template".into());
+                a.push(t.to_owned());
+            }
+            a
+        };
+        let run_vec = |a: Vec<String>| {
+            let refs: Vec<&str> = a.iter().map(String::as_str).collect();
+            run_args(&refs)
+        };
+        let (code, _, err) = run_vec(args(None));
+        assert_eq!(code, 2, "{err}");
+        assert!(err.contains("needs an FT-3185 image or radio document as template"));
+
+        let tpl = temp(
+            "conv_tpl.json",
+            br#"{"radio":"FT-3185","settings":{"keep":true},"channels":[]}"#,
+        );
+        let (code, out, err) = run_vec(args(Some(tpl.to_str().unwrap())));
+        assert_eq!((code, out.as_str()), (0, ""), "{err}");
+        assert!(err.contains("note: no 2 m HOME channel"), "{err}");
+        let merged: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
+        assert_eq!(merged["settings"]["keep"], true);
+        assert_eq!(merged["channels"][0]["name"], "ABC");
+
+        // --json: the notes go into the one JSON value on stdout
+        let mut a = args(Some(tpl.to_str().unwrap()));
+        a.insert(1, "--json".into());
+        let (code, out, err) = run_vec(a);
+        assert_eq!((code, err.as_str()), (0, ""));
+        let v: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+        assert!(v["notes"].as_array().unwrap().len() >= 2);
+
+        // a template that is a file jayt can export (a synthetic FT-3185 image)
+        let mut image = vec![0u8; 6356];
+        image[..6].copy_from_slice(b"AH087N");
+        let img = temp("conv_tpl_image.bin", &image);
+        let (code, _, err) = run_vec(args(Some(img.to_str().unwrap())));
+        assert_eq!(code, 0, "{err}");
+        // unusable templates and documents
+        let (code, _, _) = run_vec(args(Some("/no/such/template")));
+        assert_eq!(code, 1);
+        let junk = temp("conv_junk.bin", b"junk");
+        let (code, _, _) = run_vec(args(Some(junk.to_str().unwrap())));
+        assert_eq!(code, 1);
+        let ftx_img = temp("conv_ftx1_image.bin", &vec![0u8; 129_011]);
+        let (code, _, err) = run_vec(args(Some(ftx_img.to_str().unwrap())));
+        assert_eq!(code, 2, "{err}");
+        let (code, _, _) = run_args(&["convert", "/no/such/doc", "--to-radio", "FTX-1", "-o", "o"]);
+        assert_eq!(code, 1);
+        let (code, _, _) = run_args(&[
+            "convert",
+            junk.to_str().unwrap(),
+            "--to-radio",
+            "FTX-1",
+            "-o",
+            "o",
+        ]);
+        assert_eq!(code, 1);
+        // wrong target
+        let (code, _, err) = run_args(&[
+            "convert",
+            doc.to_str().unwrap(),
+            "--to-radio",
+            "FTX-1",
+            "-o",
+            "o",
+        ]);
+        assert_eq!(code, 1, "{err}");
+        // unwritable output
+        let bad = target.join("no/such/dir.json");
+        let mut a = args(Some(tpl.to_str().unwrap()));
+        let last = a.len() - 3;
+        a[last] = bad.to_str().unwrap().to_owned();
+        let (code, _, _) = run_vec(a);
+        assert_eq!(code, 1);
+    }
+
+    #[test]
+    fn convert_ft3185_to_ftx1_needs_no_template() {
+        let doc = temp(
+            "conv_ft3185.json",
+            br#"{"radio":"FT-3185","channels":[{"slot":0,"freq_hz":145500000,"mode":"FM"}]}"#,
+        );
+        let target = temp("conv_out2.json", b"");
+        let (code, _, err) = run_args(&[
+            "convert",
+            doc.to_str().unwrap(),
+            "--to-radio",
+            "FTX-1",
+            "-o",
+            target.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{err}");
+        assert!(err.contains("note: HOME bands the FT-3185 does not have"));
+        let v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
+        assert_eq!(v["radio"], "FTX-1");
+        assert_eq!(v["channels"][0]["number"], "1");
     }
 }

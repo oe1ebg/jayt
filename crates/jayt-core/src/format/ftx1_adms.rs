@@ -19,7 +19,7 @@ use crate::error::{Error, Result};
 
 const FORMAT: &str = "ftx1_adms";
 const PREFIX: &str = "ftx1_adms.prefix";
-const IMAGE: &str = "ftx1_adms.image";
+pub(crate) const IMAGE: &str = "ftx1_adms.image";
 const TRAILER: &str = "ftx1_adms.trailer";
 /// Container kind label of `vendor.adms19.container.kind`.
 const KIND: &str = "NRBF (.NET BinaryFormatter)";
@@ -42,19 +42,19 @@ struct Member {
 }
 
 #[derive(Debug, Default)]
-struct Stream {
-    root_id: i32,
-    header_id: i32,
-    major: i32,
-    minor: i32,
-    library: String,
-    root_class: String,
-    model_code: String,
-    memory_usage: u64,
-    dict_version: i64,
-    hash_size: i64,
-    image: Option<(usize, usize)>,
-    end: usize,
+pub(crate) struct Stream {
+    pub(crate) root_id: i32,
+    pub(crate) header_id: i32,
+    pub(crate) major: i32,
+    pub(crate) minor: i32,
+    pub(crate) library: String,
+    pub(crate) root_class: String,
+    pub(crate) model_code: String,
+    pub(crate) memory_usage: u64,
+    pub(crate) dict_version: i64,
+    pub(crate) hash_size: i64,
+    pub(crate) image: Option<(usize, usize)>,
+    pub(crate) end: usize,
     strings: HashMap<i32, String>,
     pairs: Vec<(String, i32)>,
     arrays: HashMap<i32, Vec<Item>>,
@@ -170,7 +170,7 @@ fn read_class(r: &mut Reader, with_library: bool) -> Result<(i32, String, Vec<Me
 }
 
 /// Read the whole stream: prefix, the image (skipped), trailer, up to and including MessageEnd.
-fn read_stream(bytes: &[u8]) -> Result<Stream> {
+pub(crate) fn read_stream(bytes: &[u8]) -> Result<Stream> {
     let mut r = Reader {
         b: bytes,
         pos: 0,

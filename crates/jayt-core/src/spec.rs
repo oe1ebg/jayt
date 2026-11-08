@@ -101,6 +101,9 @@ pub struct Format {
     /// `ftx1_sd_body`: how a body is assembled from an image.
     #[serde(default)]
     pub assembly: Value,
+    /// `ft3185_wire`: the content tests of detection (`rules`).
+    #[serde(default)]
+    pub detect: Option<Value>,
 }
 
 impl Format {

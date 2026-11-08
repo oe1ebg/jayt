@@ -18,7 +18,7 @@ pub mod menu;
 pub mod normalise;
 pub mod spec;
 
-pub use check::{Finding, Severity};
+pub use check::{check_report, check_with, CheckOptions, Finding, Report, Severity};
 pub use detect::{detect, Detected};
 pub use document::{Decoded, Document, ExportMode, ExportOptions, ImportOptions, Parsed};
 pub use error::{Error, Location, Result};
@@ -95,7 +95,7 @@ mod tests {
             import(&Document::Null, ImportOptions::default()),
             Err(Error::Unsupported(_))
         ));
-        assert!(matches!(check(&[]), Err(Error::Unsupported(_))));
+        assert!(matches!(check(&[]), Err(Error::UnknownFormat(_))));
         assert!(matches!(parse(&[0u8; 3]), Err(Error::UnknownFormat(_))));
         let ftx1_image = vec![0u8; 129_011];
         assert!(matches!(parse(&ftx1_image), Err(Error::Unsupported(_))));

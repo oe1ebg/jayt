@@ -398,7 +398,10 @@ def test_ft3185_valid_variants_report_nothing_and_other_content_is_a_warning(env
     # the template form of the header bytes is a listed value; content that is none of the listed values is a warning
     seen = {r['key']: r['values_seen'] for r in json.loads((REAL / 'spec' / 'dictionary' / 'undecoded.json').read_text(encoding='utf-8'))['ranges']
             if r.get('values_seen')}
-    assert set(seen) == {'ft3185_image.header_reserved', 'ft3185_image.reserved_1124', 'ft3185_image.reserved_180c', 'ft3185_image.reserved_1874'}
+    # the two padding ranges behind the image of an RT document hold 0xFF in the fixtures (no finding in their expected files)
+    assert set(seen) == {'ft3185_image.header_reserved', 'ft3185_image.reserved_1124', 'ft3185_image.reserved_180c', 'ft3185_image.reserved_1874',
+                         'ftx1_rt.image_extra_old', 'ftx1_rt.image_extra_new'}
+    assert seen['ftx1_rt.image_extra_new'] == ['ff' * 13] and seen['ftx1_rt.image_extra_old'] == ['ff' * 512]
     assert 'ff01ffffffffffffff' in seen['ft3185_image.header_reserved']
     for n, c in cases.items():
         if n.endswith('_other_content'):

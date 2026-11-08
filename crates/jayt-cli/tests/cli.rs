@@ -21,6 +21,60 @@ fn jayt(args: &[&str]) -> (i32, String, String) {
 }
 
 #[test]
+fn check_every_case_exits_as_its_findings_say() {
+    // every mutant of conformance/check: exit 1 when an expected finding is an error, 0 when only warnings or none;
+    // `--strict` fails on any finding; the JSON findings carry the expected rules in order
+    let dir = conformance().join("check");
+    let mut n = 0;
+    for e in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()) {
+        let name = e.file_name().unwrap().to_string_lossy().into_owned();
+        let Some(stem) = name.strip_suffix(".findings.json") else {
+            continue;
+        };
+        let expected: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&e).unwrap()).unwrap();
+        let mutant = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                let n = p.file_name().unwrap().to_string_lossy().into_owned();
+                n.starts_with(&format!("{stem}.")) && !n.ends_with(".findings.json")
+            })
+            .unwrap();
+        let findings = expected["findings"].as_array().unwrap();
+        let errors = findings.iter().any(|f| f["severity"] == "error");
+        let m = mutant.to_str().unwrap();
+        let (code, out, err) = jayt(&["--json", "check", m]);
+        assert_eq!(code, i32::from(errors), "{stem}: {err}");
+        let got: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+        let rules = |v: &serde_json::Value| -> Vec<String> {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|f| f["rule"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(
+            rules(&got["findings"]),
+            rules(&expected["findings"]),
+            "{stem}"
+        );
+        let (strict, _, _) = jayt(&["check", "--strict", m]);
+        assert_eq!(strict, i32::from(!findings.is_empty()), "{stem} --strict");
+        n += 1;
+    }
+    assert!(n >= 80, "{n} cases");
+}
+
+#[test]
+fn check_the_valid_fixtures_in_one_call() {
+    let f = conformance().join("files/synthetic_ftx1_adms_basic.FTX-1");
+    let (code, out, err) = jayt(&["check", f.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains(": ok"), "{out}");
+}
+
+#[test]
 fn detect_every_fixture_in_one_call() {
     let dir = conformance().join("files");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
@@ -70,13 +124,7 @@ fn detect_text_output_and_exit_codes() {
 
 #[test]
 fn other_subcommands_are_not_implemented_yet() {
-    for args in [
-        &["check", "x"][..],
-        &["info", "x"],
-        &["read"],
-        &["write"],
-        &["mcp"],
-    ] {
+    for args in [&["info", "x"][..], &["read"], &["write"], &["mcp"]] {
         let (code, _, err) = jayt(args);
         assert_eq!(code, 2, "{args:?}");
         assert!(err.contains("not implemented yet"), "{err}");

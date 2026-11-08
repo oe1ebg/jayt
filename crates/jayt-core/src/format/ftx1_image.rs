@@ -75,7 +75,7 @@ pub fn categories(layout: &str) -> Result<Vec<Category>> {
 }
 
 /// Document list of a category (rule in code: Normal -> `channels`, PMS -> `pms`, the rest under `special`).
-fn section_path(category: &str) -> String {
+pub(crate) fn section_path(category: &str) -> String {
     match category {
         "normal" => "channels".to_owned(),
         "pms" => "pms".to_owned(),

@@ -1,4 +1,4 @@
-//! `jayt`: the command-line tool (R11). `detect` and `export` work; the other subcommands are declared and report that
+//! `jayt`: the command-line tool (R11). `detect`, `check` and `export` work; the other subcommands are declared and report that
 //! they are not implemented yet (exit code 2). Exit codes: 0 ok, 1 errors or findings, 2 usage or not implemented,
 //! 3 written but the read-back differs, 4 refused by a safety gate.
 
@@ -140,6 +140,7 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     };
     match cli.command {
         Command::Detect { files } => detect(&files, cli.json, out, err),
+        Command::Check { files, strict } => check(&files, strict, cli.json, out, err),
         Command::Export {
             file,
             output,
@@ -200,6 +201,74 @@ fn detect(files: &[PathBuf], json: bool, out: &mut dyn Write, err: &mut dyn Writ
                 let _ = writeln!(err, "{shown}: {e}");
                 code = FAILED;
             }
+        }
+    }
+    code
+}
+
+/// `jayt check FILE... [--strict]` (R10, R11): exit 0 only when no file has an error finding (with `--strict`, any
+/// finding); a file that cannot be read or recognised counts as an error.
+fn check(
+    files: &[PathBuf],
+    strict: bool,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let mut code = OK;
+    for path in files {
+        let shown = path.display();
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
+            Err(e) => {
+                let _ = writeln!(err, "{shown}: {e}");
+                code = FAILED;
+                continue;
+            }
+        };
+        let report = match jayt_core::check_report(&bytes) {
+            Ok(r) => r,
+            Err(e) => {
+                let _ = writeln!(err, "{shown}: {e}");
+                code = FAILED;
+                continue;
+            }
+        };
+        if report.errors() > 0 || (strict && !report.findings.is_empty()) {
+            code = FAILED;
+        }
+        if json {
+            let mut v = serde_json::to_value(&report).unwrap_or(serde_json::Value::Null);
+            v["file"] = serde_json::Value::String(shown.to_string());
+            let _ = writeln!(out, "{v}");
+            continue;
+        }
+        if report.findings.is_empty() {
+            let _ = writeln!(out, "{shown}: ok");
+        }
+        for f in &report.findings {
+            let at = f
+                .offset
+                .map_or_else(|| "document".to_owned(), |o| format!("offset {o}"));
+            let path = f
+                .path
+                .as_deref()
+                .map_or_else(String::new, |p| format!(" ({p})"));
+            let _ = writeln!(
+                out,
+                "{shown}: {}: {} [{}] {at} in {}{path}: {}",
+                match f.severity {
+                    jayt_core::Severity::Error => "error",
+                    jayt_core::Severity::Warning => "warning",
+                },
+                f.code,
+                f.rule,
+                f.region,
+                f.message
+            );
+        }
+        for n in &report.notes {
+            let _ = writeln!(out, "  note: {n}");
         }
     }
     code
@@ -303,8 +372,7 @@ mod tests {
     #[test]
     fn every_unimplemented_subcommand_exits_2() {
         for args in [
-            &["check", "f"][..],
-            &["info", "f"],
+            &["info", "f"][..],
             &["dump", "f", "r"],
             &["diff", "a", "b"],
             &[
@@ -398,6 +466,80 @@ mod tests {
         assert!(out.is_empty());
         assert!(err.contains("not a recognised file"), "{err}");
         assert!(err.contains("/no/such/file"), "{err}");
+    }
+
+    /// A valid FT-3185 image (the model code and a TX power code in the records that are always read).
+    fn good_image() -> Vec<u8> {
+        let mut v = vec![0u8; 6356];
+        v[..6].copy_from_slice(b"AH087N");
+        for at in [448usize, 464, 4277, 4293, 4309, 4325, 4341] {
+            v[at + 3] = 0x80;
+        }
+        v
+    }
+
+    #[test]
+    fn check_exits_0_for_a_clean_file_and_1_for_errors() {
+        let ok = temp("clean.bin", &good_image());
+        let (code, out, err) = run_args(&["check", ok.to_str().unwrap()]);
+        assert_eq!((code, err.as_str()), (0, ""), "{out}");
+        assert!(out.contains(": ok"), "{out}");
+
+        let mut bad = good_image();
+        bad[4229 + 5] = 0x5A; // a zero range
+        let bad = temp("bad.bin", &bad);
+        let (code, out, _) = run_args(&["check", bad.to_str().unwrap()]);
+        assert_eq!(code, 1);
+        assert!(
+            out.contains("error: unknown-bytes [zero_range_nonzero] offset 4234 in ft3185_image.reserved_1085"),
+            "{out}"
+        );
+        // several files: one bad file makes the run fail
+        let (code, out, _) = run_args(&["check", ok.to_str().unwrap(), bad.to_str().unwrap()]);
+        assert_eq!(code, 1);
+        assert!(out.contains(": ok") && out.contains("error:"), "{out}");
+    }
+
+    #[test]
+    fn check_strict_makes_warnings_fail_and_json_is_one_value_per_file() {
+        let mut warn = good_image();
+        warn[60 + 3] = 0x21; // BackupData block, kind unknown: a warning
+        let warn = temp("warn.bin", &warn);
+        let (code, out, _) = run_args(&["check", warn.to_str().unwrap()]);
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("warning: known-undecoded"), "{out}");
+        let (code, _, _) = run_args(&["check", "--strict", warn.to_str().unwrap()]);
+        assert_eq!(code, 1);
+        let (code, out, _) = run_args(&["--json", "check", warn.to_str().unwrap()]);
+        assert_eq!(code, 0);
+        let v: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+        assert_eq!(v["file"], warn.to_str().unwrap());
+        assert_eq!(v["format"], "ft3185_image");
+        assert_eq!(v["findings"][0]["rule"], "unknown_range_nonzero");
+        assert_eq!(v["findings"][0]["offset"], 63);
+        assert!(v["notes"].is_array());
+    }
+
+    #[test]
+    fn check_reports_unreadable_and_unrecognised_files_and_documents() {
+        let junk = temp("junk3.bin", b"not a codeplug");
+        let (code, out, err) = run_args(&["check", junk.to_str().unwrap(), "/no/such/file"]);
+        assert_eq!(code, 1);
+        assert!(out.is_empty());
+        assert!(
+            err.contains("not a recognised file") && err.contains("/no/such/file"),
+            "{err}"
+        );
+        // a radio document without the RadioCountry is a warning with no offset
+        let doc = temp("doc.json", br#"{"vendor": {"rtsystems": {}}}"#);
+        let (code, out, _) = run_args(&["check", doc.to_str().unwrap()]);
+        assert_eq!(code, 0);
+        assert!(
+            out.contains("missing-country") && out.contains("document"),
+            "{out}"
+        );
+        let (code, _, _) = run_args(&["check", "--strict", doc.to_str().unwrap()]);
+        assert_eq!(code, 1);
     }
 
     fn adms() -> PathBuf {

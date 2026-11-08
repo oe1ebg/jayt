@@ -7,5 +7,12 @@
     {"pattern": "tools/protocol_frames.py", "kind": "line", "min": 90},
     {"pattern": "tools/normalise.py", "kind": "line", "min": 90},
     {"pattern": "tools/*fixtures*.py", "kind": "line", "min": 90}
-  ]
+  ],
+  "rust": {
+    "comment": "Line-coverage floors for jayt-core from the lcov of one cargo llvm-cov run over the unit and the integration tier (SPEC R22). A group sums the lines of every file matching an include pattern (repository-relative, '/' separators) and no exclude pattern; test modules and test kits do not count. protocol::* and the gate join when they exist (M2).",
+    "floors": [
+      {"name": "jayt-core format::*", "include": ["crates/jayt-core/src/format/*.rs", "crates/jayt-core/src/format/*/*.rs"], "exclude": ["*_tests.rs"], "min": 90},
+      {"name": "jayt-core check::*", "include": ["crates/jayt-core/src/check/*.rs"], "exclude": ["*_tests.rs", "*/testkit.rs"], "min": 90}
+    ]
+  }
 }

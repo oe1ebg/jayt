@@ -32,7 +32,7 @@ if [ -d tools/tests ]; then
     uv run --group dev python -m coverage erase
     if [ "$INTEGRATION" = 1 ]; then SEL=(); else SEL=(-m "not integration"); fi
     uv run --group dev python -m coverage run -m pytest tools/tests -q -n auto -W error::EncodingWarning ${SEL[@]+"${SEL[@]}"}
-    uv run --group dev tools/check_coverage.py
+    uv run --group dev tools/check_coverage.py --python
   else
     uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m "not integration"
     if [ "$INTEGRATION" = 1 ]; then uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m integration; fi
@@ -55,8 +55,16 @@ step "rust"
 if [ -f Cargo.toml ]; then
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets -- -D warnings
-  if [ "$COVERAGE" = 1 ]; then cargo llvm-cov --workspace --lcov --output-path coverage/rust.lcov; else cargo test --workspace; fi
-  if [ "$INTEGRATION" = 1 ]; then cargo test --workspace --features integration; fi
+  if [ "$COVERAGE" = 1 ]; then
+    # one measured run over the selected tiers (unit, plus integration when asked) -> one lcov; floors: tools/coverage_floors.json
+    mkdir -p coverage; rm -f coverage/rust.lcov
+    if [ "$INTEGRATION" = 1 ]; then FEAT=(--features integration); else FEAT=(); fi
+    cargo llvm-cov --workspace ${FEAT[@]+"${FEAT[@]}"} --lcov --output-path coverage/rust.lcov
+    uv run --group dev tools/check_coverage.py --rust
+  else
+    cargo test --workspace
+    if [ "$INTEGRATION" = 1 ]; then cargo test --workspace --features integration; fi
+  fi
 else skip "no Cargo workspace yet"; fi
 
 step "python"

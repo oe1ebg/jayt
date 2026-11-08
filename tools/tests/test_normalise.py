@@ -77,15 +77,9 @@ def _validator(name):
 def test_cross_case_converts_to_the_documented_fragment_with_its_notes(name):
     case = CROSS[name]
     before = copy.deepcopy(case['document'])
-    if 'refusal' in case:
-        with pytest.raises(N.TemplateRequired) as err:
-            N.apply_cross(case['rule'], case['document'], template=case.get('template', False))
-        assert str(err.value) == case['refusal'] and case['expected'] == {}
-        assert case['notes'] == N.apply_cross(case['rule'], case['document'], template=True)[1]      # the notes of the conversion itself
-    else:
-        out, notes = N.apply_cross(case['rule'], case['document'], template=case.get('template', False))
-        assert out == case['expected']
-        assert notes == case['notes']
+    out, notes = N.apply_cross(case['rule'], case['document'], template=case.get('template', False))
+    assert out == case['expected']
+    assert notes == case['notes']
     assert case['document'] == before
 
 
@@ -140,7 +134,7 @@ def test_rule_data_is_what_the_evaluator_uses():
     doc = {'channels': [{'slot': 0, 'used': True, 'name': 'A', 'freq_hz': 145500000, 'mode': 'FM', 'rpt': 'SIMP'},
                         {'slot': 1, 'used': True, 'name': 'B', 'freq_hz': 147000000, 'mode': 'FM', 'rpt': 'SIMP'}]}
     out, notes = N.apply_cross('cross_ftx1_to_ft3185', doc, changed, template=True)
-    assert [e['slot'] for e in out['channels']] == [0] and notes == ['channel outside 136-174 MHz dropped', 'no 2 m HOME channel: the HOME comes from the template']
+    assert [e['slot'] for e in out['channels']] == [0] and notes == ['channel outside 136-174 MHz dropped', 'no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region']
     changed['cross_name_filter']['params']['max_chars'] = 3
     out, _ = N.apply_cross('cross_ftx1_to_ft3185', {'channels': [doc['channels'][0] | {'name': 'ABCDE'}]}, changed, template=True)
     assert out['channels'][0]['name'] == 'ABC'
@@ -161,15 +155,14 @@ def test_round_trip_ft3185_to_ftx1_and_back_keeps_the_shared_fields():
     case = CROSS['cross_ft3185_to_ftx1_repeater_pair']
     ftx1, _ = N.apply_cross('cross_ft3185_to_ftx1', case['document'])
     back, notes = N.apply_cross('cross_ftx1_to_ft3185', ftx1, template=True)
-    assert notes == ['no 2 m HOME channel: the HOME comes from the template']
+    assert notes == ['no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region']
     for a, b in zip(case['document']['channels'], back['channels']):
         for k in ('slot', 'number', 'used', 'scan_skip', 'name', 'freq_hz', 'mode', 'rpt', 'offset_hz', 'tone', 'ctcss_hz', 'dcs'):
             assert a[k] == b[k], k
 
 
-def test_to_the_ft3185_needs_a_template_and_from_the_ft3185_does_not():
-    with pytest.raises(N.TemplateRequired):
-        N.apply_cross('cross_ftx1_to_ft3185', {'channels': []})
+def test_neither_direction_needs_a_template_any_more():
+    assert N.apply_cross('cross_ftx1_to_ft3185', {'channels': []})[0] == {'channels': []}
     assert N.apply_cross('cross_ft3185_to_ftx1', {'channels': []}) == ({'channels': []}, ['HOME bands the FT-3185 does not have get ADMS-19 defaults'])
     with pytest.raises(ValueError):
         N.apply_cross('rt_filter_limits', {})

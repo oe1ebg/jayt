@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/protocol.schema.json",
-  "spec_version": "0.9.0",
+  "spec_version": "0.10.0",
   "radio": "FTX-1",
   "link": {
     "transport": {

@@ -318,7 +318,7 @@
   },
   "notes": [
     "channel in slot 200 or above dropped (the FT-3185 has channels 0-199) (2 entries)",
-    "no 2 m HOME channel: the HOME comes from the template"
+    "no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region"
   ],
   "template": true
 }

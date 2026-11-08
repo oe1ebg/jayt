@@ -52,6 +52,7 @@ fn import(doc: &Value, template: Option<&[u8]>) -> jayt_core::Result<Vec<u8>> {
             to: Some("ftx1_image".into()),
             template: template.map(<[u8]>::to_vec),
             country: None,
+            region: None,
         },
     )
 }

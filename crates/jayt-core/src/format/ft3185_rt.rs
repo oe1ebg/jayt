@@ -2062,6 +2062,108 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// A file that holds nothing but the constants of the format around `image` (rule `template_free`, format
+/// `ft3185_rt`): the header of rule `ft3185_rt_header`, the common data with every date and program version zero and the
+/// overrides of `f["common_overrides"]`, the image-state marker `f["image_state"]`, the image, and zero document records
+/// (not used). It is the base the default template of an RT import is made from.
+pub(crate) fn blank_file(image: &[u8], f: &Value) -> Result<Vec<u8>> {
+    let total = spec()?
+        .format(FORMAT)
+        .and_then(|l| l.layouts.first())
+        .map_or(0, |l| l.size);
+    let mut out = vec![0u8; total];
+    let reg = |k: &str| region(k).map(|r| (r.offset, r.size));
+    let (o_header, header_size) = reg("header")?;
+    let (o_common, s_common) = reg("common")?;
+    let (o_state, s_state) = reg("image_state")?;
+    let (o_img, s_img) = reg("image")?;
+    if image.len() != s_img {
+        return Err(Error::Document(format!(
+            "the default image has {} bytes, the file holds {s_img}",
+            image.len()
+        )));
+    }
+
+    // header: the zero header with the constants of rule ft3185_rt_header
+    let h = spec()?
+        .normalisation_rule("ft3185_rt_header")
+        .map(|r| &r["params"])
+        .ok_or_else(|| spec_err("rule ft3185_rt_header missing"))?;
+    let mut header = structure(
+        "ft3185_rt.header",
+        &vec![0u8; header_size],
+        At::new(0, "ft3185_rt.header"),
+        "vendor.rtsystems.header",
+    )?;
+    let set = |v: &mut Value, path: &str, x: &Value| {
+        if let Value::Object(m) = v {
+            walker::set_path(m, path, x.clone());
+        }
+    };
+    set(&mut header, "header_size", &Value::from(header_size));
+    set(&mut header, "radio_name", &h["radio_name"]);
+    set(&mut header, "radio_number", &h["radio_number"]);
+    set(&mut header, "file_version", &h["file_version"]);
+    for part in ["memory", "limit", "home", "vfo"] {
+        set(&mut header, &format!("{part}.offset"), &h["offsets"][part]);
+        set(&mut header, &format!("{part}.count"), &h["counts"][part]);
+    }
+    for part in ["memory", "limit", "home", "vfo", "dtmf"] {
+        set(&mut header, &format!("{part}.groups"), &h["groups"][part]);
+    }
+    set(&mut header, "dtmf.offset", &h["offsets"]["dtmf"]);
+    set(
+        &mut header,
+        "radio_specific_offset",
+        &h["offsets"]["radio_specific"],
+    );
+    let doc = json!({"vendor": {"rtsystems": {"header": header}}});
+    let hb = header_bytes(&doc, header_size)?;
+    put_at(&mut out, o_header, &hb)?;
+
+    // common data: zero (every date and version), then the overrides
+    let mut common = structure(
+        "ft3185_rt.common",
+        &vec![0u8; s_common],
+        At::new(0, "ft3185_rt.common"),
+        "vendor.rtsystems.common",
+    )?;
+    for (k, v) in f["common_overrides"].as_object().into_iter().flatten() {
+        set(&mut common, k, v);
+    }
+    // the program versions the file names must be ones the check knows (rule ft3185_rt_program_versions): the oldest
+    let known = spec()?
+        .check_rule(f["program_version_from"].as_str().unwrap_or_default())
+        .and_then(|r| r.params["known"][0].as_str().map(str::to_owned))
+        .ok_or_else(|| spec_err("template_free: program_version_from names no check rule"))?;
+    for part in ["new", "read_from", "save"] {
+        set(
+            &mut common,
+            &format!("{part}.version"),
+            &Value::from(known.clone()),
+        );
+    }
+    let doc = json!({"vendor": {"rtsystems": {"common": common}}});
+    walker::encode_record(
+        "ft3185_rt.common",
+        &doc,
+        &mut out[o_common..o_common + s_common],
+        0,
+        walker::EncodeOptions::STRICT,
+    )?;
+
+    let doc = json!({"source": {"image_state": f["image_state"]}});
+    walker::encode_record(
+        "ft3185_rt.image_state",
+        &doc,
+        &mut out[o_state..o_state + s_state],
+        0,
+        walker::EncodeOptions::STRICT,
+    )?;
+    put_at(&mut out, o_img, image)?;
+    Ok(out)
+}
+
 /// Import to an RT document (R9): the document merged with the template, built by [`build_file`].
 pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
     let tpl = template.map(img::template_of).transpose()?;

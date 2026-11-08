@@ -372,7 +372,7 @@
   },
   "notes": [
     "names upper-cased, cut to 6 characters and limited to the radio's character set (3 entries)",
-    "no 2 m HOME channel: the HOME comes from the template"
+    "no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region"
   ],
   "template": true
 }

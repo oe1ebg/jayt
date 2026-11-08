@@ -84,12 +84,19 @@ enum Command {
         /// `ft3185_rt`); default: the `source.format` of the document.
         #[arg(long)]
         to: Option<String>,
-        /// Existing file (or lossless document) that supplies what the document lacks.
+        /// Existing file (or lossless document) that supplies what the document lacks. Without one, the ADMS-19 file,
+        /// the bare FTX-1 image, the MEM LIST file and the three FT-3185 formats are built from the defaults of the
+        /// spec (every defaulted range or setting is printed as a note); the RT `.FTX1` file and the MENU file need a
+        /// template, because most FTX-1 menu defaults are not documented.
         #[arg(long)]
         template: Option<PathBuf>,
         /// RadioCountry for the ARS tables (name such as UK or EU, or its number).
         #[arg(long)]
         country: Option<String>,
+        /// Region of an FT-3185 (USA, Asia or Europe) whose factory defaults (PRG P4 key, TOT, HOME frequency) a build
+        /// without a template uses. Required then; no region is assumed.
+        #[arg(long)]
+        region: Option<String>,
         /// Write the file although the check of the result reports errors (they are printed, with a warning).
         #[arg(long)]
         force: bool,
@@ -109,13 +116,18 @@ enum Command {
         /// Target radio: `FTX-1` or `FT-3185`.
         #[arg(long)]
         to_radio: String,
-        /// FT-3185 radio document or file (needed for FT-3185 output; the base the converted channels go into).
+        /// FT-3185 radio document or file (optional; the base the converted channels go into). Without one the converted
+        /// fragment stands alone, and with --to the file is built from the defaults of the spec.
         #[arg(long)]
         template: Option<PathBuf>,
         /// Write a file of this format (as `import --to`) instead of the converted document; the template then also
-        /// supplies the bytes the document lacks.
+        /// supplies the bytes the document lacks, else the spec defaults do (see `import --template`).
         #[arg(long)]
         to: Option<String>,
+        /// With --to and an FT-3185 file: the region (USA, Asia or Europe) whose factory defaults are used. Required
+        /// when a default depends on it and no template names the value.
+        #[arg(long)]
+        region: Option<String>,
         /// With --to: write the file although the check of the result reports errors (printed, with a warning).
         #[arg(long)]
         force: bool,
@@ -195,6 +207,7 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             to,
             template,
             country,
+            region,
             force,
         } => import_cmd(
             &ImportArgs {
@@ -203,6 +216,7 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 to: to.as_deref(),
                 template: template.as_deref(),
                 country: country.as_deref(),
+                region: region.as_deref(),
                 force,
             },
             cli.json,
@@ -214,6 +228,7 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             to_radio,
             template,
             to,
+            region,
             force,
             output,
         } => convert_cmd(
@@ -223,6 +238,7 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             &ConvertOut {
                 path: &output,
                 to: to.as_deref(),
+                region: region.as_deref(),
                 force,
             },
             cli.json,
@@ -572,10 +588,11 @@ struct ImportArgs<'a> {
     to: Option<&'a str>,
     template: Option<&'a Path>,
     country: Option<&'a str>,
+    region: Option<&'a str>,
     force: bool,
 }
 
-/// `jayt import DOC -o OUT [--to FORMAT] [--template FILE] [--country CC] [--force]` (R9, R11): build a file from a
+/// `jayt import DOC -o OUT [--to FORMAT] [--template FILE] [--country CC] [--region R] [--force]` (R9, R11): build a file from a
 /// radio document. The result is checked (R10) before it is written; errors refuse the write unless `--force`.
 fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let fail = |err: &mut dyn Write, e: &dyn std::fmt::Display, code: u8| {
@@ -615,6 +632,7 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
             to: a.to.map(str::to_owned),
             template,
             country,
+            region: a.region.map(str::to_owned),
         },
     );
     let (bytes, notes) = match built {
@@ -623,6 +641,7 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
         Err(
             e @ (jayt_core::Error::TemplateRequired(_)
             | jayt_core::Error::MissingCountry(_)
+            | jayt_core::Error::Request(_)
             | jayt_core::Error::Unsupported(_)),
         ) => return fail(err, &e, NOT_IMPLEMENTED),
         Err(e) => return fail(err, &e, FAILED),
@@ -765,6 +784,7 @@ fn load_template(path: &std::path::Path) -> Result<serde_json::Value, jayt_core:
 struct ConvertOut<'a> {
     path: &'a Path,
     to: Option<&'a str>,
+    region: Option<&'a str>,
     force: bool,
 }
 
@@ -815,6 +835,7 @@ fn convert_cmd(
                 to: Some(to.to_owned()),
                 template: template_bytes,
                 country: None,
+                region: target.region.map(str::to_owned),
             },
         );
         let (bytes, build_notes) = match built {
@@ -822,6 +843,7 @@ fn convert_cmd(
             Err(
                 e @ (jayt_core::Error::TemplateRequired(_)
                 | jayt_core::Error::MissingCountry(_)
+                | jayt_core::Error::Request(_)
                 | jayt_core::Error::Unsupported(_)),
             ) => return fail(err, &e, NOT_IMPLEMENTED),
             Err(e) => return fail(err, &e, FAILED),
@@ -1115,7 +1137,7 @@ mod tests {
     const FTX1_DOC: &str = r#"{"radio":"FTX-1","channels":[{"slot":0,"name":"abc","freq_hz":145600000,"mode":"FM","rpt":"-"}]}"#;
 
     #[test]
-    fn convert_needs_a_template_for_the_ft3185_and_merges_it() {
+    fn convert_to_the_ft3185_takes_an_optional_template_and_merges_it() {
         let doc = temp("conv_ftx1.json", FTX1_DOC.as_bytes());
         let target = temp("conv_out.json", b"");
         let args = |tpl: Option<&str>| {
@@ -1137,9 +1159,16 @@ mod tests {
             let refs: Vec<&str> = a.iter().map(String::as_str).collect();
             run_args(&refs)
         };
+        // no template: the converted fragment alone, with the note that the HOME comes from the defaults
         let (code, _, err) = run_vec(args(None));
-        assert_eq!(code, 2, "{err}");
-        assert!(err.contains("needs an FT-3185 image or radio document as template"));
+        assert_eq!(code, 0, "{err}");
+        assert!(
+            err.contains("the HOME comes from the template, else from the defaults of the region")
+        );
+        let bare: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
+        assert_eq!(bare["radio"], "FT-3185");
+        assert!(bare.get("settings").is_none());
 
         let tpl = temp(
             "conv_tpl.json",
@@ -1245,6 +1274,135 @@ mod tests {
         assert_eq!(v["errors"], 1);
         assert_eq!(v["notes"][0], "a note");
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    }
+
+    #[test]
+    fn builds_without_a_template_need_a_region_and_print_their_notes() {
+        let doc = temp("tf_ftx1.json", FTX1_DOC.as_bytes());
+        let d = doc.to_str().unwrap();
+        let out = temp("tf_out.bin", b"");
+        let o = out.to_str().unwrap();
+        for to in ["ft3185_image", "ft3185_wire", "ft3185_rt"] {
+            // no region: a usage error that names the option and what depends on it
+            let (code, _, err) =
+                run_args(&["convert", d, "--to-radio", "FT-3185", "--to", to, "-o", o]);
+            assert_eq!(code, 2, "{to}: {err}");
+            assert!(err.contains("--region USA|Asia|Europe"), "{to}: {err}");
+            assert!(err.contains("tot") && err.contains("HOME"), "{to}: {err}");
+            // an unknown region lists the known ones
+            let (code, _, err) = run_args(&[
+                "convert",
+                d,
+                "--to-radio",
+                "FT-3185",
+                "--to",
+                to,
+                "--region",
+                "Mars",
+                "-o",
+                o,
+            ]);
+            assert_eq!(code, 2, "{to}: {err}");
+            assert!(err.contains("USA, Asia, Europe"), "{to}: {err}");
+            // with a region: the file is built, every defaulted range is a note, the check is clean
+            let (code, _, err) = run_args(&[
+                "convert",
+                d,
+                "--to-radio",
+                "FT-3185",
+                "--to",
+                to,
+                "--region",
+                "Europe",
+                "-o",
+                o,
+            ]);
+            assert_eq!(code, 0, "{to}: {err}");
+            assert!(
+                err.contains("note: region-dependent defaults taken for Europe"),
+                "{err}"
+            );
+            assert!(
+                err.contains("note: settings not in the document were set to the factory defaults"),
+                "{err}"
+            );
+            assert!(err.contains("note: HOME channel defaulted"), "{err}");
+            assert!(
+                err.contains("zero placeholders (not a calibrated radio)"),
+                "{err}"
+            );
+            assert_eq!(run_args(&["check", o]).0, 0, "{to}");
+        }
+        // --json: the notes are in the one value on stdout
+        let (code, out_json, err) = run_args(&[
+            "--json",
+            "convert",
+            d,
+            "--to-radio",
+            "FT-3185",
+            "--to",
+            "ft3185_image",
+            "--region",
+            "USA",
+            "-o",
+            o,
+        ]);
+        assert_eq!((code, err.as_str()), (0, ""));
+        let v: serde_json::Value = serde_json::from_str(out_json.trim()).unwrap();
+        let notes: Vec<&str> = v["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|n| n.as_str())
+            .collect();
+        assert!(
+            notes.iter().any(|n| n.contains("taken for USA")),
+            "{notes:?}"
+        );
+        // import takes --region, too
+        let ft = temp("tf_ft3185.json", br#"{"radio":"FT-3185","channels":[]}"#);
+        let (code, _, err) = run_args(&[
+            "import",
+            ft.to_str().unwrap(),
+            "-o",
+            o,
+            "--to",
+            "ft3185_image",
+        ]);
+        assert_eq!(code, 2, "{err}");
+        assert!(err.contains("--region"), "{err}");
+        let (code, _, err) = run_args(&[
+            "import",
+            ft.to_str().unwrap(),
+            "-o",
+            o,
+            "--region",
+            "usa",
+            "--to",
+            "ft3185_image",
+        ]);
+        assert_eq!(code, 0, "{err}");
+        // the FTX-1 files without a menu are built from the defaults, with notes; no region is needed
+        let (code, _, err) = run_args(&["import", d, "-o", o, "--to", "ftx1_adms"]);
+        assert_eq!(code, 0, "{err}");
+        assert!(
+            err.contains("note: HOME bands missing from the document"),
+            "{err}"
+        );
+        assert_eq!(run_args(&["check", o]).0, 0);
+        // the RT file and the MENU file need a template, and the message says why
+        let (code, _, err) =
+            run_args(&["import", d, "-o", o, "--to", "ftx1_rt", "--country", "UK"]);
+        assert_eq!(code, 2, "{err}");
+        assert!(err.contains("not documented"), "{err}");
+        let menu = temp("tf_menu.json", br#"{"radio":"FTX-1","settings":{"x":1}}"#);
+        let (code, _, err) =
+            run_args(&["import", menu.to_str().unwrap(), "-o", o, "--to", "ftx1_sd"]);
+        assert_eq!(code, 2, "{err}");
+        assert!(
+            err.contains("MENU file") && err.contains("not documented"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -1444,12 +1602,16 @@ mod tests {
         // a format that is not built is not implemented (2)
         let (code, _, err) = run_args(&["import", p, "-o", o, "--to", "no_such_format"]);
         assert_eq!(code, 2, "{err}");
-        // a document without container facts needs a template (2)
+        // a document without container facts is built from the defaults of the spec, with notes (rule template_free)
         let mut d: serde_json::Value = serde_json::from_str(&plain).unwrap();
         d["vendor"]["adms19"] = serde_json::json!({});
         let bare = temp("imp_bare.json", d.to_string().as_bytes());
         let (code, _, err) = run_args(&["import", bare.to_str().unwrap(), "-o", o]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 0, "{err}");
+        assert!(
+            err.contains("note: ADMS-19 container written from the common facts"),
+            "{err}"
+        );
         // a document error (1)
         d["channels"][0]["freq_hz"] = serde_json::json!("fast");
         let badv = temp("imp_badv.json", d.to_string().as_bytes());

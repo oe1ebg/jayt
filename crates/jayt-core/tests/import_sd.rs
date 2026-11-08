@@ -53,6 +53,7 @@ fn opts(template: Option<&[u8]>) -> ImportOptions {
         to: Some("ftx1_sd".into()),
         template: template.map(<[u8]>::to_vec),
         country: None,
+        region: None,
     }
 }
 

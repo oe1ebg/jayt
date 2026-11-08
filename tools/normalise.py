@@ -302,7 +302,7 @@ def apply_cross(rule_key, doc, rules=None, template=False):
 
     Returns (converted fragment, notes). The converted fragment has the lists of the rule's `lists` that `doc` has
     (`channels`, `pms`, `home`); everything else of a radio document is not carried (see the rule). A conversion for
-    which rule cross_template says `requires_template` raises TemplateRequired(the rule's `refusal`) when `template` is false.
+    which rule cross_template says `requires_template` raises TemplateRequired(the rule's `refusal`) when `template` is false (today no conversion does).
     All data comes from the rules; this function holds no table."""
     rules = rules or RULES
     rule = rules[rule_key]
@@ -607,7 +607,7 @@ def _cross_cases():
         b, 'A 144 MHz HOME that does not fit (mode USB) gives no HOME: the template supplies it, one note.',
         {'home': [_xh('HF', 0, freq_hz=7100000, mode='LSB'), _xh('144MHz', 3, freq_hz=144300000, mode='USB')]},
         {},
-        ['no 2 m HOME channel: the HOME comes from the template'], template=True)
+        ['no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region'], template=True)
     out['cross_ftx1_to_ft3185_not_carried'] = _cross(
         b, '5 MHz and EMG channels, weather channels and the settings-like sections are not carried: one note each, in the order of the rule.',
         {'channels': [], 'special': {'five_mhz': [_xin(1099, '5MHz-1', name='5M', freq_hz=5332000)], 'emg': [],
@@ -617,11 +617,10 @@ def _cross_cases():
         ['5 MHz and EMG channels dropped (not on the FT-3185)', 'weather channels not carried over',
          'settings / vfo / pmg / band_stack / qmb / other not carried over (radio-specific)'], template=True)
     out['cross_ftx1_to_ft3185_no_template'] = _cross(
-        b, 'Without a template (an FT-3185 image or document) the conversion to the FT-3185 is refused with the text of rule cross_template.',
+        b, 'Without a template (an FT-3185 image or document) the conversion still gives the fragment; the file builder fills settings, PMG, VFO, weather names and the undecoded bytes from the defaults of rule template_free, and the HOME note says so.',
         {'channels': [_xin(0, '1', name='ALPHA', freq_hz=145500000)]},
-        {},
-        [], template=False,
-        refusal="converting to the FT-3185 needs an FT-3185 image or radio document as template (settings, PMG, VFO, weather names, HOME and the undecoded bytes come from it)")
+        {'channels': []},
+        [], template=False)
     # the expected sections and notes are the conversion of the whole document; the inputs above are written by hand and the
     # result is checked against the reference converter (conformance/README.md, agreement log)
     for c in out.values():

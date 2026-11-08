@@ -438,7 +438,7 @@
   },
   "notes": [
     "PMS pair beyond the FT-3185's 10 band-edge pairs dropped (2 entries)",
-    "no 2 m HOME channel: the HOME comes from the template"
+    "no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region"
   ],
   "template": true
 }

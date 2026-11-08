@@ -11,6 +11,7 @@
 
 pub mod check;
 pub mod convert;
+pub mod defaults;
 pub mod detect;
 pub mod diff;
 pub mod document;
@@ -62,22 +63,45 @@ pub fn import_with_notes(
                 "import needs the target format (to) or a document with source.format".into(),
             )
         })?;
-    let template = options.template.as_deref();
-    match to.as_str() {
-        "ftx1_adms" => format::ftx1_adms::import(document, template).map(|b| (b, Vec::new())),
-        "ftx1_image" => format::ftx1_image::import(document, template).map(|b| (b, Vec::new())),
-        "ftx1_sd" => format::ftx1_sd::import_noted(document, template).map(|b| (b.bytes, b.notes)),
-        "ft3185_image" => format::ft3185_image::import(document, template).map(|b| (b, Vec::new())),
-        "ft3185_wire" => format::ft3185_wire::import(document, template).map(|b| (b, Vec::new())),
-        "ft3185_rt" => format::ft3185_rt::import(document, template).map(|b| (b, Vec::new())),
+    // rule template_free: without a template an incomplete document is merged into the defaults of the spec, or
+    // refused where the defaults do not suffice (the FTX-1 RT and MENU files)
+    // (an RT file without a country is a usage error the builder names first)
+    let country_first = to == "ftx1_rt" && options.country.is_none();
+    let defaulted = if options.template.is_none() && !country_first {
+        defaults::template_free(&to, document, options.region.as_deref())?
+    } else {
+        None
+    };
+    let (template, completed, mut notes) = match defaulted {
+        Some(d) => (Some(d.template), d.document, d.notes),
+        None => (options.template, None, Vec::new()),
+    };
+    let template = template.as_deref();
+    let document = completed.as_ref().unwrap_or(document);
+    let (bytes, built_notes) = match to.as_str() {
+        "ftx1_adms" => format::ftx1_adms::import(document, template).map(|b| (b, Vec::new()))?,
+        "ftx1_image" => format::ftx1_image::import(document, template).map(|b| (b, Vec::new()))?,
+        "ftx1_sd" => {
+            let b = format::ftx1_sd::import_noted(document, template)?;
+            (b.bytes, b.notes)
+        }
+        "ft3185_image" => {
+            format::ft3185_image::import(document, template).map(|b| (b, Vec::new()))?
+        }
+        "ft3185_wire" => {
+            format::ft3185_wire::import(document, template).map(|b| (b, Vec::new()))?
+        }
+        "ft3185_rt" => format::ft3185_rt::import(document, template).map(|b| (b, Vec::new()))?,
         "ftx1_rt" => {
             let bytes = format::ftx1_rt::import(document, template, options.country)?;
             // rule rt_filter_limits: what an RT file built from a document without an RT section had to change
             let notes = format::ftx1_rt::filter_limit_notes(document).unwrap_or_default();
-            Ok((bytes, notes))
+            (bytes, notes)
         }
-        _ => Err(Error::Unsupported("import to this format")),
-    }
+        _ => return Err(Error::Unsupported("import to this format")),
+    };
+    notes.extend(built_notes);
+    Ok((bytes, notes))
 }
 
 /// Check a file against the rules of `spec/dictionary/check.json` (R10).

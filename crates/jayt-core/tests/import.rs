@@ -39,6 +39,7 @@ fn opts(template: Option<&[u8]>) -> ImportOptions {
         to: Some("ftx1_adms".into()),
         template: template.map(<[u8]>::to_vec),
         country: None,
+        region: None,
     }
 }
 
@@ -282,13 +283,14 @@ fn refusals_are_document_errors() {
     assert!(
         matches!(jayt_core::import(&bad, opts(None)), Err(Error::Document(m)) if m.contains("twice"))
     );
-    // a document without the container facts needs a template
+    // a document without the container facts is built from the defaults of the spec (rule template_free), with notes
     let mut bare = plain.clone();
     bare["vendor"]["adms19"] = json!({});
-    assert!(matches!(
-        jayt_core::import(&bare, opts(None)),
-        Err(Error::TemplateRequired(_))
-    ));
+    let (built, notes) = jayt_core::import_with_notes(&bare, opts(None)).unwrap();
+    assert!(built.len() > 129_011);
+    assert!(notes
+        .iter()
+        .any(|n| n.starts_with("ADMS-19 container written")));
     let out = jayt_core::import(&bare, opts(Some(&bytes))).unwrap();
     assert_eq!(out.len(), bytes.len());
     assert!(matches!(

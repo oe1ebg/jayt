@@ -24,6 +24,10 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 
 Nothing at run time (configuration, environment, MCP client input, UI) can widen a tier. Widening is a spec change with the owner's explicit approval.
 
+## Files built from defaults
+
+A file `jayt` builds without a template (rule `template_free`) holds the documented factory defaults, constants and zero placeholders (adjustment values, working state), not a calibrated radio. A radio write never uses these defaults: it always starts from the full backup read immediately before the write.
+
 ## microSD MENU files
 
 A MENU file is loaded by the radio itself, not by `jayt`, but a file `jayt` builds or writes can still do harm there. Rules (the spec data is authoritative: `fields.json`, format `ftx1_sd_body`, `assembly.menu`):

@@ -100,6 +100,10 @@ slot becomes (`unused_slot_records`, else the blank record: 0xFF for FTX-1 image
 (always `00 00 10 63` on import) and the keys ignored on import (`tx_hz`, `tx_derived_by`, `source`). `uv run tools/spec_check.py` checks the
 rule's formats, evidence marks and sources.
 
+## Builds without a template (rule `template_free`)
+
+Without a template an import builds from the spec alone, for the formats `template_free` allows (FTX-1 ADMS-19 file, bare image, MEM LIST file; the three FT-3185 formats). The factory defaults of settings are `default` on the menu items (`default_evidence` / `default_source` when they differ from the item's marks, `default_by_region` where the value depends on the region the operating manual distinguishes, `default_doc` for the function list); the container constants, the fillers of the undecoded ranges that hold one constant in every file seen, and one statement per range kind (what it is filled with, evidence mark, note text) are in the rule. The method is the merge of `import_merge`: the builder makes a default template from this data and merges the document into it. A document that carries the container facts of its format is complete and not touched. The FTX-1 RT and MENU files are `allowed: false` with the reason: most of their menu defaults are not documented.
+
 ## Derived values, nearest values and the check
 
 - `tx_hz` / `tx_derived_by` on the entries of the channel lists are derived on export and ignored on import (rule `tx_derivation` of `normalisation.json`).

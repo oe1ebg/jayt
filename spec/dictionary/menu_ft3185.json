@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/menu.schema.json",
-  "spec_version": "0.9.0",
+  "spec_version": "0.10.0",
   "radio": "FT-3185",
   "manual_rows": 44,
   "bases": {
@@ -534,6 +534,12 @@
       "function": "DTMF auto dialer memories (16 characters each)",
       "kind": "value",
       "manual": "d1 - d9",
+      "default": "",
+      "default_evidence": "E",
+      "default_source": [
+        "vendor-program",
+        "vendor-file"
+      ],
       "pages": "44, 47",
       "doc_key": "settings.dt_mem",
       "value": {
@@ -656,7 +662,7 @@
           ]
         }
       },
-      "doc": "The manual lists nine memories (d1 to d9); the image and the vendor program hold ten; the mapping of the first nine is a guess.",
+      "doc": "The manual lists nine memories (d1 to d9); the image and the vendor program hold ten; the mapping of the first nine is a guess. The default is the empty memory: all bytes zero, the document form is the empty text.",
       "evidence": "C",
       "source": [
         "operating-manual"
@@ -1156,6 +1162,11 @@
       "kind": "value",
       "manual": "ARTS / SCN ON / HOME / RPT.SFT / REV / TX PWR / SQL.OFF / T-CALL / DW / WX-CH",
       "default": "WX-CH (USA); T-CALL (Asia, Europe)",
+      "default_by_region": {
+        "USA": "WX-CH",
+        "Asia": "T-CALL",
+        "Europe": "T-CALL"
+      },
       "pages": "44, 48",
       "doc_key": "settings.prg_p4",
       "value": {
@@ -1876,6 +1887,11 @@
       "kind": "value",
       "manual": "OFF / 1MIN / 2MIN / 3MIN / 5MIN / 10MIN / 15MIN / 20MIN / 30MIN",
       "default": "3MIN (USA); OFF (Asia, Europe)",
+      "default_by_region": {
+        "USA": "3MIN",
+        "Asia": "OFF",
+        "Europe": "OFF"
+      },
       "pages": "45, 51",
       "doc_key": "settings.tot",
       "value": {
@@ -2024,6 +2040,9 @@
       "kind": "value",
       "manual": "OFF / ON",
       "default": "OFF",
+      "default_by_region": {
+        "USA": "OFF"
+      },
       "pages": "45, 52",
       "doc_key": "settings.wx_alt",
       "value": {
@@ -2084,6 +2103,9 @@
       "kind": "value",
       "manual": "NOR.VOL / MAX.VOL",
       "default": "NOR.VOL",
+      "default_by_region": {
+        "USA": "NOR.VOL"
+      },
       "pages": "45, 52",
       "doc_key": "settings.wx_vol",
       "value": {
@@ -2142,6 +2164,11 @@
       "key": "arts_enable",
       "name": "ARTS ENABLE",
       "function": "ARTS on or off; the radio switches ARTS with a programmable key, it is no menu item.",
+      "default": "OFF",
+      "default_evidence": "?",
+      "default_source": [
+        "vendor-file"
+      ],
       "kind": "value",
       "value": {
         "type": "enum",
@@ -2194,12 +2221,17 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "One bit (0x02) of BackupData byte 11 in the image and a whole byte in the vendor program copy."
+      "doc": "One bit (0x02) of BackupData byte 11 in the image and a whole byte in the vendor program copy. No manual or file shows the factory state of the bit (the vendor program edits a working copy); OFF is a guess."
     },
     {
       "key": "dtmf_selection",
       "name": "DTMF SELECTION",
       "function": "Probably the DTMF cursor of DT TX.",
+      "default": "0",
+      "default_evidence": "E",
+      "default_source": [
+        "vendor-file"
+      ],
       "kind": "value",
       "value": {
         "type": "int",
@@ -2248,6 +2280,11 @@
       "key": "dtmf_edit",
       "name": "DTMF EDIT",
       "function": "Probably the DTMF cursor of DT MEM.",
+      "default": "0",
+      "default_evidence": "E",
+      "default_source": [
+        "vendor-file"
+      ],
       "kind": "value",
       "value": {
         "type": "int",
@@ -2296,6 +2333,11 @@
       "key": "memory_mode_list",
       "name": "MEMORY MODE LIST",
       "function": "Radio working state.",
+      "default": "0",
+      "default_evidence": "E",
+      "default_source": [
+        "vendor-file"
+      ],
       "kind": "value",
       "value": {
         "type": "int",
@@ -2344,6 +2386,11 @@
       "key": "last_func_key",
       "name": "LAST FUNC KEY",
       "function": "Radio working state.",
+      "default": "0",
+      "default_evidence": "E",
+      "default_source": [
+        "vendor-file"
+      ],
       "kind": "value",
       "value": {
         "type": "int",
@@ -2392,6 +2439,19 @@
       "key": "function_list",
       "name": "FUNCTION LIST",
       "function": "Which of the nine F slots each of the 44 menu items is on.",
+      "default": "F1 HOME, F2 RPT.REV, F3 RPT.SFT, F4 SQL.TYP, F5 TON.FRQ, F6 DCS.COD, F7 to F9 empty",
+      "default_doc": {
+        "F1": "home",
+        "F2": "rpt_rev",
+        "F3": "rpt_sft",
+        "F4": "sql_typ",
+        "F5": "ton_frq",
+        "F6": "dcs_cod"
+      },
+      "default_evidence": "C",
+      "default_source": [
+        "operating-manual"
+      ],
       "kind": "value",
       "value": {
         "type": "function_list",
@@ -2434,7 +2494,7 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "One byte per menu item holding the F slot 1 to 9, 0 = not on the list; a list that is not a clean assignment is exported as raw_enable_menus."
+      "doc": "One byte per menu item holding the F slot 1 to 9, 0 = not on the list; a list that is not a clean assignment is exported as raw_enable_menus. The operating manual states the factory registration twice; the vendor program new-file template registers the same items without HOME (F1 RPT.REV to F5 DCS.COD), and the manual describes the radio, so the manual registration is the default. In the document the list names the items by key (home, rpt_rev, rpt_sft, sql_typ, ton_frq, dcs_cod)."
     }
   ]
 }

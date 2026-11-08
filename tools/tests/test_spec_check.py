@@ -349,6 +349,36 @@ def test_menu_value_spec_well_formed(tmp_path):
     assert has(rep, 'min 5 is above max 1') and has(rep, 'duplicate enum code')
 
 
+def test_menu_defaults_are_values_of_their_items(tmp_path):
+    def good(m):
+        m['items'][0]['default'] = '3'
+        m['items'][1]['default'] = 'B'
+        m['items'][1]['default_by_region'] = {'USA': 'A', 'Europe': 'B'}
+        m['items'][1]['default_evidence'] = 'E'
+        m['items'][1]['default_source'] = ['vendor-file']
+    assert run_menu(tmp_path, mutated(good)).errors == []
+
+
+def test_menu_default_must_be_a_value(tmp_path):
+    def f(m):
+        m['items'][0]['default'] = '12'
+        m['items'][1]['default_by_region'] = {'USA': 'Z'}
+    rep = run_menu(tmp_path, mutated(f))
+    assert has(rep, "default '12' is not an integer in 0..9") and has(rep, "default 'Z' is no value of the item")
+    rep = run_menu(tmp_path, mutated(lambda m: m['items'][1].update(default='C')))
+    assert has(rep, "default 'C' is no value of the item")
+
+
+def test_menu_default_marks_go_together_and_regions_are_known(tmp_path):
+    def f(m):
+        m['items'][0]['default'] = '1'
+        m['items'][0]['default_evidence'] = 'E'
+        m['items'][1]['default_by_region'] = {'Mars': 'A'}
+    rep = run_menu(tmp_path, mutated(f))
+    assert has(rep, 'default_evidence and default_source go together')
+    assert has(rep, "region 'Mars' is unknown") or has(rep, 'does not match') or has(rep, 'not one of')
+
+
 def test_menu_document_key_must_resolve(tmp_path):
     def f(m):
         m['items'][1]['doc_key'] = 'settings.group.nothing'

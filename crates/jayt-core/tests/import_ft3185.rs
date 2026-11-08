@@ -51,6 +51,7 @@ fn opts(to: &str, template: Option<&[u8]>) -> ImportOptions {
         to: Some(to.into()),
         template: template.map(<[u8]>::to_vec),
         country: None,
+        region: None,
     }
 }
 
@@ -238,9 +239,13 @@ fn a_template_supplies_the_vendor_parts_of_an_rt_document() {
     let out = jayt_core::import(&doc, opts("ft3185_rt", Some(&bytes))).unwrap();
     // channels with overrides keep them (the radio entries are unchanged); the rest comes from the template
     assert!(out == bytes, "{}", diff(&out, &bytes));
-    // without a template the vendor parts are missing: a document error that names the key
-    let e = jayt_core::import(&doc, opts("ft3185_rt", None)).unwrap_err();
-    assert!(matches!(e, jayt_core::Error::Document(_)), "{e}");
+    // without a template the vendor parts come from the defaults of the spec (rule template_free); the document has
+    // its settings and HOME, so no region is needed
+    let bare = jayt_core::import(&doc, opts("ft3185_rt", None)).unwrap();
+    assert_eq!(bare.len(), bytes.len());
+    assert_eq!(jayt_core::check_report(&bare).unwrap().errors(), 0);
+    let again = export(&bare, ExportMode::Plain);
+    assert_eq!(again["settings"], doc["settings"]);
 }
 
 #[test]

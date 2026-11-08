@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/normalisation.schema.json",
-  "spec_version": "0.9.0",
+  "spec_version": "0.10.0",
   "countries": [
     {
       "key": "rt_country_1",
@@ -1716,7 +1716,7 @@
             "used": true,
             "scan_skip": false
           },
-          "note_missing": "no 2 m HOME channel: the HOME comes from the template",
+          "note_missing": "no 2 m HOME channel: the HOME comes from the template, else from the defaults of the region",
           "note_always": "the note is given whenever the document has no usable 144 MHz HOME, also when it has no `home` key"
         }
       },
@@ -1725,7 +1725,7 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "The HOME channel. The FT-3185 has one HOME (index 0); it is the FTX-1 144 MHz HOME (band index 3). FT-3185 -> FTX-1: the FTX-1 `home` list gets all five bands, always in index order; band 3 is the converted FT-3185 HOME unless its freq_hz is 0, and every other band (and band 3 when the FT-3185 HOME is 0) gets the fixed default of `defaults`, which are the defaults of the vendor ADMS program (HF 29.300 MHz FM, 50 MHz 51.000 MHz FM, AIR 118.000 MHz AM, 430 MHz 433.000 MHz FM, 144 MHz 145.500 MHz FM) [E: given by the reference design, not seen on a radio]; the note `note_defaults` is given every time the list is written. FTX-1 -> FT-3185: only the 144 MHz HOME is used and only when it passes the same filter as a channel (136-174 MHz inclusive, mode FM or FM-N); it becomes the FT-3185 `home` list of one entry (index 0, used true, scan_skip false). Otherwise (also when the 144 MHz HOME is refused by the range or mode filter, which gives its filter note) the fragment has no `home` key and the note `note_missing` is given: the HOME comes from the template (cross_template). The HOME notes belong to the whole conversion: note_defaults is given by every conversion to the FTX-1 and note_missing by every conversion to the FT-3185 without a usable 2 m HOME, whether or not the document has a `home` key. The converted FT-3185 HOME entry keeps the keys used, scan_skip and mgrp in the FTX-1 HOME entries."
+      "doc": "The HOME channel. The FT-3185 has one HOME (index 0); it is the FTX-1 144 MHz HOME (band index 3). FT-3185 -> FTX-1: the FTX-1 `home` list gets all five bands, always in index order; band 3 is the converted FT-3185 HOME unless its freq_hz is 0, and every other band (and band 3 when the FT-3185 HOME is 0) gets the fixed default of `defaults`, which are the defaults of the vendor ADMS program (HF 29.300 MHz FM, 50 MHz 51.000 MHz FM, AIR 118.000 MHz AM, 430 MHz 433.000 MHz FM, 144 MHz 145.500 MHz FM) [E: given by the reference design, not seen on a radio]; the note `note_defaults` is given every time the list is written. FTX-1 -> FT-3185: only the 144 MHz HOME is used and only when it passes the same filter as a channel (136-174 MHz inclusive, mode FM or FM-N); it becomes the FT-3185 `home` list of one entry (index 0, used true, scan_skip false). Otherwise (also when the 144 MHz HOME is refused by the range or mode filter, which gives its filter note) the fragment has no `home` key and the note `note_missing` is given: the HOME comes from the template (cross_template), else from the defaults of rule template_free. The HOME notes belong to the whole conversion: note_defaults is given by every conversion to the FTX-1 and note_missing by every conversion to the FT-3185 without a usable 2 m HOME, whether or not the document has a `home` key. The converted FT-3185 HOME entry keeps the keys used, scan_skip and mgrp in the FTX-1 HOME entries."
     },
     {
       "key": "cross_name_filter",
@@ -2147,8 +2147,8 @@
       "rule": "template_requirement",
       "params": {
         "direction": "ftx1_to_ft3185",
-        "requires_template": true,
-        "template_is": "an FT-3185 image or radio document",
+        "requires_template": false,
+        "template_is": "an FT-3185 image, clone stream, RT file or radio document (optional)",
         "supplies": [
           "settings",
           "pmg",
@@ -2163,14 +2163,14 @@
           "pms"
         ],
         "template_slots_not_listed": "dropped",
-        "refusal": "converting to the FT-3185 needs an FT-3185 image or radio document as template (settings, PMG, VFO, weather names, HOME and the undecoded bytes come from it)",
-        "ft3185_to_ftx1": "the fragment is converted without a template; what an FTX-1 target starts from is not decided here"
+        "ft3185_to_ftx1": "the fragment is converted without a template; the file built from it is built from the defaults of rule template_free (ADMS-19, bare image, MEM LIST) or refused (RT file, MENU)",
+        "without_template": "the conversion gives the fragment (channels, pms, home) only; the file built from it takes everything else from the defaults of rule template_free"
       },
       "evidence": "?",
       "source": [
         "vendor-program"
       ],
-      "doc": "An FTX-1 document does not carry what an FT-3185 image has to contain (settings, PMG, VFO, weather names, the HOME when the 2 m HOME does not qualify, the bytes no field decodes), so a conversion to the FT-3185 needs a template, an FT-3185 image or radio document, as the base [?: the design of the reference converter, with the requirement stated here as the project's own]. The converted `channels` and `pms` replace those of the template; template slots the fragment does not list are dropped (empty); the template supplies `supplies`. Without a template apply_cross raises TemplateRequired with the text `refusal`, before anything is converted; the conformance cases state this with `template` false and `refusal`. FT-3185 -> FTX-1 has no such requirement in this rule."
+      "doc": "An FTX-1 document does not carry what an FT-3185 image has to contain (settings, PMG, VFO, weather names, the HOME when the 2 m HOME does not qualify, the bytes no field decodes). A conversion to the FT-3185 may name a template, an FT-3185 image or radio document, as the base [?: the design of the reference converter, with the requirement stated here as the project's own]; the converted `channels` and `pms` replace those of the template, template slots the fragment does not list are dropped (empty), and the template supplies `supplies`. Without a template the conversion still succeeds (owner decision 2026-11-08): the result is the converted fragment, and the builder of the target file fills everything the fragment lacks from the defaults of rule `template_free`. FT-3185 -> FTX-1 never had the requirement."
     },
     {
       "key": "ft3185_undecoded_listing",
@@ -2608,6 +2608,25 @@
               "vendor-file"
             ],
             "proof": "fixtures and unit tests"
+          },
+          {
+            "id": "no_template_uses_defaults",
+            "text": "Without a template the import of an allowed format starts from the default template of rule `template_free` (defaults of the menu dictionaries, constants of the format) and reports every defaulted range or setting as a note; the other formats are refused with TemplateRequired.",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_sd",
+              "ft3185_image",
+              "ft3185_wire",
+              "ft3185_rt",
+              "ftx1_rt"
+            ],
+            "evidence": "?",
+            "source": [
+              "operating-manual",
+              "vendor-file"
+            ],
+            "proof": "conformance tests: a channels-only document builds each allowed format without a template and passes check; the refused formats say why"
           }
         ]
       },
@@ -2653,6 +2672,404 @@
         "vendor-file"
       ],
       "doc": "The document of a bare FTX-1 radio image (a 129,011-byte or 117,248-byte file, such as the installer's default image). It is the document of the ADMS-19 file of the same image without what the container holds: the sections `channels`, `pms`, `special`, `home`, `memory_info`, `layout` and `unknown_hex` (the listing of rule rt_undecoded_listing for the regions that raw_in names ftx1_adms) and `vendor.adms19.mem_ch_info` / `unused_slot_records` are those of the ADMS-19 document; `model_code` (which the stream holds, the image does not), the container, the comments and the rebuild bytes are absent; `source.format` is ftx1_image. Plain and lossless exports are equal, and an import of it builds the image bytes. The document of the image wrapped in a fresh ADMS-19 container equals this document in every key above."
+    },
+    {
+      "key": "template_free",
+      "rule": "template_free",
+      "params": {
+        "regions": [
+          "USA",
+          "Asia",
+          "Europe"
+        ],
+        "regions_doc": "The regions the FT-3185 operating manual distinguishes for its factory defaults; Asia and Europe have the same values. The name is given by the user (`--region`), the file does not record it.",
+        "applies": "import (SPEC R9) without a template",
+        "method": "The builder starts from a default template made from this rule and the menu dictionaries (menu_<radio>.json `default`, `default_by_region`, `default_doc`) and then merges the document into it as into any template (rule import_merge): keys the document has are never replaced.",
+        "region_needed": "FT-3185 builds only: when the document lacks an item whose default depends on the region (`default_by_region`) or the HOME and no region is named, the build is refused with a request error; a default is never chosen silently.",
+        "formats": {
+          "ftx1_adms": {
+            "allowed": true,
+            "layouts": [
+              "new"
+            ],
+            "statements": [
+              {
+                "id": "container",
+                "text": "The NRBF container is written from the facts every file of the new layout shares: stream ids, library name, root class, the comments dictionary parameters, model code AH084M, memory usage equal to the image length.",
+                "note": "ADMS-19 container written from the common facts of the format (model code AH084M, new layout)",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "comments",
+                "text": "Comments: the memory-channel comment array has 1125 items, the items of the 5 MHz, EMG and weather slots (1099 to 1124) are null and every other comment is empty; the HOME array has 5 empty items.",
+                "note": "channel and HOME comments are empty",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "home_bands",
+                "text": "A HOME band the document does not list takes the default of rule `cross_home` (`ft3185_to_ftx1.defaults`): the one table for every FTX-1 build.",
+                "note": "HOME bands missing from the document take the ADMS-19 defaults of rule cross_home",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "blank_slots",
+                "text": "A slot the document does not list is a blank record of 89 bytes of ff (the unused slots of the vendor program files).",
+                "note": "slots the document does not list are blank (ff)",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "image_blocks",
+                "text": "The menu, function, status and other blocks of the image that no section of the document describes are zero, as are management, adjustment and model-select data (per radio): the file carries no settings and no radio identity.",
+                "note": "menu, function, adjustment and other undecoded image blocks are zero; the file carries no settings",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "entry_keys",
+                "text": "A channel or HOME entry that lacks keys of the record takes them from the entry defaults of rule `cross_ft3185_to_ftx1` (`ftx1_defaults`: simplex FM, no tone, IPO AMP1, default filters), the same values a converted channel starts from; the frequency, slot and number are never filled.",
+                "note": "channel keys missing from the entries were taken from the FTX-1 channel defaults",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              }
+            ],
+            "document_defaults": {
+              "model_code": "AH084M",
+              "layout": "new",
+              "vendor.adms19.container": {
+                "kind": "NRBF (.NET BinaryFormatter)",
+                "stream": {
+                  "root_id": 1,
+                  "header_id": -1,
+                  "major": 1,
+                  "minor": 0
+                },
+                "library": "ADMS19, Version=1.0.1.0, Culture=neutral, PublicKeyToken=null",
+                "root_class": "ADMS19.FObject",
+                "memory_usage": 129011,
+                "comments_dictionary": {
+                  "version": 3,
+                  "hash_size": 3
+                },
+                "image_offset": 541,
+                "image_length": 129011
+              },
+              "vendor.adms19.comments": {
+                "MEM-CH": {
+                  "length": 1125,
+                  "null_runs": [
+                    [
+                      1099,
+                      26
+                    ]
+                  ],
+                  "text": {}
+                },
+                "HOME": {
+                  "length": 5,
+                  "null_runs": [],
+                  "text": {}
+                }
+              }
+            },
+            "complete_when": "vendor.adms19.container"
+          },
+          "ftx1_image": {
+            "allowed": true,
+            "layouts": [
+              "new"
+            ],
+            "statements": [
+              {
+                "id": "home_bands",
+                "text": "A HOME band the document does not list takes the default of rule `cross_home` (`ft3185_to_ftx1.defaults`): the one table for every FTX-1 build.",
+                "note": "HOME bands missing from the document take the ADMS-19 defaults of rule cross_home",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "blank_slots",
+                "text": "A slot the document does not list is a blank record of 89 bytes of ff (the unused slots of the vendor program files).",
+                "note": "slots the document does not list are blank (ff)",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "image_blocks",
+                "text": "The menu, function, status and other blocks of the image that no section of the document describes are zero, as are management, adjustment and model-select data (per radio): the file carries no settings and no radio identity.",
+                "note": "menu, function, adjustment and other undecoded image blocks are zero; the file carries no settings",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "entry_keys",
+                "text": "A channel or HOME entry that lacks keys of the record takes them from the entry defaults of rule `cross_ft3185_to_ftx1` (`ftx1_defaults`: simplex FM, no tone, IPO AMP1, default filters), the same values a converted channel starts from; the frequency, slot and number are never filled.",
+                "note": "channel keys missing from the entries were taken from the FTX-1 channel defaults",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              }
+            ]
+          },
+          "ftx1_sd_memlist": {
+            "allowed": true,
+            "layouts": [
+              "new"
+            ],
+            "statements": [
+              {
+                "id": "home_bands",
+                "text": "A HOME band the document does not list takes the default of rule `cross_home` (`ft3185_to_ftx1.defaults`): the one table for every FTX-1 build.",
+                "note": "HOME bands missing from the document take the ADMS-19 defaults of rule cross_home",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "blank_slots",
+                "text": "A slot the document does not list is a blank record of 89 bytes of ff (the unused slots of the vendor program files).",
+                "note": "slots the document does not list are blank (ff)",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "pad_and_header",
+                "text": "The header, the 177-byte pad and the container values are those of the format (rule `assembly` of ftx1_sd_body); the blocks of the MEM LIST file that the document does not describe (programmable memory groups, other blocks) are zero.",
+                "note": "MEM LIST header, pad and the blocks the document does not describe are the format constants or zero",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "entry_keys",
+                "text": "A channel or HOME entry that lacks keys of the record takes them from the entry defaults of rule `cross_ft3185_to_ftx1` (`ftx1_defaults`: simplex FM, no tone, IPO AMP1, default filters), the same values a converted channel starts from; the frequency, slot and number are never filled.",
+                "note": "channel keys missing from the entries were taken from the FTX-1 channel defaults",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              }
+            ],
+            "complete_when": "vendor.sd_memlist.container"
+          },
+          "ftx1_sd_menu": {
+            "allowed": false,
+            "refusal": "a microSD MENU file carries the whole menu (several hundred items), and the factory value of most of them is not documented, so it cannot be built from defaults: name a template (--template), an FTX-1 MENU file or radio image whose settings are to be kept",
+            "statements": [
+              {
+                "id": "undocumented_defaults",
+                "text": "Of the 395 menu items with image storage only 26 have a documented factory value; building a MENU file without a template would invent the rest.",
+                "evidence": "C",
+                "source": [
+                  "cat-manual"
+                ]
+              }
+            ],
+            "complete_when": "vendor.sd_menu.container"
+          },
+          "ftx1_rt": {
+            "allowed": false,
+            "refusal": "an RT Systems FTX-1 file carries the whole menu (several hundred items), and the factory value of most of them is not documented, so it cannot be built from defaults: name a template (--template), an RT file or radio document whose settings are to be kept",
+            "statements": [
+              {
+                "id": "undocumented_defaults",
+                "text": "Of the 395 menu items with image storage only 26 have a documented factory value; building an RT file without a template would invent the rest.",
+                "evidence": "C",
+                "source": [
+                  "cat-manual"
+                ]
+              }
+            ],
+            "complete_when": "vendor.rtsystems"
+          },
+          "ft3185_image": {
+            "allowed": true,
+            "uses_region": true,
+            "statements": [
+              {
+                "id": "settings",
+                "text": "A setting the document lacks takes the default of its menu item (menu_ft3185.json: `default`, or `default_by_region` for the region named). The defaults are those the operating manual prints; the working-state items (DTMF cursors, last memory mode, last function key) are zero [E]; ARTS enable is OFF [?]; the function list is the registration the manual states; the ten DTMF memories are empty.",
+                "note": "settings missing from the document take the factory defaults of the operating manual",
+                "evidence": "C",
+                "source": [
+                  "operating-manual"
+                ]
+              },
+              {
+                "id": "home",
+                "text": "When the document has no HOME (and the conversion found no usable 2 m HOME), the HOME is a simplex FM channel on the HOME frequency of the region: 146.520 MHz in USA, 144.000 MHz in Asia and Europe; used, not skipped, no name.",
+                "note": "HOME channel defaulted to the factory HOME frequency of the region",
+                "evidence": "C",
+                "source": [
+                  "operating-manual"
+                ]
+              },
+              {
+                "id": "unknown_fillers",
+                "text": "The undecoded ranges of the image whose content is the same constant in every file seen are filled with it: the header bytes 7 to 15 with the text FT-3185 and two zero bytes (the form a radio sends; the vendor program template holds ff 01 and seven ff), the 7-byte range at 4389 and the 24-byte range at 6156 with ff, the 16-byte range at 6260 with ten zero bytes and six ff. These are the `fillers` below.",
+                "note": "undecoded ranges that hold one constant in every file seen are filled with it (header bytes 7-15, the ranges at 4389, 6156 and 6260)",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "zero_ranges",
+                "text": "Every other undecoded range is zero: the factory adjustment values (the radio never sends them, images read from a radio hold zeros), the working state of the radio (BackupData), the zero-kind reserved ranges and the unnamed bits of the channel records. A file built this way is not a calibrated radio and must not be written to one.",
+                "note": "adjustment values, working state and the other undecoded ranges are zero placeholders (not a calibrated radio)",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "blank_slots",
+                "text": "A memory or PMS slot the document does not list is a blank slot: used bit 0, a record of zero bytes and the empty name (eight ff).",
+                "note": "slots the document does not list are blank (used bit 0, empty name)",
+                "evidence": "E",
+                "source": [
+                  "vendor-program"
+                ]
+              },
+              {
+                "id": "unlisted_blocks",
+                "text": "VFO, the PMG block, the weather channel names and the extra-info bytes are zero when the document has no section for them; no manual or file gives a factory content.",
+                "note": "VFO, PMG, weather names and extra info are zero (no documented default)",
+                "evidence": "?",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "entry_keys",
+                "text": "A channel, PMS or HOME entry that lacks keys of the record takes them from the entry defaults of rule `cross_ftx1_to_ft3185` (`ft3185_defaults`: simplex FM, no tone, 12.5 kHz step, high power), the values a converted channel starts from; the frequency, slot and number are never filled.",
+                "note": "channel keys missing from the entries were taken from the FT-3185 channel defaults",
+                "evidence": "E",
+                "source": [
+                  "vendor-program",
+                  "vendor-file"
+                ]
+              }
+            ],
+            "fillers": {
+              "ft3185_image.header_reserved": "46542d333138350000",
+              "ft3185_image.reserved_1124": "ffffffffffffff",
+              "ft3185_image.reserved_180c": "ffffffffffffffffffffffffffffffffffffffffffffffff",
+              "ft3185_image.reserved_1874": "00000000000000000000ffffffffffff"
+            },
+            "fillers_evidence": "E",
+            "home": {
+              "index": 0,
+              "used": true,
+              "scan_skip": false,
+              "mode": "FM",
+              "freq_hz": {
+                "USA": 146520000,
+                "Asia": 144000000,
+                "Europe": 144000000
+              },
+              "evidence": "C",
+              "source": [
+                "operating-manual"
+              ]
+            }
+          },
+          "ft3185_wire": {
+            "allowed": true,
+            "uses_region": true,
+            "same_as": "ft3185_image",
+            "statements": [
+              {
+                "id": "image",
+                "text": "The image carried by the clone stream is the default image of format ft3185_image; the stream frames and checksums are computed.",
+                "note": "clone stream built around the default image",
+                "evidence": "E",
+                "source": [
+                  "vendor-program"
+                ]
+              }
+            ]
+          },
+          "ft3185_rt": {
+            "allowed": true,
+            "uses_region": true,
+            "same_as": "ft3185_image",
+            "image_state": "NEWIMAGE-",
+            "common_overrides": {
+              "struct_version": 6
+            },
+            "statements": [
+              {
+                "id": "container",
+                "text": "The RT file starts from the header constants of rule `ft3185_rt_header`, the common data with every date zero, the three program versions of the writer set to the oldest version that check rule `ft3185_rt_program_versions` knows (the check accepts no other) and the structure version 6, the image-state marker NEWIMAGE- (the state of a new or imported document) and the default image embedded; every document record of a slot the document does not list is zero (not used).",
+                "note": "RT container written from the format constants: dates zero, program versions the oldest known one, state NEWIMAGE-",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              },
+              {
+                "id": "image",
+                "text": "The image embedded in the file is the default image of format ft3185_image.",
+                "evidence": "E",
+                "source": [
+                  "vendor-file"
+                ]
+              }
+            ],
+            "complete_when": "vendor.rtsystems.header",
+            "program_version_from": "ft3185_rt_program_versions"
+          }
+        },
+        "notes": {
+          "region": "region-dependent defaults taken for {region}",
+          "settings": "settings not in the document were set to the factory defaults of the operating manual: {items}",
+          "zero_settings": "settings without a documented default are zero: {items}"
+        },
+        "ftx1_menu_defaults": "Only 26 of the 395 FTX-1 menu items (and 3 function items) have a documented factory value (menu_ftx1.json `default`); they do not make a file buildable, so the two FTX-1 file kinds that carry the menu are refused (`allowed` false).",
+        "complete_when_doc": "A document that carries the container facts of its format (`complete_when`: a lossless export) is complete: the defaults do not apply and the build is as before. For a format with `allowed` false the refusal is given only when the document lacks them."
+      },
+      "evidence": "?",
+      "source": [
+        "operating-manual",
+        "cat-manual",
+        "vendor-file"
+      ],
+      "doc": "Building a file without a template (owner decision 2026-11-08). Allowed only where every byte is either documented, a constant seen in every file, or a zero that the file names in a note: the FTX-1 ADMS-19 file, the bare FTX-1 image and the MEM LIST file, and the three FT-3185 formats. The FTX-1 RT file and the MENU file are refused because most menu defaults are undocumented. [?: the policy is the project's own; the individual statements carry their own marks.] Writes to a radio never use these defaults: they start from the backup read just before."
     }
   ]
 }

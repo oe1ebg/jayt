@@ -32,9 +32,30 @@
     "read_allowlist": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/entry"}},
     "write_set": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/entry"}},
     "deny": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/deny_entry"}},
-    "gates": {"$ref": "#/$defs/gates"}
+    "gates": {"$ref": "#/$defs/gates"},
+    "sequence_facts": {"$ref": "#/$defs/sequence_facts"}
   },
   "$defs": {
+    "sequence_facts": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "description": "The numbers and names the jayt_read / jayt_write prose states, as fields (FTX-1). tools/spec_check.py checks each against the prose it repeats.",
+      "required": ["baud_candidates", "ve_units", "block_idle_gap", "backup_retry_drain_s", "restart_limit_s", "accessory_flag_offsets", "default_write_regions", "optional_write_regions", "variant_unit", "block_read_key", "evidence", "source"],
+      "properties": {
+        "baud_candidates": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}, "description": "Baud rates of the search, in the order tried."},
+        "ve_units": {"type": "object", "additionalProperties": false, "required": ["first", "last"], "properties": {"first": {"type": "integer", "minimum": 0}, "last": {"type": "integer", "minimum": 0}}, "description": "The units a VE request is sent for."},
+        "block_idle_gap": {"type": "object", "additionalProperties": false, "required": ["seconds", "character_times"], "properties": {"seconds": {"type": "number", "minimum": 0}, "character_times": {"type": "integer", "minimum": 0}}, "description": "A short block answer ends when no byte arrives for max(seconds, character_times character times)."},
+        "backup_retry_drain_s": {"type": "number", "minimum": 0, "description": "Drain between the attempts of a backup block."},
+        "restart_limit_s": {"type": "number", "minimum": 0, "description": "How long the restart probe waits for a VE0 answer."},
+        "accessory_flag_offsets": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0}, "description": "Image offsets of the accessory flag bytes the VE4 and VE5 answers depend on."},
+        "default_write_regions": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Names of the W1 regions of the default write plan."},
+        "optional_write_regions": {"type": "array", "items": {"type": "string"}, "description": "Names the write sequence lists as opt-in."},
+        "variant_unit": {"type": "integer", "minimum": 0, "description": "The unit whose VE answer decides the variant."},
+        "block_read_key": {"type": "integer", "minimum": 0, "maximum": 255, "description": "Key byte of the block reads of a read and of the backup."},
+        "evidence": true, "source": true, "doc": true
+      }
+    },
     "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
     "radio_key": {"type": "string", "pattern": "^\\d{2}-\\d{2}-\\d{2}$"},
     "hex_frame": {"type": "string", "pattern": "^[0-9a-f]{2}( [0-9a-f]{2})*$", "description": "Bytes as lower-case hex pairs separated by single spaces."},
@@ -287,7 +308,8 @@
         "live_opt_in": {"type": "string", "description": "The explicit flag a live write needs."},
         "backup": {"type": "object", "additionalProperties": false, "required": ["dir_outside_repository", "full_read_before_write"],
           "properties": {"dir_outside_repository": {"const": true}, "full_read_before_write": {"const": true}}},
-        "identity": {"type": "object", "description": "What must match before a write; a mismatch refuses the write before any write frame.",
+        "identity": {"type": "object", "description": "What must match before a write; a mismatch refuses the write before any write frame. min_firmware repeats, structured, the version the firmware text names.",
+          "properties": {"min_firmware": {"type": "object", "additionalProperties": false, "required": ["major", "minor"], "properties": {"major": {"type": "integer", "minimum": 0}, "minor": {"type": "integer", "minimum": 0}}}},
           "additionalProperties": {"type": ["string", "integer", "boolean", "array"]}},
         "read_back": {"type": "object", "additionalProperties": false, "required": ["compare"], "properties": {"compare": {"type": "string"}, "ignore": {"type": "array", "items": {"$ref": "#/$defs/range"}}}},
         "approved": {"$ref": "#/$defs/date"},

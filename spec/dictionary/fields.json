@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/fields.schema.json",
-  "spec_version": "0.10.0",
+  "spec_version": "0.10.1",
   "formats": [
     {
       "key": "ftx1_image",

@@ -74,15 +74,24 @@ class Ftx1Spec:
         gates = d['gates']['identity']
         self.model_code = gates['model_code']
         self.usage = gates['memory_usage']
-        self.min_firmware = tuple(int(x) for x in re.search(r'at least V(\d+)-(\d+)', gates['firmware']).groups())
+        self.min_firmware = (gates['min_firmware']['major'], gates['min_firmware']['minor'])
         cmds = {c['code']: c for c in d['commands']}
         self.radio_id = re.fullmatch(r'ID(\d+);', cmds['ID']['answer_form']).group(1)
         self.ignore_readback = d['gates']['read_back']['ignore']
         self.error_answer = bytes.fromhex(next(f for f in d['frames'] if f['key'] == 'ascii_error')['bytes_hex'])
-        self.unit_count = 6
+        facts = d['sequence_facts']
+        self.unit_count = facts['ve_units']['last'] + 1
+        self.variant_unit = facts['variant_unit']
+        self.read_key = facts['block_read_key']
+        self.accessory = tuple(facts['accessory_flag_offsets'])
+        self.idle_gap = (facts['block_idle_gap']['seconds'], facts['block_idle_gap']['character_times'])
+        self.backup_retry_drain = facts['backup_retry_drain_s']
+        self.restart_limit = facts['restart_limit_s']
+        self.default_regions = list(facts['default_write_regions'])
+        self.optional_regions = list(facts['optional_write_regions'])
         sizes = {f['key']: f['size'] for f in d['frames'] if 'size' in f}
         self.ack_size, self.a1_answer_size, self.a2_answer_size = sizes['a0w_answer'], sizes['a1_answer'], sizes['a2_answer']
-        self.baud_candidates = [115200, 38400, 19200, 9600, 4800]
+        self.baud_candidates = list(facts['baud_candidates'])
         self.default_baud = d['link']['serial']['baud']['default']
 
     def ve_request(self, unit):

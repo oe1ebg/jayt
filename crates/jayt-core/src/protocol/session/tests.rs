@@ -525,6 +525,54 @@ fn a_sequence_that_lacks_a_fact_does_not_load() {
 }
 
 #[test]
+fn a_missing_or_malformed_sequence_fact_does_not_load() {
+    let s = spec().unwrap();
+    // each structured fact: removing it, or making it the wrong kind of value, fails loading (no prose fallback)
+    for (path, wrong) in [
+        ("/sequence_facts/baud_candidates", json!([])),
+        ("/sequence_facts/baud_candidates", json!(["x"])),
+        ("/sequence_facts/baud_candidates", json!("x")),
+        ("/sequence_facts/ve_units/last", json!("x")),
+        ("/sequence_facts/ve_units/last", json!(255)),
+        ("/sequence_facts/ve_units/last", json!(1000)),
+        ("/sequence_facts/block_idle_gap/seconds", json!(-1)),
+        ("/sequence_facts/block_idle_gap/character_times", json!(-1)),
+        (
+            "/sequence_facts/block_idle_gap/character_times",
+            json!(1u64 << 40),
+        ),
+        ("/sequence_facts/backup_retry_drain_s", json!("x")),
+        ("/sequence_facts/restart_limit_s", json!("x")),
+        ("/sequence_facts/accessory_flag_offsets", json!([1])),
+        ("/sequence_facts/default_write_regions", json!("x")),
+        ("/sequence_facts/default_write_regions", json!([1])),
+        ("/sequence_facts/optional_write_regions", json!(null)),
+        ("/sequence_facts/variant_unit", json!(300)),
+        ("/sequence_facts/block_read_key", json!(256)),
+        ("/gates/identity/min_firmware/major", json!("x")),
+        ("/gates/identity/min_firmware/minor", json!(1u64 << 40)),
+    ] {
+        let mut doc = s.protocol_ftx1.clone();
+        *doc.pointer_mut(path).unwrap() = wrong;
+        assert!(Ftx1Params::from_document(&doc).is_err(), "{path}");
+        let mut doc = s.protocol_ftx1.clone();
+        let (parent, key) = path.rsplit_once('/').unwrap();
+        doc.pointer_mut(parent)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        assert!(Ftx1Params::from_document(&doc).is_err(), "{path} removed");
+    }
+    let mut doc = s.protocol_ftx1.clone();
+    doc.as_object_mut().unwrap().remove("sequence_facts");
+    assert!(Ftx1Params::from_document(&doc)
+        .unwrap_err()
+        .to_string()
+        .contains("no sequence_facts"));
+}
+
+#[test]
 fn keys_are_never_zero_and_repeatable() {
     let mut a = keys_from_seed(5);
     let mut b = keys_from_seed(5);

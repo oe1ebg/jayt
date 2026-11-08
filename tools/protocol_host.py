@@ -29,7 +29,7 @@ REFUSE_REASONS = ['backup_dir_missing', 'backup_in_repository', 'no_ve0', 'model
                   'wrong_radio', 'no_answer', 'target_size', 'link_change', 'firmware_mismatch', 'not_admitted', 'wrong_model', 'no_backup',
                   'backup_model']
 REASONS = sorted(set(ABORT_REASONS + REFUSE_REASONS))
-READ_KEY = 0x30                  # the key jayt uses for reads (the writer's backup too)
+READ_KEY = Ftx1Spec().read_key   # the key jayt uses for reads (the writer's backup too), from sequence_facts
 
 
 class Abort(Exception):
@@ -130,7 +130,8 @@ class Ftx1Host:
             if self.t.now >= deadline:
                 return 'none', first_skipped
 
-    def _read_upto(self, size, timeout, idle=0.15):
+    def _read_upto(self, size, timeout, idle=None):
+        idle = self.spec.idle_gap[0] if idle is None else idle
         buf = b''
         chunk = self.t.read(size, timeout)
         while chunk:
@@ -166,7 +167,7 @@ class Ftx1Host:
             kinds[unit], frame = self._expect(('VE%d' % unit).encode(), timeout)
             d['ve'][str(unit)] = frame[3:-1].decode('ascii') if kinds[unit] == 'ok' else None
         # VE4 answering means a SPA-1 is attached (Optima); `?;` means none (Field); silence or anything else is unknown
-        d['variant'] = {'ok': 'optima', 'error': 'field'}.get(kinds[4], 'unknown')
+        d['variant'] = {'ok': 'optima', 'error': 'field'}.get(kinds[self.spec.variant_unit], 'unknown')
         if not a1a2:
             return
         self.t.drain(0.05)
@@ -193,7 +194,7 @@ class Ftx1Host:
         if kind == 'rt':
             return chunks(0, -(-s.end_limit // s.block) * s.block, s.block)
         if kind == 'adms':
-            return [c for name in ('MEM-CH', 'MEM-CH INFO', 'HOME') for c in chunks(s.regions[name]['start'], s.regions[name]['end'], s.block)]
+            return [c for name in s.default_regions for c in chunks(s.regions[name]['start'], s.regions[name]['end'], s.block)]
         return []
 
     def read_block(self, addr, n, key=READ_KEY, timeout=1.0, retries=0):
@@ -205,7 +206,7 @@ class Ftx1Host:
             except Abort:
                 if attempt == retries:
                     raise
-                self.t.drain(0.3)
+                self.t.drain(self.spec.backup_retry_drain)
 
     def _parse_block(self, buf, addr, n):
         s = self.spec
@@ -244,8 +245,8 @@ class Ftx1Host:
             covered.append((addr, addr + take))
             self.t.sleep(0.01)
         d['covered'] = merge_ranges(covered)
-        if plan != 'none' and len(image) > 0x3CA4 and any(a <= 0x3CA3 < b for a, b in covered) and any(a <= 0x3CA4 < b for a, b in covered):
-            d['variant_agrees'] = (d['variant'] == 'optima') == (image[0x3CA3] != 0)
+        if plan != 'none' and len(image) > max(s.accessory) and all(any(a <= off < b for a, b in covered) for off in s.accessory):
+            d['variant_agrees'] = (d['variant'] == 'optima') == (image[self.spec.accessory[0]] != 0)
         d['ex'] = {k: self._read_ex(k, 'EX read') for k in ex_keys}
         if cat:
             d['cat'] = {f.decode('latin-1'): self._read_ascii(f, f[:-1], 'CAT read') for f in s.cat_reads}
@@ -265,7 +266,7 @@ class Ftx1Host:
     # ---- writes
     def _chunk_plan(self, pmg, rt_extra):
         s = self.spec
-        names = ['MEM-CH', 'MEM-CH INFO', 'HOME'] + (['PMG'] if pmg else [])
+        names = s.default_regions + (['PMG'] if pmg else [])
         out = [c for n in names for c in chunks(s.regions[n]['start'], s.regions[n]['end'], s.block)]
         if rt_extra:
             out += [c for n in ('BAND-STACK TAIL', 'QMB HEAD') for c in chunks(s.regions[n]['start'], s.regions[n]['end'], s.block)]
@@ -286,7 +287,7 @@ class Ftx1Host:
 
     @_guard
     def write(self, target, *, live=False, backup_dir=None, force=False, pmg=False, ex_target=None, cat_target=(),
-              restart_wait=3.0, restart_limit=60.0, backup_ve0=None):
+              restart_wait=3.0, restart_limit=None, backup_ve0=None):
         s, d = self.spec, self.details
         if self.path != 'write':
             raise ValueError('a write needs a host built for the write path')
@@ -332,7 +333,7 @@ class Ftx1Host:
             self.t.sleep(0.15)
             self._send(s.ps9, 'PS9')
             self.t.sleep(restart_wait)
-            self._await_restart(restart_limit)
+            self._await_restart(s.restart_limit if restart_limit is None else restart_limit)
             for a, n in todo:
                 try:
                     got = self.read_block(a, n, key=self.rng.randint(1, 255), timeout=2.0)

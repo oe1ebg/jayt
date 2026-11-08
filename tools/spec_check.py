@@ -1102,6 +1102,95 @@ def check_gate_decisions(doc, name, schemas, registry, protos, ids, opts, rep):
                     rep.error('%s %s frames[%d]' % (name, radio, n), 'entry %r is not on the %s path' % (entry, c.get('path')))
 
 
+def _walk_steps(steps):
+    """Every step object of a sequence, repeats included."""
+    for st in steps or []:
+        yield st
+        for body in st.values():
+            if isinstance(body, dict) and 'steps' in body:
+                yield from _walk_steps(body['steps'])
+
+
+def protocol_fact_errors(doc):
+    """The structured `sequence_facts` (and gates.identity.min_firmware) of a protocol document against the prose of the
+    sequences they repeat: each field must equal what the prose states. Returns a list of messages (empty: they agree).
+    A document without `sequence_facts` (FT-3185) has nothing to check."""
+    facts = doc.get('sequence_facts')
+    if facts is None:
+        return []
+    errs = []
+    seqs = {s['key']: list(_walk_steps(s.get('steps'))) for s in doc.get('sequences', [])}
+
+    def find(seq, pattern, where):
+        """All matches of `pattern` in the strings `where(step)` yields for one sequence."""
+        out = []
+        for st in seqs.get(seq, []):
+            for text in where(st):
+                m = re.search(pattern, text)
+                if m:
+                    out.append(m)
+        return out
+
+    def for_each(st):
+        return [st['repeat']['for_each']] if 'repeat' in st else []
+
+    def expect_checks(st):
+        return [c for c in st.get('expect', {}).get('checks', []) if isinstance(c, str)]
+
+    def docs(st):
+        out = [st['doc']] if isinstance(st.get('doc'), str) else []
+        for body in st.values():
+            if isinstance(body, dict) and isinstance(body.get('doc'), str):
+                out.append(body['doc'])
+        if isinstance(st.get('on_error'), dict) and isinstance(st['on_error'].get('doc'), str):
+            out.append(st['on_error']['doc'])
+        return out
+
+    def rules(st):
+        return [st['check']['rule']] if 'check' in st else []
+
+    def agree(name, matches, value, fn):
+        if not matches:
+            errs.append('sequence_facts.%s: no prose states it' % name)
+        for m in matches:
+            got = fn(m)
+            if got != value:
+                errs.append('sequence_facts.%s is %r but the prose says %r (%s)' % (name, value, got, m.group(0)))
+
+    m = find('jayt_read', r'^baud candidate ([\d, ]+?) \(', for_each)
+    agree('baud_candidates', m, facts['baud_candidates'], lambda m: [int(x) for x in re.findall(r'\d+', m.group(1))])
+    units = facts['ve_units']
+    for seq in ('jayt_read', 'jayt_write'):
+        agree('ve_units (%s)' % seq, find(seq, r'^unit (\d+)\.\.(\d+)$', for_each), units,
+              lambda m: {'first': int(m.group(1)), 'last': int(m.group(2))})
+        for st in seqs.get(seq, []):
+            if 'repeat' in st and st['repeat']['for_each'].startswith('unit ') and st['repeat'].get('count') != units['last'] - units['first'] + 1:
+                errs.append('sequence_facts.ve_units: the %s unit repeat has count %r' % (seq, st['repeat'].get('count')))
+    agree('block_idle_gap', find('jayt_read', r'max\(([0-9.]+) s, (\d+) character times\)', expect_checks), facts['block_idle_gap'],
+          lambda m: {'seconds': float(m.group(1)), 'character_times': int(m.group(2))})
+    agree('backup_retry_drain_s', find('jayt_write', r'([0-9.]+) s drain between attempts', docs), facts['backup_retry_drain_s'],
+          lambda m: float(m.group(1)))
+    agree('restart_limit_s', find('jayt_write', r'at most ([0-9.]+) s', for_each), facts['restart_limit_s'], lambda m: float(m.group(1)))
+    agree('accessory_flag_offsets', find('jayt_read', r'0x([0-9A-Fa-f]+) and 0x([0-9A-Fa-f]+)', rules), facts['accessory_flag_offsets'],
+          lambda m: [int(m.group(1), 16), int(m.group(2), 16)])
+    split = lambda s: [n.strip() for n in s.replace(' and ', ', ').split(', ') if n.strip()]
+    plan = find('jayt_write', r'^block of (.+?) \(opt-in: (.+?)\)', for_each)
+    agree('default_write_regions', plan, facts['default_write_regions'], lambda m: split(m.group(1)))
+    agree('optional_write_regions', plan, facts['optional_write_regions'], lambda m: split(m.group(2)))
+    agree('variant_unit', find('jayt_read', r'VE(\d) answering decides the variant', docs), facts['variant_unit'], lambda m: int(m.group(1)))
+    agree('block_read_key', find('jayt_write', r'key 0x([0-9A-Fa-f]+)', for_each), facts['block_read_key'], lambda m: int(m.group(1), 16))
+    ident = doc.get('gates', {}).get('identity', {})
+    fw = re.search(r'at least V(\d+)-(\d+)', ident.get('firmware', ''))
+    got = {'major': int(fw.group(1)), 'minor': int(fw.group(2))} if fw else None
+    if got != ident.get('min_firmware'):
+        errs.append('gates.identity.min_firmware is %r but the firmware text says %r' % (ident.get('min_firmware'), got))
+    regions = {r['name'] for e in doc.get('write_set', []) for r in e.get('match', {}).get('regions', [])}
+    for n in facts['default_write_regions']:
+        if n not in regions:
+            errs.append('sequence_facts.default_write_regions: %r is no region of the write set' % n)
+    return errs
+
+
 def check_protocol(root, docs, schemas, registry, rep):
     """conformance/protocol: transcripts and frame fixtures against their schemas, and the references that do not need a parser:
     the scenario is the file name, the opt-ins and gate entries exist in protocol_<radio>.json, the image files exist and their
@@ -1112,6 +1201,9 @@ def check_protocol(root, docs, schemas, registry, rep):
     tv = Draft202012Validator(schemas['protocol_transcript.schema.json'], registry=registry)
     fv = Draft202012Validator(schemas['protocol_frames.schema.json'], registry=registry)
     protos = {r: docs.get('protocol_%s.json' % r) or {} for r in ('ftx1', 'ft3185')}
+    for r, p in protos.items():
+        for msg in protocol_fact_errors(p):
+            rep.error('protocol_%s.json' % r, msg)
     ids = {r: {'read': {e['id'] for e in p.get('read_allowlist', [])},
                'write': {e['id'] for e in p.get('read_allowlist', []) + p.get('write_set', [])}} for r, p in protos.items()}
     opts = {r: {o['key'] for o in p.get('opt_ins', [])} for r, p in protos.items()}

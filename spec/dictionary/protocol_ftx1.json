@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/protocol.schema.json",
-  "spec_version": "0.10.0",
+  "spec_version": "0.10.1",
   "radio": "FTX-1",
   "link": {
     "transport": {
@@ -4215,6 +4215,21 @@
       "doc": "Seen: 644 frames; 102 A0W requests (101 of 1035 bytes, 1 of 821), 101 ACKs (the last short request has no logged acknowledgement); 389 EX sets of which 6 answered ?; 19 set + 3 bare KMn; of the 22 commands. Firmware below 1.10 converts to the old layout first."
     }
   ],
+  "sequence_facts": {
+    "baud_candidates": [115200, 38400, 19200, 9600, 4800],
+    "ve_units": {"first": 0, "last": 5},
+    "block_idle_gap": {"seconds": 0.15, "character_times": 30},
+    "backup_retry_drain_s": 0.3,
+    "restart_limit_s": 60,
+    "accessory_flag_offsets": [15523, 15524],
+    "default_write_regions": ["MEM-CH", "MEM-CH INFO", "HOME"],
+    "optional_write_regions": ["PMG", "rt_extra"],
+    "variant_unit": 4,
+    "block_read_key": 48,
+    "doc": "The numbers and names the jayt_read and jayt_write sequences state in their prose, as fields, so code never has to parse a sentence: the baud search candidates (descending), the VE units asked (first..last), the idle gap that ends a short block answer (max of seconds and character_times character times), the drain between the two attempts of a backup block, the restart probe limit, the offsets of the two accessory flag bytes (0x3CA3, 0x3CA4), the regions of the default write plan and the names listed as opt-in there, the unit whose VE answer decides the variant, and the key of the block reads (0x30). tools/spec_check.py fails if a field disagrees with the prose it repeats.",
+    "evidence": "E",
+    "source": ["vendor-program", "capture", "radio"]
+  },
   "opt_ins": [
     {
       "key": "cat_settings",
@@ -5600,7 +5615,8 @@
       "ve0_answers": true,
       "model_code": "AH084M",
       "memory_usage": 129011,
-      "firmware": "VE0 at write time equals the backup's VE0 and is at least V01-10 (the image layout the spec knows)"
+      "firmware": "VE0 at write time equals the backup's VE0 and is at least V01-10 (the image layout the spec knows)",
+      "min_firmware": {"major": 1, "minor": 10}
     },
     "read_back": {
       "compare": "every written range against the target",

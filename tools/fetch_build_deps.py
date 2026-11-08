@@ -46,7 +46,7 @@ def main(argv=None):
     if a.path:
         print(fetch(a.path))
         return 0
-    for name in sorted(k for k in DEPS if not k.startswith('_') and not DEPS[k].get('ci_only')):
+    for name in sorted(k for k in DEPS if not k.startswith('_') and 'file' in DEPS[k] and not DEPS[k].get('ci_only')):
         print('%s %s: %s' % (name, DEPS[name]['version'], fetch(name).relative_to(ROOT)))
     return 0
 

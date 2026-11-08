@@ -13,5 +13,14 @@
     "sha256": "28d6b6ec917e394ed41cb6f62169a8f6b584d9a5242cbe0785b0568d95e032ea",
     "ci_only": true,
     "doc": "Installed by CI on Ubuntu (needs a Java runtime); locally use the system package (brew/apt/scoop install kaitai-struct-compiler)."
+  },
+  "cargo_llvm_cov": {
+    "kind": "cargo-install",
+    "crate": "cargo-llvm-cov",
+    "version": "0.9.1",
+    "rustup_components": [
+      "llvm-tools-preview"
+    ],
+    "doc": "Rust coverage (tools/ci.sh --coverage, SPEC R22). Installed by tools/install_dev_tools.py (`just dev-tools`) locally and in CI: rustup component plus `cargo install --locked` at this version."
   }
 }

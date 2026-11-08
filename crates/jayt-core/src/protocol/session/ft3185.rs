@@ -75,6 +75,8 @@ pub struct Ft3185Read {
     image: Vec<u8>,
     got: Vec<bool>,
     frames: usize,
+    /// Start frames the radio sent again before its first data frame (each acknowledged again).
+    start_repeats: usize,
     /// Bytes of the image received so far, and the bytes the transfer carries (the image without its gap).
     bytes: usize,
     total: usize,
@@ -95,6 +97,7 @@ impl Ft3185Read {
             image: vec![0; size],
             got: vec![false; size],
             frames: 0,
+            start_repeats: 0,
             bytes: 0,
             total,
         })
@@ -105,7 +108,14 @@ impl Ft3185Read {
     }
 
     fn next_frame(&mut self) -> Option<()> {
-        self.c.exact(1, self.t.frame);
+        // until the first data frame the radio may still repeat its start frame (protocol_ft3185.json quirk
+        // `start_repeat`), so the wait is the start wait, not the frame wait
+        let wait = if self.frames == 0 {
+            self.t.start
+        } else {
+            self.t.frame
+        };
+        self.c.exact(1, wait);
         self.st = St::Frame;
         Some(())
     }
@@ -148,6 +158,9 @@ impl Flow for Ft3185Read {
             (St::WaitStart, _) => self.c.abort(Abort::Timeout),
             (St::StartRest, Resp::Bytes(rest)) => {
                 self.c.details.set("discarded", self.discarded);
+                if self.start_repeats > 0 {
+                    self.c.details.set("start_repeats", self.start_repeats);
+                }
                 if rest != self.f.start[1..] {
                     return self.c.abort(Abort::BadFrame);
                 }
@@ -162,6 +175,12 @@ impl Flow for Ft3185Read {
                 } else if b[0] == self.f.data_opcode {
                     self.c.exact(1, self.t.frame);
                     self.st = St::DataLen;
+                    Some(())
+                } else if b[0] == self.f.start_opcode && self.frames == 0 {
+                    // the radio did not take the acknowledgement and sends its start frame again: answer it again
+                    self.start_repeats += 1;
+                    self.c.exact(self.f.start.len() - 1, self.t.frame);
+                    self.st = St::StartRest;
                     Some(())
                 } else {
                     // in particular a request (0x52): a read never answers one

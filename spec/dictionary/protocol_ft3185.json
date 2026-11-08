@@ -57,7 +57,7 @@
       "rts_dtr": "DTR and RTS set high after open",
       "timeouts": {
         "vendor": "read buffer 4096 / write 4096, read timeout 100 ms; 5 s without a valid request and 10 s before the first block end in Timeout Occurred; no retries",
-        "jayt": "wait for the first frame 300 s polling 0.5 s; 5 s for the next frame and for each body part; no retries. These are choices of jayt, not recordings.",
+        "jayt": "wait for the first frame 300 s polling 0.5 s, and 300 s again after acknowledging a start frame until the first data frame (quirk start_repeat); 5 s for the next frame and for each body part; jayt itself never retries. These are choices of jayt, not recordings.",
         "evidence": "C",
         "source": [
           "vendor-program"
@@ -96,8 +96,16 @@
         ]
       },
       {
+        "key": "start_repeat",
+        "doc": "Sometimes the radio does not take the acknowledgement of its start frame and sends the start frame again (seen after about 1.5 s and after about 11 s, also with the acknowledgement sent 50 ms after the start frame); acknowledging the repeated start frame lets the transfer begin. jayt answers every start frame that arrives before the first data frame with the same acknowledgement and waits the start wait (300 s) until the first data frame; a start frame after a data frame stops the run.",
+        "evidence": "E",
+        "source": [
+          "radio"
+        ]
+      },
+      {
         "key": "unobserved",
-        "doc": "Not seen in any recording: a radio-sent ACK, a retry, a negative answer, what the radio does after the final ACK, any timing between frames.",
+        "doc": "Not seen in any recording: a radio-sent ACK, a negative answer, what the radio does after the final ACK, any timing between frames. (A repeated start frame has since been seen: quirk start_repeat.)",
         "evidence": "?",
         "source": [
           "capture"

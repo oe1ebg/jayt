@@ -1,0 +1,38 @@
+// `jayt` for JavaScript (SPEC R14, ADR 0015): the Rust core compiled to WebAssembly behind plain functions and the
+// protocol machines as objects. Documents are plain objects typed by the generated types of `spec/schema/`; files are
+// `Uint8Array`; errors are `JaytError`.
+//
+// Transports are separate entry points so that this one needs no browser or Node serial API:
+// `jayt/webserial` and `jayt/node-serial`.
+export {
+  build,
+  catDescribe,
+  channelsDelete,
+  channelsGet,
+  channelsSet,
+  check,
+  convert,
+  detect,
+  dictLookup,
+  dictSearch,
+  diff,
+  documentFromYaml,
+  documentToYaml,
+  dump,
+  exportDocument,
+  exportDocument as export,
+  info,
+  linkSettings,
+  settingsGet,
+  settingsSet,
+  specVersion,
+  tones,
+} from './api.js';
+export type { BuildOptions, CheckOptions, ConvertOptions, DumpOptions, ExportOptions, ListOption } from './api.js';
+export { JaytError } from './errors.js';
+export type { JaytErrorDetails, JaytErrorKind } from './errors.js';
+export { Ft3185Read, Ftx1Identify, Ftx1Read, Machine } from './machines.js';
+export type { Baud, Ftx1IdentifyOptions, Ftx1ReadOptions } from './machines.js';
+export { MAX_STEPS, runMachine } from './driver.js';
+export type { End, RunOptions, Transport } from './driver.js';
+export type * from './types.js';

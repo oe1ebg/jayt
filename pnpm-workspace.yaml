@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+  - apps/*
+# Optional peer dependencies (the `serialport` of packages/jayt-js, a native module) are not installed by the workspace;
+# the code that uses them is tested with fakes.
+autoInstallPeers: false

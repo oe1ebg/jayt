@@ -51,6 +51,9 @@ __pycache__/
 .mypy_cache/
 *.egg-info/
 apps/desktop/src-tauri/gen/
+# JavaScript package: the WebAssembly build (wasm-pack) and the types generated from spec/schema/
+packages/jayt-js/wasm-pkg/
+packages/jayt-js/src/generated/
 
 # --- editors / OS ---
 .DS_Store

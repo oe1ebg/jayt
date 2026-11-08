@@ -1,0 +1,20 @@
+// Loads the WebAssembly module once, when the package is imported (top-level await): in a browser (or any bundler
+// that understands `new URL(..., import.meta.url)`) wasm-bindgen fetches the module next to its glue; in Node the bytes
+// are read from disk and handed over. Nothing else in the package touches the module before this has finished.
+import type * as NodeFs from 'node:fs/promises';
+import init, * as bindings from '../wasm-pkg/jayt_wasm.js';
+
+const isNode =
+  typeof process !== 'undefined' && typeof process.versions === 'object' && typeof process.versions.node === 'string';
+
+if (isNode) {
+  // a variable specifier keeps bundlers for browsers from trying to resolve the Node module
+  const fs = 'node:fs/promises';
+  const { readFile } = (await import(/* @vite-ignore */ /* webpackIgnore: true */ fs)) as typeof NodeFs;
+  const bytes = await readFile(new URL('../wasm-pkg/jayt_wasm_bg.wasm', import.meta.url));
+  await init({ module_or_path: bytes });
+} else {
+  await init();
+}
+
+export const wasm = bindings;

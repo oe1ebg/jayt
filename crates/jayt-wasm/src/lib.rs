@@ -1,0 +1,526 @@
+//! `jayt-wasm`: the wasm-bindgen glue between `jayt-core` and the JavaScript package `jayt` (SPEC R14, ADR 0015).
+//!
+//! * [`api`] and [`machine`] are plain Rust (bytes, JSON values, errors, records) and carry the unit tests;
+//! * this file converts them to and from JavaScript values and nothing else: documents are plain objects, files are
+//!   `Uint8Array`, an error is thrown as `{kind, message, offset?, region?}` (the package turns it into `JaytError`).
+//!
+//! The crate-level `allow(unsafe_code)` is for the code the wasm-bindgen macros generate; nothing here is `unsafe`.
+#![allow(unsafe_code)]
+
+pub mod api;
+pub mod machine;
+
+#[cfg(test)]
+mod api_tests;
+
+use js_sys::{Array, Object, Reflect, Uint8Array};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use wasm_bindgen::prelude::*;
+
+use api::{ApiError, ApiResult, BuildOptions, Built, ConvertOptions, Template};
+use machine::{BaudArg, Machine, ReadOptions, Record};
+
+// ---- conversion ------------------------------------------------------------------------------------------------------------
+
+fn set(o: &Object, key: &str, value: impl Into<JsValue>) {
+    // setting a property on a fresh plain object cannot fail
+    let _ = Reflect::set(o, &JsValue::from_str(key), &value.into());
+}
+
+fn error_to_js(e: ApiError) -> JsValue {
+    let o = Object::new();
+    set(&o, "kind", e.kind);
+    set(&o, "message", e.message);
+    if let Some(offset) = e.offset {
+        set(&o, "offset", offset as f64);
+    }
+    if let Some(region) = e.region {
+        set(&o, "region", region);
+    }
+    o.into()
+}
+
+/// A JSON value as a JavaScript value: objects are plain objects, numbers are numbers.
+fn json_to_js(v: &Value) -> ApiResult<JsValue> {
+    v.serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|e| ApiError::new("json", e.to_string()))
+}
+
+fn js_to_json(v: JsValue) -> ApiResult<Value> {
+    if v.is_undefined() || v.is_null() {
+        return Ok(Value::Null);
+    }
+    serde_wasm_bindgen::from_value(v)
+        .map_err(|e| ApiError::request(format!("not a JSON value: {e}")))
+}
+
+fn js_to<T: for<'de> Deserialize<'de>>(v: JsValue, what: &str) -> ApiResult<T> {
+    serde_wasm_bindgen::from_value(v).map_err(|e| ApiError::request(format!("{what}: {e}")))
+}
+
+fn out(r: ApiResult<Value>) -> Result<JsValue, JsValue> {
+    r.and_then(|v| json_to_js(&v)).map_err(error_to_js)
+}
+
+fn document_arg(v: JsValue) -> ApiResult<Value> {
+    match js_to_json(v)? {
+        d @ Value::Object(_) => Ok(d),
+        _ => Err(ApiError::request("the document must be an object")),
+    }
+}
+
+fn bytes_to_js(bytes: &[u8]) -> JsValue {
+    Uint8Array::from(bytes).into()
+}
+
+/// The facts of a built file as an object with the bytes as `Uint8Array` under `bytes`.
+fn built_to_js(b: &Built) -> ApiResult<JsValue> {
+    let facts = json_to_js(&b.facts)?;
+    let o = Object::from(facts);
+    set(&o, "bytes", bytes_to_js(&b.bytes));
+    Ok(o.into())
+}
+
+/// A `Uint8Array` is a template file; a plain object is a radio document; `undefined` is no template.
+fn template_arg(v: JsValue) -> ApiResult<Option<Template>> {
+    if v.is_undefined() || v.is_null() {
+        return Ok(None);
+    }
+    if v.is_instance_of::<Uint8Array>() {
+        return Ok(Some(Template::Bytes(Uint8Array::new(&v).to_vec())));
+    }
+    Ok(Some(Template::Document(document_arg(v)?)))
+}
+
+fn slots_arg(v: JsValue) -> ApiResult<Option<Vec<i64>>> {
+    if v.is_undefined() || v.is_null() {
+        return Ok(None);
+    }
+    js_to(v, "slots must be a list of integers").map(Some)
+}
+
+// ---- files -------------------------------------------------------------------------------------------------------------------
+
+#[wasm_bindgen]
+pub fn detect(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    out(api::detect(bytes))
+}
+
+#[wasm_bindgen]
+pub fn check(bytes: &[u8], strict: Option<bool>) -> Result<JsValue, JsValue> {
+    out(api::check(bytes, strict.unwrap_or(false)))
+}
+
+#[wasm_bindgen]
+pub fn info(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    out(api::info(bytes))
+}
+
+#[wasm_bindgen(js_name = exportDocument)]
+pub fn export_document(
+    bytes: &[u8],
+    lossless: Option<bool>,
+    country: Option<String>,
+) -> Result<JsValue, JsValue> {
+    out(api::export_document(
+        bytes,
+        lossless.unwrap_or(false),
+        country.as_deref(),
+    ))
+}
+
+#[wasm_bindgen]
+pub fn build(
+    document: JsValue,
+    template: Option<Vec<u8>>,
+    to: Option<String>,
+    country: Option<String>,
+    region: Option<String>,
+    force: Option<bool>,
+) -> Result<JsValue, JsValue> {
+    let run = || -> ApiResult<JsValue> {
+        let options = BuildOptions {
+            template,
+            to,
+            country,
+            region,
+            force: force.unwrap_or(false),
+        };
+        built_to_js(&api::build(&document_arg(document)?, &options)?)
+    };
+    run().map_err(error_to_js)
+}
+
+#[wasm_bindgen]
+pub fn convert(
+    document: JsValue,
+    to_radio: &str,
+    template: JsValue,
+    region: Option<String>,
+    to: Option<String>,
+    force: Option<bool>,
+) -> Result<JsValue, JsValue> {
+    let run = || -> ApiResult<JsValue> {
+        let options = ConvertOptions {
+            template: template_arg(template)?,
+            region,
+            to,
+            force: force.unwrap_or(false),
+        };
+        let c = api::convert(&document_arg(document)?, to_radio, &options)?;
+        let o = Object::new();
+        set(&o, "document", json_to_js(&c.document)?);
+        set(&o, "notes", json_to_js(&Value::from(c.notes))?);
+        if let Some(b) = &c.built {
+            set(&o, "file", built_to_js(b)?);
+        }
+        Ok(o.into())
+    };
+    run().map_err(error_to_js)
+}
+
+#[wasm_bindgen]
+pub fn diff(old: &[u8], new: &[u8]) -> Result<JsValue, JsValue> {
+    out(api::diff(old, new))
+}
+
+#[wasm_bindgen]
+pub fn dump(bytes: &[u8], region: &str, decoded: Option<bool>) -> Result<JsValue, JsValue> {
+    out(api::dump_region(bytes, region, decoded.unwrap_or(false)))
+}
+
+// ---- documents ------------------------------------------------------------------------------------------------------------------
+
+#[wasm_bindgen(js_name = documentToYaml)]
+pub fn document_to_yaml(document: JsValue) -> Result<String, JsValue> {
+    document_arg(document)
+        .map(|d| api::document_to_yaml(&d))
+        .map_err(error_to_js)
+}
+
+#[wasm_bindgen(js_name = documentFromYaml)]
+pub fn document_from_yaml(text: &str) -> Result<JsValue, JsValue> {
+    out(api::document_from_yaml(text))
+}
+
+#[wasm_bindgen(js_name = channelsGet)]
+pub fn channels_get(
+    document: JsValue,
+    list: Option<String>,
+    slots: JsValue,
+) -> Result<JsValue, JsValue> {
+    out((|| {
+        api::channels_get(
+            &document_arg(document)?,
+            list.as_deref(),
+            slots_arg(slots)?.as_deref(),
+        )
+    })())
+}
+
+#[wasm_bindgen(js_name = channelsSet)]
+pub fn channels_set(
+    document: JsValue,
+    slot: f64,
+    fields: JsValue,
+    list: Option<String>,
+) -> Result<JsValue, JsValue> {
+    out((|| {
+        let Value::Object(fields) = js_to_json(fields)? else {
+            return Err(ApiError::request("fields must be an object"));
+        };
+        api::channels_set(
+            &document_arg(document)?,
+            list.as_deref(),
+            integer(slot, "slot")?,
+            &fields,
+        )
+    })())
+}
+
+#[wasm_bindgen(js_name = channelsDelete)]
+pub fn channels_delete(
+    document: JsValue,
+    slots: JsValue,
+    list: Option<String>,
+) -> Result<JsValue, JsValue> {
+    out((|| {
+        let slots = slots_arg(slots)?
+            .ok_or_else(|| ApiError::request("slots must be a list of integers"))?;
+        api::channels_delete(&document_arg(document)?, list.as_deref(), &slots)
+    })())
+}
+
+#[wasm_bindgen(js_name = settingsGet)]
+pub fn settings_get(document: JsValue, setting: Option<String>) -> Result<JsValue, JsValue> {
+    out((|| {
+        api::settings_get(&document_arg(document)?, setting.as_deref())
+    })())
+}
+
+#[wasm_bindgen(js_name = settingsSet)]
+pub fn settings_set(document: JsValue, setting: &str, value: JsValue) -> Result<JsValue, JsValue> {
+    out((|| {
+        api::settings_set(&document_arg(document)?, setting, &js_to_json(value)?)
+    })())
+}
+
+fn integer(n: f64, what: &str) -> ApiResult<i64> {
+    if n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 {
+        Ok(n as i64)
+    } else {
+        Err(ApiError::request(format!("{what} must be an integer")))
+    }
+}
+
+// ---- lookups ----------------------------------------------------------------------------------------------------------------------
+
+#[wasm_bindgen(js_name = specVersion)]
+pub fn spec_version() -> Result<JsValue, JsValue> {
+    out(api::spec_version())
+}
+
+#[wasm_bindgen(js_name = dictLookup)]
+pub fn dict_lookup(key: &str, limit: Option<u32>) -> Result<JsValue, JsValue> {
+    out(api::dict_lookup(key, limit))
+}
+
+#[wasm_bindgen(js_name = dictSearch)]
+pub fn dict_search(query: &str, limit: Option<u32>) -> Result<JsValue, JsValue> {
+    out(api::dict_search(query, limit))
+}
+
+#[wasm_bindgen(js_name = catDescribe)]
+pub fn cat_describe(command: &str, radio: Option<String>) -> Result<JsValue, JsValue> {
+    out(api::cat_describe(command, radio.as_deref()))
+}
+
+#[wasm_bindgen]
+pub fn tones(radio: Option<String>) -> Result<JsValue, JsValue> {
+    out(api::tones(radio.as_deref()))
+}
+
+#[wasm_bindgen(js_name = linkSettings)]
+pub fn link_settings(radio: &str) -> Result<JsValue, JsValue> {
+    out(api::link_settings(radio))
+}
+
+// ---- machines ------------------------------------------------------------------------------------------------------------------------
+
+fn record_to_js(r: &Record) -> ApiResult<JsValue> {
+    let o = Object::new();
+    match r {
+        Record::Send { frame, entry } => {
+            set(&o, "type", "send");
+            set(&o, "frame", bytes_to_js(frame));
+            set(&o, "entry", entry.as_str());
+        }
+        Record::Wait { seconds } => {
+            set(&o, "type", "wait");
+            set(&o, "seconds", *seconds);
+        }
+        Record::SetBaud { baud } => {
+            set(&o, "type", "set_baud");
+            set(&o, "baud", *baud);
+        }
+        Record::SaveBackup {
+            image,
+            ex,
+            cat,
+            identity,
+        } => {
+            set(&o, "type", "save_backup");
+            set(&o, "image", bytes_to_js(image));
+            set(&o, "ex", json_to_js(ex)?);
+            set(&o, "cat", json_to_js(cat)?);
+            set(&o, "identity", json_to_js(identity)?);
+        }
+        Record::Progress {
+            phase,
+            unit,
+            done,
+            total,
+        } => {
+            set(&o, "type", "progress");
+            set(&o, "phase", phase.as_str());
+            set(&o, "unit", unit.as_str());
+            set(&o, "done", *done as f64);
+            set(&o, "total", *total as f64);
+        }
+        Record::Done {
+            status,
+            image,
+            details,
+        } => {
+            set(&o, "type", "done");
+            set(&o, "status", status.as_str());
+            set(
+                &o,
+                "image",
+                image.as_deref().map_or(JsValue::NULL, bytes_to_js),
+            );
+            set(&o, "details", json_to_js(details)?);
+        }
+        Record::Failed {
+            status,
+            reason,
+            gate,
+            message,
+            details,
+        } => {
+            set(&o, "type", "failed");
+            set(&o, "status", status.as_str());
+            set(&o, "reason", reason.as_str());
+            set(
+                &o,
+                "gate",
+                gate.as_deref().map_or(JsValue::NULL, JsValue::from_str),
+            );
+            set(&o, "message", message.as_str());
+            set(&o, "details", json_to_js(details)?);
+        }
+    }
+    Ok(o.into())
+}
+
+fn records_to_js(records: ApiResult<Vec<Record>>) -> Result<JsValue, JsValue> {
+    (|| {
+        let list = Array::new();
+        for r in records? {
+            list.push(&record_to_js(&r)?);
+        }
+        Ok(list.into())
+    })()
+    .map_err(error_to_js)
+}
+
+fn baud_arg(v: &Value) -> ApiResult<BaudArg> {
+    match v {
+        Value::Null => Ok(BaudArg::Default),
+        Value::String(s) if s == "default" => Ok(BaudArg::Default),
+        Value::String(s) if s == "auto" => Ok(BaudArg::Auto),
+        Value::Number(n) => n
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .map(BaudArg::Fixed)
+            .ok_or_else(|| ApiError::request("baud must be a positive integer")),
+        other => Err(ApiError::request(format!(
+            "baud must be \"default\", \"auto\" or a number, not {other}"
+        ))),
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, rename_all = "camelCase", default)]
+struct ReadOptionsJs {
+    baud: Value,
+    plan: Option<String>,
+    ex_keys: Vec<String>,
+    opt_ins: Vec<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct IdentifyOptionsJs {
+    baud: Value,
+}
+
+fn options_js<T: for<'de> Deserialize<'de> + Default>(v: JsValue, what: &str) -> ApiResult<T> {
+    if v.is_undefined() || v.is_null() {
+        return Ok(T::default());
+    }
+    // through a JSON value, so that `deny_unknown_fields` of the option structs holds
+    serde_json::from_value(js_to_json(v)?).map_err(|e| ApiError::request(format!("{what}: {e}")))
+}
+
+/// A JavaScript class around a [`Machine`] with the event methods of ADR 0015.
+macro_rules! machine_class {
+    ($name:ident, $doc:literal, $make:expr) => {
+        #[doc = $doc]
+        #[wasm_bindgen]
+        pub struct $name {
+            inner: Machine,
+        }
+
+        #[wasm_bindgen]
+        impl $name {
+            #[wasm_bindgen(constructor)]
+            pub fn new(options: JsValue) -> Result<$name, JsValue> {
+                let make: fn(JsValue) -> ApiResult<Machine> = $make;
+                make(options)
+                    .map(|inner| $name { inner })
+                    .map_err(error_to_js)
+            }
+
+            /// `ftx1` or `ft3185`.
+            #[wasm_bindgen(getter)]
+            pub fn radio(&self) -> String {
+                self.inner.radio().to_owned()
+            }
+
+            /// The rate to open the port at.
+            #[wasm_bindgen(getter, js_name = openBaud)]
+            pub fn open_baud(&self) -> u32 {
+                self.inner.open_baud()
+            }
+
+            /// The gate path of the machine (`read`).
+            #[wasm_bindgen(getter)]
+            pub fn path(&self) -> String {
+                self.inner.path().to_owned()
+            }
+
+            pub fn start(&mut self) -> Result<JsValue, JsValue> {
+                records_to_js(Ok(self.inner.start()))
+            }
+
+            pub fn feed(&mut self, bytes: &[u8]) -> Result<JsValue, JsValue> {
+                records_to_js(Ok(self.inner.feed(bytes)))
+            }
+
+            pub fn tick(&mut self, seconds: f64) -> Result<JsValue, JsValue> {
+                records_to_js(self.inner.tick(seconds))
+            }
+
+            pub fn disconnected(&mut self) -> Result<JsValue, JsValue> {
+                records_to_js(Ok(self.inner.disconnected()))
+            }
+
+            #[wasm_bindgen(js_name = backupSaved)]
+            pub fn backup_saved(&mut self) -> Result<JsValue, JsValue> {
+                records_to_js(Ok(self.inner.backup_saved()))
+            }
+        }
+    };
+}
+
+machine_class!(
+    Ftx1Identify,
+    "FTX-1 identity: the optional baud search, `ID;`, `VE0;`..`VE5;`, A2 and A1 (read path).",
+    |o| {
+        let o: IdentifyOptionsJs = options_js(o, "Ftx1Identify options")?;
+        Machine::ftx1_identify(baud_arg(&o.baud)?)
+    }
+);
+
+machine_class!(
+    Ftx1Read,
+    "FTX-1 read: identity, the image blocks of the plan, EX reads and the optional reads the opt-ins open (read path).",
+    |o| {
+        let o: ReadOptionsJs = options_js(o, "Ftx1Read options")?;
+        Machine::ftx1_read(&ReadOptions {
+            baud: baud_arg(&o.baud)?,
+            plan: o.plan,
+            ex_keys: o.ex_keys,
+            opt_ins: o.opt_ins,
+        })
+    }
+);
+
+machine_class!(Ft3185Read, "FT-3185 clone receive (read path).", |o| {
+    if !(o.is_undefined() || o.is_null()) {
+        return Err(ApiError::request("Ft3185Read takes no options"));
+    }
+    Machine::ft3185_read()
+});

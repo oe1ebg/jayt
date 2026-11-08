@@ -1,11 +1,13 @@
-//! `jayt`: the command-line tool (R11). `detect` works; the other subcommands are declared and report that they are not
-//! implemented yet (exit code 2).
+//! `jayt`: the command-line tool (R11). `detect` and `export` work; the other subcommands are declared and report that
+//! they are not implemented yet (exit code 2). Exit codes: 0 ok, 1 errors or findings, 2 usage or not implemented,
+//! 3 written but the read-back differs, 4 refused by a safety gate.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use jayt_core::{ExportMode, ExportOptions};
 
 /// Exit code of a successful run.
 const OK: u8 = 0;
@@ -21,6 +23,9 @@ const NOT_IMPLEMENTED: u8 = 2;
     about = "Just a Yaesu tool: FTX-1 and FT-3185 codeplug files and radio protocols"
 )]
 struct Cli {
+    /// Machine-readable output (one JSON value per result) for every subcommand.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -31,9 +36,6 @@ enum Command {
     Detect {
         #[arg(required = true)]
         files: Vec<PathBuf>,
-        /// Print one JSON object per file instead of text.
-        #[arg(long)]
-        json: bool,
     },
     /// Check files against the rules of the spec.
     Check {
@@ -49,8 +51,19 @@ enum Command {
     Dump { file: PathBuf, region: String },
     /// Compare two files: named differences first, byte ranges for the rest.
     Diff { old: PathBuf, new: PathBuf },
-    /// Export a file as a radio document (JSON or YAML).
-    Export { file: PathBuf },
+    /// Export a file as a radio document (JSON).
+    Export {
+        file: PathBuf,
+        /// Write the document to this file instead of standard output.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Lossless export: add the keys only a lossless document holds (raw container bytes).
+        #[arg(long)]
+        lossless: bool,
+        /// Add every vendor field.
+        #[arg(long)]
+        all: bool,
+    },
     /// Build a file from a radio document.
     Import { document: PathBuf },
     /// Read a radio (allowlist only) and write a backup file.
@@ -61,6 +74,23 @@ enum Command {
     Capture {
         #[command(subcommand)]
         action: CaptureAction,
+    },
+    /// Convert a radio document between the FTX-1 and the FT-3185.
+    Convert {
+        document: PathBuf,
+        #[arg(long)]
+        to_radio: String,
+        #[arg(long)]
+        template: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// List serial ports.
+    Ports,
+    /// Identify the radio on a port.
+    Identify {
+        #[arg(long)]
+        port: String,
     },
     /// Run the local MCP server.
     Mcp,
@@ -85,6 +115,9 @@ impl Command {
             Command::Read => "read",
             Command::Write => "write",
             Command::Capture { .. } => "capture decode",
+            Command::Convert { .. } => "convert",
+            Command::Ports => "ports",
+            Command::Identify { .. } => "identify",
             Command::Mcp => "mcp",
         }
     }
@@ -103,7 +136,13 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         }
     };
     match cli.command {
-        Command::Detect { files, json } => detect(&files, json, out, err),
+        Command::Detect { files } => detect(&files, cli.json, out, err),
+        Command::Export {
+            file,
+            output,
+            lossless,
+            all,
+        } => export(&file, output.as_deref(), lossless, all, out, err),
         other => {
             let _ = writeln!(err, "jayt {}: not implemented yet", other.name());
             NOT_IMPLEMENTED
@@ -154,6 +193,63 @@ fn detect(files: &[PathBuf], json: bool, out: &mut dyn Write, err: &mut dyn Writ
     code
 }
 
+fn export(
+    file: &Path,
+    output: Option<&Path>,
+    lossless: bool,
+    all: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let shown = file.display();
+    let bytes = match std::fs::read(file) {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = writeln!(err, "{shown}: {e}");
+            return FAILED;
+        }
+    };
+    let mode = if all {
+        ExportMode::All
+    } else if lossless {
+        ExportMode::Lossless
+    } else {
+        ExportMode::Plain
+    };
+    let doc = jayt_core::parse(&bytes).and_then(|p| {
+        p.export(ExportOptions {
+            mode,
+            country: None,
+        })
+    });
+    let doc = match doc {
+        Ok(d) => d,
+        Err(e @ jayt_core::Error::Unsupported(_)) => {
+            let _ = writeln!(err, "{shown}: {e}");
+            return NOT_IMPLEMENTED;
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{shown}: {e}");
+            return FAILED;
+        }
+    };
+    let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
+    text.push('\n');
+    match output {
+        Some(path) => match std::fs::write(path, text) {
+            Ok(()) => OK,
+            Err(e) => {
+                let _ = writeln!(err, "{}: {e}", path.display());
+                FAILED
+            }
+        },
+        None => {
+            let _ = out.write_all(text.as_bytes());
+            OK
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
@@ -193,7 +289,18 @@ mod tests {
             &["info", "f"],
             &["dump", "f", "r"],
             &["diff", "a", "b"],
-            &["export", "f"],
+            &[
+                "convert",
+                "d",
+                "--to-radio",
+                "FT-3185",
+                "--template",
+                "t",
+                "-o",
+                "o",
+            ],
+            &["ports"],
+            &["identify", "--port", "p"],
             &["import", "d"],
             &["read"],
             &["write"],
@@ -228,7 +335,10 @@ mod tests {
             out.contains("ft3185_image (FT-3185), layout image, 6356 bytes"),
             "{out}"
         );
-        let (code, out, _) = run_args(&["detect", "--json", p.to_str().unwrap()]);
+        let (code, out, _) = run_args(&["--json", "detect", p.to_str().unwrap()]);
+        assert_eq!(code, 0);
+        let (code, out2, _) = run_args(&["detect", "--json", p.to_str().unwrap()]);
+        assert_eq!((code, &out2), (0, &out), "the flag is global");
         assert_eq!(code, 0);
         let j: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
         assert_eq!(j["format"], "ft3185_image");
@@ -270,5 +380,62 @@ mod tests {
         assert!(out.is_empty());
         assert!(err.contains("not a recognised file"), "{err}");
         assert!(err.contains("/no/such/file"), "{err}");
+    }
+
+    fn adms() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../conformance/files/synthetic_ftx1_adms_basic.FTX-1")
+    }
+
+    #[test]
+    fn export_prints_the_plain_document_and_lossless_adds_the_rebuild_bytes() {
+        let f = adms();
+        let (code, out, err) = run_args(&["export", f.to_str().unwrap()]);
+        assert_eq!(code, 0, "{err}");
+        let plain: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(plain["source"]["format"], "ftx1_adms");
+        assert!(plain["vendor"]["adms19"].get("rebuild").is_none());
+        let (code, out, _) = run_args(&["export", "--lossless", f.to_str().unwrap()]);
+        assert_eq!(code, 0);
+        let lossless: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(lossless["vendor"]["adms19"].get("rebuild").is_some());
+        let (_, out, _) = run_args(&["export", "--all", f.to_str().unwrap()]);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&out).unwrap(),
+            lossless
+        );
+    }
+
+    #[test]
+    fn export_writes_a_file_and_reports_failures() {
+        let f = adms();
+        let target = temp("exported.json", b"");
+        let (code, out, err) = run_args(&[
+            "export",
+            f.to_str().unwrap(),
+            "-o",
+            target.to_str().unwrap(),
+        ]);
+        assert_eq!((code, out.as_str(), err.as_str()), (0, "", ""));
+        let written: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
+        assert_eq!(written["radio"], "FTX-1");
+        // output into a directory that does not exist
+        let bad = target.join("no/such/dir.json");
+        let (code, _, err) =
+            run_args(&["export", f.to_str().unwrap(), "-o", bad.to_str().unwrap()]);
+        assert_eq!(code, 1, "{err}");
+        // unreadable, unrecognised and not-yet-supported inputs
+        let (code, _, err) = run_args(&["export", "/no/such/file"]);
+        assert_eq!(code, 1);
+        assert!(err.contains("/no/such/file"));
+        let junk = temp("junk2.bin", b"junk");
+        let (code, _, err) = run_args(&["export", junk.to_str().unwrap()]);
+        assert_eq!(code, 1, "{err}");
+        let mut v = vec![0u8; 6356];
+        v[..6].copy_from_slice(b"AH087N");
+        let img = temp("ft3185.bin", &v);
+        let (code, _, err) = run_args(&["export", img.to_str().unwrap()]);
+        assert_eq!(code, 2, "{err}");
     }
 }

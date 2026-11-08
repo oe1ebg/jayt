@@ -17,6 +17,7 @@ use super::walker::{self, At};
 use crate::detect::Detected;
 use crate::document::{Decoded, Parsed};
 use crate::error::{Error, Result};
+use crate::menu::{self, MenuItem};
 use crate::spec::{spec, Region};
 
 pub(crate) const FORMAT: &str = "ft3185_image";
@@ -309,30 +310,6 @@ pub(crate) fn function_items() -> Result<Vec<String>> {
         .collect())
 }
 
-/// The image-side cells of an item: (base offset, cells).
-fn cells(it: &Value) -> Result<(usize, &Vec<Value>)> {
-    let c = &it["storage"]["image"];
-    let base = c["base"].as_str().unwrap_or_default();
-    let off = menu()?["bases"][base]["offset"]
-        .as_u64()
-        .ok_or_else(|| spec_err(format!("menu base {base} missing")))? as usize;
-    let cells = c["cells"]
-        .as_array()
-        .ok_or_else(|| spec_err("menu item without image cells"))?;
-    Ok((off, cells))
-}
-
-fn cell_range(base: usize, c: &Value) -> Result<(usize, usize)> {
-    let o = unsigned(&c["offset"], "cell offset")? as usize;
-    let n = unsigned(&c["size"], "cell size")? as usize;
-    Ok((base + o, n))
-}
-
-fn mask_shift(c: &Value) -> Option<(u8, u32)> {
-    let m = u8::from_str_radix(c["mask"].as_str()?.trim_start_matches("0x"), 16).ok()?;
-    Some((m, m.trailing_zeros()))
-}
-
 /// DTMF memory text (rule `ft3185_rt_dtmf`): zero bytes are the empty memory; text padded with `-`, trailing `-`
 /// cut; other bytes stay `{"hex": ...}`.
 pub(crate) fn dtmf_doc(b: &[u8]) -> Value {
@@ -387,41 +364,23 @@ fn function_doc(b: &[u8]) -> Result<Value> {
 }
 
 /// The document value of a menu item stored in `img` (the item's `value` rule).
-pub(crate) fn setting_value(it: &Value, img: &[u8]) -> Result<Value> {
-    let (base, cs) = cells(it)?;
-    let first = cs
-        .first()
-        .ok_or_else(|| spec_err("menu item without cells"))?;
-    let (o0, n0) = cell_range(base, first)?;
+pub(crate) fn setting_value(it: &MenuItem, img: &[u8]) -> Result<Value> {
+    let first = it.first_cell()?;
     let at = |o: usize, n: usize| {
         img.get(o..o + n).ok_or_else(|| {
             Error::parse(
                 o,
                 FORMAT,
-                format!(
-                    "menu item {} lies beyond the image",
-                    it["key"].as_str().unwrap_or("?")
-                ),
+                format!("menu item {} lies beyond the image", it.key),
             )
         })
     };
-    let v = &it["value"];
+    let v = it.value;
     match v["type"].as_str().unwrap_or_default() {
-        "enum" => {
-            let mut raw = i64::from(at(o0, 1)?[0]);
-            if let Some((m, sh)) = mask_shift(first) {
-                raw = i64::from((at(o0, 1)?[0] & m) >> sh);
-            }
-            Ok(v["values"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|e| e["code"].as_i64() == Some(raw))
-                .map_or_else(|| Value::from(raw), |e| e["value"].clone()))
-        }
-        "int" => Ok(Value::from(at(o0, 1)?[0])),
+        "enum" => Ok(it.decode(at(first.offset, 1)?).value_or_number()),
+        "int" => Ok(it.decode(at(first.offset, 1)?).value),
         "pair" => {
-            let b = at(o0, 2)?;
+            let b = at(first.offset, 2)?;
             let (lo, hi) = (unsigned(&v["min"], "min")?, unsigned(&v["max"], "max")?);
             let (a, c) = (i64::from(b[0]), i64::from(b[1]));
             if (lo..=hi).contains(&a) && (lo..=hi).contains(&c) {
@@ -432,13 +391,12 @@ pub(crate) fn setting_value(it: &Value, img: &[u8]) -> Result<Value> {
         }
         "text_list" => {
             let mut out = Vec::new();
-            for c in cs {
-                let (o, n) = cell_range(base, c)?;
-                out.push(dtmf_doc(at(o, n)?));
+            for c in &it.cells {
+                out.push(dtmf_doc(at(c.offset, c.size)?));
             }
             Ok(Value::Array(out))
         }
-        "function_list" => function_doc(at(o0, n0)?),
+        "function_list" => function_doc(at(first.offset, first.size)?),
         other => Err(spec_err(format!("menu value type {other}"))),
     }
 }
@@ -446,24 +404,15 @@ pub(crate) fn setting_value(it: &Value, img: &[u8]) -> Result<Value> {
 /// The `settings` object of an image (menu order; `other` holds the items that are no dialog items).
 pub(crate) fn settings_doc(img: &[u8]) -> Result<Map<String, Value>> {
     let mut out = Map::new();
-    for it in items_by_number()? {
-        if it["kind"] != "value" {
-            continue;
-        }
-        let Some(path) = it["doc_key"]
-            .as_str()
-            .and_then(|k| k.strip_prefix("settings."))
-        else {
-            continue;
-        };
-        walker::set_path(&mut out, path, setting_value(it, img)?);
-    }
     let mut other = Map::new();
-    for it in list("other_items")? {
-        let key = it["doc_key"].as_str().unwrap_or_default();
-        if let Some(k) = key.strip_prefix("settings.other.") {
+    for it in menu::ft3185_items()? {
+        if !it.other {
+            if let Some(path) = it.doc_key.strip_prefix("settings.") {
+                walker::set_path(&mut out, path, setting_value(it, img)?);
+            }
+        } else if let Some(k) = it.doc_key.strip_prefix("settings.other.") {
             other.insert(k.to_owned(), setting_value(it, img)?);
-        } else if key == "settings.function_list" {
+        } else if it.doc_key == "settings.function_list" {
             out.insert("function_list".into(), setting_value(it, img)?);
         }
     }
@@ -954,7 +903,7 @@ pub(crate) mod tests {
 
     #[test]
     fn short_menu_cells_are_errors_not_panics() {
-        let it = &list("items").unwrap()[0];
+        let it = &menu::ft3185_items().unwrap()[0];
         assert!(setting_value(it, &[0u8; 10]).is_err());
     }
 

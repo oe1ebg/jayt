@@ -8,9 +8,7 @@ pub mod ft3185_wire;
 pub mod ftx1_adms;
 pub mod ftx1_image;
 pub mod ftx1_rt;
-pub mod ftx1_rt_codec;
 pub mod ftx1_rt_conv;
-pub mod ftx1_rt_menu;
 pub mod ftx1_sd;
 pub mod walker;
 

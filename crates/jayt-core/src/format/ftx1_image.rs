@@ -116,7 +116,8 @@ pub struct ImageDecoded {
     pub shifts: Option<[i64; 4]>,
 }
 
-fn entry(rec: &[u8], at: At, head: Map<String, Value>) -> Result<Value> {
+/// A channel entry of the radio document: the record decoded below `head`, its unnamed bits as `unknown_hex`.
+pub(crate) fn entry(rec: &[u8], at: At, head: Map<String, Value>) -> Result<Value> {
     let mut m = head;
     walker::decode_record(CHANNEL, rec, at, &mut m)?;
     if let Some(h) = walker::residual_hex(CHANNEL, rec)? {
@@ -125,7 +126,8 @@ fn entry(rec: &[u8], at: At, head: Map<String, Value>) -> Result<Value> {
     Ok(Value::Object(m))
 }
 
-fn bits_of(v: Option<Value>) -> BTreeSet<usize> {
+/// The bit indexes of a decoded bitmap value.
+pub(crate) fn bits_of(v: Option<Value>) -> BTreeSet<usize> {
     match v {
         Some(Value::Array(a)) => a
             .iter()

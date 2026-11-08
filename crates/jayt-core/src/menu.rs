@@ -1,19 +1,24 @@
-//! Menu codec (R9): menu items of `menu_ftx1.json` between image bytes and document values. Every item, cell offset,
-//! encoding, transform and value spec comes from the dictionary; the rules that live here are named where used.
+//! Menu codec (R9): the menu items of `menu_ftx1.json` and `menu_ft3185.json` between stored bytes and document values.
+//! Every item, cell offset, encoding, transform and value spec comes from the dictionary; the rules that live here are
+//! named where used.
 //!
-//! This module holds the read direction for the FTX-1 settings section (`settings.*` of the radio document). The
-//! write direction (document value to image bytes) is added with the import path.
+//! One item type serves the FTX-1 image cells (`storage.image`), the cells of the RT settings copy
+//! (`storage.rt_copy`) and the FT-3185 set-mode cells; one decode ([`MenuItem::decode`]) turns the stored bytes of an
+//! item into its [`Decoded`] value. The item carries what the write direction (document value to bytes, added with
+//! the import path) needs: cells, encoding, transform and value spec.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 
 use crate::error::{Error, Result};
+use crate::format::walker::hex;
 use crate::spec::spec;
 
 /// How a stored item is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Encoding {
+pub enum Encoding {
     /// Printable ASCII text, zero padded.
     Text,
     /// Signed byte.
@@ -22,166 +27,347 @@ enum Encoding {
     BigEndian,
 }
 
-/// One item of the dictionary that has a document key and an image location.
+/// One cell of an item in the radio image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cell {
+    /// Absolute offset in the image (the offset of the `base` block of the FT-3185 dictionary is added).
+    pub offset: usize,
+    pub size: usize,
+    /// Bit mask of the cell (FT-3185 items that own some bits of a byte).
+    pub mask: Option<u8>,
+    /// Field key of the cell (`field` in the dictionary), empty if none.
+    pub field: &'static str,
+}
+
+/// One menu item that has a stored location.
 #[derive(Debug, Clone)]
 pub struct MenuItem {
-    /// `P1-P2-P3` or the `CMD.name` key of a function item.
-    pub key: String,
-    /// Document key (`settings....`).
-    pub doc_key: String,
-    /// An item of `function_items` (the FUNCTION block, document keys below `settings.function.`).
+    /// `P1-P2-P3` or the `CMD.name` key of a function item (FTX-1), the item key (FT-3185).
+    pub key: &'static str,
+    /// Document key (`settings....`); empty when the item has none.
+    pub doc_key: &'static str,
+    /// Item number of the FT-3185 menu (0 for FTX-1).
+    pub number: i64,
+    /// An item of `function_items` (the FTX-1 FUNCTION block, document keys below `settings.function.`).
     pub function: bool,
+    /// An item of `other_items` of the FT-3185 menu (stored outside the set-mode block, no dialog item).
+    pub other: bool,
+    /// The `value` description of the dictionary.
+    pub value: &'static Value,
     encoding: Encoding,
-    mul: i64,
+    remap: Option<&'static Map<String, Value>>,
+    mul: Option<i64>,
     add: i64,
-    value: Value,
-    /// `(image offset, size)` of the cells, in value order.
-    pub cells: Vec<(usize, usize)>,
+    /// Cells in the radio image, in value order.
+    pub cells: Vec<Cell>,
+    /// Cells of the RT settings copy (`storage.rt_copy`): `(offset in the RadioSpecific structure, size)`.
+    pub rt_cells: Vec<(usize, usize)>,
 }
 
 /// What a stored item reads as.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ItemValue {
-    /// The document value when the stored bytes are a valid value of the item (rule `shown`: inside the item's range,
-    /// a code of its enum, printable text); `None` when the item cannot show them.
-    pub shown: Option<Value>,
-    /// What the file keeps when it is not shown: the stored number (big-endian over the cells), the text, or
+pub struct Decoded {
+    /// The stored bytes are a valid value of the item (rule `shown`: inside the item's range, a code of its enum,
+    /// printable text).
+    pub shown: bool,
+    /// The document value (for an item that is not shown: the number for `int`, null otherwise).
+    pub value: Value,
+    /// What the file keeps when the value is not shown: the stored number (big-endian over the cells), the text, or
     /// `{"hex": ...}` for text that is not printable.
-    pub raw: Value,
+    pub legacy: Value,
+    /// The stored number after mask, remap and transform (0 for text).
+    pub number: i64,
 }
 
-fn items_of(menu: &Value, array: &str, function: bool, out: &mut Vec<MenuItem>) -> Result<()> {
-    let Some(list) = menu.get(array).and_then(Value::as_array) else {
-        return Err(Error::Spec(format!("menu_ftx1.json: {array} missing")));
-    };
-    for it in list {
-        let (Some(doc_key), Some("value")) = (
-            it.get("doc_key").and_then(Value::as_str),
-            it.get("kind").and_then(Value::as_str),
-        ) else {
-            continue;
-        };
-        let key = it.get("key").and_then(Value::as_str).unwrap_or_default();
-        let bad = |what: &str| Error::Spec(format!("menu item {key}: {what}"));
-        let image = it
-            .pointer("/storage/image")
-            .ok_or_else(|| bad("no image storage"))?;
-        let encoding = match image.get("encoding").and_then(Value::as_str) {
-            Some("text") => Encoding::Text,
-            Some("s8") => Encoding::S8,
-            Some(_) => Encoding::BigEndian,
-            None => return Err(bad("no encoding")),
-        };
-        let tr = image.get("transform");
-        let num = |name: &str, default: i64| {
-            tr.and_then(|t| t.get(name))
-                .map_or(Some(default), Value::as_i64)
-                .ok_or_else(|| bad("transform is not an integer"))
-        };
-        if tr.is_some_and(|t| t.get("remap").is_some()) {
-            return Err(bad("transform remap is not supported"));
+impl Decoded {
+    /// The value when it is expressible, else the number (rule `other_values: raw` of the FT-3185 menu).
+    pub fn value_or_number(&self) -> Value {
+        if self.value.is_null() {
+            Value::from(self.number)
+        } else {
+            self.value.clone()
         }
-        let mut cells = Vec::new();
-        for c in image
-            .get("cells")
-            .and_then(Value::as_array)
-            .ok_or_else(|| bad("no cells"))?
-        {
+    }
+}
+
+fn bad_item(key: &str, what: &str) -> Error {
+    Error::Spec(format!("menu item {key}: {what}"))
+}
+
+fn parse_cells(list: &'static Value, base: usize, key: &str) -> Result<Vec<Cell>> {
+    let arr = list
+        .get("cells")
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad_item(key, "no cells"))?;
+    arr.iter()
+        .map(|c| {
             let (Some(o), Some(s)) = (
                 c.get("offset").and_then(Value::as_u64),
                 c.get("size").and_then(Value::as_u64),
             ) else {
-                return Err(bad("cell without offset or size"));
+                return Err(bad_item(key, "cell without offset or size"));
             };
-            cells.push((o as usize, s as usize));
+            let mask = match c.get("mask").and_then(Value::as_str) {
+                None => None,
+                Some(m) => Some(
+                    u8::from_str_radix(m.trim_start_matches("0x"), 16)
+                        .map_err(|_| bad_item(key, "bad cell mask"))?,
+                ),
+            };
+            Ok(Cell {
+                offset: base + o as usize,
+                size: s as usize,
+                mask,
+                field: c.get("field").and_then(Value::as_str).unwrap_or(""),
+            })
+        })
+        .collect()
+}
+
+/// The item at `it`; `base` is added to its image offsets.
+fn parse_item(it: &'static Value, base: usize) -> Result<MenuItem> {
+    let key = it.get("key").and_then(Value::as_str).unwrap_or_default();
+    let storage = it.get("storage");
+    let image = storage
+        .and_then(|s| s.get("image"))
+        .ok_or_else(|| bad_item(key, "no image storage"))?;
+    let encoding = match image.get("encoding").and_then(Value::as_str) {
+        Some("text") => Encoding::Text,
+        Some("s8") => Encoding::S8,
+        Some(_) => Encoding::BigEndian,
+        None => return Err(bad_item(key, "no encoding")),
+    };
+    let tr = image.get("transform");
+    let num = |name: &str| -> Result<Option<i64>> {
+        match tr.and_then(|t| t.get(name)) {
+            None => Ok(None),
+            Some(v) => v
+                .as_i64()
+                .map(Some)
+                .ok_or_else(|| bad_item(key, "transform is not an integer")),
         }
-        out.push(MenuItem {
-            key: key.to_owned(),
-            doc_key: doc_key.to_owned(),
-            function,
-            encoding,
-            mul: num("mul", 1)?,
-            add: num("add", 0)?,
-            value: it.get("value").cloned().unwrap_or(Value::Null),
-            cells,
-        });
+    };
+    let rt_cells = match storage
+        .and_then(|s| s.get("rt_copy"))
+        .filter(|r| r.is_object())
+    {
+        Some(rt) => parse_cells(rt, 0, key)?
+            .into_iter()
+            .map(|c| (c.offset, c.size))
+            .collect(),
+        None => Vec::new(),
+    };
+    Ok(MenuItem {
+        key,
+        doc_key: it
+            .get("doc_key")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        number: it.get("number").and_then(Value::as_i64).unwrap_or(0),
+        function: false,
+        other: false,
+        value: it.get("value").unwrap_or(&Value::Null),
+        encoding,
+        remap: tr.and_then(|t| t.get("remap")).and_then(Value::as_object),
+        mul: num("mul")?,
+        add: num("add")?.unwrap_or(0),
+        cells: parse_cells(image, base, key)?,
+        rt_cells,
+    })
+}
+
+fn is_value(it: &Value) -> bool {
+    it.get("kind").and_then(Value::as_str) == Some("value")
+}
+
+/// The FTX-1 items of `menu`: the items of kind `value` with a document key, `items` then `function_items`.
+fn ftx1_list(menu: &'static Value) -> Result<Vec<MenuItem>> {
+    let mut out = Vec::new();
+    for (array, function) in [("items", false), ("function_items", true)] {
+        let Some(list) = menu.get(array).and_then(Value::as_array) else {
+            return Err(Error::Spec(format!("menu_ftx1.json: {array} missing")));
+        };
+        for it in list.iter().filter(|it| is_value(it)) {
+            if it.get("doc_key").and_then(Value::as_str).is_none() {
+                continue;
+            }
+            let mut item = parse_item(it, 0)?;
+            item.function = function;
+            out.push(item);
+        }
     }
-    Ok(())
+    Ok(out)
+}
+
+/// The FT-3185 items of `menu`: the value items sorted by item number, then `other_items`.
+fn ft3185_list(menu: &'static Value) -> Result<Vec<MenuItem>> {
+    let mut out = Vec::new();
+    for (name, other) in [("items", false), ("other_items", true)] {
+        let list = menu
+            .get(name)
+            .and_then(Value::as_array)
+            .ok_or_else(|| Error::Spec(format!("menu_ft3185.json: no {name}")))?;
+        let mut part = Vec::new();
+        for it in list.iter().filter(|it| is_value(it)) {
+            let base_name = it
+                .pointer("/storage/image/base")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let base = menu
+                .pointer(&format!("/bases/{base_name}/offset"))
+                .and_then(Value::as_u64)
+                .ok_or_else(|| Error::Spec(format!("menu base {base_name} missing")))?;
+            let mut item = parse_item(it, base as usize)?;
+            item.other = other;
+            part.push(item);
+        }
+        if !other {
+            part.sort_by_key(|i| i.number);
+        }
+        out.extend(part);
+    }
+    Ok(out)
+}
+
+type Cache = OnceLock<std::result::Result<Vec<MenuItem>, String>>;
+
+fn cached(
+    cell: &'static Cache,
+    build: impl FnOnce() -> Result<Vec<MenuItem>>,
+) -> Result<&'static [MenuItem]> {
+    cell.get_or_init(|| build().map_err(|e| e.to_string()))
+        .as_ref()
+        .map(Vec::as_slice)
+        .map_err(|e| Error::Spec(e.clone()))
 }
 
 /// The FTX-1 items that carry a document key, in dictionary order: `items`, then `function_items`.
 pub fn ftx1_items() -> Result<&'static [MenuItem]> {
-    static ITEMS: OnceLock<std::result::Result<Vec<MenuItem>, String>> = OnceLock::new();
-    ITEMS
-        .get_or_init(|| {
-            let menu = &spec().map_err(|e| e.to_string())?.menu_ftx1;
-            let mut v = Vec::new();
-            items_of(menu, "items", false, &mut v).map_err(|e| e.to_string())?;
-            items_of(menu, "function_items", true, &mut v).map_err(|e| e.to_string())?;
-            Ok(v)
-        })
-        .as_ref()
-        .map(Vec::as_slice)
-        .map_err(|e| Error::Spec(e.clone()))
+    static ITEMS: Cache = OnceLock::new();
+    cached(&ITEMS, || ftx1_list(&spec()?.menu_ftx1))
+}
+
+/// The FTX-1 item with document key `doc_key`.
+pub fn ftx1_item(doc_key: &str) -> Option<&'static MenuItem> {
+    static BY_KEY: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    let items = ftx1_items().ok()?;
+    let map = BY_KEY.get_or_init(|| {
+        items
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.doc_key, i))
+            .collect()
+    });
+    map.get(doc_key).map(|&i| &items[i])
+}
+
+/// The FT-3185 value items: dialog items by item number, then the `other_items`.
+pub fn ft3185_items() -> Result<&'static [MenuItem]> {
+    static ITEMS: Cache = OnceLock::new();
+    cached(&ITEMS, || ft3185_list(&spec()?.menu_ft3185))
+}
+
+/// The bytes of `cells` concatenated, each cell read by `read(offset, size)`.
+pub fn gather_with(
+    cells: impl IntoIterator<Item = (usize, usize)>,
+    read: impl Fn(usize, usize) -> Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    for (o, n) in cells {
+        out.extend(read(o, n)?);
+    }
+    Ok(out)
 }
 
 impl MenuItem {
     /// The stored bytes of the item from a radio image (zero for cells beyond the image).
     pub fn gather(&self, image: &[u8]) -> Vec<u8> {
         let mut raw = Vec::new();
-        for &(o, n) in &self.cells {
-            for i in o..o + n {
+        for c in &self.cells {
+            for i in c.offset..c.offset + c.size {
                 raw.push(image.get(i).copied().unwrap_or(0));
             }
         }
         raw
     }
 
+    /// The first image cell.
+    pub fn first_cell(&self) -> Result<Cell> {
+        self.cells
+            .first()
+            .copied()
+            .ok_or_else(|| bad_item(self.key, "no cells"))
+    }
+
+    /// The stored number times the unit of the item in kHz (`mul` of the transform, else `unit_scale` of the value).
+    pub fn kilohertz(&self, raw: &[u8]) -> i64 {
+        let n = raw.iter().fold(0i64, |a, &b| (a << 8) | i64::from(b));
+        n * self
+            .mul
+            .unwrap_or_else(|| self.value["unit_scale"].as_i64().unwrap_or(1))
+    }
+
     /// Read the item from its stored bytes `raw` (see [`MenuItem::gather`]).
-    pub fn decode(&self, raw: &[u8]) -> ItemValue {
-        let legacy = raw.iter().fold(0u64, |a, &b| (a << 8) | u64::from(b));
+    pub fn decode(&self, raw: &[u8]) -> Decoded {
         if self.encoding == Encoding::Text {
             let end = raw.iter().rposition(|&b| b != 0).map_or(0, |p| p + 1);
             let text = &raw[..end];
             return if text.iter().all(|b| (32..127).contains(b)) {
-                let s = String::from_utf8_lossy(text).into_owned();
-                ItemValue {
-                    shown: Some(Value::String(s.clone())),
-                    raw: Value::String(s),
+                let s = Value::String(text.iter().map(|&c| c as char).collect());
+                Decoded {
+                    shown: true,
+                    value: s.clone(),
+                    legacy: s,
+                    number: 0,
                 }
             } else {
-                ItemValue {
-                    shown: None,
-                    raw: serde_json::json!({"hex": crate::format::walker::hex(raw)}),
+                Decoded {
+                    shown: false,
+                    value: Value::Null,
+                    legacy: json!({ "hex": hex(raw) }),
+                    number: 0,
                 }
             };
         }
-        let stored = match (self.encoding, raw.first()) {
-            (Encoding::S8, Some(&b)) => i64::from(b as i8),
-            _ => legacy as i64,
+        let unsigned = raw.iter().fold(0i64, |a, &b| (a << 8) | i64::from(b));
+        let mut x = match (self.encoding, raw.first(), self.cells.as_slice()) {
+            (Encoding::S8, Some(&b), _) => i64::from(b as i8),
+            // an item that owns some bits of a byte: the bits, shifted down (`mask` of the cell)
+            (_, Some(&b), [Cell { mask: Some(m), .. }]) => i64::from((b & m) >> m.trailing_zeros()),
+            _ => unsigned,
         };
-        let x = stored.wrapping_mul(self.mul).wrapping_add(self.add);
-        let shown = match self.value.get("type").and_then(Value::as_str) {
-            Some("int") => {
-                let lo = self.value.get("min").and_then(Value::as_i64);
-                let hi = self.value.get("max").and_then(Value::as_i64);
-                (lo.is_some_and(|l| l <= x) && hi.is_some_and(|h| x <= h)).then(|| Value::from(x))
+        if let Some(y) = self
+            .remap
+            .and_then(|m| m.get(&x.to_string()))
+            .and_then(Value::as_i64)
+        {
+            x = y;
+        }
+        x = x.wrapping_mul(self.mul.unwrap_or(1)).wrapping_add(self.add);
+        let v = self.value;
+        let (shown, value) = match v["type"].as_str() {
+            Some("int") => (
+                v["min"].as_i64().is_some_and(|m| m <= x)
+                    && v["max"].as_i64().is_some_and(|m| x <= m),
+                Value::from(x),
+            ),
+            Some("enum") => {
+                let name = v["values"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|e| e["code"].as_i64() == Some(x))
+                    .map(|e| e["value"].clone());
+                (name.is_some(), name.unwrap_or(Value::Null))
             }
-            Some("enum") => self
-                .value
-                .get("values")
-                .and_then(Value::as_array)
-                .and_then(|vs| {
-                    vs.iter()
-                        .find(|e| e.get("code").and_then(Value::as_i64) == Some(x))
-                })
-                .and_then(|e| e.get("value").cloned()),
-            Some("code") => Some(Value::from(x)),
-            _ => None,
+            Some("code") => (true, Value::from(x)),
+            _ => (false, Value::Null),
         };
-        ItemValue {
+        Decoded {
             shown,
-            raw: Value::from(legacy),
+            value,
+            legacy: Value::from(unsigned),
+            number: x,
         }
     }
 }
@@ -191,17 +377,42 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn leak(v: Value) -> &'static Value {
+        Box::leak(Box::new(v))
+    }
+
     fn item(encoding: Encoding, mul: i64, add: i64, value: Value) -> MenuItem {
         MenuItem {
-            key: "t".into(),
-            doc_key: "settings.t".into(),
+            key: "t",
+            doc_key: "settings.t",
+            number: 0,
             function: false,
+            other: false,
+            value: leak(value),
             encoding,
-            mul,
+            remap: None,
+            mul: Some(mul),
             add,
-            value,
-            cells: vec![(2, 1), (5, 1)],
+            cells: vec![
+                Cell {
+                    offset: 2,
+                    size: 1,
+                    mask: None,
+                    field: "",
+                },
+                Cell {
+                    offset: 5,
+                    size: 1,
+                    mask: None,
+                    field: "",
+                },
+            ],
+            rt_cells: Vec::new(),
         }
+    }
+
+    fn doc_item(doc_key: &str) -> &'static MenuItem {
+        ftx1_item(doc_key).unwrap()
     }
 
     #[test]
@@ -211,6 +422,39 @@ mod tests {
         assert!(items.iter().any(|i| i.function));
         assert!(items.iter().all(|i| i.doc_key.starts_with("settings.")));
         assert!(items.iter().all(|i| !i.cells.is_empty()));
+        assert!(items.iter().all(|i| !i.rt_cells.is_empty()));
+        assert!(ftx1_item("settings.nope").is_none());
+    }
+
+    #[test]
+    fn rt_copy_and_image_cells_come_from_the_same_item() {
+        let i = doc_item("settings.radio_setting.mode_ssb.af_treble_gain");
+        assert_eq!(i.key, "01-01-01");
+        assert_eq!(i.rt_cells, vec![(62240, 1)]);
+        assert_eq!(i.cells[0].offset, 13634);
+        assert!(i.cells[0].field.starts_with("ftx1."));
+    }
+
+    #[test]
+    fn ft3185_items_are_ordered_and_resolve_their_base() {
+        let items = ft3185_items().unwrap();
+        let dialog: Vec<_> = items.iter().filter(|i| !i.other).collect();
+        assert!(dialog.windows(2).all(|w| w[0].number <= w[1].number));
+        assert!(items.iter().any(|i| i.other));
+        let apo = items.iter().find(|i| i.key == "apo").unwrap();
+        // the set-mode block lies at 176 of the image; the item is at its offset 0
+        assert_eq!(apo.cells[0].offset, 176);
+        assert_eq!(apo.decode(&[1]).value, json!("0.5H"));
+        assert_eq!(apo.decode(&[99]).value_or_number(), json!(99));
+        // an item that owns some bits of a byte
+        let masked = items
+            .iter()
+            .find(|i| i.cells[0].mask.is_some())
+            .expect("a masked item");
+        let m = masked.cells[0].mask.unwrap();
+        let d = masked.decode(&[0xFF]);
+        assert_eq!(d.number, i64::from(m >> m.trailing_zeros()));
+        assert_eq!(d.legacy, json!(255));
     }
 
     #[test]
@@ -221,27 +465,55 @@ mod tests {
             0,
             json!({"type": "int", "min": -20, "max": 10}),
         );
-        assert_eq!(it.decode(&[0xEC]).shown, Some(json!(-20)));
-        assert_eq!(it.decode(&[0x0B]).shown, None);
-        assert_eq!(it.decode(&[0x0B]).raw, json!(11));
-        assert_eq!(it.decode(&[0xFA]).raw, json!(250));
+        assert_eq!(it.decode(&[0xEC]).value, json!(-20));
+        assert!(it.decode(&[0xEC]).shown);
+        let high = it.decode(&[0x0B]);
+        assert!(!high.shown);
+        assert_eq!(high.value, json!(11));
+        assert_eq!(high.legacy, json!(11));
+        assert_eq!(it.decode(&[0xFA]).legacy, json!(250));
         let scaled = item(
             Encoding::BigEndian,
             20,
             20,
             json!({"type": "int", "min": 20, "max": 400}),
         );
-        assert_eq!(scaled.decode(&[2]).shown, Some(json!(60)));
-        assert_eq!(scaled.decode(&[0xFF]).shown, None);
+        assert_eq!(scaled.decode(&[2]).value, json!(60));
+        assert!(!scaled.decode(&[0xFF]).shown);
         let two = item(
             Encoding::BigEndian,
             1,
             0,
             json!({"type": "int", "min": 0, "max": 65535}),
         );
-        assert_eq!(two.decode(&[1, 2]).shown, Some(json!(258)));
+        assert_eq!(two.decode(&[1, 2]).value, json!(258));
         let no_range = item(Encoding::BigEndian, 1, 0, json!({"type": "int"}));
-        assert_eq!(no_range.decode(&[1]).shown, None);
+        assert!(!no_range.decode(&[1]).shown);
+    }
+
+    #[test]
+    fn real_items_apply_transform_and_range() {
+        let i = doc_item("settings.radio_setting.mode_ssb.af_treble_gain");
+        let d = i.decode(&[0xF6]);
+        assert_eq!((d.shown, d.value, d.legacy), (true, json!(-10), json!(246)));
+        let d = i.decode(&[100]);
+        assert!(!d.shown, "above max");
+        assert_eq!(d.value, json!(100));
+        // mul + add transform: stored 5 -> 5 * 20 + 20
+        let agc = doc_item("settings.radio_setting.mode_ssb.agc_fast_delay");
+        let d = agc.decode(&[5]);
+        assert_eq!((d.shown, d.value), (true, json!(120)));
+        let e = doc_item("settings.radio_setting.mode_ssb.lcut_slope");
+        assert!(e.decode(&[1]).value.is_string());
+        assert!(e.decode(&[200]).value.is_null());
+    }
+
+    #[test]
+    fn remap_replaces_a_stored_number_before_the_transform() {
+        let mut it = item(Encoding::BigEndian, 2, 1, json!({"type": "code"}));
+        it.remap = Some(leak(json!({"3": 10})).as_object().unwrap());
+        assert_eq!(it.decode(&[3]).number, 21);
+        assert_eq!(it.decode(&[4]).number, 9);
     }
 
     #[test]
@@ -252,27 +524,44 @@ mod tests {
             0,
             json!({"type": "enum", "values": [{"code": 0, "value": "OFF"}, {"code": 1, "value": "ON"}]}),
         );
-        assert_eq!(en.decode(&[1]).shown, Some(json!("ON")));
-        assert_eq!(en.decode(&[2]).shown, None);
+        assert_eq!(en.decode(&[1]).value, json!("ON"));
+        assert!(!en.decode(&[2]).shown);
+        assert_eq!(en.decode(&[2]).value_or_number(), json!(2));
         let noval = item(Encoding::BigEndian, 1, 0, json!({"type": "enum"}));
-        assert_eq!(noval.decode(&[1]).shown, None);
+        assert!(!noval.decode(&[1]).shown);
         let code = item(Encoding::BigEndian, 1, 0, json!({"type": "code"}));
-        assert_eq!(code.decode(&[7]).shown, Some(json!(7)));
+        assert_eq!(code.decode(&[7]).value, json!(7));
         let other = item(Encoding::BigEndian, 1, 0, json!({"type": "unspecified"}));
-        assert_eq!(other.decode(&[7]).shown, None);
-        assert_eq!(other.decode(&[]).raw, json!(0));
+        assert!(!other.decode(&[7]).shown);
+        assert_eq!(other.decode(&[]).legacy, json!(0));
         let s8_empty = item(Encoding::S8, 1, 0, json!({"type": "code"}));
-        assert_eq!(s8_empty.decode(&[]).shown, Some(json!(0)));
+        assert_eq!(s8_empty.decode(&[]).value, json!(0));
     }
 
     #[test]
     fn text_is_shown_when_printable() {
         let t = item(Encoding::Text, 1, 0, json!({"type": "text"}));
-        assert_eq!(t.decode(b"AB\0\0").shown, Some(json!("AB")));
-        assert_eq!(t.decode(b"\0\0").shown, Some(json!("")));
+        assert_eq!(t.decode(b"AB\0\0").value, json!("AB"));
+        assert_eq!(t.decode(b"\0\0").value, json!(""));
         let bad = t.decode(&[b'A', 0x80, 0]);
-        assert_eq!(bad.shown, None);
-        assert_eq!(bad.raw, json!({"hex": "418000"}));
+        assert!(!bad.shown);
+        assert_eq!(bad.legacy, json!({"hex": "418000"}));
+        let real = doc_item("settings.display_setting.display.my_call");
+        let n = real.rt_cells.iter().map(|c| c.1).sum::<usize>();
+        let mut raw = vec![0u8; n];
+        raw[..3].copy_from_slice(b"ABC");
+        assert_eq!(real.decode(&raw).value, json!("ABC"));
+        raw[1] = 1;
+        assert_eq!(
+            real.decode(&raw).legacy["hex"].as_str().unwrap().len(),
+            n * 2
+        );
+    }
+
+    #[test]
+    fn repeater_shifts_use_their_unit() {
+        let i = doc_item("settings.radio_setting.mode_fm.rpt_shift_144mhz");
+        assert_eq!(i.kilohertz(&[0, 12]), 12 * 50);
     }
 
     #[test]
@@ -280,29 +569,54 @@ mod tests {
         let it = item(Encoding::BigEndian, 1, 0, json!({"type": "code"}));
         assert_eq!(it.gather(&[0, 0, 9, 0, 0, 8]), vec![9, 8]);
         assert_eq!(it.gather(&[0, 0, 9]), vec![9, 0]);
+        assert_eq!(it.first_cell().unwrap().offset, 2);
+        let mut none = it.clone();
+        none.cells.clear();
+        assert!(none.first_cell().is_err());
+    }
+
+    #[test]
+    fn rt_cells_are_gathered_in_order() {
+        let data: Vec<u8> = (0..20).collect();
+        let g = gather_with([(2, 2), (10, 1)], |o, n| {
+            data.get(o..o + n)
+                .map(<[u8]>::to_vec)
+                .ok_or_else(|| Error::Document("short".into()))
+        })
+        .unwrap();
+        assert_eq!(g, vec![2, 3, 10]);
+        assert!(gather_with([(19, 4)], |_, _| Err(Error::Document("x".into()))).is_err());
     }
 
     #[test]
     fn a_broken_dictionary_entry_is_a_spec_error() {
-        let mut out = Vec::new();
-        assert!(items_of(&json!({}), "items", false, &mut out).is_err());
-        let base = |image: Value| json!({"items": [{"key": "k", "kind": "value", "doc_key": "settings.k", "storage": {"image": image}}]});
+        assert!(ftx1_list(leak(json!({}))).is_err());
+        let base = |image: Value| {
+            leak(
+                json!({"items": [{"key": "k", "kind": "value", "doc_key": "settings.k", "storage": {"image": image}}], "function_items": []}),
+            )
+        };
         let cell = json!([{"offset": 1, "size": 1}]);
         for image in [
             json!({"cells": cell}),
             json!({"encoding": "u8"}),
             json!({"encoding": "u8", "cells": [{"offset": 1}]}),
+            json!({"encoding": "u8", "cells": [{"offset": 1, "size": 1, "mask": "zz"}]}),
             json!({"encoding": "u8", "cells": cell, "transform": {"mul": "x"}}),
-            json!({"encoding": "u8", "cells": cell, "transform": {"remap": {}}}),
         ] {
-            assert!(items_of(&base(image), "items", false, &mut out).is_err());
+            assert!(ftx1_list(base(image)).is_err());
         }
-        let no_storage = json!({"items": [{"key": "k", "kind": "value", "doc_key": "settings.k"}]});
-        assert!(items_of(&no_storage, "items", false, &mut out).is_err());
+        let no_storage = leak(
+            json!({"items": [{"key": "k", "kind": "value", "doc_key": "settings.k"}], "function_items": []}),
+        );
+        assert!(ftx1_list(no_storage).is_err());
         // items that are not values, or have no document key, are skipped
-        let skipped = json!({"items": [{"key": "a", "kind": "action", "doc_key": "x"}, {"key": "b", "kind": "value"}]});
-        out.clear();
-        items_of(&skipped, "items", false, &mut out).unwrap();
-        assert!(out.is_empty());
+        let skipped = leak(
+            json!({"items": [{"key": "a", "kind": "action", "doc_key": "x"}, {"key": "b", "kind": "value"}], "function_items": []}),
+        );
+        assert!(ftx1_list(skipped).unwrap().is_empty());
+        // FT-3185: a base that does not exist, and a missing list
+        assert!(ft3185_list(leak(json!({"items": [{"key": "k", "kind": "value", "storage": {"image": {"encoding": "u8", "base": "nope", "cells": cell}}}], "other_items": [], "bases": {}}))).is_err());
+        assert!(ft3185_list(leak(json!({"items": []}))).is_err());
     }
 }

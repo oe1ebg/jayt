@@ -36,7 +36,8 @@ struct Rules {
     applies_to: Vec<String>,
 }
 
-fn int(v: &Value, what: &str) -> Result<i64> {
+/// An integer of `normalisation.json`, or a spec error naming `what`.
+pub(crate) fn int(v: &Value, what: &str) -> Result<i64> {
     v.as_i64()
         .ok_or_else(|| Error::Spec(format!("normalisation.json: {what} is not an integer")))
 }

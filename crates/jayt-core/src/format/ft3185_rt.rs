@@ -21,12 +21,12 @@ use std::collections::HashMap;
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
-use super::ft3185_image::{self as img, Geo};
+use super::ft3185_image::{self as img, spec_err, Geo};
 use super::walker::{self, At};
 use crate::detect::Detected;
 use crate::document::{Decoded, Parsed};
 use crate::error::{Error, Result};
-use crate::spec::{spec, Field, Region};
+use crate::spec::{spec, Region};
 
 const FORMAT: &str = "ft3185_rt";
 const DR: &str = "ft3185_rt.document_record";
@@ -40,10 +40,6 @@ const CATEGORY: [&str; 2] = ["Normal", "PMS"];
 /// Step names whose size the step-change test knows (prose of `ft3185_rt_channel_fields`, row `step_change`); any other
 /// step counts as 5 kHz.
 const STEP_MULTIPLES: [&str; 8] = ["5k", "10k", "12.5k", "15k", "20k", "25k", "50k", "100k"];
-
-fn spec_err(msg: impl Into<String>) -> Error {
-    Error::Spec(msg.into())
-}
 
 fn region(key: &str) -> Result<&'static Region> {
     spec()?
@@ -573,79 +569,6 @@ fn delta(base: &Value, act: &Value) -> Value {
     }
 }
 
-// ---------------------------------------------------------------------------------------------- digest
-
-/// JSON text as Python's `json.dumps(v, sort_keys=True)` writes it (separators `, ` and `: `, non-ASCII escaped).
-fn py_json(v: &Value, out: &mut String) {
-    use std::fmt::Write as _;
-    match v {
-        Value::Null => out.push_str("null"),
-        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) => {
-            let _ = write!(out, "{n}");
-        }
-        Value::String(s) => {
-            out.push('"');
-            for c in s.chars() {
-                match c {
-                    '"' => out.push_str("\\\""),
-                    '\\' => out.push_str("\\\\"),
-                    '\n' => out.push_str("\\n"),
-                    '\r' => out.push_str("\\r"),
-                    '\t' => out.push_str("\\t"),
-                    '\u{8}' => out.push_str("\\b"),
-                    '\u{c}' => out.push_str("\\f"),
-                    ' '..='~' => out.push(c),
-                    _ => {
-                        let mut buf = [0u16; 2];
-                        for u in c.encode_utf16(&mut buf) {
-                            let _ = write!(out, "\\u{u:04x}");
-                        }
-                    }
-                }
-            }
-            out.push('"');
-        }
-        Value::Array(a) => {
-            out.push('[');
-            for (i, x) in a.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                py_json(x, out);
-            }
-            out.push(']');
-        }
-        Value::Object(m) => {
-            out.push('{');
-            let mut keys: Vec<&String> = m.keys().collect();
-            keys.sort();
-            for (i, k) in keys.into_iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                py_json(&Value::String(k.clone()), out);
-                out.push_str(": ");
-                py_json(&m[k], out);
-            }
-            out.push('}');
-        }
-    }
-}
-
-/// `radio_digest` (rule `ft3185_rt_vendor_only_keys.digest`): the first 16 hex digits of the SHA-256 of the radio
-/// entry as JSON with sorted keys, without `tx_hz` and `tx_derived_by`.
-fn digest(r: &Map<String, Value>) -> String {
-    let c: Map<String, Value> = r
-        .iter()
-        .filter(|(k, _)| k.as_str() != "tx_hz" && k.as_str() != "tx_derived_by")
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
-    let mut text = String::new();
-    py_json(&Value::Object(c), &mut text);
-    walker::sha256_hex(text.as_bytes())[..16].to_owned()
-}
-
 // ---------------------------------------------------------------------------------------------- entries
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -712,7 +635,7 @@ fn vendor_entry(
         e.insert("residual".into(), Value::Object(res));
     }
     if !ov.is_empty() {
-        e.insert("radio_digest".into(), digest(r).into());
+        e.insert("radio_digest".into(), walker::radio_digest(r).into());
         e.insert("overrides".into(), Value::Object(ov));
     }
     e
@@ -988,40 +911,11 @@ fn image_section(image: &[u8], state: &str) -> Result<Map<String, Value>> {
     Ok(out)
 }
 
-/// A value built of parts: its `doc_key`, the separator and the (position, text) of each part.
-type Joined = (String, String, Vec<(usize, String)>);
-
 /// A structure record (header, common) as the nested keys below `prefix` of its `doc_key`s; fields that share a
-/// `doc_key` are parts of one value, joined with their `doc_join`.
+/// `doc_key` are parts of one value, joined with their `doc_join` (done by the walker).
 fn structure(record: &str, rec: &[u8], at: At, prefix: &str) -> Result<Value> {
-    let p = walker::plans()?;
-    let (parts, plain): (Vec<&Field>, Vec<&Field>) = p
-        .fields(record)
-        .iter()
-        .copied()
-        .partition(|f| f.doc_part.is_some());
     let mut m = Map::new();
-    walker::decode_fields(&plain, rec, at, &mut m)?;
-    let mut joined: Vec<Joined> = Vec::new();
-    for f in parts {
-        let (Some(key), Some(part)) = (&f.doc_key, f.doc_part) else {
-            continue;
-        };
-        let text = match walker::decode_field(f, rec, at)? {
-            walker::Decoded::Value(v) => v.to_string(),
-            walker::Decoded::Raw(h) => h,
-        };
-        let join = f.doc_join.clone().unwrap_or_default();
-        match joined.iter_mut().find(|j| &j.0 == key) {
-            Some(j) => j.2.push((part, text)),
-            None => joined.push((key.clone(), join, vec![(part, text)])),
-        }
-    }
-    for (key, join, mut ps) in joined {
-        ps.sort_by_key(|p| p.0);
-        let v: Vec<String> = ps.into_iter().map(|p| p.1).collect();
-        walker::set_path(&mut m, &key, v.join(&join).into());
-    }
+    walker::decode_fields(walker::plans()?.fields(record), rec, at, &mut m)?;
     let root = Value::Object(m);
     walker::get_path(&root, prefix)
         .cloned()
@@ -1322,20 +1216,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn python_style_json_and_title() {
-        let v = json!({"b": [1, "a\"é\u{1F600}"], "a": null, "c": true});
-        let mut s = String::new();
-        py_json(&v, &mut s);
-        // the escapes are written as backslash + u + digits
-        let esc = |hex: &str| format!("{}u{hex}", char::from(92u8));
-        let want = format!(
-            "{{\"a\": null, \"b\": [1, \"a{}\"{}{}{}\"], \"c\": true}}",
-            char::from(92u8),
-            esc("00e9"),
-            esc("d83d"),
-            esc("de00")
-        );
-        assert_eq!(s, want);
+    fn python_style_title() {
         assert_eq!(py_title("WX-CH"), "Wx-Ch");
         assert_eq!(py_title("1 MIN"), "1 Min");
         assert_eq!(py_title("MANUAL"), "Manual");

@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
-use super::ftx1_image::{categories, layout_of_len, slot_label};
+use super::ftx1_image::{bits_of, categories, entry, layout_of_len, slot_label};
 use super::walker::{self, At, Decoded as Fv};
 use crate::detect::Detected;
 use crate::document::{Decoded, Parsed};
@@ -529,25 +529,6 @@ fn read_body(s: &'static Spec, codec: &Codec, kind: &Kind, body: &[u8]) -> Resul
 
 // ---------------------------------------------------------------------------------------------- the document
 
-fn entry(rec: &[u8], at: At, head: Map<String, Value>) -> Result<Value> {
-    let mut m = head;
-    walker::decode_record(CHANNEL, rec, at, &mut m)?;
-    if let Some(h) = walker::residual_hex(CHANNEL, rec)? {
-        m.insert("unknown_hex".into(), h.into());
-    }
-    Ok(Value::Object(m))
-}
-
-fn bits_of(v: Option<Value>) -> BTreeSet<usize> {
-    match v {
-        Some(Value::Array(a)) => a
-            .iter()
-            .filter_map(|x| x.as_u64().map(|n| n as usize))
-            .collect(),
-        _ => BTreeSet::new(),
-    }
-}
-
 fn leaves(v: &Value) -> usize {
     match v {
         Value::Object(m) => m.values().map(leaves).sum(),
@@ -881,18 +862,18 @@ fn menu_sections(s: &'static Spec, body: &Body, plain_body: &[u8]) -> Result<Sec
         let rest = item
             .doc_key
             .strip_prefix("settings.")
-            .unwrap_or(&item.doc_key);
+            .unwrap_or(item.doc_key);
         match v.shown {
-            Some(val) => walker::set_path(&mut settings, rest, val),
-            None if item.function => {
+            true => walker::set_path(&mut settings, rest, v.value),
+            false if item.function => {
                 let k = item
                     .doc_key
                     .strip_prefix("settings.function.")
-                    .unwrap_or(&item.doc_key);
-                function_raw.insert(k.to_owned(), v.raw);
+                    .unwrap_or(item.doc_key);
+                function_raw.insert(k.to_owned(), v.legacy);
             }
-            None => {
-                settings_raw.insert(item.key.clone(), v.raw);
+            false => {
+                settings_raw.insert(item.key.to_owned(), v.legacy);
             }
         }
     }

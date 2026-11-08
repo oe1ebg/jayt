@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
-use super::ftx1_rt_codec::{index, raw_get, raw_put, Index, Raw};
+use super::walker::{plans, raw_get, raw_put, Plans, Raw};
 use crate::error::{Error, Result};
 use crate::spec::{spec, Field};
 
@@ -69,11 +69,6 @@ fn param<'a>(rule: &str) -> Result<&'a Value> {
         .ok_or_else(|| Error::Spec(format!("normalisation.json: no rule {rule}")))
 }
 
-fn num(v: &Value, what: &str) -> Result<i64> {
-    v.as_i64()
-        .ok_or_else(|| Error::Spec(format!("normalisation.json: {what} is not an integer")))
-}
-
 fn text(v: &Value, what: &str) -> Result<String> {
     v.as_str()
         .map(str::to_owned)
@@ -89,7 +84,7 @@ fn strings(v: &Value) -> Vec<String> {
 }
 
 /// Map RT enum values to radio enum values of the same name (`enum_map`), in table order.
-fn enum_map(ix: &Index, rt: &str, radio: &str) -> Result<(HashMap<i64, i64>, HashMap<i64, i64>)> {
+fn enum_map(ix: &Plans, rt: &str, radio: &str) -> Result<(HashMap<i64, i64>, HashMap<i64, i64>)> {
     let s = spec()?;
     let table = s
         .enumeration(rt)
@@ -119,14 +114,14 @@ pub fn rules() -> Result<&'static Rules> {
 impl Rules {
     fn load() -> Result<Rules> {
         let s = spec()?;
-        let ix = index()?;
+        let ix = plans()?;
         let shifts = param("rt_band_shifts")?;
         let mut bands = Vec::new();
         for b in shifts["bands"].as_array().into_iter().flatten() {
             bands.push(Band {
-                low: num(&b["low_hz"], "low_hz")?,
-                high: num(&b["high_hz"], "high_hz")?,
-                factory: num(&b["factory_shift_hz"], "factory_shift_hz")?,
+                low: crate::normalise::int(&b["low_hz"], "low_hz")?,
+                high: crate::normalise::int(&b["high_hz"], "high_hz")?,
+                factory: crate::normalise::int(&b["factory_shift_hz"], "factory_shift_hz")?,
                 doc_key: text(&b["doc_key"], "doc_key")?,
             });
         }
@@ -139,13 +134,13 @@ impl Rules {
             let mut table = Vec::new();
             for e in c["ars"].as_array().into_iter().flatten() {
                 table.push((
-                    num(&e["low_hz"], "low_hz")?,
-                    num(&e["high_hz"], "high_hz")?,
-                    num(&e["offset_hz"], "offset_hz")?,
+                    crate::normalise::int(&e["low_hz"], "low_hz")?,
+                    crate::normalise::int(&e["high_hz"], "high_hz")?,
+                    crate::normalise::int(&e["offset_hz"], "offset_hz")?,
                     e["direction"] == "minus",
                 ));
             }
-            ars.insert(num(&c["number"], "number")?, table);
+            ars.insert(crate::normalise::int(&c["number"], "number")?, table);
         }
         let dir = param("rt_direction")?;
         let rt_numbers: HashMap<String, i64> = dir["rt_numbers"]
@@ -190,9 +185,10 @@ impl Rules {
             .flatten()
         {
             filter_map.push(FilterCopy {
-                filter_offset: num(&e["filter_offset"], "filter_offset")? as usize,
-                size: num(&e["size"], "size")? as usize,
-                image_offset: num(&e["image_offset"], "image_offset")? as usize,
+                filter_offset: crate::normalise::int(&e["filter_offset"], "filter_offset")?
+                    as usize,
+                size: crate::normalise::int(&e["size"], "size")? as usize,
+                image_offset: crate::normalise::int(&e["image_offset"], "image_offset")? as usize,
                 mask: match e["mask"].as_str() {
                     Some(m) => Some(
                         u8::from_str_radix(m.trim_start_matches("0x"), 16)
@@ -218,11 +214,11 @@ impl Rules {
         let vk = param("rt_vendor_only_keys")?;
         Ok(Rules {
             bands,
-            valid_above: num(&shifts["valid_above_hz"], "valid_above_hz")?,
-            valid_max: num(&shifts["valid_max_hz"], "valid_max_hz")?,
-            none_marker: num(&shifts["none_marker_hz"], "none_marker_hz")?,
+            valid_above: crate::normalise::int(&shifts["valid_above_hz"], "valid_above_hz")?,
+            valid_max: crate::normalise::int(&shifts["valid_max_hz"], "valid_max_hz")?,
+            none_marker: crate::normalise::int(&shifts["none_marker_hz"], "none_marker_hz")?,
             ars,
-            fallback_country: num(&param("rt_country")?["fallback"], "fallback")?,
+            fallback_country: crate::normalise::int(&param("rt_country")?["fallback"], "fallback")?,
             name_of: rt_numbers.iter().map(|(k, v)| (*v, k.clone())).collect(),
             rt_numbers,
             to_radio,
@@ -230,16 +226,17 @@ impl Rules {
             rt2img_mode,
             img2rt_mode,
             mode_default: (
-                num(&mm["unmapped_to_radio"], "unmapped_to_radio")?,
-                num(&mm["unmapped_to_rt"], "unmapped_to_rt")?,
+                crate::normalise::int(&mm["unmapped_to_radio"], "unmapped_to_radio")?,
+                crate::normalise::int(&mm["unmapped_to_rt"], "unmapped_to_rt")?,
             ),
             rt2img_tone,
             img2rt_tone,
             tone_default: (
-                num(&tm["unmapped_to_radio"], "unmapped_to_radio")?,
-                num(&tm["unmapped_to_rt"], "unmapped_to_rt")?,
+                crate::normalise::int(&tm["unmapped_to_radio"], "unmapped_to_radio")?,
+                crate::normalise::int(&tm["unmapped_to_rt"], "unmapped_to_rt")?,
             ),
-            name_chars: num(&param("rt_name")?["radio_chars"], "radio_chars")? as usize,
+            name_chars: crate::normalise::int(&param("rt_name")?["radio_chars"], "radio_chars")?
+                as usize,
             filter_map,
             clar,
             nb: (
@@ -247,10 +244,10 @@ impl Rules {
                 text(&nbp["radio_field"], "radio_field")?,
             ),
             five_mhz: (
-                num(&five["first_slot"], "first_slot")? as usize,
-                num(&five["last_slot"], "last_slot")? as usize,
+                crate::normalise::int(&five["first_slot"], "first_slot")? as usize,
+                crate::normalise::int(&five["last_slot"], "last_slot")? as usize,
                 text(&five["rt_mode"], "rt_mode")?,
-                num(&five["adjust_hz"], "adjust_hz")?,
+                crate::normalise::int(&five["adjust_hz"], "adjust_hz")?,
             ),
             vendor_flags: strings(&vk["flags"]),
             vendor_ints: strings(&vk["ints"]),
@@ -387,7 +384,7 @@ struct Fields {
 }
 
 impl Fields {
-    fn of(ix: &Index, record: &str) -> Fields {
+    fn of(ix: &Plans, record: &str) -> Fields {
         let prefix = format!("{record}.");
         Fields {
             by_name: ix
@@ -416,14 +413,14 @@ pub struct Conv {
     dr: Fields,
     cr: Fields,
     rules: &'static Rules,
-    ix: &'static Index,
+    ix: &'static Plans,
 }
 
 /// The converter of the embedded spec.
 pub fn conv() -> Result<&'static Conv> {
     static C: OnceLock<std::result::Result<Conv, String>> = OnceLock::new();
     C.get_or_init(|| {
-        let ix = index().map_err(|e| e.to_string())?;
+        let ix = plans().map_err(|e| e.to_string())?;
         Ok(Conv {
             dr: Fields::of(ix, DR),
             cr: Fields::of(ix, CR),
@@ -526,8 +523,7 @@ impl Conv {
         }
         // rule rt_name: the first radio_chars characters, each kept as its low byte, padded with spaces
         let fname = self.dr.get("name")?;
-        let name =
-            super::ftx1_rt_codec::utf16le_text(&rec[fname.offset..fname.offset + fname.size]);
+        let name = super::walker::utf16le_text(&rec[fname.offset..fname.offset + fname.size]);
         let io = self.cr.get("name")?.offset;
         let mut chars: Vec<char> = name.chars().take(r.name_chars).collect();
         chars.resize(r.name_chars, ' ');
@@ -632,7 +628,7 @@ impl Conv {
     }
 
     /// The enum used by field `name` of the document record, for callers that name values.
-    pub fn index(&self) -> &'static Index {
+    pub fn plans(&self) -> &'static Plans {
         self.ix
     }
 }
@@ -762,6 +758,6 @@ mod tests {
         );
         assert_eq!(df.len(), 44);
         assert!(c.g(&rec, "nope").is_err());
-        assert!(c.index().enum_code("ftx1.rpt_dir", "SIMP").is_some());
+        assert!(c.plans().enum_code("ftx1.rpt_dir", "SIMP").is_some());
     }
 }

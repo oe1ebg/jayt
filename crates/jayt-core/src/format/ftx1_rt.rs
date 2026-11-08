@@ -7,7 +7,7 @@
 //! radio of `normalisation.json` (see [`super::ftx1_rt_conv`]; the country of the ARS tables is named by the user,
 //! the file does not store it), the inverse conversion shows what the radio channel does not say about the document
 //! channel (`vendor.rtsystems.channels[]`: RT-only values, residual bits, overrides), the settings come from the menu
-//! dictionary (see [`super::ftx1_rt_menu`]) read in the program's copy, and everything else is kept in
+//! dictionary (see [`crate::menu`]) read in the program's copy, and everything else is kept in
 //! `vendor.rtsystems` so that the lossless export loses nothing.
 //!
 //! What lives in code, not in the spec: the order of the sections of the document, the composition of the `vendor`
@@ -19,15 +19,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
-use super::ftx1_rt_codec::{
-    decode_doc, doc_value, encode_doc, enum_out, index, raw_get, residual, utf16le_text, Index, Raw,
-};
 use super::ftx1_rt_conv::{conv, Conv, Rules};
-use super::ftx1_rt_menu::{gather, menu, Menu};
+use super::walker::{
+    decode_doc, encode_doc, enum_out, field_doc, plans, raw_get, residual, utf16le_text, Plans, Raw,
+};
 use super::{ftx1_image, walker};
 use crate::detect::Detected;
 use crate::document::{Decoded, Document, ExportMode, ExportOptions, Parsed};
 use crate::error::{Error, Result};
+use crate::menu::{self, gather_with};
 use crate::normalise;
 use crate::spec::{spec, Region, Spec};
 
@@ -259,7 +259,7 @@ struct K {
 }
 
 impl K {
-    fn load(s: &'static Spec, ix: &Index) -> Result<K> {
+    fn load(s: &'static Spec, ix: &Plans) -> Result<K> {
         let rec = |k: &str| -> Result<usize> {
             s.record(k)
                 .map(|r| r.size)
@@ -332,65 +332,6 @@ impl K {
 
 // ---------------------------------------------------------------------------------------------------- helpers
 
-/// `json.dumps(v, sort_keys=True)` as Python writes it (ASCII only, `", "` and `": "` separators): the form the
-/// `radio_digest` of an override entry hashes.
-fn py_dumps(v: &Value, out: &mut String) {
-    match v {
-        Value::Null => out.push_str("null"),
-        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) => out.push_str(&n.to_string()),
-        Value::String(s) => py_string(s, out),
-        Value::Array(a) => {
-            out.push('[');
-            for (i, x) in a.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                py_dumps(x, out);
-            }
-            out.push(']');
-        }
-        Value::Object(m) => {
-            out.push('{');
-            let mut keys: Vec<&String> = m.keys().collect();
-            keys.sort();
-            for (i, k) in keys.into_iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                py_string(k, out);
-                out.push_str(": ");
-                py_dumps(&m[k], out);
-            }
-            out.push('}');
-        }
-    }
-}
-
-fn py_string(s: &str, out: &mut String) {
-    use std::fmt::Write as _;
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            ' '..='~' => out.push(c),
-            _ => {
-                let mut b = [0u16; 2];
-                for u in c.encode_utf16(&mut b) {
-                    let _ = write!(out, "\\u{u:04x}");
-                }
-            }
-        }
-    }
-    out.push('"');
-}
-
 /// What `act` has that `base` lacks or has differently; keys of `base` that `act` lacks become null.
 fn delta(base: &Value, act: &Value) -> Value {
     match (base, act) {
@@ -454,10 +395,9 @@ struct ImageInfo {
 
 struct Reader<'a> {
     s: &'static Spec,
-    ix: &'static Index,
+    ix: &'static Plans,
     cv: &'static Conv,
     rules: &'static Rules,
-    menu: &'static Menu,
     data: &'a [u8],
     g: Geo,
     k: K,
@@ -470,7 +410,7 @@ struct Reader<'a> {
 impl<'a> Reader<'a> {
     fn new(data: &'a [u8], layout: &str, country: i64) -> Result<Reader<'a>> {
         let s = spec()?;
-        let ix = index()?;
+        let ix = plans()?;
         let cv = conv()?;
         let rules = cv.rules();
         let g = Geo::new(s, layout)?;
@@ -506,7 +446,6 @@ impl<'a> Reader<'a> {
             ix,
             cv,
             rules,
-            menu: menu()?,
             data,
             g,
             k,
@@ -540,11 +479,9 @@ impl<'a> Reader<'a> {
             return Err(Error::Spec("rt_band_shifts must list four bands".into()));
         }
         for (slot, dk) in out.iter_mut().zip(keys) {
-            let item = self
-                .menu
-                .by_doc_key(dk)
+            let item = menu::ftx1_item(dk)
                 .ok_or_else(|| Error::Spec(format!("menu_ftx1.json has no item for {dk}")))?;
-            let raw = gather(item.rs.iter().copied(), |o, n| {
+            let raw = gather_with(item.rt_cells.iter().copied(), |o, n| {
                 Ok(self.slice(self.g.o_rs + o, n)?.to_vec())
             })?;
             *slot = item.kilohertz(&raw) * 1000;
@@ -562,12 +499,12 @@ impl<'a> Reader<'a> {
     /// when the keys do not rebuild the bytes.
     fn radio_entry(&self, buf: &[u8]) -> Result<Map<String, Value>> {
         let mut e = Map::new();
-        decode_doc(self.ix, CR, buf, 0, &mut e)?;
+        decode_doc(CR, buf, 0, &mut e)?;
         let res = residual(CR, buf)?;
         if res.iter().any(|&b| b != 0) {
             e.insert("unknown_hex".into(), walker::hex(&res).into());
         }
-        let rebuilt = encode_doc(self.ix, CR, &Value::Object(e.clone()), Some(&res));
+        let rebuilt = encode_doc(CR, &Value::Object(e.clone()), Some(&res));
         if rebuilt.map_or(true, |b| b != buf) {
             e.insert("record_hex".into(), walker::hex(buf).into());
         }
@@ -604,14 +541,14 @@ impl<'a> Reader<'a> {
             let base = walker::from_hex(h)
                 .ok_or_else(|| Error::Document("record_hex is not hex".into()))?;
             let mut again = Map::new();
-            decode_doc(self.ix, CR, &base, 0, &mut again)?;
+            decode_doc(CR, &base, 0, &mut again)?;
             if Value::Object(again) == d {
                 return Ok(base);
             }
             let res = residual(CR, &base)?;
-            return encode_doc(self.ix, CR, &d, Some(&res));
+            return encode_doc(CR, &d, Some(&res));
         }
-        encode_doc(self.ix, CR, &d, res.as_deref())
+        encode_doc(CR, &d, res.as_deref())
     }
 
     /// Radio entry of a document record (conversion document -> radio); `slot` adds the head of a listed channel.
@@ -712,7 +649,7 @@ impl<'a> Reader<'a> {
     ) -> Result<Map<String, Value>> {
         let (c, ix) = (self.cv, self.ix);
         let gv = |n: &str| c.g(rec, n);
-        let fe = |n: &str, raw: i64| -> Result<Value> { Ok(enum_out(ix, c.dr_field(n)?, raw)) };
+        let fe = |n: &str, raw: i64| -> Result<Value> { Ok(enum_out(c.dr_field(n)?, raw)) };
         let text_of = |n: &str| -> Result<String> {
             let f = c.dr_field(n)?;
             Ok(utf16le_text(&rec[f.offset..f.offset + f.size]))
@@ -800,7 +737,7 @@ impl<'a> Reader<'a> {
         }
         if let Some(df) = df {
             let mut d = Map::new();
-            decode_doc(ix, FR, df, 0, &mut d)?;
+            decode_doc(FR, df, 0, &mut d)?;
             let d = Value::Object(d);
             y.insert("modes".into(), d["modes"].clone());
             let clar = d["rt"]["df_clar_raw"].as_i64().unwrap_or(0);
@@ -814,23 +751,11 @@ impl<'a> Reader<'a> {
             if dres[..42].iter().any(|&b| b != 0) {
                 y.insert("df_unknown_hex".into(), walker::hex(&dres[..42]).into());
             }
-            if encode_doc(ix, FR, &d, Some(&dres)).map_or(true, |b| b != df) {
+            if encode_doc(FR, &d, Some(&dres)).map_or(true, |b| b != df) {
                 y.insert("df_hex".into(), walker::hex(df).into());
             }
         }
         Ok(y)
-    }
-
-    fn digest(r: &Map<String, Value>) -> String {
-        use sha2::{Digest, Sha256};
-        let kept: Map<String, Value> = r
-            .iter()
-            .filter(|(k, _)| !DERIVED_KEYS.contains(&k.as_str()))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let mut text = String::new();
-        py_dumps(&Value::Object(kept), &mut text);
-        walker::hex(&Sha256::digest(text.as_bytes()))[..16].to_owned()
     }
 
     /// What a radio entry does not say about the document entry: RT-only values, residual bits, overrides.
@@ -867,7 +792,7 @@ impl<'a> Reader<'a> {
             e.insert("residual".into(), Value::Object(res));
         }
         if !ov.is_empty() {
-            e.insert("radio_digest".into(), Self::digest(r).into());
+            e.insert("radio_digest".into(), walker::radio_digest(r).into());
             e.insert("overrides".into(), Value::Object(ov));
         }
         Value::Object(e)
@@ -1069,11 +994,11 @@ impl<'a> Reader<'a> {
         let mut nested = Map::new();
         let (mut simg, mut sraw, mut fraw, mut fimg) =
             (Map::new(), Map::new(), Map::new(), Map::new());
-        for m in &self.menu.items {
-            let rs_b = gather(m.rs.iter().copied(), |o, n| {
+        for m in menu::ftx1_items()? {
+            let rs_b = gather_with(m.rt_cells.iter().copied(), |o, n| {
                 Ok(self.slice(g.o_rs + o, n)?.to_vec())
             })?;
-            let im_b = gather(m.img.iter().map(|c| (c.0, c.1)), |o, n| {
+            let im_b = gather_with(m.cells.iter().map(|c| (c.offset, c.size)), |o, n| {
                 Ok(self.slice(g.o_img + o, n)?.to_vec())
             })?;
             let (copy, image) = (m.decode(&rs_b), m.decode(&im_b));
@@ -1090,7 +1015,7 @@ impl<'a> Reader<'a> {
                     fraw.insert(k.into(), copy.legacy.clone());
                 }
                 if image.legacy != copy.legacy {
-                    let field = m.img.first().map_or("", |c| c.2);
+                    let field = m.cells.first().map_or("", |c| c.field);
                     let name = self.vendor_name(field)?;
                     fimg.insert(name, image.legacy.clone());
                 }
@@ -1158,7 +1083,7 @@ impl<'a> Reader<'a> {
         let mut other = Map::new();
         let mut fimg = function_image;
         for (dk, (f, base)) in &rs_loc {
-            let v = doc_value(self.ix, f, raw_get(f, self.data, *base)?)?;
+            let v = field_doc(f, self.data, *base)?;
             walker::set_path(
                 &mut other,
                 dk.strip_prefix("other.").unwrap_or(dk),
@@ -1167,7 +1092,7 @@ impl<'a> Reader<'a> {
             let (fi, bi) = im_loc
                 .get(dk)
                 .ok_or_else(|| Error::Spec(format!("no image copy for {dk}")))?;
-            let iv = doc_value(self.ix, fi, raw_get(fi, self.data, *bi)?)?;
+            let iv = field_doc(fi, self.data, *bi)?;
             if iv != v {
                 fimg.insert(self.vendor_name(&f.key)?, iv);
             }
@@ -1458,7 +1383,7 @@ impl<'a> Reader<'a> {
         // vendor.rtsystems
         let header = {
             let mut m = Map::new();
-            decode_doc(self.ix, "ftx1_rt.header", self.slice(0, k.hdr)?, 0, &mut m)?;
+            decode_doc("ftx1_rt.header", self.slice(0, k.hdr)?, 0, &mut m)?;
             walker::get_path(&Value::Object(m), "vendor.rtsystems.header")
                 .cloned()
                 .unwrap_or(Value::Null)
@@ -1466,13 +1391,7 @@ impl<'a> Reader<'a> {
         let common = {
             let mut m = Map::new();
             let o = g.off("common")?;
-            decode_doc(
-                self.ix,
-                "ftx1_rt.common",
-                self.slice(o, k.common)?,
-                0,
-                &mut m,
-            )?;
+            decode_doc("ftx1_rt.common", self.slice(o, k.common)?, 0, &mut m)?;
             walker::get_path(&Value::Object(m), "vendor.rtsystems.common")
                 .cloned()
                 .unwrap_or(Value::Null)
@@ -1655,22 +1574,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn python_json_text_for_the_digest() {
-        let mut s = String::new();
-        py_dumps(
-            &json!({"b": [1, true, null, "x\"\n\u{e9}\u{1f600}"], "a": {"z": 0, "y": -1}}),
-            &mut s,
-        );
-        assert_eq!(
-            s,
-            "{\"a\": {\"y\": -1, \"z\": 0}, \"b\": [1, true, null, \"x\\\"\\n\\u00e9\\ud83d\\ude00\"]}"
-        );
-        let mut t = String::new();
-        py_dumps(&json!("\u{8}\u{c}\r\t\\ \u{7f}"), &mut t);
-        assert_eq!(t, r#""\b\f\r\t\\ \u007f""#);
-    }
-
-    #[test]
     fn delta_keeps_what_differs() {
         let base = json!({"a": 1, "b": {"c": 1, "d": 2}, "gone": 3});
         let act = json!({"a": 1, "b": {"c": 2, "d": 2}, "new": 4});
@@ -1760,7 +1663,7 @@ mod tests {
         let mut data = blank("new");
         let s = spec().unwrap();
         let g = Geo::new(s, "new").unwrap();
-        let k = K::load(s, index().unwrap()).unwrap();
+        let k = K::load(s, plans().unwrap()).unwrap();
         let c = conv().unwrap();
         let off = g.slot_off(&k, 3).unwrap();
         let mut rec = vec![0u8; k.dr];

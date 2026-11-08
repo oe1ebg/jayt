@@ -151,9 +151,7 @@ fn expand(
 }
 
 fn mask_of(f: &Field) -> Option<u64> {
-    f.mask
-        .as_deref()
-        .and_then(|m| u64::from_str_radix(m.trim_start_matches("0x"), 16).ok())
+    walker::mask_of(f).ok().flatten()
 }
 
 /// Stored integer(s) of a field: one per element of a counted field. `None` for types without a stored integer.
@@ -172,49 +170,7 @@ pub(crate) fn raw_values(f: &Field, b: &[u8]) -> Vec<(usize, i64)> {
 }
 
 fn raw_one(f: &Field, b: &[u8]) -> Option<i64> {
-    let mask = mask_of(f);
-    match f.ty.as_str() {
-        "flag" | "bits" => {
-            let byte = u64::from(*b.first()?);
-            let (m, sh) = match mask {
-                Some(m) => (m, m.trailing_zeros()),
-                None => (0xFF, 0),
-            };
-            Some(((byte & m) >> sh) as i64)
-        }
-        ty => {
-            let (signed, big, width) = match ty {
-                "u8" => (false, true, 1),
-                "s8" => (true, true, 1),
-                "u16be" => (false, true, 2),
-                "s16be" => (true, true, 2),
-                "u32be" => (false, true, 4),
-                "u16le" => (false, false, 2),
-                "s16le" => (true, false, 2),
-                "u24le" => (false, false, 3),
-                "u32le" => (false, false, 4),
-                "s32le" => (true, false, 4),
-                _ => return None,
-            };
-            let b = b.get(..width)?;
-            let mut v = if big {
-                b.iter().fold(0u64, |a, &x| (a << 8) | u64::from(x))
-            } else {
-                b.iter().rev().fold(0u64, |a, &x| (a << 8) | u64::from(x))
-            };
-            if let Some(m) = mask {
-                v = (v & m) >> m.trailing_zeros();
-                return Some(v as i64);
-            }
-            if signed {
-                let bits = width * 8;
-                if v & (1 << (bits - 1)) != 0 {
-                    return Some((v | (u64::MAX << bits)) as i64);
-                }
-            }
-            Some(v as i64)
-        }
-    }
+    walker::stored_int(f, b).ok().flatten()
 }
 
 // ---------------------------------------------------------------------------------------------- spans

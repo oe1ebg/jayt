@@ -3,7 +3,7 @@
 //! The class is defined in Python (`jayt/errors.py`) so that it is an ordinary, documented exception; this module
 //! only builds instances of it, looked up at the time of the error.
 
-use jayt_core::Error;
+use jayt_core::api::{ApiError, ApiResult};
 use pyo3::prelude::*;
 
 /// A `JaytError` of `kind` with a message and, where the core has them, an offset and a region.
@@ -30,31 +30,13 @@ pub fn request(py: Python<'_>, message: impl Into<String>) -> PyErr {
     jayt_error(py, "request", message.into(), None, None)
 }
 
-/// The `kind` of a core error.
-fn kind_of(e: &Error) -> &'static str {
-    match e {
-        Error::Parse { .. } => "parse",
-        Error::UnknownFormat(_) => "unknown_format",
-        Error::Spec(_) => "spec",
-        Error::Document(_) => "document",
-        Error::Unsupported(_) => "unsupported",
-        Error::TemplateRequired(_) => "template_required",
-        Error::MissingCountry(_) => "missing_country",
-        Error::Request(_) => "request",
-        Error::Json(_) => "json",
-    }
+/// An error of `jayt_core::api` as a `JaytError` (the message of a parse error already names region and offset; the
+/// attributes carry them as data).
+pub fn api_error(py: Python<'_>, e: ApiError) -> PyErr {
+    jayt_error(py, e.kind, e.message, e.offset, e.region)
 }
 
-/// A core error as a `JaytError`.
-pub fn core_error(py: Python<'_>, e: &Error) -> PyErr {
-    let (offset, region) = e
-        .location()
-        .map_or((None, None), |l| (Some(l.offset), Some(l.region.clone())));
-    // (the message of a parse error already names region and offset; the attributes carry them as data)
-    jayt_error(py, kind_of(e), e.to_string(), offset, region)
-}
-
-/// `Result` of the core to `PyResult`.
-pub fn core<T>(py: Python<'_>, r: jayt_core::Result<T>) -> PyResult<T> {
-    r.map_err(|e| core_error(py, &e))
+/// `ApiResult` to `PyResult`.
+pub fn run<T>(py: Python<'_>, r: ApiResult<T>) -> PyResult<T> {
+    r.map_err(|e| api_error(py, e))
 }

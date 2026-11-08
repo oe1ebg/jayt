@@ -2175,3 +2175,19 @@ fn check_portable_refuses_what_means_something_else_elsewhere() {
     assert!(!rx.is_match(&latin1_text(b"a\nbc")));
     assert!(!rx.is_match(&latin1_text(b"xa\nb")));
 }
+
+#[test]
+fn the_read_opt_ins_are_derived_from_the_read_allowlist() {
+    assert_eq!(
+        read_opt_ins("ftx1").unwrap(),
+        set(&["cat_settings", "p105"])
+    );
+    assert!(read_opt_ins("ft3185").unwrap().is_empty());
+    assert!(matches!(
+        read_opt_ins("ft991"),
+        Err(GateError::UnknownRadio(_))
+    ));
+    // every one of them is declared, and the write-only ones are not among them
+    assert!(read_opt_ins("ftx1").unwrap().is_subset(&all_opt()));
+    assert!(!read_opt_ins("ftx1").unwrap().contains("link_change"));
+}

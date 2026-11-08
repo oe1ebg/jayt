@@ -10,9 +10,12 @@
 //! * [`protocol`]: the frame codecs and the protocol gate of the radio protocols.
 //! * [`edit`]: document-level edits of channels and settings (R12).
 //! * [`lookup`]: look-ups in the embedded spec (R12).
+//! * [`api`]: the plain-data API both language bindings are built on (contract: `spec/dictionary/binding_api.json`).
+//! * [`link`], [`ports`]: the serial settings of a radio and the classification of enumerated ports (sans-IO).
 //! * [`yaml`]: the YAML form of the radio document (writer, reader, detection by content).
 //! * [`error`]: errors that carry offset and region name.
 
+pub mod api;
 pub mod check;
 pub mod convert;
 pub mod defaults;
@@ -23,9 +26,11 @@ pub mod dump;
 pub mod edit;
 pub mod error;
 pub mod format;
+pub mod link;
 pub mod lookup;
 pub mod menu;
 pub mod normalise;
+pub mod ports;
 pub mod protocol;
 pub mod spec;
 pub mod yaml;

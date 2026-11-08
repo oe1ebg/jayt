@@ -28,7 +28,7 @@ Promote an item only with evidence. A statement without a mark fails `tools/spec
 
 ```
 ksy/        ftx1_adms.ksy  ftx1_image.ksy  ftx1_rt.ksy  ftx1_sd.ksy  ftx1_sd_body.ksy  ft3185_image.ksy  ft3185_rt.ksy  ft3185_wire.ksy  cat_block_frame.ksy
-dictionary/ fields.json  enums.json  menu_ftx1.json  menu_ft3185.json  protocol_ftx1.json  protocol_ft3185.json
+dictionary/ fields.json  enums.json  menu_ftx1.json  menu_ft3185.json  protocol_ftx1.json  protocol_ft3185.json  binding_api.json
             undecoded.json  normalisation.json  check.json
 schema/     radio.schema.json  fields.schema.json  enums.schema.json  menu.schema.json  protocol.schema.json
             undecoded.schema.json  normalisation.schema.json  check.schema.json  findings.schema.json
@@ -112,6 +112,10 @@ Without a template an import builds from the spec alone, for the formats `templa
 - `dictionary/check.json` lists the codes of strict check mode (SPEC R10) and, per rule, the severity and the spec data the rule reads;
   `schema/findings.schema.json` is the shape of the expected findings of the mutants in `conformance/check/`. Conformance documents carry no
   `spec_version` (the version is in `dictionary/version.json`), so a version bump does not rewrite them.
+
+## The API contract of the bindings
+
+`dictionary/binding_api.json` (schema `schema/binding_api.schema.json`) is the contract the Python package and the JavaScript package are both built and tested against (ADR 0015): every function with its arguments (name, type, optional, default, an example), the shape of its result (keys and types), the error kinds (one list, each with a call that provokes it or the place that raises it), the record shapes of the machine actions and the machine classes with their constructor options. Its inputs are named samples (`samples`) that each test suite builds from a recipe. The contract is not about files or radios, so it carries no evidence marks. `spec_check.py` validates it (every `$Shape` exists, every error a function lists is an error kind, every example names real arguments and samples). The tests of `crates/jayt-py` and `packages/jayt-js` check function presence, arguments, result keys, error kinds and machine options against it; the TypeScript result types, action records and option objects of `packages/jayt-js` are generated from it.
 
 ## Checks and generated output
 

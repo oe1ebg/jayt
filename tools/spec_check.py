@@ -967,6 +967,108 @@ USES_POOL = {('fields.json', 'format'): ('fields.json', 'formats'), ('fields.jso
              ('normalisation.json', 'rule'): ('normalisation.json', 'rules')}
 
 
+def check_binding_api(docs, rep):
+    """binding_api.json: every `$Shape` a type names exists, the errors a function lists are error kinds, every example
+    names a real function, real arguments and real samples, optional arguments come after the required ones."""
+    ba = docs.get('binding_api.json')
+    if not isinstance(ba, dict):
+        return
+    kinds = [k['name'] for k in ba.get('error_kinds') or []]
+    if len(set(kinds)) != len(kinds):
+        rep.error('binding_api.json error_kinds', 'duplicate kind')
+    shapes = ba.get('shapes') or {}
+    samples = ba.get('samples') or {}
+    funcs = ba.get('functions') or {}
+
+    def check_type(where, t):
+        for ref in re.findall(r'\$([A-Za-z0-9]+)', t):
+            if ref not in shapes:
+                rep.error(where, 'unknown shape %r' % ref)
+
+    def check_value(where, v):
+        if isinstance(v, dict):
+            if set(v) == {'$sample'}:
+                if v['$sample'] not in samples:
+                    rep.error(where, 'unknown sample %r' % v['$sample'])
+            else:
+                for x in v.values():
+                    check_value(where, x)
+        elif isinstance(v, list):
+            for x in v:
+                check_value(where, x)
+
+    for name, sh in shapes.items():
+        for keys in (sh.get('keys') or {}, sh.get('optional_keys') or {}):
+            for k, t in keys.items():
+                check_type('binding_api.json shape %s.%s' % (name, k), t)
+        if set(sh.get('keys') or {}) & set(sh.get('optional_keys') or {}):
+            rep.error('binding_api.json shape %s' % name, 'a key is both required and optional')
+    for name, sm in samples.items():
+        if 'of' in sm and sm['of'] not in samples:
+            rep.error('binding_api.json sample %s' % name, 'unknown sample %r' % sm['of'])
+        if sm['op'] in ('xor', 'set', 'export') and 'of' not in sm:
+            rep.error('binding_api.json sample %s' % name, 'op %s needs `of`' % sm['op'])
+
+    def check_result(where, r):
+        if 'by_arg' in r:
+            check_result(where, r['true'])
+            check_result(where, r['false'])
+        else:
+            check_type(where, r['type'])
+
+    for name, f in funcs.items():
+        where = 'binding_api.json function %s' % name
+        names = [a['name'] for a in f['args']]
+        if len(set(names)) != len(names):
+            rep.error(where, 'duplicate argument name')
+        seen_optional = False
+        for a in f['args']:
+            check_type('%s arg %s' % (where, a['name']), a['type'])
+            if a.get('optional'):
+                seen_optional = True
+            elif seen_optional:
+                rep.error(where, 'required argument %s after an optional one' % a['name'])
+            if 'example' in a:
+                check_value('%s arg %s' % (where, a['name']), a['example'])
+            for r in a.get('requires', []):
+                if r not in names:
+                    rep.error('%s arg %s' % (where, a['name']), 'requires unknown argument %r' % r)
+        check_result(where, f['result'])
+        r = f['result']
+        if 'by_arg' in r and r['by_arg'] not in names:
+            rep.error(where, 'by_arg %r is no argument' % r['by_arg'])
+        for k in f['errors']:
+            if k not in kinds:
+                rep.error(where, 'unknown error kind %r' % k)
+        for a in f['args']:
+            if not a.get('optional') and 'example' not in a:
+                rep.error('%s arg %s' % (where, a['name']), 'a required argument needs an example')
+    for k in ba.get('error_kinds') or []:
+        ex = k.get('example')
+        if not ex:
+            continue
+        where = 'binding_api.json error kind %s' % k['name']
+        f = funcs.get(ex['function'])
+        if f is None:
+            rep.error(where, 'unknown function %r' % ex['function'])
+            continue
+        names = {a['name'] for a in f['args']}
+        for a in ex['args']:
+            if a not in names:
+                rep.error(where, '%s has no argument %r' % (ex['function'], a))
+        for a in f['args']:
+            if not a.get('optional') and a['name'] not in ex['args']:
+                rep.error(where, 'required argument %r missing' % a['name'])
+        check_value(where, ex['args'])
+    for c, spec in (ba.get('machines', {}).get('classes') or {}).items():
+        for o in spec['options']:
+            check_type('binding_api.json machine %s option %s' % (c, o['name']), o['type'])
+            if not o.get('optional'):
+                rep.error('binding_api.json machine %s' % c, 'option %s must be optional' % o['name'])
+    members = ba.get('machines', {}).get('members') or {}
+    check_type('binding_api.json machines.members.returns', members.get('returns', 'any'))
+
+
 def check_check(docs, rep):
     """check.json: rules name existing codes, severities, formats and spec data."""
     cj = docs.get('check.json')
@@ -2129,6 +2231,7 @@ def check(root, kaitai=False, quiet=False, compile=True):
     check_menu(docs, schemas, rep)
     check_normalisation(docs, rep, schemas)
     check_check(docs, rep)
+    check_binding_api(docs, rep)
     check_conformance(root, docs, schemas, registry, rep)
     check_protocol(root, docs, schemas, registry, rep)
     ksy = load_ksy(root, rep, allowed)

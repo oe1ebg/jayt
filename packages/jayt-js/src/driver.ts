@@ -57,7 +57,7 @@ export const MAX_STEPS = 1_000_000;
 export async function runMachine(machine: MachineLike, transport: Transport, options: RunOptions = {}): Promise<End> {
   if (machine.path !== 'read' && transport.reachesRadio) {
     await transport.close();
-    throw new JaytError('driver', 'live writes are not enabled: a write-path machine cannot run on a real port');
+    throw new JaytError('refused', 'live writes are not enabled: a write-path machine cannot run on a real port');
   }
   try {
     return await run(machine, transport, options);

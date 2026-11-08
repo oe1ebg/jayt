@@ -151,6 +151,8 @@ export interface Replayed {
   leftHost: number;
   sent: number;
   progress: number;
+  /** Every action the machine produced, in order. */
+  actions: Action[];
 }
 
 export function replay(machine: MachineLike, t: Transcript): Replayed {
@@ -160,7 +162,9 @@ export function replay(machine: MachineLike, t: Transcript): Replayed {
   let wait: number | null = null;
   let sent = 0;
   let progress = 0;
+  const actions: Action[] = [];
   let pending: Action[] = machine.start();
+  actions.push(...pending);
   for (let guard = 0; guard < 100_000; guard++) {
     while (pending.length > 0) {
       const action = pending.shift() as Action;
@@ -198,6 +202,7 @@ export function replay(machine: MachineLike, t: Transcript): Replayed {
             leftHost: rest.filter((e) => e.dir === 'h2r').length,
             sent,
             progress,
+            actions,
           };
         }
       }
@@ -206,11 +211,13 @@ export function replay(machine: MachineLike, t: Transcript): Replayed {
     if (ev && ev.dir === 'r2h') {
       pos += 1;
       pending = 'event' in ev ? machine.disconnected() : machine.feed(bytes[pos - 1] as Uint8Array);
+      actions.push(...pending);
     } else {
       if (wait === null) throw new Error(`event ${pos}: the machine waits for nothing and sends nothing`);
       const d = wait;
       wait = null;
       pending = machine.tick(d);
+      actions.push(...pending);
     }
   }
   throw new Error('the replay does not end');
@@ -229,6 +236,9 @@ export function machineFor(t: Transcript): MachineLike {
     plan: (a['plan'] as 'rt' | 'adms' | 'none' | undefined) ?? 'rt',
     ...(Array.isArray(a['ex_keys']) ? { exKeys: a['ex_keys'] as string[] } : {}),
     optIns: t.opt_ins,
+    // a read whose opt-in is not open (the gated transcript) asks for the read all the same: the gate refuses it
+    cat: Boolean(a['cat']),
+    p105: Boolean(a['p105']),
   });
 }
 

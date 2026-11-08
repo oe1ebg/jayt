@@ -5,11 +5,11 @@
 // no constructor for a write machine, no way to build a `send` action from JavaScript and no option that opens an opt-in
 // the read path does not know (the core refuses it). Write machines come in M5.
 import { JaytError, guard } from './errors.js';
-import type { Action, MachineLike, RadioKey } from './types.js';
+import type { Action, Baud, Ftx1IdentifyOptions, Ftx1ReadOptions } from './generated/contract.js';
+import type { MachineLike, RadioKey } from './types.js';
 import { wasm } from './wasm.js';
 
-/** The serial rate a sequence starts with: the radio's default, the baud search of the sequence, or one rate it offers. */
-export type Baud = 'default' | 'auto' | number;
+export type { Baud, Ftx1IdentifyOptions, Ftx1ReadOptions };
 
 /** The methods every wasm machine class has. */
 interface WasmMachine {
@@ -94,10 +94,6 @@ export class Machine implements MachineLike {
   }
 }
 
-export interface Ftx1IdentifyOptions {
-  baud?: Baud;
-}
-
 /** FTX-1 identity: the optional baud search, `ID;`, `VE0;`..`VE5;`, A2 and A1. */
 export class Ftx1Identify extends Machine {
   constructor(options: Ftx1IdentifyOptions = {}) {
@@ -105,17 +101,11 @@ export class Ftx1Identify extends Machine {
   }
 }
 
-export interface Ftx1ReadOptions {
-  baud?: Baud;
-  /** Which blocks to read: the whole image (`rt`, default), the regions the ADMS-19 reads (`adms`), or none. */
-  plan?: 'rt' | 'adms' | 'none';
-  /** EX keys (`PP-QQ-RR`) to read after the image. */
-  exKeys?: string[];
-  /** Opt-ins of the read path, by key: `cat_settings` (the CAT settings reads) and `p105` (the P1 05 reads). */
-  optIns?: string[];
-}
-
-/** FTX-1 read: identity, the image blocks of the plan, EX reads and the optional reads the opt-ins open. */
+/**
+ * FTX-1 read: identity, the image blocks of the plan, EX reads and the optional reads the opt-ins open. `cat` and `p105`
+ * default to what the opt-ins `cat_settings` and `p105` open; asking for a read whose opt-in is not open is allowed, and
+ * the gate then ends the sequence `refused`.
+ */
 export class Ftx1Read extends Machine {
   constructor(options: Ftx1ReadOptions = {}) {
     super(guard(() => new wasm.Ftx1Read(options) as WasmMachine));

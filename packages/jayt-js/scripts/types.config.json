@@ -1,8 +1,9 @@
 {
-  "_doc": "Which JSON Schemas of spec/schema/ become TypeScript types (scripts/gen-types.mjs, run by `pnpm run gen:types` as part of the build). The output goes to src/generated/ (git-ignored): the types are build output, never hand-written duplicates. Each schema is compiled on its own and its top-level type is named by `name`.",
+  "_doc": "Which JSON Schemas of spec/schema/ become TypeScript types (scripts/gen-types.mjs, run by `pnpm run gen:types` as part of the build). The output goes to src/generated/ (git-ignored): the types are build output, never hand-written duplicates. Each schema is compiled on its own and its top-level type is named by `name`. `contract` is the API contract of the bindings, turned into the result shapes, action records, option objects and error kinds of contract.ts.",
   "schemaDir": "../../spec/schema",
   "schemaIdPrefix": "https://jayt.invalid/spec/schema/",
   "outDir": "src/generated",
+  "contract": { "file": "../../spec/dictionary/binding_api.json", "out": "contract.ts" },
   "schemas": [
     { "file": "radio.schema.json", "name": "RadioDocumentBase", "out": "radio.ts" },
     { "file": "findings.schema.json", "name": "FindingsCase", "out": "findings.ts" },

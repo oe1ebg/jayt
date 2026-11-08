@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serialport::{SerialPort, SerialPortInfo, SerialPortType};
 
 use crate::classify::{classify, ClassifiedPort};
-use crate::link::{FlowControl, Link, Parity, Radio};
+use crate::link::{FlowControl, Link, Parity};
 use crate::transport::{Transport, TransportError};
 
 /// A serial port opened with the settings of a [`Link`].
@@ -118,33 +118,7 @@ impl Transport for SerialTransport {
 
 // ---- listing -------------------------------------------------------------------------------------------------------
 
-/// One serial port of this computer, as the operating system describes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PortInfo {
-    pub name: String,
-    /// `usb`, `pci`, `bluetooth` or `unknown`.
-    pub kind: &'static str,
-    pub vid: Option<u16>,
-    pub pid: Option<u16>,
-    pub manufacturer: Option<String>,
-    pub product: Option<String>,
-    /// The USB interface number the OS reports (not every OS does).
-    pub interface: Option<u8>,
-    /// Radios whose USB bridge has this vendor and product id (informational: a port is never chosen for the user,
-    /// and a radio with two ports shows both).
-    pub radios: Vec<&'static str>,
-}
-
-impl PortInfo {
-    /// `Silicon Labs CP2105 ...`: manufacturer and product, as far as known.
-    pub fn description(&self) -> String {
-        [self.manufacturer.as_deref(), self.product.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-}
+pub use jayt_core::ports::PortInfo;
 
 /// Describe one port; `links` are the radios' link descriptions to match the USB ids against.
 pub fn describe_port(info: &SerialPortInfo, links: &[Link]) -> PortInfo {
@@ -161,11 +135,7 @@ pub fn describe_port(info: &SerialPortInfo, links: &[Link]) -> PortInfo {
         SerialPortType::BluetoothPort => ("bluetooth", None, None, None, None, None),
         SerialPortType::Unknown => ("unknown", None, None, None, None, None),
     };
-    let radios = links
-        .iter()
-        .filter(|l| Some(l.vid) == vid && Some(l.pid) == pid)
-        .map(|l| l.radio.key())
-        .collect();
+    let radios = jayt_core::ports::radios_of(links, vid, pid);
     PortInfo {
         name: info.port_name.clone(),
         kind,
@@ -181,20 +151,13 @@ pub fn describe_port(info: &SerialPortInfo, links: &[Link]) -> PortInfo {
 /// The serial ports the operating system lists, sorted by name, each with the verdict of [`classify`]: can it be a
 /// radio's programming port? Opens nothing. On macOS only the `/dev/cu.*` device of a pair is listed.
 pub fn list_classified() -> Result<Vec<ClassifiedPort>, TransportError> {
-    let links: Vec<Link> = Radio::ALL
-        .into_iter()
-        .filter_map(|r| Link::for_radio(r).ok())
-        .collect();
-    Ok(classify(list_ports()?, &links))
+    Ok(classify(list_ports()?, &jayt_core::ports::all_links()))
 }
 
 /// The serial ports the operating system lists, sorted by name. Opens nothing.
 pub fn list_ports() -> Result<Vec<PortInfo>, TransportError> {
     let infos = serialport::available_ports().map_err(|e| port_error(&e))?;
-    let links: Vec<Link> = Radio::ALL
-        .into_iter()
-        .filter_map(|r| Link::for_radio(r).ok())
-        .collect();
+    let links = jayt_core::ports::all_links();
     let mut ports: Vec<PortInfo> = infos.iter().map(|i| describe_port(i, &links)).collect();
     ports.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(ports)
@@ -203,6 +166,7 @@ pub fn list_ports() -> Result<Vec<PortInfo>, TransportError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::link::Radio;
     use serialport::UsbPortInfo;
 
     fn usb(name: &str, vid: u16, pid: u16) -> SerialPortInfo {

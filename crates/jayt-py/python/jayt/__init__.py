@@ -19,10 +19,11 @@ from typing import Any, Dict, Iterable, List, Optional, Union
 
 from . import _jayt
 from ._jayt import Ft3185Read, Ftx1Identify, Ftx1Read
-from .errors import JaytError
+from .errors import ERROR_KINDS, JaytError
 
 __all__ = [
     "JaytError",
+    "ERROR_KINDS",
     "Document",
     "detect",
     "check",
@@ -107,8 +108,9 @@ def build(
     The built file is checked first. With errors, or if it cannot be checked, :class:`JaytError` (``refused``) is
     raised unless ``force`` is true.
 
-    Returns ``{"data": bytes, "bytes": int, "errors": int, "warnings": int, "notes": [str]}`` (plus ``check_failed``
-    when the check could not run and ``force`` was given).
+    ``template`` is the bytes of a file or a radio document. Returns ``{"data": bytes, "bytes": int, "errors": int,
+    "warnings": int, "notes": [str], "findings": [...]}`` (plus ``check_failed`` when the check could not run and
+    ``force`` was given).
     """
     return _jayt.build(document, template, to, country, region, force)
 
@@ -118,13 +120,18 @@ def convert(
     to_radio: str,
     template: Union[None, Data, Document] = None,
     region: Optional[str] = None,
+    to: Optional[str] = None,
+    force: bool = False,
 ) -> Dict[str, Any]:
     """Convert a radio document to the other radio (``"FTX-1"`` or ``"FT-3185"``).
 
-    ``template`` is a document or the bytes of a file of the target radio. ``region`` is validated and names the
-    FT-3185 region for the later :func:`build`. Returns ``{"document": ..., "notes": [str]}``.
+    ``template`` is a document or the bytes of a file of the target radio. ``region`` names the FT-3185 region
+    (validated). With ``to`` (a format key such as ``"ft3185_image"``) the converted document is also built as a file,
+    checked like :func:`build` and refused on errors unless ``force``.
+
+    Returns ``{"document": ..., "notes": [str]}`` and, with ``to``, ``"file"``: the result of :func:`build`.
     """
-    return _jayt.convert(document, to_radio, template, region)
+    return _jayt.convert(document, to_radio, template, region, to, force)
 
 
 def diff(old: Data, new: Data) -> Dict[str, Any]:
@@ -218,6 +225,7 @@ def classify_ports(ports: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def link_settings(radio: str) -> Dict[str, Any]:
-    """The serial settings of ``"ftx1"`` or ``"ft3185"`` from the spec: baud rates, data bits, parity, stop bits, flow control."""
+    """The serial settings of ``"ftx1"`` or ``"ft3185"`` from the spec: ``default_baud``, ``allowed_bauds``, ``data_bits``,
+    ``parity``, ``stop_bits``, ``flow_control`` and ``assert_dtr_rts``."""
     return _jayt.link_settings(radio)
 

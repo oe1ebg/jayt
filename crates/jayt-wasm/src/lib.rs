@@ -1,25 +1,20 @@
 //! `jayt-wasm`: the wasm-bindgen glue between `jayt-core` and the JavaScript package `jayt` (SPEC R14, ADR 0015).
 //!
-//! * [`api`] and [`machine`] are plain Rust (bytes, JSON values, errors, records) and carry the unit tests;
-//! * this file converts them to and from JavaScript values and nothing else: documents are plain objects, files are
+//! * `jayt_core::api` (with its `machine` module) is the plain-data API both language bindings share (bytes, JSON values,
+//!   errors, records; contract `spec/dictionary/binding_api.json`) and carries the unit tests;
+//! * this file converts it to and from JavaScript values and nothing else: documents are plain objects, files are
 //!   `Uint8Array`, an error is thrown as `{kind, message, offset?, region?}` (the package turns it into `JaytError`).
 //!
 //! The crate-level `allow(unsafe_code)` is for the code the wasm-bindgen macros generate; nothing here is `unsafe`.
 #![allow(unsafe_code)]
-
-pub mod api;
-pub mod machine;
-
-#[cfg(test)]
-mod api_tests;
 
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
-use api::{ApiError, ApiResult, BuildOptions, Built, ConvertOptions, Template};
-use machine::{BaudArg, Machine, ReadOptions, Record};
+use jayt_core::api::machine::{BaudArg, Machine, ReadOptions, Record};
+use jayt_core::api::{self, ApiError, ApiResult, BuildOptions, Built, ConvertOptions, Template};
 
 // ---- conversion ------------------------------------------------------------------------------------------------------------
 
@@ -74,15 +69,15 @@ fn bytes_to_js(bytes: &[u8]) -> JsValue {
     Uint8Array::from(bytes).into()
 }
 
-/// The facts of a built file as an object with the bytes as `Uint8Array` under `bytes`.
+/// The facts of a built file as an object with the bytes as `Uint8Array` under `data`.
 fn built_to_js(b: &Built) -> ApiResult<JsValue> {
     let facts = json_to_js(&b.facts)?;
     let o = Object::from(facts);
-    set(&o, "bytes", bytes_to_js(&b.bytes));
+    set(&o, "data", bytes_to_js(&b.bytes));
     Ok(o.into())
 }
 
-/// A `Uint8Array` is a template file; a plain object is a radio document; `undefined` is no template.
+/// A `Uint8Array` is a template file; a plain object is a radio document; `undefined` or `null` is no template.
 fn template_arg(v: JsValue) -> ApiResult<Option<Template>> {
     if v.is_undefined() || v.is_null() {
         return Ok(None);
@@ -133,7 +128,7 @@ pub fn export_document(
 #[wasm_bindgen]
 pub fn build(
     document: JsValue,
-    template: Option<Vec<u8>>,
+    template: JsValue,
     to: Option<String>,
     country: Option<String>,
     region: Option<String>,
@@ -141,7 +136,7 @@ pub fn build(
 ) -> Result<JsValue, JsValue> {
     let run = || -> ApiResult<JsValue> {
         let options = BuildOptions {
-            template,
+            template: template_arg(template)?,
             to,
             country,
             region,
@@ -266,6 +261,10 @@ pub fn settings_set(document: JsValue, setting: &str, value: JsValue) -> Result<
     })())
 }
 
+fn limit_arg(limit: Option<f64>) -> ApiResult<Option<i64>> {
+    limit.map(|n| integer(n, "limit")).transpose()
+}
+
 fn integer(n: f64, what: &str) -> ApiResult<i64> {
     if n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 {
         Ok(n as i64)
@@ -282,13 +281,13 @@ pub fn spec_version() -> Result<JsValue, JsValue> {
 }
 
 #[wasm_bindgen(js_name = dictLookup)]
-pub fn dict_lookup(key: &str, limit: Option<u32>) -> Result<JsValue, JsValue> {
-    out(api::dict_lookup(key, limit))
+pub fn dict_lookup(key: &str, limit: Option<f64>) -> Result<JsValue, JsValue> {
+    out(limit_arg(limit).and_then(|l| api::dict_lookup(key, l)))
 }
 
 #[wasm_bindgen(js_name = dictSearch)]
-pub fn dict_search(query: &str, limit: Option<u32>) -> Result<JsValue, JsValue> {
-    out(api::dict_search(query, limit))
+pub fn dict_search(query: &str, limit: Option<f64>) -> Result<JsValue, JsValue> {
+    out(limit_arg(limit).and_then(|l| api::dict_search(query, l)))
 }
 
 #[wasm_bindgen(js_name = catDescribe)]
@@ -304,6 +303,17 @@ pub fn tones(radio: Option<String>) -> Result<JsValue, JsValue> {
 #[wasm_bindgen(js_name = linkSettings)]
 pub fn link_settings(radio: &str) -> Result<JsValue, JsValue> {
     out(api::link_settings(radio))
+}
+
+#[wasm_bindgen(js_name = classifyPorts)]
+pub fn classify_ports(ports: JsValue) -> Result<JsValue, JsValue> {
+    out((|| api::classify_ports(&js_to_json(ports)?))())
+}
+
+/// The error kinds of the contract, from the embedded spec.
+#[wasm_bindgen(js_name = errorKinds)]
+pub fn error_kinds() -> Result<JsValue, JsValue> {
+    out(api::error_kinds().map(Value::from))
 }
 
 // ---- machines ------------------------------------------------------------------------------------------------------------------------
@@ -416,8 +426,10 @@ fn baud_arg(v: &Value) -> ApiResult<BaudArg> {
 struct ReadOptionsJs {
     baud: Value,
     plan: Option<String>,
-    ex_keys: Vec<String>,
-    opt_ins: Vec<String>,
+    ex_keys: Option<Vec<String>>,
+    opt_ins: Option<Vec<String>>,
+    cat: Option<bool>,
+    p105: Option<bool>,
 }
 
 #[derive(Deserialize, Default)]
@@ -512,8 +524,10 @@ machine_class!(
         Machine::ftx1_read(&ReadOptions {
             baud: baud_arg(&o.baud)?,
             plan: o.plan,
-            ex_keys: o.ex_keys,
-            opt_ins: o.opt_ins,
+            ex_keys: o.ex_keys.unwrap_or_default(),
+            opt_ins: o.opt_ins.unwrap_or_default(),
+            cat: o.cat,
+            p105: o.p105,
         })
     }
 );

@@ -23,9 +23,6 @@ use crate::link::{Link, LinkError, Radio};
 use crate::serial::SerialTransport;
 use crate::transport::{Transport, TransportError};
 
-/// The opt-ins the read path implements; the others of the dictionary belong to the write path.
-pub const READ_OPT_INS: [&str; 2] = ["cat_settings", "p105"];
-
 /// What to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
@@ -41,7 +38,7 @@ pub struct ReadRequest {
     pub baud: BaudMode,
     pub plan: ReadPlan,
     pub ex_keys: Vec<String>,
-    /// Explicit opt-ins, each one of [`READ_OPT_INS`].
+    /// Explicit opt-ins, each one of `jayt_core::protocol::read_opt_ins`.
     pub opt_ins: BTreeSet<String>,
 }
 
@@ -171,14 +168,13 @@ impl Request {
     /// Refuse a request the radio cannot serve, before anything is opened.
     pub fn validate(&self) -> Result<(), LiveError> {
         if let Request::Read(r) = self {
-            if let Some(k) = r
-                .opt_ins
-                .iter()
-                .find(|k| !READ_OPT_INS.contains(&k.as_str()))
-            {
+            // (the opt-ins of the read path are the ones the FTX-1 read_allowlist names; the FT-3185 clone receive
+            // takes none, which is checked below)
+            let read = jayt_core::protocol::read_opt_ins("ftx1")?;
+            if let Some(k) = r.opt_ins.iter().find(|k| !read.contains(*k)) {
                 return Err(LiveError::Request(format!(
                     "opt-in {k:?} does not belong to the read path ({})",
-                    READ_OPT_INS.join(", ")
+                    read.iter().cloned().collect::<Vec<_>>().join(", ")
                 )));
             }
             if r.radio == Radio::Ft3185

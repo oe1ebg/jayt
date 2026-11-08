@@ -110,7 +110,7 @@ def test_build_refuses_a_file_with_check_errors_unless_forced():
     with pytest.raises(jayt.JaytError) as e:
         jayt.build(doc, template=image)
     assert e.value.kind == "refused"
-    assert "field_range" in str(e.value) and "force=True" in str(e.value)
+    assert "field_range" in str(e.value) and "force" in str(e.value)
     forced = jayt.build(doc, template=image, force=True)
     assert forced["errors"] == 1 and forced["bytes"] == len(forced["data"])
     assert jayt.check(forced["data"])["ok"] is False

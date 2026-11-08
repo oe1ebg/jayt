@@ -95,19 +95,22 @@ def open_port(radio: str, name: str, baud: Optional[int] = None) -> Any:
     parity = {"none": serial.PARITY_NONE, "even": serial.PARITY_EVEN, "odd": serial.PARITY_ODD}[
         link["parity"]
     ]
-    port = serial.Serial(
-        name,
-        baudrate=rate,
-        bytesize=link["data_bits"],
-        parity=parity,
-        stopbits=link["stop_bits"],
-        xonxoff=link["flow_control"] == "software",
-        rtscts=link["flow_control"] == "hardware",
-        timeout=1.0,
-    )
-    if link["assert_dtr_rts"]:
-        port.dtr = True
-        port.rts = True
+    try:
+        port = serial.Serial(
+            name,
+            baudrate=rate,
+            bytesize=link["data_bits"],
+            parity=parity,
+            stopbits=link["stop_bits"],
+            xonxoff=link["flow_control"] == "software",
+            rtscts=link["flow_control"] == "hardware",
+            timeout=1.0,
+        )
+        if link["assert_dtr_rts"]:
+            port.dtr = True
+            port.rts = True
+    except Exception as e:  # noqa: BLE001 - pyserial raises SerialException, OSError and ValueError alike
+        raise JaytError("transport", "cannot open %s: %s" % (name, e)) from e
     return port
 
 
@@ -135,8 +138,8 @@ def run(
     time source (injectable for tests). An error of the port is "the radio has gone": the machine is told
     (``disconnected``) and ends the sequence.
 
-    Raises :class:`JaytError` (``driver``) for a machine that is not on the read path (nothing is started or sent),
-    for a machine that asks to store a backup (only write machines do), for one that stalls or does not end.
+    Raises :class:`JaytError` (``refused``) for a machine that is not on the read path (nothing is started or sent) and
+    (``driver``) for a machine that asks to store a backup (only write machines do), for one that stalls or does not end.
     """
     path = getattr(machine, "path", None)
     if path != "read":

@@ -1,16 +1,30 @@
-//! The functions of the JavaScript package (ADR 0015) without any JavaScript type: bytes and JSON values in, JSON values
-//! and bytes out, errors as [`ApiError`]. `lib.rs` converts them to and from `JsValue`. Nothing here decides anything
-//! the core does not decide; this file only gathers what the command-line tool does around the core calls (the check of
-//! a built file, the `ok` of a check, the notes) so that every language gets the same answer.
+//! The plain-data API of the language bindings (ADR 0015, `spec/dictionary/binding_api.json`): bytes and JSON values in,
+//! JSON values and bytes out, errors as [`ApiError`].
+//!
+//! This is the one implementation behind the Python package and the JavaScript package; each binding only converts its
+//! language's values to and from the types here. Nothing here decides anything the core does not decide: the module
+//! gathers what the command-line tool does around the core calls (the check of a built file and its refusal, the `ok` of
+//! a check, the notes, the limits of the look-ups) so that every language gets the same answer. The contract of the API
+//! (function names, arguments, result keys, error kinds) is the spec file named above, which both bindings' tests check.
+//!
+//! [`machine`] holds the read-path protocol machines in the same plain form. Nothing in this module opens a port.
 
-use jayt_core::{
+pub mod machine;
+
+#[cfg(test)]
+mod tests;
+
+use serde_json::{json, Map, Value};
+
+use crate::link::{Link, Radio};
+use crate::ports::{self, PortInfo};
+use crate::{
     check_with, convert as core_convert, diff as core_diff, dump, edit, lookup, normalise, yaml,
     CheckOptions, ExportMode, ExportOptions, ImportOptions, Parsed, Report, Severity,
 };
-use serde_json::{json, Map, Value};
 
-/// An error as the JavaScript `JaytError` carries it: a kind, the message and, where the core has them, the offset and
-/// the region of a parse error.
+/// An error as the bindings carry it: a kind (one of `error_kinds` of the contract), the message and, where the core has
+/// them, the offset and the region of a parse error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiError {
     pub kind: &'static str,
@@ -37,9 +51,9 @@ impl ApiError {
     }
 }
 
-impl From<jayt_core::Error> for ApiError {
-    fn from(e: jayt_core::Error) -> ApiError {
-        use jayt_core::Error as E;
+impl From<crate::Error> for ApiError {
+    fn from(e: crate::Error) -> ApiError {
+        use crate::Error as E;
         let kind = match &e {
             E::Parse { .. } => "parse",
             E::UnknownFormat(_) => "unknown_format",
@@ -65,9 +79,9 @@ impl From<jayt_core::Error> for ApiError {
     }
 }
 
-impl From<jayt_core::protocol::GateError> for ApiError {
-    fn from(e: jayt_core::protocol::GateError) -> ApiError {
-        use jayt_core::protocol::GateError as G;
+impl From<crate::protocol::GateError> for ApiError {
+    fn from(e: crate::protocol::GateError) -> ApiError {
+        use crate::protocol::GateError as G;
         let kind = match &e {
             G::UnknownRadio(_) | G::UnknownOptIn(..) => "request",
             _ => "spec",
@@ -76,18 +90,39 @@ impl From<jayt_core::protocol::GateError> for ApiError {
     }
 }
 
+impl From<crate::link::LinkError> for ApiError {
+    fn from(e: crate::link::LinkError) -> ApiError {
+        use crate::link::LinkError as L;
+        match e {
+            L::Spec(_) => ApiError::new("spec", e.to_string()),
+            L::Baud(..) => ApiError::request(e.to_string()),
+        }
+    }
+}
+
 fn to_value<T: serde::Serialize>(v: &T) -> ApiResult<Value> {
     serde_json::to_value(v).map_err(|e| ApiError::new("json", e.to_string()))
 }
 
-// ---- files -------------------------------------------------------------------------------------------------------------
-
-/// `detect(bytes)`: the `Detected` record (`format`, `layout`, `radio`, `size`, `image_state`, `sd_kind`, `notes`).
-pub fn detect(bytes: &[u8]) -> ApiResult<Value> {
-    to_value(&jayt_core::detect(bytes)?)
+/// The error kinds of the contract (`error_kinds` of `binding_api.json`).
+pub fn error_kinds() -> ApiResult<Vec<String>> {
+    Ok(crate::spec::dictionary("binding_api.json")?
+        .get("error_kinds")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|k| k.get("name").and_then(Value::as_str).map(str::to_owned))
+        .collect())
 }
 
-/// `check(bytes, strict)`: the report of the check (`format`, `findings`, `notes`) and `ok` (no error finding; with
+// ---- files -------------------------------------------------------------------------------------------------------------
+
+/// `detect(data)`: the `Detected` record (`format`, `layout`, `radio`, `size`, `image_state`, `sd_kind`, `notes`).
+pub fn detect(bytes: &[u8]) -> ApiResult<Value> {
+    to_value(&crate::detect(bytes)?)
+}
+
+/// `check(data, strict)`: the report of the check (`format`, `findings`, `notes`) and `ok` (no error finding; with
 /// `strict`, no finding at all). Findings are data: a file with errors is not an `Err`.
 pub fn check(bytes: &[u8], strict: bool) -> ApiResult<Value> {
     let report = check_with(bytes, &CheckOptions::default())?;
@@ -98,10 +133,10 @@ pub fn check(bytes: &[u8], strict: bool) -> ApiResult<Value> {
 }
 
 fn parse(bytes: &[u8]) -> ApiResult<Parsed> {
-    Ok(jayt_core::parse(bytes)?)
+    Ok(crate::parse(bytes)?)
 }
 
-/// `info(bytes)`: the facts of the file.
+/// `info(data)`: the facts of the file.
 pub fn info(bytes: &[u8]) -> ApiResult<Value> {
     Ok(parse(bytes)?.info()?)
 }
@@ -110,7 +145,7 @@ fn country(name: Option<&str>) -> ApiResult<Option<i64>> {
     Ok(name.map(normalise::country_by_name).transpose()?)
 }
 
-/// `export(bytes, lossless, country)`: the radio document of a file.
+/// `export(data, lossless, country)`: the radio document of a file.
 pub fn export_document(
     bytes: &[u8],
     lossless: bool,
@@ -125,7 +160,7 @@ pub fn export_document(
     Ok(parse(bytes)?.export(ExportOptions { mode, country })?)
 }
 
-/// `dump(bytes, region, decoded)`: the region as `{region, name, kind, format, offset, size, note, hex}`, or with
+/// `dump(data, region, decoded)`: the region as `{region, name, kind, format, offset, size, note, hex}`, or with
 /// `decoded` the decoded values of the region.
 pub fn dump_region(bytes: &[u8], region: &str, decoded: bool) -> ApiResult<Value> {
     let p = parse(bytes)?;
@@ -145,21 +180,45 @@ pub fn diff(old: &[u8], new: &[u8]) -> ApiResult<Value> {
 
 // ---- build and convert ---------------------------------------------------------------------------------------------------
 
+/// A template: the bytes of a file (or of a serialised document), or a radio document.
+#[derive(Debug, Clone)]
+pub enum Template {
+    Document(Value),
+    Bytes(Vec<u8>),
+}
+
+impl Template {
+    /// The bytes a build takes as its template: a file as it is, a document as its JSON text.
+    fn build_bytes(&self) -> ApiResult<Vec<u8>> {
+        match self {
+            Template::Bytes(b) => Ok(b.clone()),
+            Template::Document(d) => serde_json::to_vec(d).map_err(ApiError::from),
+        }
+    }
+}
+
+impl From<serde_json::Error> for ApiError {
+    fn from(e: serde_json::Error) -> ApiError {
+        ApiError::new("json", e.to_string())
+    }
+}
+
 /// The options of `build`.
 #[derive(Debug, Clone, Default)]
 pub struct BuildOptions {
-    pub template: Option<Vec<u8>>,
+    pub template: Option<Template>,
     pub to: Option<String>,
     pub country: Option<String>,
     pub region: Option<String>,
     pub force: bool,
 }
 
-/// A built file: the bytes and the facts the command-line tool reports with `--json`.
+/// A built file: the bytes and the facts of its check.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Built {
     pub bytes: Vec<u8>,
-    /// `{errors, warnings, notes, findings}` and, when the check could not run on the built bytes, `check_failed`.
+    /// `{bytes, errors, warnings, notes, findings}` and, when the check could not run on the built bytes,
+    /// `check_failed`. The bytes themselves (`data` of the contract) are added by the binding.
     pub facts: Value,
 }
 
@@ -184,7 +243,7 @@ pub(crate) fn gate_built(
     bytes: Vec<u8>,
     notes: Vec<String>,
     force: bool,
-    checked: jayt_core::Result<Report>,
+    checked: crate::Result<Report>,
 ) -> ApiResult<Built> {
     let (report, check_failed) = match checked {
         Ok(r) => (r, None),
@@ -211,6 +270,7 @@ pub(crate) fn gate_built(
         ));
     }
     let mut facts = json!({
+        "bytes": bytes.len(),
         "errors": report.errors() + usize::from(check_failed.is_some()),
         "warnings": report.warnings(),
         "notes": notes,
@@ -230,24 +290,17 @@ pub(crate) fn import_options(o: &BuildOptions) -> ApiResult<ImportOptions> {
         .transpose()?;
     Ok(ImportOptions {
         to: o.to.clone(),
-        template: o.template.clone(),
+        template: o.template.as_ref().map(Template::build_bytes).transpose()?,
         country,
         region: o.region.clone(),
     })
 }
 
-/// `build(document, options)`: the file of a radio document (the CLI's `import`), checked before it is returned.
+/// `build(document, ...)`: the file of a radio document (the CLI's `import`), checked before it is returned.
 pub fn build(document: &Value, options: &BuildOptions) -> ApiResult<Built> {
-    let (bytes, notes) = jayt_core::import_with_notes(document, import_options(options)?)?;
-    let checked = jayt_core::check_report(&bytes);
+    let (bytes, notes) = crate::import_with_notes(document, import_options(options)?)?;
+    let checked = crate::check_report(&bytes);
     gate_built(bytes, notes, options.force, checked)
-}
-
-/// A template of `convert`: a radio document, or the bytes of a file (or serialised document) jayt can read.
-#[derive(Debug, Clone)]
-pub enum Template {
-    Document(Value),
-    Bytes(Vec<u8>),
 }
 
 /// The document of some bytes: a radio document (JSON or YAML, recognised by content) is its own document, any other
@@ -280,8 +333,11 @@ pub struct ConvertOptions {
     pub force: bool,
 }
 
-/// `convert(document, to_radio, options)`: cross-radio conversion of a radio document.
+/// `convert(document, to_radio, ...)`: cross-radio conversion of a radio document; with `to` also the built file.
 pub fn convert(document: &Value, to_radio: &str, options: &ConvertOptions) -> ApiResult<Converted> {
+    if let Some(r) = &options.region {
+        crate::defaults::region_name(r)?;
+    }
     let template_doc = match &options.template {
         None => None,
         Some(Template::Document(d)) => Some(d.clone()),
@@ -291,22 +347,22 @@ pub fn convert(document: &Value, to_radio: &str, options: &ConvertOptions) -> Ap
     let built = match &options.to {
         None => None,
         Some(to) => {
-            // the template (a file) also supplies the bytes the converted document lacks
-            let template = match &options.template {
-                Some(Template::Bytes(b)) => Some(b.clone()),
-                _ => None,
-            };
-            let (bytes, build_notes) = jayt_core::import_with_notes(
+            // the template (a file or a document) also supplies what the converted document lacks
+            let (bytes, build_notes) = crate::import_with_notes(
                 &result.fragment,
                 ImportOptions {
                     to: Some(to.clone()),
-                    template,
+                    template: options
+                        .template
+                        .as_ref()
+                        .map(Template::build_bytes)
+                        .transpose()?,
                     country: None,
                     region: options.region.clone(),
                 },
             )?;
             let notes: Vec<String> = result.notes.iter().chain(&build_notes).cloned().collect();
-            let checked = jayt_core::check_report(&bytes);
+            let checked = crate::check_report(&bytes);
             Some(gate_built(bytes, notes, options.force, checked)?)
         }
     };
@@ -332,20 +388,23 @@ pub fn document_from_yaml(text: &str) -> ApiResult<Value> {
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 200;
 
-fn clamp(limit: Option<u32>) -> usize {
-    limit.map_or(DEFAULT_LIMIT, |n| (n as usize).clamp(1, MAX_LIMIT))
+/// The shared limit of the look-ups: an integer clamped to 1 to 200, 20 when absent (as the MCP tools).
+fn clamp(limit: Option<i64>) -> usize {
+    limit.map_or(DEFAULT_LIMIT, |n| {
+        usize::try_from(n.clamp(1, MAX_LIMIT as i64)).unwrap_or(MAX_LIMIT)
+    })
 }
 
 pub fn spec_version() -> ApiResult<Value> {
     Ok(lookup::spec_version()?)
 }
 
-pub fn dict_lookup(key: &str, limit: Option<u32>) -> ApiResult<Value> {
+pub fn dict_lookup(key: &str, limit: Option<i64>) -> ApiResult<Value> {
     let hits = lookup::dict_lookup(key, clamp(limit))?;
     Ok(json!({"count": hits.len(), "entries": hits}))
 }
 
-pub fn dict_search(query: &str, limit: Option<u32>) -> ApiResult<Value> {
+pub fn dict_search(query: &str, limit: Option<i64>) -> ApiResult<Value> {
     let s = lookup::dict_search(query, clamp(limit))?;
     Ok(json!({"total": s.total, "shown": s.hits.len(), "hits": s.hits}))
 }
@@ -364,7 +423,7 @@ fn list_name(list: Option<&str>) -> &str {
     list.unwrap_or("channels")
 }
 
-/// `channelsGet(document, list, slots)`: `{radio, list, count, entries}`.
+/// `channels_get(document, list, slots)`: `{radio, list, count, entries}`.
 pub fn channels_get(
     document: &Value,
     list: Option<&str>,
@@ -377,7 +436,7 @@ pub fn channels_get(
     )
 }
 
-/// `channelsSet(document, slot, fields, list)`: the edited document and `{created, changed}`.
+/// `channels_set(document, slot, fields, list)`: the edited document and `{created, changed}`.
 pub fn channels_set(
     document: &Value,
     list: Option<&str>,
@@ -392,7 +451,7 @@ pub fn channels_set(
     )
 }
 
-/// `channelsDelete(document, slots, list)`: the edited document and the number of entries removed.
+/// `channels_delete(document, slots, list)`: the edited document and the number of entries removed.
 pub fn channels_delete(document: &Value, list: Option<&str>, slots: &[i64]) -> ApiResult<Value> {
     let list = list_name(list);
     let mut doc = document.clone();
@@ -400,50 +459,109 @@ pub fn channels_delete(document: &Value, list: Option<&str>, slots: &[i64]) -> A
     Ok(json!({"document": doc, "list": list, "removed": gone.len(), "slots": slots}))
 }
 
-/// `settingsGet(document, setting)`: `{radio, setting, value}`.
+/// `settings_get(document, setting)`: `{radio, setting, value}`.
 pub fn settings_get(document: &Value, setting: Option<&str>) -> ApiResult<Value> {
     let value = edit::settings_get(document, setting)?;
     Ok(json!({"radio": document["radio"], "setting": setting, "value": value}))
 }
 
-/// `settingsSet(document, setting, value)`: the edited document, the old and the new value.
+/// `settings_set(document, setting, value)`: the edited document, the old and the new value.
 pub fn settings_set(document: &Value, setting: &str, value: &Value) -> ApiResult<Value> {
     let mut doc = document.clone();
     let old = edit::settings_set(&mut doc, setting, value)?;
     Ok(json!({"document": doc, "setting": setting, "old": old, "new": value}))
 }
 
-// ---- the link of a radio ---------------------------------------------------------------------------------------------------------
+// ---- the link of a radio and the serial ports ----------------------------------------------------------------------------------------
 
-/// `linkSettings(radio)`: the serial settings of a radio from `link.serial` of its protocol dictionary, which a transport
-/// needs to open a port: `{radio, baud, allowed_bauds, data_bits, parity, stop_bits, flow_control, assert_dtr_rts}`.
+/// The radio of a `ftx1` / `ft3185` key.
+pub fn radio_of(key: &str) -> ApiResult<Radio> {
+    Radio::parse(key)
+        .ok_or_else(|| ApiError::request(format!("unknown radio {key:?} (ftx1, ft3185)")))
+}
+
+/// `link_settings(radio)`: the serial settings of a radio from `link.serial` of its protocol dictionary, which a
+/// transport needs to open a port.
 pub fn link_settings(radio: &str) -> ApiResult<Value> {
-    let spec = jayt_core::spec::spec()?;
-    let doc = match radio {
-        "ftx1" => &spec.protocol_ftx1,
-        "ft3185" => &spec.protocol_ft3185,
-        other => {
-            return Err(ApiError::request(format!(
-                "unknown radio {other:?} (ftx1, ft3185)"
-            )))
-        }
-    };
-    let at = |p: &str| {
-        doc.pointer(p)
-            .cloned()
-            .ok_or_else(|| ApiError::new("spec", format!("protocol dictionary: no {p}")))
-    };
+    let r = radio_of(radio)?;
+    let l = Link::for_radio(r)?;
     Ok(json!({
-        "radio": radio,
-        "baud": at("/link/serial/baud/default")?,
-        "allowed_bauds": at("/link/serial/baud/allowed")?,
-        "data_bits": at("/link/serial/data_bits")?,
-        "parity": at("/link/serial/parity")?,
-        "stop_bits": at("/link/serial/stop_bits/default")?,
-        "flow_control": at("/link/serial/flow_control")?,
-        "assert_dtr_rts": doc
-            .pointer("/link/serial/rts_dtr")
-            .and_then(Value::as_str)
-            .is_some_and(|t| t.contains("set high")),
+        "radio": r.key(),
+        "radio_name": l.radio_name,
+        "default_baud": l.default_baud,
+        "allowed_bauds": l.allowed_bauds,
+        "data_bits": l.data_bits,
+        "parity": l.parity.key(),
+        "stop_bits": l.stop_bits,
+        "flow_control": l.flow_control.key(),
+        "assert_dtr_rts": l.assert_dtr_rts,
     }))
+}
+
+/// A port description of the caller: an object with a `name` and, where known, `kind`, `vid`, `pid`, `manufacturer`,
+/// `product` and `interface`.
+fn port_of(v: &Value, links: &[Link]) -> ApiResult<PortInfo> {
+    let bad = || ApiError::request("ports must be a list of objects with a name");
+    let p = v.as_object().ok_or_else(bad)?;
+    let field = |k: &str| p.get(k).filter(|v| !v.is_null());
+    let number = |k: &str| field(k).and_then(Value::as_u64);
+    let text = |k: &str| field(k).and_then(Value::as_str).map(str::to_owned);
+    let (vid, pid) = (
+        number("vid").and_then(|n| u16::try_from(n).ok()),
+        number("pid").and_then(|n| u16::try_from(n).ok()),
+    );
+    Ok(PortInfo {
+        name: text("name").ok_or_else(bad)?,
+        kind: match field("kind").and_then(Value::as_str) {
+            Some("usb") => "usb",
+            Some("pci") => "pci",
+            Some("bluetooth") => "bluetooth",
+            _ => "unknown",
+        },
+        vid,
+        pid,
+        manufacturer: text("manufacturer"),
+        product: text("product"),
+        interface: number("interface").and_then(|n| u8::try_from(n).ok()),
+        radios: ports::radios_of(links, vid, pid),
+    })
+}
+
+/// `classify_ports(ports)`: which of the described serial ports can be a radio's programming port (pure: opens
+/// nothing).
+pub fn classify_ports(list: &Value) -> ApiResult<Value> {
+    let Some(list) = list.as_array() else {
+        return Err(ApiError::request(
+            "ports must be a list of objects with a name",
+        ));
+    };
+    let links = ports::all_links();
+    let infos = list
+        .iter()
+        .map(|p| port_of(p, &links))
+        .collect::<ApiResult<Vec<_>>>()?;
+    Ok(Value::Array(
+        ports::classify(infos, &links)
+            .into_iter()
+            .map(|c| {
+                json!({
+                    "name": c.port.name,
+                    "kind": c.port.kind,
+                    "vid": c.port.vid,
+                    "pid": c.port.pid,
+                    "manufacturer": c.port.manufacturer,
+                    "product": c.port.product,
+                    "interface": c.port.interface,
+                    "radios": c.port.radios,
+                    "class": c.class.key(),
+                    "offered": c.class.is_offered(),
+                    "radio": c.radio.map(|r| r.key()),
+                    "radio_name": c.radio_name,
+                    "role": c.role,
+                    "role_text": c.role_text(),
+                    "reason": c.reason,
+                })
+            })
+            .collect(),
+    ))
 }

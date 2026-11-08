@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile } from 'json-schema-to-typescript';
+import { contractToTs } from './contract-ts.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(await readFile(path.join(root, 'scripts', 'types.config.json'), 'utf-8'));
@@ -39,3 +40,9 @@ for (const s of config.schemas) {
   await writeFile(path.join(outDir, s.out), ts, 'utf-8');
   console.log(`${s.file} -> ${path.relative(root, path.join(outDir, s.out))} (${ts.length} bytes)`);
 }
+
+// The API contract: result shapes, action records, option objects and error kinds (spec/dictionary/binding_api.json).
+const contract = JSON.parse(await readFile(path.resolve(root, config.contract.file), 'utf-8'));
+const contractTs = `${banner}\n${contractToTs(contract)}`;
+await writeFile(path.join(outDir, config.contract.out), contractTs, 'utf-8');
+console.log(`${config.contract.file} -> ${path.relative(root, path.join(outDir, config.contract.out))} (${contractTs.length} bytes)`);

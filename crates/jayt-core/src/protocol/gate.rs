@@ -623,6 +623,22 @@ fn used_opt_ins(entry: &Value) -> Result<BTreeSet<String>, GateError> {
     Ok(found)
 }
 
+/// The opt-ins of the read path of `radio`: the keys the entries of its `read_allowlist` name (the other opt-ins of
+/// the dictionary belong to the write path). Derived from the spec, so no list of keys is carried in code.
+pub fn read_opt_ins(radio: &str) -> Result<BTreeSet<String>, GateError> {
+    let s = spec().map_err(|e| spec_err(e.to_string()))?;
+    let protocol = match radio {
+        "ftx1" => &s.protocol_ftx1,
+        "ft3185" => &s.protocol_ft3185,
+        other => return Err(GateError::UnknownRadio(other.to_owned())),
+    };
+    let mut found = BTreeSet::new();
+    for e in req_arr(protocol, "read_allowlist")? {
+        found.extend(used_opt_ins(e)?);
+    }
+    Ok(found)
+}
+
 /// The gate of one radio and one path; build it with [`Gate::load`].
 pub struct Gate {
     path: Path,

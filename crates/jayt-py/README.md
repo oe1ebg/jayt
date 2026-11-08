@@ -48,9 +48,13 @@ print(jayt.dict_search("power off")["hits"][:1])
 
 `build(document, template=None, to=None, country=None, region=None, force=False)` is the CLI's `import`: `template` is the
 bytes of a file (or a lossless document) that supplies what the document lacks, `region` names the FT-3185 region for a
-template-free build, `country` the RadioCountry of an RT Systems file. The other functions: `info`, `export`, `convert`,
-`dump`, `spec_version`, `dict_lookup`, `cat_describe`, `tones`, `channels_get`, `channels_delete`, `settings_get`,
-`classify_ports`, `link_settings`.
+template-free build, `country` the RadioCountry of an RT Systems file. It returns `{data, bytes, errors, warnings, notes,
+findings}`. `convert(document, to_radio, template=None, region=None, to=None, force=False)` also builds the converted
+document as a file (`result["file"]`, like `build`) when `to` is given. The other functions: `info`, `export`, `dump`,
+`spec_version`, `dict_lookup`, `dict_search`, `cat_describe`, `tones`, `channels_get`, `channels_set`, `channels_delete`,
+`settings_get`, `settings_set`, `document_to_yaml`, `document_from_yaml`, `classify_ports`, `link_settings`. The functions,
+their arguments, results and error kinds are those of the contract `spec/dictionary/binding_api.json`, which the JavaScript
+package follows as well (the same names in camelCase).
 
 ## Protocol machines and the serial transport
 

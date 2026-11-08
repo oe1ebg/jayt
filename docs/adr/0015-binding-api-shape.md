@@ -26,3 +26,13 @@ Option 2.
 - Good: the safety boundary stays in the core; a binding has no code path that could widen it.
 - Bad: callers get dicts/objects rather than typed attributes; type checking relies on generated TypeScript types and optional Python stubs.
 - Follow-ups: a generated `TypedDict` stub for the Python package (later, if wanted); the write machines are added to the bindings in M5 with the same gates.
+
+## Amendments (proposed)
+
+*2026-11-09. The decision above stands; these amendments say how it is kept true. Proposed until the owner accepts them.*
+
+- **A machine-readable contract.** `spec/dictionary/binding_api.json` (schema `spec/schema/binding_api.schema.json`) lists every function (arguments with type, optional and default; result keys), the error kinds (one list), the action records and the machine classes with their options. Both test suites check their binding against it, and the TypeScript types of the JavaScript package are generated from it. "Same names and semantics" is therefore tested, not hoped for.
+- **One implementation.** The plain-data functions and the machines live once, in `jayt_core::api`; `jayt-py` and `jayt-wasm` convert types only. The sans-IO parts of `jayt-serial` the bindings needed (the link description, the classification of described ports) moved to `jayt-core` (`link`, `ports`) and are re-exported by `jayt-serial`; the opt-ins of the read path are derived from the `read_allowlist` of the protocol dictionary.
+- **The decisions the first two builds made differently** are made once (see `SPEC.notes.md`, 2026-11-09): `build` returns `{data, bytes, errors, warnings, notes, findings, check_failed?}`; the error kinds are the contract's 13 in both languages; `convert` takes `to` and `force` and then also returns the built `file`; `Ftx1Read` takes `cat` and `p105` in both; `linkSettings` and `classifyPorts` exist in both; optional arguments are a trailing options object in JavaScript (unknown options refused).
+- **Consequence.** Adding or changing a function, an argument, a result key or an error kind is a change of the contract first; a binding that drifts fails its contract test. A language idiom may differ where the language forces it (a wrong argument type is a `TypeError` in Python), and such cases are listed in `SPEC.notes.md`.
+

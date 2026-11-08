@@ -59,6 +59,7 @@ if [ -f Cargo.toml ]; then
     # one measured run over the selected tiers (unit, plus integration when asked) -> one lcov; floors: tools/coverage_floors.json
     mkdir -p coverage; rm -f coverage/rust.lcov
     if [ "$INTEGRATION" = 1 ]; then FEAT=(--features integration); else FEAT=(); fi
+    eval "$(uv run -q tools/install_dev_tools.py --llvm-env)"  # a rustup-less Rust: point cargo-llvm-cov at a matching LLVM
     cargo llvm-cov --workspace ${FEAT[@]+"${FEAT[@]}"} --lcov --output-path coverage/rust.lcov
     uv run --group dev tools/check_coverage.py --rust
   else

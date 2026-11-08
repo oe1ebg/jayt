@@ -32,11 +32,9 @@ jobs:
           path: .cache/build-deps
           key: build-deps-${{ hashFiles('tools/build_deps.json') }}
       - run: uv sync --group dev
-      - name: Rust coverage tooling (rust-toolchain.toml pins the compiler; rustup installs it on first use)
+      - name: Rust coverage tooling, pinned in tools/build_deps.json (rust-toolchain.toml pins the compiler)
         shell: bash
-        run: |
-          rustup component add llvm-tools-preview
-          cargo install cargo-llvm-cov --locked --version 0.9.1
+        run: uv run tools/install_dev_tools.py
       - run: bash tools/ci.sh --integration --coverage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

@@ -31,6 +31,14 @@ clean:
     cargo clean
     rm -rf site/
 
+# install the pinned developer tools (cargo-llvm-cov and its rustup component; versions in tools/build_deps.json)
+dev-tools:
+    uv run tools/install_dev_tools.py
+
+# unit + integration tiers with coverage and the enforced floors (tools/coverage_floors.json); needs `just dev-tools`
+coverage:
+    tools/ci.sh --integration --coverage
+
 # fetch the pinned build-time dependencies (Mermaid) into .cache/build-deps/
 deps:
     uv run tools/fetch_build_deps.py

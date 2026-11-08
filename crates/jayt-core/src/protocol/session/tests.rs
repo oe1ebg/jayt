@@ -1936,6 +1936,31 @@ fn a_clone_read_acknowledges_every_frame_and_returns_the_image() {
 }
 
 #[test]
+fn a_repeated_start_frame_before_the_first_data_frame_is_acknowledged_again() {
+    // seen on the radio: it sometimes ignores the first acknowledgement and sends its start frame again
+    let image = ft_image();
+    let frames = ft_read_frames(&image);
+    let repeated = [vec![frames[0].clone(), frames[0].clone()], frames.clone()].concat();
+    let rig = run_ft_read(repeated);
+    let d = rig.done();
+    assert_eq!(d.status, Status::Completed);
+    assert_eq!(&d.image.as_ref().unwrap()[48..], &image[48..]);
+    assert_eq!(d.details.get("start_repeats"), Some(&json!(2)));
+    // every start frame, each data frame and the end are acknowledged, with the read allowlist's ACK only
+    assert_eq!(rig.sent.len(), 203);
+    assert!(rig.sent.iter().all(|f| f == &ft().ack));
+    // until the first data frame the wait is the start wait
+    let mut rig = Rig::new(Ft3185Read::new(ft_gate(GatePath::Read, None)).unwrap());
+    rig.start();
+    rig.feed(&ft().start);
+    assert_eq!(rig.wait, Some(Duration::from_secs(300)));
+    // after the first data frame a start frame is unexpected
+    let mut late = frames.clone();
+    late.insert(3, ft().start);
+    assert_eq!(run_ft_read(late).why(), "aborted:unexpected_frame");
+}
+
+#[test]
 fn bytes_before_the_start_frame_are_discarded_and_counted() {
     let mut frames = ft_read_frames(&ft_image());
     let mut start = vec![0x00, 0x11, 0x22];

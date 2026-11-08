@@ -166,3 +166,7 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 ## 2026-11-08 — Docs signed off (R7, G2)
 
 - The owner signed off the readability of the generated format page of the FTX-1 image (byte maps and coverage of both layouts, record and flag-byte diagrams, field tables, menu cross-links) as the model for the other pages. The generator now covers every R7 item: coverage per layout, a relationship page (file, image, document and radio of both radios, the cross-radio rules, the shared document keys) and a search over all pages that works offline.
+
+## 2026-11-08 — Coverage floors for the tooling (R22, M0)
+
+- Until the Rust core exists (M1), R22's floors are applied to the Python reference tooling: `tools/ci.sh --coverage` measures the tool tests (unit and integration tiers) with coverage.py (branch coverage) and fails below the floors in `tools/coverage_floors.json`: 100 % of the branches of the reference gate `tools/protocol_gate.py`, at least 90 % of the lines of the reference host, fake radios, frame helpers, normalisation and every fixture generator. The nightly and `full-ci` integration runs upload the report. The R22 floors for `jayt-core` apply from M1 on.

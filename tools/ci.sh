@@ -27,8 +27,16 @@ uv run tools/check_adr_index.py
 
 step "tool tests"
 if [ -d tools/tests ]; then
-  uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m "not integration"
-  if [ "$INTEGRATION" = 1 ]; then uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m integration; fi
+  if [ "$COVERAGE" = 1 ]; then
+    # one measured run over the selected tiers; floors are in tools/coverage_floors.json (SPEC R22)
+    uv run --group dev python -m coverage erase
+    if [ "$INTEGRATION" = 1 ]; then SEL=(); else SEL=(-m "not integration"); fi
+    uv run --group dev python -m coverage run -m pytest tools/tests -q -n auto -W error::EncodingWarning ${SEL[@]+"${SEL[@]}"}
+    uv run --group dev tools/check_coverage.py
+  else
+    uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m "not integration"
+    if [ "$INTEGRATION" = 1 ]; then uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m integration; fi
+  fi
 else skip "no tool tests yet"; fi
 
 step "spec"

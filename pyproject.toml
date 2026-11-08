@@ -17,4 +17,18 @@ markers = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-xdist>=3.5", "kaitaistruct>=0.10"]
+dev = ["pytest>=8", "pytest-xdist>=3.5", "kaitaistruct>=0.10", "coverage[toml]>=7.10"]
+
+[tool.coverage.run]
+branch = true
+disable_warnings = ["no-data-collected"]
+parallel = true
+source = ["tools"]
+omit = ["tools/tests/*"]
+# tools run as subprocesses by the tests are measured too; xdist is off under coverage (ci.sh)
+patch = ["subprocess", "_exit"]
+data_file = "coverage/.coverage"
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false

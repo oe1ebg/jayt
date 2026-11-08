@@ -150,7 +150,7 @@ fn every_read_transcript_runs_through_the_read_command() {
         assert_eq!(cap["frames_sha256"]["h2r"], recorded_h2r, "{name}");
         ran += 1;
     }
-    assert_eq!(ran, 13, "the read corpus");
+    assert_eq!(ran, 14, "the read corpus");
 }
 
 fn jayt_raw(args: &[&str]) -> (i32, Vec<u8>, String) {
@@ -452,7 +452,7 @@ fn capture_decode_lists_every_transcript_with_the_gate_verdicts() {
         assert_eq!(out.contains("gate: admitted by"), any_host, "{name}");
         n += 1;
     }
-    assert_eq!(n, 33);
+    assert_eq!(n, 35);
 }
 
 #[test]

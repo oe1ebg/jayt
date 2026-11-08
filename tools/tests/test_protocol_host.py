@@ -402,3 +402,70 @@ def test_clone_write_dry_run_gates_every_planned_frame():
     radio, t, h = ft_setup('write', 'write', target=target)
     out = h.write(target, backup=ft_image())
     assert out.status == 'dry_run' and out.details['planned_frames'] == 203 and t.trace[0]['dir'] == 'r2h' and len(t.trace) == 1
+
+
+# ---------------------------------------------------------------- quirk start_repeat
+def test_clone_read_acknowledges_a_repeated_start_frame_and_counts_it():
+    radio, t, h = ft_setup('read', 'read', start_repeats=2, start_repeat_delay=11.0)
+    out = h.read()
+    assert out.status == 'completed' and out.details['start_repeats'] == 2 and out.details['data_frames'] == 203
+    assert not radio.violations
+    assert labels(t).count('ACK start') == 3 and len(labels(t)) == 3 + 203 + 1
+    assert [e['label'] for e in t.trace if e['dir'] == 'r2h'][:3] == ['start', 'start (repeated)', 'start (repeated)']
+    assert t.now >= 22.0                       # the two delays passed on the virtual clock
+    assert 'start_repeats' not in ft_setup('read', 'read')[2].read().details
+
+
+def test_clone_read_waits_the_start_wait_until_the_first_data_frame():
+    class Probe(fr.Transport):
+        timeouts = []
+
+        def read(self, n, timeout):
+            self.timeouts.append(timeout)
+            return super().read(n, timeout)
+    radio = fr.FakeFt3185(ft_image(), mode='read', start_repeats=1, plan=[(0, 16)])
+    Probe.timeouts = []
+    t = Probe(radio)
+    ph.Ft3185Host(t, path='read').read(start_timeout=300.0, frame_timeout=5.0)
+    # start byte (300) + rest (5); then the byte that may be a repeat (300) + rest (5); then the byte that is the first
+    # data frame (300) ...; after it only frame waits
+    assert Probe.timeouts[:5] == [300.0, 5.0, 300.0, 5.0, 300.0]
+    assert set(Probe.timeouts[5:]) == {5.0}
+
+
+@pytest.mark.parametrize('mode', ['read', 'write'])
+def test_a_start_frame_after_the_first_data_frame_or_request_stops_the_run(mode):
+    class Late(fr.FakeFt3185):
+        def _next(self):
+            if self.state != 'start' and self.next_unit == 2 and not getattr(self, 'done_late', False):
+                self.done_late = True
+                self.state = 'dead'
+                return [fr.Emission('start (late)', self.spec.start)]
+            return super()._next()
+    target = ft_image()
+    radio = Late(ft_image(), mode=mode, target=target if mode == 'write' else None)
+    t = fr.Transport(radio)
+    h = ph.Ft3185Host(t, path=mode, target=target if mode == 'write' else None)
+    out = h.read() if mode == 'read' else h.write(target, live=True, backup=ft_image())
+    assert out.status == 'aborted' and out.reason == 'unexpected_frame'
+    assert labels(t).count('ACK start') == 1
+
+
+def test_a_corrupt_repeated_start_frame_is_not_acknowledged():
+    class Bad(fr.FakeFt3185):
+        def on_write(self, data, t):
+            out = super().on_write(data, t)
+            return [fr.Emission(e.label, e.data[:2] + b'\x09' + e.data[3:]) if e.label == 'start (repeated)' else e for e in out]
+    radio = Bad(ft_image(), mode='read', start_repeats=1)
+    t = fr.Transport(radio)
+    out = ph.Ft3185Host(t, path='read').read()
+    assert out.status == 'aborted' and out.reason == 'bad_frame' and out.details['start_repeats'] == 1
+    assert labels(t) == ['ACK start']
+
+
+def test_clone_write_acknowledges_a_repeated_start_frame():
+    target = ft_image()
+    radio, t, h = ft_setup('write', 'write', target=target, start_repeats=1)
+    out = h.write(target, live=True, backup=ft_image())
+    assert out.status == 'completed' and out.details == {'requests': 203, 'start_repeats': 1}
+    assert labels(t).count('ACK start') == 2 and not radio.violations

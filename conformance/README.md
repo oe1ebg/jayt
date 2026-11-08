@@ -171,7 +171,7 @@ this directory. Agreement with the owner's reference is recorded below as counts
 
 ## Protocol corpus (`protocol/`)
 
-33 transcripts of the reference host (`tools/protocol_host.py`) running the `jayt_read` and `jayt_write` sequences of `spec/dictionary/protocol_*.json` against the
+35 transcripts of the reference host (`tools/protocol_host.py`) running the `jayt_read` and `jayt_write` sequences of `spec/dictionary/protocol_*.json` against the
 fake radios of `tools/fake_radio.py` (SPEC R8, R22; schema `spec/schema/protocol_transcript.schema.json`). A transcript lists, in order, every frame the host sent
 (`h2r`, with the id of the gate entry that admitted it) and every frame the radio put on the wire (`r2h`), the opt-ins in force, the images, and the outcome:
 `completed`, `aborted` (with a reason), `refused` (with a reason; for a write before any write frame), `dry_run` (planned and gated, nothing sent) or

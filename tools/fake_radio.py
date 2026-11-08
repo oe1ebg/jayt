@@ -43,6 +43,7 @@ class Emission:
     label: str
     data: bytes = b''
     disconnect: bool = False
+    delay: float = 0.0           # virtual seconds that pass before the bytes appear (not recorded in a transcript)
 
 
 # ---------------------------------------------------------------------------------------------- transport
@@ -61,6 +62,7 @@ class Transport:
     # ---- radio side
     def _emit(self, emissions):
         for e in emissions:
+            self.now += e.delay
             if e.disconnect:
                 self.trace.append({'dir': 'r2h', 'label': e.label, 'event': 'disconnect'})
                 self.gone = True
@@ -464,12 +466,16 @@ class Ft3185Faults:
       write_request  (read) a request instead of the data frame: the radio is in the write mode
       gap            (write) the request is for 0x10, n 16 still_transmit  (write) a data frame instead of a request
       out_of_image   (write) the request is beyond the image    bad_request (write) request with a wrong length byte
+    Besides the faults, `FakeFt3185(start_repeats=N, start_repeat_delay=seconds)` models quirk start_repeat: the radio
+    ignores the first N acknowledgements of its start frame and sends the start frame again after the delay.
     """
 
 
 class FakeFt3185:
-    def __init__(self, image, *, mode='read', plan=None, faults=(), target=None):
+    def __init__(self, image, *, mode='read', plan=None, faults=(), target=None, start_repeats=0, start_repeat_delay=1.5):
         self.spec = Ft3185Spec()
+        self.repeats_left, self.repeat_delay = start_repeats, start_repeat_delay
+        self.pending_start = False   # the start frame is out and not yet acknowledged for good
         self.image = bytearray(image)
         self.mode, self.faults = mode, [dict(f) for f in faults]
         self.plan = plan if plan is not None else self.spec.default_plan()
@@ -517,6 +523,7 @@ class FakeFt3185:
         s = self.spec
         if self.state == 'start':
             self.state = 'data' if self.mode == 'read' else 'await_ack_start'
+            self.pending_start = True
             return self._frame('start', s.start)
         if self.mode == 'read':
             if self.next_unit < len(self.plan):
@@ -573,6 +580,11 @@ class FakeFt3185:
             return self._next()
         if data != s.ack:
             self._violation('expected an acknowledgement, got %s' % data[:12].hex())
+        if self.pending_start:
+            if self.repeats_left > 0:
+                self.repeats_left -= 1          # quirk start_repeat: the acknowledgement is ignored, the start frame comes again
+                return [Emission('start (repeated)', s.start, delay=self.repeat_delay)]
+            self.pending_start = False
         if self.state == 'end':
             self.state = 'done'
             return []

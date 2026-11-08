@@ -42,6 +42,7 @@ EXPECTED = {
     'ftx1_write_refused_link_change': ('refused', 'link_change'),
     'ft3185_read_ok': ('completed', None), 'ft3185_read_bad_checksum': ('aborted', 'bad_checksum'),
     'ft3185_read_truncated': ('aborted', 'truncated'), 'ft3185_read_write_mode_request': ('aborted', 'unexpected_frame'),
+    'ft3185_read_start_repeat': ('completed', None), 'ft3185_write_start_repeat': ('completed', None),
     'ft3185_write_ok': ('completed', None), 'ft3185_write_request_in_gap': ('aborted', 'request_in_gap'),
     'ft3185_write_still_transmit': ('aborted', 'radio_in_transmit_mode'), 'ft3185_write_disconnect': ('aborted', 'disconnect'),
     'ft3185_write_refused_model': ('refused', 'wrong_model'),

@@ -627,15 +627,39 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
         ) => return fail(err, &e, NOT_IMPLEMENTED),
         Err(e) => return fail(err, &e, FAILED),
     };
-    for n in &notes {
-        let _ = writeln!(err, "note: {n}");
-    }
-    write_built(&bytes, a.output, a.force, json, out, err)
+    write_built(&bytes, &notes, a.output, a.force, json, out, err)
 }
 
-/// Check the built file (R10) and write it: errors refuse the write unless `force`.
+/// Check the built file (R10) and write it: errors refuse the write unless `force`. The notes of the builder go to
+/// stderr, or with `--json` into the one JSON value on stdout.
 fn write_built(
     bytes: &[u8],
+    notes: &[String],
+    output: &Path,
+    force: bool,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    write_checked(
+        jayt_core::check_report(bytes),
+        bytes,
+        notes,
+        output,
+        force,
+        json,
+        out,
+        err,
+    )
+}
+
+/// [`write_built`] with the outcome of the check: a check that cannot run on the built bytes is as good as an error
+/// finding (the R10 gate must not be skipped), so it refuses the write unless `force`.
+#[allow(clippy::too_many_arguments)]
+fn write_checked(
+    checked: jayt_core::Result<jayt_core::Report>,
+    bytes: &[u8],
+    notes: &[String],
     output: &Path,
     force: bool,
     json: bool,
@@ -646,7 +670,29 @@ fn write_built(
         let _ = writeln!(err, "{e}");
         code
     };
-    let report = jayt_core::check_report(bytes).unwrap_or_default();
+    if !json {
+        for n in notes {
+            let _ = writeln!(err, "note: {n}");
+        }
+    }
+    let (report, check_failed) = match checked {
+        Ok(r) => (r, None),
+        Err(e) => (jayt_core::Report::default(), Some(e.to_string())),
+    };
+    if let Some(msg) = &check_failed {
+        let _ = writeln!(err, "error: the check of the built file failed: {msg}");
+        if !force {
+            let _ = writeln!(
+                err,
+                "the built file could not be checked; nothing was written (use --force to write it anyway)"
+            );
+            return FAILED;
+        }
+        let _ = writeln!(
+            err,
+            "WARNING: writing a file that could not be checked ({msg}) because of --force; do not load it into a radio"
+        );
+    }
     if report.errors() > 0 {
         for f in report
             .findings
@@ -679,12 +725,16 @@ fn write_built(
         return fail(err, &format!("{}: {e}", output.display()), FAILED);
     }
     if json {
-        let v = serde_json::json!({
+        let mut v = serde_json::json!({
             "output": output.display().to_string(),
             "bytes": bytes.len(),
-            "errors": report.errors(),
+            "errors": report.errors() + usize::from(check_failed.is_some()),
             "warnings": report.warnings(),
+            "notes": notes,
         });
+        if let Some(msg) = check_failed {
+            v["check_failed"] = serde_json::Value::String(msg);
+        }
         let _ = writeln!(out, "{v}");
     } else if report.warnings() > 0 {
         let _ = writeln!(
@@ -776,12 +826,8 @@ fn convert_cmd(
             ) => return fail(err, &e, NOT_IMPLEMENTED),
             Err(e) => return fail(err, &e, FAILED),
         };
-        if !json {
-            for n in result.notes.iter().chain(&build_notes) {
-                let _ = writeln!(err, "note: {n}");
-            }
-        }
-        return write_built(&bytes, output, target.force, json, out, err);
+        let notes: Vec<String> = result.notes.iter().chain(&build_notes).cloned().collect();
+        return write_built(&bytes, &notes, output, target.force, json, out, err);
     }
     let mut text = serde_json::to_string_pretty(&result.fragment).unwrap_or_default();
     text.push('\n');
@@ -1162,6 +1208,46 @@ mod tests {
     }
 
     #[test]
+    fn a_check_that_cannot_run_refuses_the_write_like_an_error() {
+        let target = temp("gate_out.bin", b"old");
+        let failed = || Err(jayt_core::Error::Spec("no rules".into()));
+        let notes = vec!["a note".to_owned()];
+        let run_gate = |force: bool, json: bool| {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = write_checked(
+                failed(),
+                b"new",
+                &notes,
+                &target,
+                force,
+                json,
+                &mut out,
+                &mut err,
+            );
+            (
+                code,
+                String::from_utf8(out).unwrap(),
+                String::from_utf8(err).unwrap(),
+            )
+        };
+        let (code, out, err) = run_gate(false, true);
+        assert_eq!((code, out.as_str()), (1, ""), "{err}");
+        assert!(
+            err.contains("no rules") && err.contains("nothing was written"),
+            "{err}"
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"old");
+        let (code, out, err) = run_gate(true, true);
+        assert_eq!(code, 0, "{err}");
+        assert!(err.contains("WARNING") && err.contains("no rules"), "{err}");
+        let v: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+        assert_eq!(v["check_failed"], "spec: no rules");
+        assert_eq!(v["errors"], 1);
+        assert_eq!(v["notes"][0], "a note");
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    }
+
+    #[test]
     fn convert_ft3185_to_ftx1_needs_no_template() {
         let doc = temp(
             "conv_ft3185.json",
@@ -1228,9 +1314,15 @@ mod tests {
             assert_eq!(doc["channels"][0]["name"], "ABC", "{to}");
             assert_eq!(doc["channels"][0]["freq_hz"], 145_600_000, "{to}");
         }
-        // --json: the notes stay out of stderr; a format jayt cannot build is a usage error
+        // --json: the notes go into the JSON value, not to stderr; a format jayt cannot build is a usage error
         let (code, out, err) = run_to("ft3185_image", &["--json", "--force"]);
         assert_eq!((code, err.as_str()), (0, ""), "{out}");
+        let v: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+        let notes = v["notes"].as_array().unwrap();
+        assert!(
+            notes.iter().any(|n| n.as_str().unwrap().contains("HOME")),
+            "{v}"
+        );
         let (code, _, err) = run_to("ftx1_rt", &[]);
         assert_eq!(code, 2, "{err}");
     }

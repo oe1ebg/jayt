@@ -234,10 +234,13 @@ pub fn check_report(bytes: &[u8]) -> Result<Report> {
 /// Like [`check_report`], with the optional inputs of [`CheckOptions`].
 pub fn check_with(bytes: &[u8], options: &CheckOptions) -> Result<Report> {
     let mut ctx = Ctx::new()?;
+    // a radio document is a JSON object; anything else (a binary file that happens to start with 0x7B
+    // included) is identified by content
     if bytes.trim_ascii_start().first() == Some(&b'{') {
-        let doc: Value = serde_json::from_slice(bytes)?;
-        check_document(&mut ctx, &doc);
-        return Ok(finish(ctx, None));
+        if let Ok(doc @ Value::Object(_)) = serde_json::from_slice::<Value>(bytes) {
+            check_document(&mut ctx, &doc);
+            return Ok(finish(ctx, None));
+        }
     }
     let format = identify(bytes)?;
     match format.as_str() {
@@ -627,7 +630,8 @@ mod tests {
         assert!(check(ok).unwrap().is_empty());
         let none = br#"{"channels": []}"#;
         assert!(check(none).unwrap().is_empty());
-        assert!(matches!(check(b"{ not json"), Err(Error::Json(_))));
+        // text that is no JSON object is identified as a file, and no file format matches
+        assert!(check(b"{ not json").is_err());
     }
 
     #[test]

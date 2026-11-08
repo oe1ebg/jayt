@@ -11,33 +11,10 @@ use super::mount::{check_mount, Mount};
 use super::view::View;
 use super::{hex_bytes, CheckOptions, Ctx};
 use crate::error::{Error, Result};
+use crate::format::ftx1_sd::Codec;
 
 const REGION: &str = "ftx1_sd";
 const BANNER: &str = "ftx1_sd.banner";
-
-/// CRC-32 (IEEE 802.3, reflected, init and final xor 0xFFFFFFFF) of the parts in order. The parameters are those of
-/// `codec.checksum`; this is the one place that carries them as code.
-pub(crate) fn crc32(parts: &[&[u8]]) -> u32 {
-    let mut table = [0u32; 256];
-    for (i, t) in table.iter_mut().enumerate() {
-        let mut c = i as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                0xEDB8_8320 ^ (c >> 1)
-            } else {
-                c >> 1
-            };
-        }
-        *t = c;
-    }
-    let mut crc = 0xFFFF_FFFFu32;
-    for part in parts {
-        for &b in *part {
-            crc = table[((crc ^ u32::from(b)) & 0xFF) as usize] ^ (crc >> 8);
-        }
-    }
-    !crc
-}
 
 fn spec_err<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error::Spec(msg.into()))
@@ -191,10 +168,9 @@ pub(crate) fn check(ctx: &mut Ctx, bytes: &[u8], options: &CheckOptions) -> Resu
         );
     }
 
-    // sd_crc: CRC-32 of the obfuscated body followed by the appended bytes
+    // sd_crc: the codec's checksum of the obfuscated body (the one the builder writes)
     let body = &bytes[banner_size..];
-    let appended = hex_bytes(codec["checksum"]["appended_hex"].as_str().unwrap_or(""))?;
-    if stored_crc != Some(crc32(&[body, &appended])) {
+    if stored_crc != Some(Codec::load(spec)?.body_checksum(body)) {
         ctx.emit(
             "sd_crc",
             Some(crc_off),
@@ -369,13 +345,6 @@ fn menu_rules(ctx: &mut Ctx, body: &[u8], shift: usize, options: &CheckOptions) 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn crc32_is_the_ieee_crc() {
-        assert_eq!(crc32(&[b"123456789"]), 0xCBF4_3926);
-        assert_eq!(crc32(&[b"1234", b"56789"]), 0xCBF4_3926);
-        assert_eq!(crc32(&[]), 0);
-    }
 
     #[test]
     fn le32_reads_four_bytes() {

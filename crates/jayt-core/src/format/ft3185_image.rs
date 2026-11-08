@@ -1015,47 +1015,6 @@ pub(crate) fn entry_slot(g: &Geo, e: &Value) -> Result<usize> {
     Ok(slot)
 }
 
-/// The image bytes of the `unknown_hex` entries of a document, written at `offset - shift` of `buf` (`zero` or
-/// `unknown_hex` hex; the `sha256` of a zero piece is derived and ignored). Entries below `shift` or beyond `buf` are
-/// refused.
-pub(crate) fn apply_unknown(buf: &mut [u8], list: Option<&Value>, shift: usize) -> Result<()> {
-    let Some(list) = list else {
-        return Ok(());
-    };
-    let list = list
-        .as_array()
-        .ok_or_else(|| Error::Document("unknown_hex must be a list".into()))?;
-    for (i, e) in list.iter().enumerate() {
-        let at = |what: &str| Error::Document(format!("unknown_hex[{i}]: {what}"));
-        let off = e
-            .get("offset")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| at("no offset"))? as usize;
-        let len = e
-            .get("length")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| at("no length"))? as usize;
-        let start = off
-            .checked_sub(shift)
-            .ok_or_else(|| at("the range lies before the file part"))?;
-        let dst = buf
-            .get_mut(start..start.saturating_add(len))
-            .ok_or_else(|| at("the range is outside the file"))?;
-        if e.get("zero").and_then(Value::as_bool) == Some(true) {
-            dst.fill(0);
-        } else {
-            let bytes = e
-                .get("unknown_hex")
-                .and_then(Value::as_str)
-                .and_then(walker::from_hex)
-                .filter(|b| b.len() == len)
-                .ok_or_else(|| at("needs zero or unknown_hex of exactly length bytes"))?;
-            dst.copy_from_slice(&bytes);
-        }
-    }
-    Ok(())
-}
-
 /// Store the document value `v` of the menu item `it` into `img` (inverse of [`setting_value`]).
 pub(crate) fn store_setting(it: &MenuItem, v: &Value, img: &mut [u8]) -> Result<()> {
     let bad = |what: String| Error::Document(format!("{}: {what}", it.doc_key));
@@ -1181,7 +1140,7 @@ pub(crate) fn encode(doc: &Value, base: Option<&[u8]>, raw_names: bool) -> Resul
     };
     let strict = base.is_none();
     let known = entry_keys()?;
-    apply_unknown(&mut image, doc.get("unknown_hex"), 0)?;
+    walker::apply_unknown_hex(&mut image, doc.get("unknown_hex"), 0)?;
 
     // header
     let hs = spec()?.record(HEADER).map_or(7, |r| r.size);

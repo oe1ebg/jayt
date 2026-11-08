@@ -1,7 +1,8 @@
 //! Unit tests of the microSD rules (data-free: the files are built here from the codec of `fields.json`).
 
-use super::sd::{check, crc32};
+use super::sd::check;
 use super::{hex_bytes, CheckOptions, Ctx};
+use crate::format::ftx1_sd::Codec;
 
 const STEP: usize = 64;
 
@@ -38,8 +39,9 @@ fn file(name: &str, version: u32, plain: &[u8], crc_ok: bool) -> Vec<u8> {
         .enumerate()
         .map(|(i, &p)| p.wrapping_add(key[i % key.len()]))
         .collect();
-    let appended = hex_bytes(c["checksum"]["appended_hex"].as_str().unwrap()).unwrap();
-    let mut crc = crc32(&[&body, &appended]);
+    let mut crc = Codec::load(Ctx::new().unwrap().spec)
+        .unwrap()
+        .body_checksum(&body);
     if !crc_ok {
         crc ^= 1;
     }

@@ -369,7 +369,14 @@ fn layout_rule(spec: &Spec, fmt: &Format, data: &[u8]) -> Result<Outcome> {
             }
         }
         let m_at = uint_param(params, "marker_offset", what)?;
-        match marker_at(m_at, 9).filter(|m| markers.contains(m)) {
+        let m_len = params
+            .get("marker_regions")
+            .and_then(|r| r.get(&layout.name))
+            .and_then(Value::as_str)
+            .and_then(|k| spec.region(k))
+            .map(|r| r.size)
+            .ok_or_else(|| Error::Spec(format!("{what}: no marker region for {}", layout.name)))?;
+        match marker_at(m_at, m_len).filter(|m| markers.contains(m)) {
             Some(m) => d.image_state = Some(m.to_owned()),
             None => d
                 .notes

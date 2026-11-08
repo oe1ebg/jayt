@@ -118,3 +118,14 @@ fn a_bare_ftx1_image_gets_the_generic_rules() {
         .any(|f| f.rule == "zero_range_nonzero" && f.offset == Some(tuner + 1)));
     assert!(check_ftx1_image(&mut Ctx::new().unwrap(), &[0; 5]).is_err());
 }
+
+#[test]
+fn a_binary_image_that_starts_with_an_opening_brace_is_checked_as_a_file() {
+    // detection is by size and content; a first byte of 0x7B must not send the file to the JSON path
+    let mut img = vec![0u8; 129_011];
+    img[0] = b'{';
+    let report = super::check_report(&img).expect("checked as a bare FTX-1 image");
+    assert_eq!(report.format.as_deref(), Some("ftx1_image"));
+    // text that is not a JSON object is no document either: it is identified (and rejected) as a file
+    assert!(super::check_report(b"{ not json").is_err());
+}

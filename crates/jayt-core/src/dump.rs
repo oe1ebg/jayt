@@ -9,6 +9,8 @@
 
 use serde_json::{json, Map, Value};
 
+use std::borrow::Cow;
+
 use crate::document::Parsed;
 use crate::error::{Error, Result};
 use crate::format::walker::{self, At};
@@ -16,13 +18,13 @@ use crate::spec::{spec, Region};
 
 /// One way of looking at the bytes of a file: the regions of `format` in `layout` over `bytes`.
 #[derive(Debug, Clone)]
-pub struct View {
+pub struct View<'a> {
     /// Format key whose regions apply (`ftx1_rt`, `ftx1_image`, `ftx1_sd_body`, ...).
     pub format: String,
     /// Layout name within that format.
     pub layout: String,
     /// The bytes the region offsets refer to.
-    pub bytes: Vec<u8>,
+    pub bytes: Cow<'a, [u8]>,
     /// Offset of `bytes[0]` in the file (0 for the file view and for the de-obfuscated body, whose bytes are not file bytes).
     pub base: usize,
     /// Keys of the regions of the parent view that this view replaces (a container region is not dumped as bytes
@@ -62,14 +64,15 @@ pub struct RegionDump {
 }
 
 /// The views of a parsed file, primary view first.
-pub fn views(parsed: &Parsed) -> Result<Vec<View>> {
+/// The file and the embedded image are borrowed from `parsed`; only the de-obfuscated SD body is an owned buffer.
+pub fn views(parsed: &Parsed) -> Result<Vec<View<'_>>> {
     let s = spec()?;
     let d = parsed.detected();
     let bytes = parsed.bytes();
     let mut out = vec![View {
         format: d.format.clone(),
         layout: d.layout.clone(),
-        bytes: bytes.to_vec(),
+        bytes: Cow::Borrowed(bytes),
         base: 0,
         replaces: None,
         note: None,
@@ -95,7 +98,7 @@ pub fn views(parsed: &Parsed) -> Result<Vec<View>> {
                 out.push(View {
                     format: emb.key.clone(),
                     layout: l.name.clone(),
-                    bytes: img.to_vec(),
+                    bytes: Cow::Borrowed(img),
                     base: start,
                     replaces: Some(c.key.clone()),
                     note: Some(format!("offsets within the embedded {} image", emb.key)),
@@ -109,7 +112,7 @@ pub fn views(parsed: &Parsed) -> Result<Vec<View>> {
             out.push(View {
                 format: "ftx1_sd_body".into(),
                 layout: d.layout.clone(),
-                bytes: codec.decrypt(enc),
+                bytes: Cow::Owned(codec.decrypt(enc)),
                 base: 0,
                 replaces: Some("ftx1_sd.body".into()),
                 note: Some("de-obfuscated body; offsets within the body, not the file".into()),

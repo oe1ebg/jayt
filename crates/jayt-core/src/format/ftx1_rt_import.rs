@@ -91,6 +91,7 @@ fn runs(
     path: &str,
     first_key: &str,
     size: usize,
+    limit: usize,
 ) -> Result<Vec<(usize, usize, Vec<u8>)>> {
     list(v, path)
         .iter()
@@ -102,7 +103,13 @@ fn runs(
                 .and_then(from_hex)
                 .filter(|b| b.len() == size)
                 .ok_or_else(|| bad(format!("{what}: record_hex must be {size} bytes of hex")))?;
-            Ok((uint(r, first_key, &what)?, uint(r, "count", &what)?, rec))
+            let (first, count) = (uint(r, first_key, &what)?, uint(r, "count", &what)?);
+            if first.checked_add(count).is_none_or(|end| end > limit) {
+                return Err(bad(format!(
+                    "{what}: {first_key} {first} and count {count} reach beyond the last of {limit}"
+                )));
+            }
+            Ok((first, count, rec))
         })
         .collect()
 }
@@ -415,14 +422,15 @@ fn build_doc(doc: &Value, layout: &str, base: Option<Vec<u8>>, country: i64) -> 
     {
         buf[g0.o_extra..g0.o_extra + g0.extra_size].fill(f as u8);
     }
-    apply_unknown(&mut buf, vs.get("unknown_hex"))?;
+    walker::apply_unknown_hex(&mut buf, vs.get("unknown_hex"), 0)?;
     let marker = get_path(doc, "source.image_state")
         .or_else(|| vs.pointer("/container/image_state"))
         .and_then(Value::as_str)
         .ok_or_else(|| bad("the document names no image state (source.image_state)"))?;
-    if marker.len() != 9 || !marker.is_ascii() {
+    if marker.len() != g0.marker_len || !marker.is_ascii() {
         return Err(bad(format!(
-            "image state {marker:?} is not 9 ASCII characters"
+            "image state {marker:?} is not {} ASCII characters",
+            g0.marker_len
         )));
     }
     put(&mut buf, g0.o_marker, marker.as_bytes())?;
@@ -445,35 +453,6 @@ fn build_doc(doc: &Value, layout: &str, base: Option<Vec<u8>>, country: i64) -> 
     write_documents(doc, vs, &rd, &mut buf)?;
     write_image(doc, vs, &rd, &mut buf)?;
     Ok(buf)
-}
-
-/// `unknown_hex` of the vendor section: the undecoded ranges, at their file offsets.
-fn apply_unknown(buf: &mut [u8], list: Option<&Value>) -> Result<()> {
-    for (i, e) in list
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
-        let at = |what: &str| bad(format!("{RT}.unknown_hex[{i}]: {what}"));
-        let off = uint(e, "offset", "unknown_hex")?;
-        let len = uint(e, "length", "unknown_hex")?;
-        let dst = buf
-            .get_mut(off..off.saturating_add(len))
-            .ok_or_else(|| at("the range lies outside the file"))?;
-        if e.get("zero").and_then(Value::as_bool) == Some(true) {
-            dst.fill(0);
-        } else {
-            let bytes = e
-                .get("unknown_hex")
-                .and_then(Value::as_str)
-                .and_then(from_hex)
-                .filter(|b| b.len() == len)
-                .ok_or_else(|| at("needs zero or unknown_hex of exactly length bytes"))?;
-            dst.copy_from_slice(&bytes);
-        }
-    }
-    Ok(())
 }
 
 /// The 94 header bytes: the verbatim `rebuild.header_b64` while the header fields still say what it says, else the
@@ -823,17 +802,17 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
     for i in 0..k.vfo_count {
         put(buf, g.off("vfo")? + i * k.dr, &zero)?;
     }
-    for (first, count, rec) in runs(vs, "unused_slot_records", "first_slot", k.dr)? {
+    for (first, count, rec) in runs(vs, "unused_slot_records", "first_slot", k.dr, k.nslot)? {
         for slot in first..first + count {
             put(buf, g.slot_off(k, slot)?, &rec)?;
         }
     }
-    for (first, count, rec) in runs(vs, "unused_filter_records", "first_index", k.fr)? {
+    for (first, count, rec) in runs(vs, "unused_filter_records", "first_index", k.fr, k.df_count)? {
         for i in first..first + count {
             put(buf, g.rs("df")? + i * k.fr, &rec)?;
         }
     }
-    for (first, count, rec) in runs(vs, "unused_vfo_records", "first_index", k.dr)? {
+    for (first, count, rec) in runs(vs, "unused_vfo_records", "first_index", k.dr, k.vfo_count)? {
         for i in first..first + count {
             put(buf, g.off("vfo")? + i * k.dr, &rec)?;
         }
@@ -951,7 +930,7 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
     for slot in 0..k.nimg {
         put(buf, g.img_slot_off(k, slot)?, &blank)?;
     }
-    for (first, count, rec) in runs(vs, "image.unused_slot_records", "first_slot", k.cr)? {
+    for (first, count, rec) in runs(vs, "image.unused_slot_records", "first_slot", k.cr, k.nimg)? {
         for slot in first..first + count {
             put(buf, g.img_slot_off(k, slot)?, &rec)?;
         }
@@ -1072,7 +1051,7 @@ mod tests {
     fn blank(layout: &str) -> Vec<u8> {
         let g = Geo::new(spec().unwrap(), layout).unwrap();
         let mut b = vec![0u8; g.total];
-        b[g.o_marker..g.o_marker + 9].copy_from_slice(b"READIMAGE");
+        b[g.o_marker..g.o_marker + g.marker_len].copy_from_slice(b"READIMAGE");
         for c in ftx1_image::categories(layout).unwrap() {
             let a = g.o_img + c.offset;
             b[a..a + c.count * 89].fill(0xFF);
@@ -1164,6 +1143,35 @@ mod tests {
         assert!(broken(&|d| d["vendor"]["rtsystems"]["unknown_hex"] =
             json!([{"offset": 0, "length": 2, "unknown_hex": "00"}]))
         .contains("exactly length"));
+        // a non-list unknown_hex is refused like in every other builder
+        assert!(
+            broken(&|d| d["vendor"]["rtsystems"]["unknown_hex"] = json!(5))
+                .contains("must be a list")
+        );
+        // runs that reach beyond the last slot / index of their kind are refused, not folded onto the last record
+        for (path, first_key) in [
+            ("unused_slot_records", "first_slot"),
+            ("unused_filter_records", "first_index"),
+            ("unused_vfo_records", "first_index"),
+            ("image.unused_slot_records", "first_slot"),
+        ] {
+            let mut keys = path.split('.');
+            let (a, b) = (keys.next().unwrap(), keys.next());
+            let run = |v: &Value| match b {
+                Some(b) => v["vendor"]["rtsystems"][a][b][0].clone(),
+                None => v["vendor"]["rtsystems"][a][0].clone(),
+            };
+            let record_hex = run(&base)["record_hex"].clone();
+            assert!(record_hex.is_string(), "{path}: the blank file lists a run");
+            let msg = broken(&|d| {
+                let r = json!({first_key: 0, "count": 5000, "record_hex": record_hex});
+                match b {
+                    Some(b) => d["vendor"]["rtsystems"][a][b] = json!([r]),
+                    None => d["vendor"]["rtsystems"][a] = json!([r]),
+                }
+            });
+            assert!(msg.contains("beyond"), "{path}: {msg}");
+        }
         assert!(
             broken(&|d| d["vendor"]["rtsystems"]["unused_slot_records"] =
                 json!([{"first_slot": 0, "count": 1, "record_hex": "00"}]))

@@ -1340,6 +1340,47 @@ pub fn encode_record(
     encode_fields(p.fields(record), doc, buf, base, opts)
 }
 
+/// The image bytes of the `unknown_hex` entries of a document, written at `offset - shift` of `buf` (`zero` or
+/// `unknown_hex` hex; the `sha256` of a zero piece is derived and ignored). Entries below `shift` or beyond `buf` are
+/// refused.
+pub(crate) fn apply_unknown_hex(buf: &mut [u8], list: Option<&Value>, shift: usize) -> Result<()> {
+    let Some(list) = list else {
+        return Ok(());
+    };
+    let list = list
+        .as_array()
+        .ok_or_else(|| Error::Document("unknown_hex must be a list".into()))?;
+    for (i, e) in list.iter().enumerate() {
+        let at = |what: &str| Error::Document(format!("unknown_hex[{i}]: {what}"));
+        let off = e
+            .get("offset")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| at("no offset"))? as usize;
+        let len = e
+            .get("length")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| at("no length"))? as usize;
+        let start = off
+            .checked_sub(shift)
+            .ok_or_else(|| at("the range lies before the file part"))?;
+        let dst = buf
+            .get_mut(start..start.saturating_add(len))
+            .ok_or_else(|| at("the range is outside the file"))?;
+        if e.get("zero").and_then(Value::as_bool) == Some(true) {
+            dst.fill(0);
+        } else {
+            let bytes = e
+                .get("unknown_hex")
+                .and_then(Value::as_str)
+                .and_then(from_hex)
+                .filter(|b| b.len() == len)
+                .ok_or_else(|| at("needs zero or unknown_hex of exactly length bytes"))?;
+            dst.copy_from_slice(&bytes);
+        }
+    }
+    Ok(())
+}
+
 /// Put the bits of `unknown` (the `unknown_hex` of an entry; `None` = all zero) into the bits of `buf` that no decoded
 /// field of `record` covers (see [`residual`]) and clear those bits first, so the result is what the decoder
 /// would have read. Bits of `unknown` inside a decoded field are a document error.

@@ -223,42 +223,6 @@ fn image_size(s: &'static Spec) -> Result<usize> {
         .size)
 }
 
-/// Write the `unknown_hex` ranges of the document into the image (the inverse of the listing of the parse).
-fn apply_unknown(doc: &Value, image: &mut [u8]) -> Result<()> {
-    let Some(list) = doc.get("unknown_hex") else {
-        return Ok(());
-    };
-    let list = list
-        .as_array()
-        .ok_or_else(|| doc_err("unknown_hex must be a list"))?;
-    for (i, e) in list.iter().enumerate() {
-        let at = |what: &str| doc_err(format!("unknown_hex[{i}]: {what}"));
-        let off = e
-            .get("offset")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| at("no offset"))? as usize;
-        let len = e
-            .get("length")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| at("no length"))? as usize;
-        let dst = image
-            .get_mut(off..off.saturating_add(len))
-            .ok_or_else(|| at("the range is outside the image"))?;
-        if e.get("zero").and_then(Value::as_bool) == Some(true) {
-            dst.fill(0);
-        } else {
-            let bytes = e
-                .get("unknown_hex")
-                .and_then(Value::as_str)
-                .and_then(walker::from_hex)
-                .filter(|b| b.len() == len)
-                .ok_or_else(|| at("needs zero or unknown_hex of exactly length bytes"))?;
-            dst.copy_from_slice(&bytes);
-        }
-    }
-    Ok(())
-}
-
 /// One list of channel records inside a block (PMG of a MEM LIST, QMB of a MENU): the inverse of the lists of
 /// `memlist_sections` / `menu_sections`. Entries are matched by `index` (else by position); without a template all
 /// must be there.
@@ -431,7 +395,7 @@ fn menu_image(s: &'static Spec, doc: &Value, base: Option<&[u8]>) -> Result<Vec<
         }
         None => vec![0u8; size],
     };
-    apply_unknown(doc, &mut image)?;
+    walker::apply_unknown_hex(&mut image, doc.get("unknown_hex"), 0)?;
     encode_list(
         s,
         doc,

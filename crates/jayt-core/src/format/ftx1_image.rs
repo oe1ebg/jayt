@@ -525,36 +525,7 @@ pub fn encode(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
     };
 
     // the undecoded listing
-    if let Some(list) = doc.get("unknown_hex") {
-        let list = list
-            .as_array()
-            .ok_or_else(|| Error::Document("unknown_hex must be a list".into()))?;
-        for (i, e) in list.iter().enumerate() {
-            let at = |what: &str| Error::Document(format!("unknown_hex[{i}]: {what}"));
-            let off = e
-                .get("offset")
-                .and_then(Value::as_u64)
-                .ok_or_else(|| at("no offset"))? as usize;
-            let len = e
-                .get("length")
-                .and_then(Value::as_u64)
-                .ok_or_else(|| at("no length"))? as usize;
-            let dst = image
-                .get_mut(off..off.saturating_add(len))
-                .ok_or_else(|| at("the range is outside the image"))?;
-            if e.get("zero").and_then(Value::as_bool) == Some(true) {
-                dst.fill(0);
-            } else {
-                let bytes = e
-                    .get("unknown_hex")
-                    .and_then(Value::as_str)
-                    .and_then(walker::from_hex)
-                    .filter(|b| b.len() == len)
-                    .ok_or_else(|| at("needs zero or unknown_hex of exactly length bytes"))?;
-                dst.copy_from_slice(&bytes);
-            }
-        }
-    }
+    walker::apply_unknown_hex(&mut image, doc.get("unknown_hex"), 0)?;
 
     // channel entries by slot
     let known = entry_keys()?;
@@ -595,6 +566,14 @@ pub fn encode(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                     "unused_slot_records: each run needs first_slot, count and record_hex".into(),
                 ));
             };
+            if first
+                .checked_add(count)
+                .is_none_or(|end| end > total as u64)
+            {
+                return Err(Error::Document(format!(
+                    "unused_slot_records: first_slot {first} and count {count} reach beyond the last of {total} slots"
+                )));
+            }
             for slot in first as usize..(first + count) as usize {
                 unused.insert(slot, rec.clone());
             }
@@ -994,6 +973,8 @@ mod tests {
         bad(&|d| d["unknown_hex"][0] = json!({"offset": 0}));
         bad(&|d| d["unknown_hex"][0] = json!({"offset": 0, "length": 2, "unknown_hex": "00"}));
         bad(&|d| d["vendor"]["adms19"]["unused_slot_records"][0]["record_hex"] = json!("00"));
+        // a run beyond the last slot is refused, not dropped
+        bad(&|d| d["vendor"]["adms19"]["unused_slot_records"][0]["count"] = json!(100_000));
         bad(&|d| d["vendor"]["adms19"]["mem_ch_info"]["extra_bits"] = json!({"used": [5000]}));
         bad(&|d| {
             let e = d["home"][1].clone();

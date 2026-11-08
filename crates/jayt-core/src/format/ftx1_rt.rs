@@ -100,6 +100,8 @@ struct Geo {
     img: HashMap<&'static str, &'static Region>,
     o_rs: usize,
     o_marker: usize,
+    /// Length of the image-state marker: the size of its region.
+    marker_len: usize,
     o_img: usize,
     o_extra: usize,
     o_tail: usize,
@@ -147,6 +149,7 @@ impl Geo {
             total: layout_def.size,
             o_rs: get("radio_specific")?.offset,
             o_marker: get(&format!("image_state_{layout}"))?.offset,
+            marker_len: get(&format!("image_state_{layout}"))?.size,
             o_img: get(&format!("image_{layout}"))?.offset,
             o_extra: get(&format!("image_extra_{layout}"))?.offset,
             o_tail: get(&format!("tail_{layout}"))?.offset,
@@ -433,7 +436,7 @@ impl<'a> Reader<'a> {
         }
         let k = K::load(s, ix)?;
         let marker = data
-            .get(g.o_marker..g.o_marker + 9)
+            .get(g.o_marker..g.o_marker + g.marker_len)
             .and_then(|m| std::str::from_utf8(m).ok())
             .unwrap_or_default();
         if !k.markers.iter().any(|m| m == marker) {
@@ -888,7 +891,7 @@ impl<'a> Reader<'a> {
             .iter()
             .filter(|&&b| b != 0)
             .count();
-        let state = std::str::from_utf8(self.slice(g.o_marker, 9)?).unwrap_or_default();
+        let state = std::str::from_utf8(self.slice(g.o_marker, g.marker_len)?).unwrap_or_default();
         Ok(json!({
             "format": FORMAT,
             "radio": "FTX-1",
@@ -1119,7 +1122,7 @@ impl<'a> Reader<'a> {
         Ok(json!({
             "kind": KIND,
             "total_size": data.len(),
-            "image_state": std::str::from_utf8(self.slice(g.o_marker, 9)?).unwrap_or_default(),
+            "image_state": std::str::from_utf8(self.slice(g.o_marker, g.marker_len)?).unwrap_or_default(),
             "rs_size": g.rs_size,
             "image_size": g.image_size + g.extra_size,
             "tail": {"offset": g.o_tail, "length": tail.len(), "all_zero": tail.iter().all(|&b| b == 0)},
@@ -1275,7 +1278,7 @@ impl<'a> Reader<'a> {
     /// The radio document (R9) of this file.
     fn export(&self, lossless: bool) -> Result<Document> {
         let (g, k, data, c) = (&self.g, &self.k, self.data, self.cv);
-        let state = std::str::from_utf8(self.slice(g.o_marker, 9)?)
+        let state = std::str::from_utf8(self.slice(g.o_marker, g.marker_len)?)
             .unwrap_or_default()
             .to_owned();
         let used = self.used_slots()?;
@@ -1628,7 +1631,7 @@ mod tests {
         let s = spec().unwrap();
         let g = Geo::new(s, layout).unwrap();
         let mut b = vec![0u8; g.total];
-        b[g.o_marker..g.o_marker + 9].copy_from_slice(b"READIMAGE");
+        b[g.o_marker..g.o_marker + g.marker_len].copy_from_slice(b"READIMAGE");
         // the image channel slots are filled with 0xFF the way a radio image holds unused slots
         for c in ftx1_image::categories(layout).unwrap() {
             let a = g.o_img + c.offset;

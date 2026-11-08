@@ -1866,6 +1866,15 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                         .into(),
                 ));
             };
+            if first
+                .checked_add(count)
+                .is_none_or(|end| end > (n_mem + n_lim) as u64)
+            {
+                return Err(Error::Document(format!(
+                    "unused_slot_records: first_slot {first} and count {count} reach beyond the last of {} slots",
+                    n_mem + n_lim
+                )));
+            }
             for slot in first as usize..(first + count) as usize {
                 unused.insert(slot, rec.clone());
             }
@@ -2045,7 +2054,7 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
     }
 
     // the undecoded ranges (file offsets)
-    img::apply_unknown(
+    walker::apply_unknown_hex(
         &mut out,
         walker::get_path(doc, "vendor.rtsystems.unknown_hex"),
         0,
@@ -2500,6 +2509,31 @@ mod tests {
         );
         doc["vendor"]["rtsystems"]["header"] = Value::Null;
         assert!(header_bytes(&doc, 94).is_err());
+    }
+
+    #[test]
+    fn an_unused_slot_run_beyond_the_last_slot_is_refused() {
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../conformance/files/synthetic_ft3185_rt_basic.FT3185"),
+        )
+        .unwrap();
+        let d = Detected {
+            format: FORMAT.into(),
+            layout: "default".into(),
+            radio: "FT-3185".into(),
+            size: bytes.len(),
+            image_state: None,
+            sd_kind: None,
+            notes: vec![],
+        };
+        let mut doc = parse(&d, &bytes).unwrap().decoded().unwrap().plain.clone();
+        assert!(build_file(&doc, Some(&bytes)).is_ok());
+        let run = doc["vendor"]["rtsystems"]["unused_slot_records"][0].clone();
+        assert!(run.is_object(), "the fixture lists an unused run");
+        doc["vendor"]["rtsystems"]["unused_slot_records"][0]["count"] = json!(100_000);
+        let e = build_file(&doc, Some(&bytes)).unwrap_err().to_string();
+        assert!(e.contains("beyond"), "{e}");
     }
 
     #[test]

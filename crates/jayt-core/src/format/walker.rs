@@ -220,7 +220,7 @@ impl Plans {
     }
 }
 
-fn mask_of(f: &Field) -> Result<Option<u64>> {
+pub fn mask_of(f: &Field) -> Result<Option<u64>> {
     match &f.mask {
         None => Ok(None),
         Some(m) => u64::from_str_radix(m.trim_start_matches("0x"), 16)
@@ -269,7 +269,7 @@ fn sign_extend(v: u64, bytes: usize) -> i64 {
 }
 
 /// Integer type table: (signed, big endian, byte width).
-fn int_shape(ty: &str) -> Option<(bool, bool, usize)> {
+pub fn int_shape(ty: &str) -> Option<(bool, bool, usize)> {
     Some(match ty {
         "u8" => (false, true, 1),
         "s8" => (true, true, 1),

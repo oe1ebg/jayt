@@ -135,6 +135,9 @@ pub struct Region {
     /// Name of the `unknown_hex` entries that list the undecoded bytes of this region.
     #[serde(default)]
     pub doc_name: Option<String>,
+    /// The program's own name of the block (`unknown_hex` names of RT documents are derived from it).
+    #[serde(default)]
+    pub vendor_name: Option<String>,
 }
 
 /// An entry of `records`: a fixed or variable structure made of fields.
@@ -186,6 +189,14 @@ pub struct Field {
     /// Menu cross-reference: a string or a list of strings; kept raw.
     #[serde(default)]
     pub menu: Value,
+    /// Index of this field among the parts that `doc_join` joins into one document string (`6.1.70` from three bytes).
+    #[serde(default)]
+    pub doc_part: Option<usize>,
+    #[serde(default)]
+    pub doc_join: Option<String>,
+    /// Name of the field in other programs (`{"rtsystems": "..."}`), kept raw.
+    #[serde(default)]
+    pub vendor_names: Value,
 }
 
 #[derive(Debug, Deserialize)]

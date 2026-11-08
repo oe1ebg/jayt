@@ -44,6 +44,9 @@ impl Parsed {
     /// Export the radio document (R9). `Lossless` and `All` add the keys only a lossless export holds; `Plain` is the
     /// document without them.
     pub fn export(&self, options: ExportOptions) -> Result<Document> {
+        if self.detected().format == "ftx1_rt" {
+            return format::ftx1_rt::export(self, &options);
+        }
         let d = self
             .decoded()
             .ok_or(Error::Unsupported("export of this format"))?;

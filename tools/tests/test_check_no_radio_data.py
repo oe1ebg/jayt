@@ -67,6 +67,39 @@ def test_json_and_yaml_radio_documents():
     assert seen > 10
 
 
+def test_the_yaml_that_jayt_emits_is_recognised():
+    """`jayt export --format yaml` writes block style with indented sequences and quoted look-alikes; PyYAML (a
+    YAML 1.1 reader, the stricter one) must read the same document back, and the guard must catch it."""
+    text = (
+        'channels:\n'
+        '  - dcs: "023"\n'
+        '    name: MAXBCD\n'
+        '    slot: 0\n'
+        '    tone: "OFF"\n'
+        '    rpt: +\n'
+        '    ctcss_hz: "254.1"\n'
+        '    step: 9k\n'
+        '    note: "line one\\nline two"\n'
+        '    empty: ""\n'
+        '    hex: "00ff"\n'
+        '    tags: []\n'
+        '  - slot: 1\n'
+        'radio: FT-3185\n'
+        'source:\n'
+        '  file:\n'
+        '    sha256: e266a2833d\n'
+        '    size: 6356\n'
+        '  format: ft3185_image\n'
+    ).encode()
+    assert nr.classify(text, SPEC) == 'radio yaml document'
+    import yaml
+    doc = yaml.safe_load(text)
+    ch = doc['channels'][0]
+    assert (ch['dcs'], ch['tone'], ch['rpt'], ch['ctcss_hz'], ch['step']) == ('023', 'OFF', '+', '254.1', '9k')
+    assert (ch['note'], ch['empty'], ch['hex'], ch['tags'], ch['slot']) == ('line one\nline two', '', '00ff', [], 0)
+    assert doc['source']['file']['sha256'] == 'e266a2833d'
+
+
 @pytest.mark.parametrize('text', [
     b'{"radio": "FTX-1"}',
     b'{"radio": "Kenwood", "source": {}}',

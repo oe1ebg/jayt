@@ -317,3 +317,70 @@ fn diff_across_radios_is_an_error() {
     assert_eq!(code, 1);
     assert!(err.contains("/no/such/file"), "{err}");
 }
+
+/// Every data fixture of `conformance/files`.
+fn data_files() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(conformance().join("files"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x != "json"))
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn yaml_export_of_every_fixture_describes_the_same_document_and_imports_back_byte_identical() {
+    let dir = std::env::temp_dir().join(format!("jayt-yaml-it-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let files = data_files();
+    assert_eq!(files.len(), 49);
+    for p in files {
+        let f = p.to_str().unwrap();
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        // an RT Systems file does not store its country; the fixtures were converted with 4 (UK) or 1 (USA)
+        let country = if name.contains("country_us") {
+            "1"
+        } else {
+            "4"
+        };
+        for lossless in [false, true] {
+            let mut base = vec!["export", f, "--country", country];
+            if lossless {
+                base.push("--lossless");
+            }
+            let (code, json_text, err) = jayt(&base);
+            assert_eq!(code, 0, "{name}: {err}");
+            base.extend(["--format", "yaml"]);
+            let (code, yaml_text, err) = jayt(&base);
+            assert_eq!(code, 0, "{name}: {err}");
+            assert!(!yaml_text.starts_with('{'), "{name}");
+            let from_json: Value = serde_json::from_str(&json_text).unwrap();
+            let from_yaml = jayt_core::yaml::document_from_yaml(&yaml_text).unwrap();
+            assert_eq!(from_yaml, from_json, "{name} lossless={lossless}");
+            if lossless {
+                let doc = dir.join(format!("{name}.doc"));
+                std::fs::write(&doc, &yaml_text).unwrap();
+                let rebuilt = dir.join(format!("{name}.rebuilt"));
+                let (code, _, err) = jayt(&[
+                    "import",
+                    doc.to_str().unwrap(),
+                    "-o",
+                    rebuilt.to_str().unwrap(),
+                    "--force",
+                ]);
+                assert_eq!(code, 0, "{name}: {err}");
+                assert!(
+                    std::fs::read(&rebuilt).unwrap() == std::fs::read(&p).unwrap(),
+                    "{name}: import of the YAML document differs"
+                );
+                // (--force: some fixtures hold values the check refuses on purpose); check reads the document by content
+                let (code, _, err) = jayt(&["check", doc.to_str().unwrap()]);
+                assert!(code == 0 || code == 1, "{name}: {err}");
+                assert!(!err.contains("not a recognised"), "{name}: {err}");
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use jayt_core::{ExportMode, ExportOptions};
 
 /// Exit code of a successful run.
@@ -86,12 +86,16 @@ enum Command {
     },
     /// Compare two files: named differences first, byte ranges for the rest.
     Diff { old: PathBuf, new: PathBuf },
-    /// Export a file as a radio document (JSON).
+    /// Export a file as a radio document (JSON or YAML).
     Export {
         file: PathBuf,
         /// Write the document to this file instead of standard output.
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Text format of the document: `json` or `yaml` (block style, stable key order, readable in `git diff`). The
+        /// output file name does not choose it; `import`, `convert` and `check` read both by content.
+        #[arg(long, value_enum, default_value_t = DocFormat::Json)]
+        format: DocFormat,
         /// Lossless export: add the keys only a lossless document holds (raw container bytes).
         #[arg(long)]
         lossless: bool,
@@ -201,6 +205,10 @@ enum Command {
         /// With --to: write the file although the check of the result reports errors (printed, with a warning).
         #[arg(long)]
         force: bool,
+        /// Text format of the converted document (without --to): `json` or `yaml`. The input is read in either, by
+        /// content.
+        #[arg(long, value_enum, default_value_t = DocFormat::Json)]
+        format: DocFormat,
         /// Write the converted document (or, with --to, the file) here.
         #[arg(short, long)]
         output: PathBuf,
@@ -316,11 +324,13 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Export {
             file,
             output,
+            format,
             lossless,
             country,
         } => export(
             &file,
             output.as_deref(),
+            format,
             lossless,
             country.as_deref(),
             out,
@@ -355,6 +365,7 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             to,
             region,
             force,
+            format,
             output,
         } => convert_cmd(
             &document,
@@ -365,6 +376,7 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 to: to.as_deref(),
                 region: region.as_deref(),
                 force,
+                format,
             },
             cli.json,
             out,
@@ -724,6 +736,7 @@ fn diff(old: &Path, new: &Path, json: bool, out: &mut dyn Write, err: &mut dyn W
 fn export(
     file: &Path,
     output: Option<&Path>,
+    format: DocFormat,
     lossless: bool,
     country: Option<&str>,
     out: &mut dyn Write,
@@ -764,8 +777,7 @@ fn export(
             return FAILED;
         }
     };
-    let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
-    text.push('\n');
+    let text = format.render(&doc);
     match output {
         Some(path) => match std::fs::write(path, text) {
             Ok(()) => OK,
@@ -779,6 +791,33 @@ fn export(
             OK
         }
     }
+}
+
+/// The text format of a radio document (`export --format`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum DocFormat {
+    Json,
+    Yaml,
+}
+
+impl DocFormat {
+    /// The document as text with a trailing newline.
+    fn render(self, doc: &serde_json::Value) -> String {
+        match self {
+            DocFormat::Json => {
+                let mut text = serde_json::to_string_pretty(doc).unwrap_or_default();
+                text.push('\n');
+                text
+            }
+            DocFormat::Yaml => jayt_core::yaml::document_to_yaml(doc),
+        }
+    }
+}
+
+/// A radio document (JSON or YAML, recognised by content) read from a file.
+fn read_document_file(path: &Path) -> Result<serde_json::Value, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    jayt_core::yaml::read_document(&bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The arguments of `jayt import`.
@@ -799,12 +838,7 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
         let _ = writeln!(err, "{e}");
         code
     };
-    let doc: serde_json::Value = match std::fs::read(a.document)
-        .map_err(|e| format!("{}: {e}", a.document.display()))
-        .and_then(|b| {
-            serde_json::from_slice(&b)
-                .map_err(|e| format!("{}: not JSON: {e}", a.document.display()))
-        }) {
+    let doc: serde_json::Value = match read_document_file(a.document) {
         Ok(d) => d,
         Err(e) => return fail(err, &e, FAILED),
     };
@@ -965,14 +999,19 @@ fn write_checked(
     OK
 }
 
-/// A template: a JSON radio document, or any file jayt can export (lossless).
+/// A template: a radio document (JSON or YAML), or any file jayt can export (lossless).
 fn load_template(path: &std::path::Path) -> Result<serde_json::Value, jayt_core::Error> {
     let bytes = std::fs::read(path)
         .map_err(|e| jayt_core::Error::Document(format!("{}: {e}", path.display())))?;
-    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-        if v.get("radio").is_some() {
-            return Ok(v);
+    match jayt_core::yaml::sniff_document(&bytes) {
+        Some(Ok(v)) if v.get("radio").is_some() => return Ok(v),
+        Some(Err(e)) => {
+            return Err(jayt_core::Error::Document(format!(
+                "{}: {e}",
+                path.display()
+            )))
         }
+        _ => {}
     }
     jayt_core::parse(&bytes)?.export(ExportOptions {
         mode: ExportMode::Lossless,
@@ -986,6 +1025,7 @@ struct ConvertOut<'a> {
     to: Option<&'a str>,
     region: Option<&'a str>,
     force: bool,
+    format: DocFormat,
 }
 
 /// `jayt convert DOC --to-radio FTX-1|FT-3185 [--template FILE] -o OUT`: cross-radio conversion of a radio
@@ -1004,11 +1044,7 @@ fn convert_cmd(
         let _ = writeln!(err, "{e}");
         code
     };
-    let doc: serde_json::Value = match std::fs::read(document)
-        .map_err(|e| format!("{}: {e}", document.display()))
-        .and_then(|b| {
-            serde_json::from_slice(&b).map_err(|e| format!("{}: not JSON: {e}", document.display()))
-        }) {
+    let doc: serde_json::Value = match read_document_file(document) {
         Ok(d) => d,
         Err(e) => return fail(err, &e, FAILED),
     };
@@ -1051,8 +1087,7 @@ fn convert_cmd(
         let notes: Vec<String> = result.notes.iter().chain(&build_notes).cloned().collect();
         return write_built(&bytes, &notes, output, target.force, json, out, err);
     }
-    let mut text = serde_json::to_string_pretty(&result.fragment).unwrap_or_default();
-    text.push('\n');
+    let text = target.format.render(&result.fragment);
     if let Err(e) = std::fs::write(output, text) {
         return fail(err, &format!("{}: {e}", output.display()), FAILED);
     }
@@ -1858,3 +1893,6 @@ mod tests {
 
 #[cfg(test)]
 mod radio_tests;
+
+#[cfg(test)]
+mod yaml_tests;

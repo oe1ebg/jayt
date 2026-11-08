@@ -26,7 +26,7 @@ crates/          Rust workspace (jayt-core, jayt-serial, jayt-cli, jayt-py, jayt
 packages/        pnpm workspace (jayt-js, ui)
 apps/            web, desktop
 tools/           repo-internal scripts; tools/ci.sh runs what CI runs
-docs/            ARCHITECTURE.md, SAFETY.md, RELEASING.md, adr/
+docs/            ARCHITECTURE.md, SAFETY.md, RELEASING.md, CONFIG_IN_GIT.md, adr/
 ```
 
 ## Quick start (tooling only, for now)

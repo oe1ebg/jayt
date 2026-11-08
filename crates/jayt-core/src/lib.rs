@@ -10,6 +10,7 @@
 //! * [`protocol`]: the frame codecs and the protocol gate of the radio protocols.
 //! * [`edit`]: document-level edits of channels and settings (R12).
 //! * [`lookup`]: look-ups in the embedded spec (R12).
+//! * [`yaml`]: the YAML form of the radio document (writer, reader, detection by content).
 //! * [`error`]: errors that carry offset and region name.
 
 pub mod check;
@@ -27,6 +28,7 @@ pub mod menu;
 pub mod normalise;
 pub mod protocol;
 pub mod spec;
+pub mod yaml;
 
 pub use check::{check_report, check_with, CheckOptions, Finding, Report, Severity};
 pub use detect::{detect, Detected};

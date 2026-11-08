@@ -17,6 +17,8 @@ sha2 = "0.11.1"
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 base64 = "0.23.1"
 regex = "1.13.1"
+# YAML radio documents (owner-approved 2026-11-08, the parser half of saphyr: pure Rust YAML 1.2, no dependencies); the emitter is our own (stable layout)
+saphyr-parser = "=0.2.2"
 # serial port access (owner-approved 2026-11-08); no default features: no libudev system dependency.
 # usbportinfo-interface: the USB interface number of a port, which tells CAT-1 from CAT-2 (owner request 2026-11-08)
 serialport = { version = "4.10.1", default-features = false, features = ["usbportinfo-interface"] }

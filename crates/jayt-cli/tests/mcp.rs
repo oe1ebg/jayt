@@ -342,6 +342,57 @@ fn file_tools_pass_the_conformance_fixtures() {
 }
 
 #[test]
+fn yaml_documents_go_through_the_file_tools_over_stdio() {
+    let dir = scratch("yaml");
+    let mut m = Mcp::start(&[]);
+    for name in [
+        "synthetic_ftx1_adms_basic.FTX-1",
+        "synthetic_ftx1_image_basic.bin",
+        "synthetic_ft3185_image_basic.bin",
+        "synthetic_ft3185_wire_basic.bin",
+    ] {
+        let path = file(name);
+        // YAML out (the name says json, the content is YAML), then in again with the file as template and without
+        let doc = p(&dir, &format!("{name}.json"));
+        m.ok(
+            "file_export",
+            json!({"path": path, "output": doc, "lossless": true, "format": "yaml"}),
+        );
+        let text = std::fs::read_to_string(&doc).unwrap();
+        assert!(!text.starts_with('{'), "{name}");
+        let inline = m.ok(
+            "file_export",
+            json!({"path": path, "lossless": true, "format": "yaml"}),
+        );
+        assert_eq!(inline["text"].as_str().unwrap(), text, "{name}");
+        for template in [Some(path.clone()), None] {
+            let rebuilt = p(&dir, &format!("{name}.rebuilt{}", template.is_some()));
+            let mut args = json!({"document": doc, "output": rebuilt});
+            if let Some(t) = template {
+                args["template"] = t.into();
+            }
+            m.ok("file_import", args);
+            assert_eq!(
+                std::fs::read(&rebuilt).unwrap(),
+                std::fs::read(&path).unwrap(),
+                "{name}: YAML export -> import is not byte-identical"
+            );
+        }
+        // the document tools and check read the YAML file by content
+        let check = m.ok("file_check", json!({"path": doc}));
+        assert_eq!(check["ok"], true, "{name}: {check}");
+        let from_doc = m.ok("channels_get", json!({"path": doc}));
+        let from_file = m.ok("channels_get", json!({"path": path}));
+        assert_eq!(from_doc, from_file, "{name}");
+    }
+    let e = m.fail(
+        "file_export",
+        json!({"path": file("synthetic_ft3185_image_basic.bin"), "format": "toml"}),
+    );
+    assert!(e.contains("json or yaml"), "{e}");
+}
+
+#[test]
 fn channels_and_settings_produce_files_that_check_clean() {
     let dir = scratch("edits");
     let mut m = Mcp::start(&[]);

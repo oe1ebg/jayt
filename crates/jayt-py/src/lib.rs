@@ -1,0 +1,54 @@
+//! `jayt._jayt`: the native half of the Python package `jayt` (SPEC R13, ADR 0002, 0015).
+//!
+//! This crate converts types and nothing else: documents between `serde_json::Value` and Python dicts and lists, bytes
+//! in and out, errors to `jayt.JaytError`, and the read-path protocol machines of `jayt-core` as opaque objects. Every
+//! decision (what a file is, what a check finds, which frames a machine may send) is taken in `jayt-core`, from the
+//! embedded spec. The package `jayt` (pure Python, `python/jayt/`) re-exports these functions with docstrings and type
+//! hints and adds the optional serial transport on `pyserial`.
+//!
+//! No serial port is opened here and no write machine is exposed (AGENTS.md "Radio safety").
+
+mod api;
+mod convert;
+mod error;
+mod machines;
+
+use pyo3::prelude::*;
+
+/// The native module of the `jayt` package; import `jayt`, not this module.
+#[pymodule]
+fn _jayt(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    macro_rules! functions {
+        ($($f:ident),* $(,)?) => {
+            $(m.add_function(wrap_pyfunction!(api::$f, m)?)?;)*
+        };
+    }
+    functions!(
+        detect,
+        check,
+        info,
+        export,
+        build,
+        convert,
+        diff,
+        dump,
+        document_to_yaml,
+        document_from_yaml,
+        spec_version,
+        dict_lookup,
+        dict_search,
+        cat_describe,
+        tones,
+        channels_get,
+        channels_set,
+        channels_delete,
+        settings_get,
+        settings_set,
+        classify_ports,
+        link_settings,
+    );
+    m.add_class::<machines::PyFtx1Identify>()?;
+    m.add_class::<machines::PyFtx1Read>()?;
+    m.add_class::<machines::PyFt3185Read>()?;
+    Ok(())
+}

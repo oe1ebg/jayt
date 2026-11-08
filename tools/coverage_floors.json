@@ -1,5 +1,5 @@
 {
-  "comment": "Coverage floors for the Python tooling (SPEC R22). Patterns are relative to the repository root with '/' separators. kind 'branch': percent of statements plus branches covered (100 means no missed line or branch); kind 'line': percent of statements covered.",
+  "comment": "Coverage floors for the Python tooling and the pure-Python package of crates/jayt-py (SPEC R22). Patterns are relative to the repository root with '/' separators. kind 'branch': percent of statements plus branches covered (100 means no missed line or branch); kind 'line': percent of statements covered.",
   "floors": [
     {
       "pattern": "tools/protocol_gate.py",
@@ -30,6 +30,11 @@
       "pattern": "tools/*fixtures*.py",
       "kind": "line",
       "min": 90
+    },
+    {
+      "pattern": "crates/jayt-py/python/jayt/*.py",
+      "kind": "branch",
+      "min": 95
     }
   ],
   "rust": {

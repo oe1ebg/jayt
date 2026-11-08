@@ -32,7 +32,7 @@ if [ -d tools/tests ]; then
     uv run --group dev python -m coverage erase
     if [ "$INTEGRATION" = 1 ]; then SEL=(); else SEL=(-m "not integration"); fi
     uv run --group dev python -m coverage run -m pytest tools/tests -q -n auto -W error::EncodingWarning ${SEL[@]+"${SEL[@]}"}
-    uv run --group dev tools/check_coverage.py --python
+    # the floors are checked once, after the Python binding's tests have added their data (step "python")
   else
     uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m "not integration"
     if [ "$INTEGRATION" = 1 ]; then uv run --group dev pytest tools/tests -q -n auto -W error::EncodingWarning -m integration; fi
@@ -73,10 +73,17 @@ if [ -f deny.toml ] && cargo deny --version >/dev/null 2>&1; then cargo deny che
 
 step "python"
 if [ -d crates/jayt-py ]; then
-  uv run --project crates/jayt-py maturin develop --release
-  uv run --project crates/jayt-py pytest crates/jayt-py/tests -m "not integration"
-  if [ "$INTEGRATION" = 1 ]; then uv run --project crates/jayt-py pytest crates/jayt-py/tests -m integration; fi
+  uv run --project crates/jayt-py maturin develop --release -m crates/jayt-py/Cargo.toml
+  if [ "$COVERAGE" = 1 ]; then
+    # the pure-Python package (crates/jayt-py/python/jayt) is measured; its data joins the tools' in coverage/ (parallel mode)
+    if [ "$INTEGRATION" = 1 ]; then SEL=(); else SEL=(-m "not integration"); fi
+    COVERAGE_FILE="$PWD/coverage/.coverage" uv run --project crates/jayt-py python -m coverage run --rcfile=crates/jayt-py/pyproject.toml --parallel-mode -m pytest crates/jayt-py/tests -q ${SEL[@]+"${SEL[@]}"}
+  else
+    uv run --project crates/jayt-py pytest crates/jayt-py/tests -m "not integration"
+    if [ "$INTEGRATION" = 1 ]; then uv run --project crates/jayt-py pytest crates/jayt-py/tests -m integration; fi
+  fi
 else skip "no Python binding yet"; fi
+if [ "$COVERAGE" = 1 ] && [ -d tools/tests ]; then uv run --group dev tools/check_coverage.py --python; fi
 
 step "javascript"
 if [ -f pnpm-workspace.yaml ]; then

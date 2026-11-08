@@ -1,0 +1,33 @@
+[package]
+name = "jayt-py"
+description = "Python binding of jayt (PyO3, abi3 wheels): type conversion over jayt-core and the read-path protocol machines; no logic of its own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "_jayt"
+crate-type = ["cdylib"]
+# a pyo3 extension module links against the interpreter that loads it: maturin builds it, `cargo test` and `cargo build`
+# of the workspace must not try to link a test binary or the cdylib (the Python tests are the tests, tests/)
+test = false
+doctest = false
+
+[features]
+# integration tier (SPEC R22); lets `cargo test --workspace --features integration` resolve in every member
+integration = ["jayt-core/integration", "jayt-serial/integration"]
+
+[dependencies]
+jayt-core = { path = "../jayt-core" }
+# only for `classify_ports` (the pure classification of enumerated ports) and the read-path machine constructor; this
+# crate never opens a port
+jayt-serial = { path = "../jayt-serial" }
+pyo3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# pyo3's macros expand to unsafe code and the FFI needs it: the one crate of the workspace that is allowed any
+# (AGENTS.md conventions). Our own code in this crate contains none; `deny` makes each use explicit.
+[lints.rust]
+unsafe_code = "deny"

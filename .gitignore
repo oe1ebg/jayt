@@ -57,3 +57,5 @@ apps/desktop/src-tauri/gen/
 .idea/
 .vscode/
 *.swp
+*.so
+*.pyd

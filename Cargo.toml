@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-# jayt-py and jayt-wasm join the workspace in later milestones.
-members = ["crates/jayt-core", "crates/jayt-serial", "crates/jayt-cli"]
+# jayt-wasm joins the workspace in a later milestone.
+members = ["crates/jayt-core", "crates/jayt-serial", "crates/jayt-cli", "crates/jayt-py"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,6 +25,8 @@ serialport = { version = "4.10.1", default-features = false, features = ["usbpor
 # MCP server of jayt-cli (SPEC R12): server + stdio transport, no macros, no HTTP, no client, no auth
 rmcp = { version = "=3.7.0", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1.54.1", default-features = false, features = ["rt"] }
+# Python binding (SPEC R13, Stack): abi3 wheels for Python 3.9+; maturin sets PYO3_BUILD_EXTENSION_MODULE for wheels
+pyo3 = { version = "0.30.1", features = ["abi3-py39"] }
 clap = { version = "4.6.7", features = ["derive"] }
 
 [workspace.lints.rust]

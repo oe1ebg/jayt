@@ -36,6 +36,9 @@ jobs:
         shell: bash
         run: uv run tools/install_dev_tools.py --exact
       - run: bash tools/ci.sh --integration --coverage
+      - name: Python wheel (abi3) imports in fresh virtual environments, Python 3.9 and 3.12, and the test suite runs against it (SPEC R13); nothing is published
+        shell: bash
+        run: uv run tools/check_python_wheel.py --tests
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

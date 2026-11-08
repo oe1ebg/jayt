@@ -2437,7 +2437,7 @@
           },
           {
             "id": "bitmaps_from_entries",
-            "text": "The MEM-CH INFO bitmaps `used`, `scan_skip` and `mgrp` are rebuilt from the entries (`used` unless an entry says false) plus the bits in `vendor.adms19.mem_ch_info.extra_bits` (the vendor.sd_*.mem_ch_info and vendor.rtsystems.image.mem_ch_info copies for the SD and RT formats); a bit beyond the 1128 of the bitmap is refused; `memory_info` and the derived bitmaps come from the document, else the template.",
+            "text": "The MEM-CH INFO bitmaps `used`, `scan_skip` and `mgrp` are rebuilt from the entries (`used` unless an entry says false) plus the bits in `vendor.adms19.mem_ch_info.extra_bits` (the vendor.sd_*.mem_ch_info and vendor.rtsystems.image.mem_ch_info copies for the SD and RT formats); a bit beyond the 1128 of the bitmap is refused; `memory_info` and the derived bitmaps come from the document, else the template (the derived bitmaps as rule `derived_bitmaps_follow_slots` says).",
             "formats": [
               "ftx1_image",
               "ftx1_adms",
@@ -2449,6 +2449,20 @@
               "vendor-file"
             ],
             "proof": "lossless round trip of every real file"
+          },
+          {
+            "id": "derived_bitmaps_follow_slots",
+            "text": "The derived MEM-CH INFO bitmaps (the `mag_*` fields of `ftx1.mem_ch_info`: `mag_all`, `mag_hf`, `mag_50`, `mag_air`, `mag_vhf`, `mag_uhf`, `mag_mgrp`; the check rule `bitmap_mag_unused` looks at the same ones) belong to the slots that have a channel. A build writes the derived bitmaps of the document (else of the template) without the bits of slots whose `used` bit it does not set, so a channel deleted from a document leaves no bit in them, and the slot's record is the blank record (rule above). A parse keeps a derived bit that sits on a slot without a `used` bit (or beyond the slots) out of `derived_bits` and lists it under `extra_bits.<bitmap key>`; a build puts the `extra_bits` of a bitmap back, so a file with such a bit rebuilds byte-identical. The `reserved*` derived bitmaps are not slot bitmaps and are written as the document (or the template) has them. That the vendor program recomputes the derived bitmaps on every save is a guess (check rule `bitmap_mag_unused`).",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd"
+            ],
+            "evidence": "?",
+            "source": [
+              "vendor-file"
+            ]
           },
           {
             "id": "home_by_index",

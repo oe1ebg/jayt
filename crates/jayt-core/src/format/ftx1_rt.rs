@@ -1470,9 +1470,14 @@ impl<'a> Reader<'a> {
             .filter(|(key, _)| !["used", "scan_skip", "mgrp"].contains(&key.as_str()))
             .map(|(key, l)| (key.clone(), json!(l)))
             .collect();
-        mi.insert("derived_bits".into(), Value::Object(derived));
+        let mut derived = Value::Object(derived);
         let mut extra = Map::new();
         let in_used: HashSet<usize> = used_img.iter().copied().collect();
+        // rule derived_bitmaps_follow_slots: derived bits of slots without a listed channel are extra bits, too
+        ftx1_image::park_unowned_derived(&mut derived, &mut extra, |s| {
+            s < k.nimg && in_used.contains(&s)
+        })?;
+        mi.insert("derived_bits".into(), derived);
         for key in ["used", "scan_skip", "mgrp"] {
             let mut e: Vec<usize> = im
                 .bits

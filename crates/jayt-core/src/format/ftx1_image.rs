@@ -170,6 +170,102 @@ pub(crate) fn entry(rec: &[u8], at: At, head: Map<String, Value>) -> Result<Valu
     Ok(Value::Object(m))
 }
 
+/// Where the derived (`mag_*`) bitmaps of MEM-CH INFO live in a document (the `doc_key` of their fields).
+pub(crate) const DERIVED_PATH: &str = "vendor.adms19.mem_ch_info.derived_bits";
+
+/// The document keys of the derived `mag_*` bitmaps of MEM-CH INFO: the bitmap fields of `ftx1.mem_ch_info` whose
+/// `doc_key` lies below `derived_bits` and starts with `mag_` (the bitmaps the check rule `bitmap_mag_unused` looks at;
+/// the `reserved*` bitmaps are not slot bitmaps and stay as they are).
+pub(crate) fn mag_keys() -> Result<Vec<String>> {
+    Ok(spec()?
+        .fields_of(MEM_CH_INFO)
+        .filter(|f| f.ty == "bitmap")
+        .filter_map(|f| f.doc_key.as_deref())
+        .filter(|k| k.contains("derived_bits.mag_"))
+        .filter_map(|k| k.rsplit('.').next().map(str::to_owned))
+        .collect())
+}
+
+/// Rule `derived_bitmaps_follow_slots`, parse side: the bits of the derived bitmaps `derived` (an object of bit lists)
+/// for slots that no listed channel owns (`owned` false: the slot's `used` bit is clear, or the bit is beyond the
+/// slots) leave `derived` and go to `extra` under the bitmap's key, so that a build puts them back and a build of an
+/// edited document, which has no channel in such a slot, does not.
+pub(crate) fn park_unowned_derived(
+    derived: &mut Value,
+    extra: &mut Map<String, Value>,
+    owned: impl Fn(usize) -> bool,
+) -> Result<()> {
+    for key in mag_keys()? {
+        let Some(Value::Array(list)) = derived.get_mut(&key) else {
+            continue;
+        };
+        let (kept, parked): (Vec<Value>, Vec<Value>) = std::mem::take(list)
+            .into_iter()
+            .partition(|b| b.as_u64().is_none_or(|b| owned(b as usize)));
+        *list = kept;
+        if !parked.is_empty() {
+            extra.insert(key, Value::Array(parked));
+        }
+    }
+    Ok(())
+}
+
+/// [`park_unowned_derived`] on the derived bitmaps at [`DERIVED_PATH`] of a document under construction.
+pub(crate) fn park_unowned_derived_in(
+    doc: &mut Map<String, Value>,
+    extra: &mut Map<String, Value>,
+    owned: impl Fn(usize) -> bool,
+) -> Result<()> {
+    let mut root = Value::Object(std::mem::take(doc));
+    let done = match walker::get_path_mut(&mut root, DERIVED_PATH) {
+        Some(d) => park_unowned_derived(d, extra, owned),
+        None => Ok(()),
+    };
+    if let Value::Object(m) = root {
+        *doc = m;
+    }
+    done
+}
+
+/// Rule `derived_bitmaps_follow_slots`, build side: the derived bitmaps to write. They start from the document's
+/// `derived_bits`, else from what `record` (the MEM-CH INFO bytes of the template, or zeros) holds, lose the bits of
+/// slots that have no channel (`owned` false) and gain the `extra` bits of the same key.
+pub(crate) fn derived_for_slots(
+    record: &[u8],
+    at: At,
+    doc_derived: Option<&Value>,
+    extra: Option<&Value>,
+    owned: impl Fn(usize) -> bool,
+) -> Result<Value> {
+    let mut derived = match doc_derived {
+        Some(d) => d.clone(),
+        None => {
+            let mut m = Map::new();
+            walker::decode_record(MEM_CH_INFO, record, at, &mut m)?;
+            walker::get_path(&Value::Object(m), DERIVED_PATH)
+                .cloned()
+                .unwrap_or_else(|| Value::Object(Map::new()))
+        }
+    };
+    let Some(map) = derived.as_object_mut() else {
+        return Err(Error::Document(format!("{DERIVED_PATH} is not an object")));
+    };
+    for key in mag_keys()? {
+        let mut set: BTreeSet<usize> = bits_of(map.get(&key).cloned())
+            .into_iter()
+            .filter(|&b| owned(b))
+            .collect();
+        set.extend(bits_of(extra.and_then(|e| e.get(&key)).cloned()));
+        if !set.is_empty() || map.contains_key(&key) {
+            map.insert(
+                key,
+                Value::Array(set.into_iter().map(Value::from).collect()),
+            );
+        }
+    }
+    Ok(derived)
+}
+
 /// The bit indexes of a decoded bitmap value.
 pub(crate) fn bits_of(v: Option<Value>) -> BTreeSet<usize> {
     match v {
@@ -290,6 +386,8 @@ pub fn decode(image: &[u8], container: &str) -> Result<ImageDecoded> {
             extra.insert(key.into(), Value::Array(list));
         }
     }
+    // rule derived_bitmaps_follow_slots: derived bits of slots without a listed channel are extra bits, too
+    park_unowned_derived_in(&mut doc, &mut extra, |s| s < total && used.contains(&s))?;
     if !extra.is_empty() {
         walker::set_path(
             &mut doc,
@@ -618,17 +716,20 @@ pub fn encode(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
     if let Some(m) = doc.get("memory_info") {
         info.insert("memory_info".into(), m.clone());
     }
-    if let Some(d) = walker::get_path(doc, "vendor.adms19.mem_ch_info.derived_bits") {
-        walker::set_path(
-            &mut info,
-            "vendor.adms19.mem_ch_info.derived_bits",
-            d.clone(),
-        );
-    }
     let mi = region("mem_ch_info")?;
     let mi_buf = image
         .get_mut(mi.offset..mi.offset + mi.size)
         .ok_or_else(|| Error::parse(mi.offset, &mi.key, "image ends before the region"))?;
+    // rule derived_bitmaps_follow_slots: a slot without a channel has no bit in a derived bitmap
+    let slot_total: usize = cats.iter().map(|c| c.count).sum();
+    let derived = derived_for_slots(
+        mi_buf,
+        At::new(mi.offset, &mi.key),
+        walker::get_path(doc, DERIVED_PATH),
+        walker::get_path(doc, "vendor.adms19.mem_ch_info.extra_bits"),
+        |s| s < slot_total && used.contains(&s),
+    )?;
+    walker::set_path(&mut info, DERIVED_PATH, derived);
     walker::encode_record(
         MEM_CH_INFO,
         &Value::Object(info),
@@ -1022,5 +1123,130 @@ mod tests {
             .map(|r| r.offset)
             .unwrap_or(0);
         assert_eq!(out[mgmt], img[mgmt]);
+    }
+
+    // ---- rule derived_bitmaps_follow_slots
+
+    fn bit_offset(key: &str, slot: usize) -> (usize, u8) {
+        let s = spec().unwrap();
+        let mi = s.region("ftx1_image.mem_ch_info").unwrap().offset;
+        let f = s
+            .fields
+            .iter()
+            .find(|f| f.key == format!("ftx1.mem_ch_info.{key}"))
+            .unwrap();
+        (mi + f.offset + slot / 8, 1 << (slot % 8))
+    }
+
+    fn bit(img: &[u8], key: &str, slot: usize) -> bool {
+        let (o, m) = bit_offset(key, slot);
+        img[o] & m != 0
+    }
+
+    fn set_bit(img: &mut [u8], key: &str, slot: usize) {
+        let (o, m) = bit_offset(key, slot);
+        img[o] |= m;
+    }
+
+    /// `used_image` (used slots 3, 1000 and 1114) with the derived bitmaps the vendor program would write.
+    fn magnitude_image() -> Vec<u8> {
+        let mut img = used_image();
+        for slot in [3, 1000, 1114] {
+            set_bit(&mut img, "mag_all", slot);
+        }
+        set_bit(&mut img, "mag_vhf", 3);
+        set_bit(&mut img, "mag_uhf", 1000);
+        img
+    }
+
+    fn delete(doc: &mut Value, list: &str, slot: i64) {
+        doc[list]
+            .as_array_mut()
+            .unwrap()
+            .retain(|e| e["slot"] != json!(slot));
+    }
+
+    #[test]
+    fn the_derived_bitmaps_are_the_mag_fields_of_the_spec() {
+        assert_eq!(
+            mag_keys().unwrap(),
+            ["mag_all", "mag_hf", "mag_50", "mag_air", "mag_vhf", "mag_uhf", "mag_mgrp"]
+        );
+    }
+
+    #[test]
+    fn a_deleted_channel_loses_its_bits_in_every_derived_bitmap() {
+        let img = magnitude_image();
+        let mut doc = doc_of(&img);
+        assert_eq!(encode(&doc, Some(&img)).unwrap(), img);
+        delete(&mut doc, "channels", 3);
+        for template in [Some(&img[..]), None] {
+            let out = encode(&doc, template).unwrap();
+            for key in mag_keys().unwrap() {
+                assert!(!bit(&out, &key, 3), "{key} {}", template.is_some());
+            }
+            assert!(!bit(&out, "used", 3));
+            // the record of the slot is the blank record
+            let c = &categories("new").unwrap()[0];
+            assert!(out[c.offset + 3 * 89..c.offset + 4 * 89]
+                .iter()
+                .all(|&b| b == 0xFF));
+            // the other slots keep their bits (the document lists them)
+            assert!(bit(&out, "mag_all", 1000) && bit(&out, "mag_uhf", 1000));
+            assert!(bit(&out, "mag_all", 1114));
+        }
+        // the file checks clean
+        let out = encode(&doc, Some(&img)).unwrap();
+        assert!(crate::check::check(&out)
+            .unwrap()
+            .iter()
+            .all(|f| f.rule != "bitmap_mag_unused"));
+    }
+
+    #[test]
+    fn a_plain_document_builds_on_the_derived_bitmaps_of_the_template_without_the_deleted_slot() {
+        let img = magnitude_image();
+        let mut doc = doc_of(&img);
+        doc["vendor"] = json!({});
+        delete(&mut doc, "channels", 3);
+        let out = encode(&doc, Some(&img)).unwrap();
+        assert!(!bit(&out, "mag_all", 3) && !bit(&out, "mag_vhf", 3));
+        assert!(
+            bit(&out, "mag_all", 1000) && bit(&out, "mag_uhf", 1000) && bit(&out, "mag_all", 1114)
+        );
+        assert!(crate::check::check(&out)
+            .unwrap()
+            .iter()
+            .all(|f| f.rule != "bitmap_mag_unused"));
+        // without a template nothing is left to carry
+        let out = encode(&doc, None).unwrap();
+        assert!(!bit(&out, "mag_all", 1000));
+    }
+
+    #[test]
+    fn a_derived_bit_of_a_slot_without_a_channel_in_the_file_is_kept_as_an_extra_bit() {
+        let mut img = magnitude_image();
+        set_bit(&mut img, "mag_all", 50); // the vendor program disagrees with itself: kept
+        set_bit(&mut img, "mag_hf", 1127); // padding
+        let mut doc = doc_of(&img);
+        let info = doc["vendor"]["adms19"]["mem_ch_info"].clone();
+        assert_eq!(info["extra_bits"]["mag_all"], json!([50]));
+        assert_eq!(info["extra_bits"]["mag_hf"], json!([1127]));
+        assert_eq!(info["derived_bits"]["mag_all"], json!([3, 1000, 1114]));
+        assert_eq!(encode(&doc, Some(&img)).unwrap(), img);
+        let bare = encode(&doc, None).unwrap();
+        assert!(bit(&bare, "mag_all", 50));
+        // with the channel deleted the parked bits stay: they were never the channel's
+        delete(&mut doc, "channels", 3);
+        let out = encode(&doc, Some(&img)).unwrap();
+        assert!(bit(&out, "mag_all", 50) && bit(&out, "mag_hf", 1127) && !bit(&out, "mag_all", 3));
+    }
+
+    #[test]
+    fn derived_bits_that_are_not_an_object_are_refused() {
+        let img = magnitude_image();
+        let mut doc = doc_of(&img);
+        doc["vendor"]["adms19"]["mem_ch_info"]["derived_bits"] = json!([1]);
+        assert!(encode(&doc, Some(&img)).is_err());
     }
 }

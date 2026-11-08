@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
-use super::ftx1_image::{bits_of, categories, entry, layout_of_len, slot_label};
+use super::ftx1_image::{self, bits_of, categories, entry, layout_of_len, slot_label};
 use super::walker::{self, At, Decoded as Fv};
 use crate::detect::Detected;
 use crate::document::{Decoded, Parsed};
@@ -804,6 +804,12 @@ fn memlist_sections(s: &'static Spec, body: &Body, plain_body: &[u8]) -> Result<
             extra.insert(key.into(), Value::Array(list));
         }
     }
+    // rule derived_bitmaps_follow_slots: derived bits of slots without a used bit are extra bits, too
+    let slot_total: usize = cats.iter().map(|c| c.count).sum();
+    let mut derived = derived;
+    ftx1_image::park_unowned_derived(&mut derived, &mut extra, |s| {
+        s < slot_total && used.contains(&s)
+    })?;
     let used_without_record = extra
         .get("used")
         .and_then(Value::as_array)

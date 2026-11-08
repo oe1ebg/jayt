@@ -6,10 +6,11 @@
 //! by what the step says (its command, its reason, the `for_each` of the repeat that holds it), never by position; a
 //! fact the spec does not state makes loading fail with [`Error::Spec`], so a machine never runs on a guess.
 //!
-//! The few facts the spec states only as prose (the baud candidates of the search, the unit range, the restart limit,
-//! the idle gap of a block answer, the drain between retries, the region names of the default write plan, the offsets
-//! of the accessory flags) are read out of that prose with a small pattern each; the tests pin them to the values the
-//! sequences carry today.
+//! The facts the sequences repeat in prose (the baud candidates of the search, the unit range, the restart limit, the
+//! idle gap of a block answer, the drain between retries, the region names of the default write plan, the offsets of
+//! the accessory flags, the variant unit, the key of the block reads, the minimum firmware) are structured fields of
+//! `sequence_facts` and `gates.identity`; `tools/spec_check.py` fails if a field disagrees with its prose. Nothing here
+//! parses a sentence; a missing field fails loading, and the tests pin the values the spec carries today.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -134,20 +135,6 @@ fn secs(v: &Value, field: &str) -> Result<Duration> {
         .filter(|s| s.is_finite() && *s >= 0.0)
         .map(Duration::from_secs_f64)
         .ok_or_else(|| bad(format!("{field} is not a number of seconds")))
-}
-
-fn rx(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("fixed pattern")
-}
-
-fn capture<'t>(re: &Regex, text: &'t str, what: &str) -> Result<regex::Captures<'t>> {
-    re.captures(text)
-        .ok_or_else(|| bad(format!("{what}: no match for /{re}/ in {text:?}")))
-}
-
-fn number(text: &str, what: &str) -> Result<f64> {
-    text.parse::<f64>()
-        .map_err(|_| bad(format!("{what}: {text:?} is not a number")))
 }
 
 // ---- FTX-1 ---------------------------------------------------------------------------------------------------------
@@ -299,81 +286,71 @@ impl Ftx1Params {
             + u64::from(serial.get("parity").and_then(Value::as_str) != Some("none"))
             + bits("/stop_bits/default").ok_or_else(|| bad("link.serial.stop_bits.default"))?;
 
-        let for_each = |seq: &Seq<'_>, what: &str| -> Result<String> {
-            seq.find("repeat", what, "", 0)?
-                .get("for_each")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .ok_or_else(|| bad(format!("{}: repeat {what:?} has no for_each", seq.key)))
+        let facts = doc
+            .get("sequence_facts")
+            .ok_or_else(|| bad("no sequence_facts"))?;
+        let fact_u64 = |p: &str| -> Result<u64> {
+            facts
+                .pointer(p)
+                .and_then(Value::as_u64)
+                .ok_or_else(|| bad(format!("sequence_facts{p} is not a whole number")))
         };
-        let candidates = for_each(&read, "baud candidate")?;
-        let list = candidates
-            .split('(')
-            .next()
-            .unwrap_or_default()
-            .trim_start_matches("baud candidate");
-        let baud_candidates: Vec<u32> = rx(r"\d+")
-            .find_iter(list)
-            .filter_map(|m| m.as_str().parse().ok())
-            .collect();
+        let fact_u32 = |p: &str| -> Result<u32> {
+            u32::try_from(fact_u64(p)?).map_err(|_| bad(format!("sequence_facts{p} is too large")))
+        };
+        let fact_secs = |p: &str| -> Result<Duration> {
+            facts
+                .pointer(p)
+                .and_then(Value::as_f64)
+                .filter(|s| s.is_finite() && *s >= 0.0)
+                .map(Duration::from_secs_f64)
+                .ok_or_else(|| bad(format!("sequence_facts{p} is not a number of seconds")))
+        };
+        let fact_names = |p: &str| -> Result<Vec<String>> {
+            facts
+                .pointer(p)
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad(format!("sequence_facts{p} is not a list")))?
+                .iter()
+                .map(|k| {
+                    k.as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| bad(format!("sequence_facts{p}: not text")))
+                })
+                .collect()
+        };
+        let baud_candidates = facts
+            .get("baud_candidates")
+            .and_then(Value::as_array)
+            .ok_or_else(|| bad("sequence_facts/baud_candidates is not a list"))?
+            .iter()
+            .map(|b| b.as_u64().and_then(|b| u32::try_from(b).ok()))
+            .collect::<Option<Vec<u32>>>()
+            .ok_or_else(|| bad("sequence_facts/baud_candidates: not a baud rate"))?;
         if baud_candidates.is_empty() {
             return Err(bad("the baud search names no candidate"));
         }
-        let units = for_each(&read, "unit")?;
-        let unit_end: u8 = capture(&rx(r"(\d+)\.\.(\d+)"), &units, "unit range")?[2]
-            .parse()
-            .map_err(|_| bad("unit range"))?;
-
-        let block_check = read
-            .find("expect", "A0R", "block of the plan", 0)?
-            .get("checks")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .find(|c| c.contains("character times"))
-            .ok_or_else(|| bad("jayt_read: the A0R expect names no idle gap"))?;
-        let idle = capture(
-            &rx(r"max\(([0-9.]+) s, (\d+) character times\)"),
-            block_check,
-            "idle gap",
-        )?;
-        let accessory = read
-            .steps
-            .iter()
-            .filter(|s| s.kind == "check")
-            .filter_map(|s| s.body.get("rule").and_then(Value::as_str))
-            .find_map(|r| {
-                rx(r"0x([0-9A-Fa-f]+) and 0x([0-9A-Fa-f]+)")
-                    .captures(r)
-                    .map(|c| (c[1].to_owned(), c[2].to_owned()))
-            })
-            .and_then(|(a, b)| {
-                Some((
-                    usize::from_str_radix(&a, 16).ok()?,
-                    usize::from_str_radix(&b, 16).ok()?,
-                ))
-            })
-            .ok_or_else(|| bad("jayt_read: no accessory flag check"))?;
-
-        let block_names = for_each(&write, "block of MEM-CH")?;
-        let names = rx(r"^block of (.+?) \(opt-in: (.+?)\)");
-        let c = capture(&names, &block_names, "default write regions")?;
-        let split = |s: &str| -> Vec<String> {
-            s.replace(" and ", ", ")
-                .split(", ")
-                .map(|n| n.trim().to_owned())
-                .filter(|n| !n.is_empty())
-                .collect()
-        };
-        let default_regions = split(&c[1]);
-        let optional_regions = split(&c[2]);
-
-        let restart = for_each(&write, "until a VE0 answer")?;
-        let limit = number(
-            &capture(&rx(r"at most ([0-9.]+) s"), &restart, "restart limit")?[1],
-            "restart limit",
-        )?;
+        let unit_last = u8::try_from(fact_u64("/ve_units/last")?)
+            .map_err(|_| bad("sequence_facts/ve_units/last"))?;
+        let unit_count = unit_last
+            .checked_add(1)
+            .ok_or_else(|| bad("sequence_facts/ve_units/last"))?;
+        let idle_floor = fact_secs("/block_idle_gap/seconds")?;
+        let idle_chars = fact_u32("/block_idle_gap/character_times")?;
+        let accessory = (
+            usize::try_from(fact_u64("/accessory_flag_offsets/0")?)
+                .map_err(|_| bad("accessory flag offset"))?,
+            usize::try_from(fact_u64("/accessory_flag_offsets/1")?)
+                .map_err(|_| bad("accessory flag offset"))?,
+        );
+        let default_regions = fact_names("/default_write_regions")?;
+        let optional_regions = fact_names("/optional_write_regions")?;
+        let restart_limit = fact_secs("/restart_limit_s")?;
+        let backup_retry_drain = fact_secs("/backup_retry_drain_s")?;
+        let variant_unit = u8::try_from(fact_u64("/variant_unit")?)
+            .map_err(|_| bad("sequence_facts/variant_unit"))?;
+        let read_key = u8::try_from(fact_u64("/block_read_key")?)
+            .map_err(|_| bad("sequence_facts/block_read_key"))?;
 
         let retry = write.find_step("expect", "A0R", "full backup", 0)?.whole;
         let backup_retries = retry
@@ -381,18 +358,6 @@ impl Ftx1Params {
             .and_then(Value::as_u64)
             .and_then(|n| u32::try_from(n).ok())
             .ok_or_else(|| bad("jayt_write: the backup read names no retries"))?;
-        let retry_doc = retry
-            .pointer("/on_error/doc")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let retry_drain = number(
-            &capture(
-                &rx(r"([0-9.]+) s drain between attempts"),
-                retry_doc,
-                "retry drain",
-            )?[1],
-            "retry drain",
-        )?;
 
         let id_timing = |s: &Seq<'_>, first: Duration| -> Result<IdTiming> {
             Ok(IdTiming {
@@ -492,15 +457,13 @@ impl Ftx1Params {
             })
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| bad("W4 form"))?;
-        let firmware = doc
-            .pointer("/gates/identity/firmware")
-            .and_then(Value::as_str)
-            .ok_or_else(|| bad("gates.identity.firmware"))?;
-        let fw = capture(&rx(r"at least V(\d+)-(\d+)"), firmware, "minimum firmware")?;
-        let min_firmware = (
-            fw[1].parse().map_err(|_| bad("minimum firmware"))?,
-            fw[2].parse().map_err(|_| bad("minimum firmware"))?,
-        );
+        let fw = |k: &str| -> Result<u32> {
+            doc.pointer(&format!("/gates/identity/min_firmware/{k}"))
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| bad(format!("gates.identity.min_firmware.{k}")))
+        };
+        let min_firmware = (fw("major")?, fw("minor")?);
         let ignore_readback = doc
             .pointer("/gates/read_back/ignore")
             .and_then(Value::as_array)
@@ -516,27 +479,6 @@ impl Ftx1Params {
             })
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| bad("read-back ignore range"))?;
-        let variant_unit: u8 = {
-            let doc_text = read
-                .find_step("expect", "VE", "unit", 0)?
-                .whole
-                .get("doc")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            capture(
-                &rx(r"VE(\d) answering decides the variant"),
-                doc_text,
-                "variant unit",
-            )?[1]
-                .parse()
-                .map_err(|_| bad("variant unit"))?
-        };
-        let read_key = {
-            let text = for_each(&write, "full backup")?;
-            let c = capture(&rx(r"key 0x([0-9A-Fa-f]+)"), &text, "backup key")?;
-            u8::from_str_radix(&c[1], 16).map_err(|_| bad("backup key"))?
-        };
-
         Ok(Ftx1Params {
             variant_unit,
             read_key,
@@ -551,9 +493,9 @@ impl Ftx1Params {
             default_baud,
             char_bits: u32::try_from(char_bits).map_err(|_| bad("char bits"))?,
             baud_candidates,
-            unit_count: unit_end + 1,
-            idle_floor: Duration::from_secs_f64(number(&idle[1], "idle gap")?),
-            idle_chars: idle[2].parse().map_err(|_| bad("idle gap"))?,
+            unit_count,
+            idle_floor,
+            idle_chars,
             accessory,
             default_regions,
             optional_regions,
@@ -572,14 +514,14 @@ impl Ftx1Params {
                 id: write_id,
                 backup_block: write.expect("A0R", "full backup")?,
                 backup_retries,
-                backup_retry_drain: Duration::from_secs_f64(retry_drain),
+                backup_retry_drain,
                 backup_pause: write.seconds("wait", "between blocks", "full backup", 0)?,
                 backup_ex: write.expect("EX", "backup of the settings")?,
                 block_pause: write.seconds("wait", "before each block", "", 0)?,
                 ack: write.expect("A0W", "")?,
                 before_power: write.seconds("wait", "after the last acknowledgement", "", 0)?,
                 restart_wait: write.seconds("wait", "restart", "", 0)?,
-                restart_limit: Duration::from_secs_f64(limit),
+                restart_limit,
                 probe_drain: write.seconds("drain", "before the probe", "until a VE0", 0)?,
                 probe: write.expect("VE", "until a VE0")?,
                 readback: write.expect("A0R", "written block")?,

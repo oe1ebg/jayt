@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/protocol.schema.json",
-  "spec_version": "0.10.0",
+  "spec_version": "0.10.1",
   "radio": "FT-3185",
   "link": {
     "transport": {

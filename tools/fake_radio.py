@@ -137,7 +137,7 @@ def _fault_matches(f, label, count, key):
 CAT_DEFAULTS = {'DA': '00101010', 'PL': '050', 'PR1': '0', 'AO': '050', 'KM1': 'CQ TEST', 'KM2': '', 'KM3': '', 'KM4': '',
                 'KM5': '', 'KR': '1', 'KS': '020', 'KP': '40', 'SD': '04', 'SS00': '30000', 'SS01': '10000', 'SS02': '10000',
                 'SS03': '10000', 'SS05': '10000', 'SS06': '00000', 'VX': '0', 'VG': '050', 'VD': '08'}
-ACCESSORY_SPA1, ACCESSORY_FC80 = 0x3CA3, 0x3CA4   # fields.json ftx1.status accessory flags (VE4 / VE5 answer only while set)
+ACCESSORY_SPA1, ACCESSORY_FC80 = Ftx1Spec().accessory   # sequence_facts.accessory_flag_offsets (VE4 / VE5 answer only while set)
 FIRMWARE = {0: '0113', 1: '0110', 2: '0106', 3: '0110', 4: '0114', 5: '0100'}
 WRITE_LABELS = ('A0W', 'PS9', 'EXS', 'CATS')
 

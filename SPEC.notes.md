@@ -170,3 +170,9 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 ## 2026-11-08 — Coverage floors for the tooling (R22, M0)
 
 - Until the Rust core exists (M1), R22's floors are applied to the Python reference tooling: `tools/ci.sh --coverage` measures the tool tests (unit and integration tiers) with coverage.py (branch coverage) and fails below the floors in `tools/coverage_floors.json`: 100 % of the branches of the reference gate `tools/protocol_gate.py`, at least 90 % of the lines of the reference host, fake radios, frame helpers, normalisation and every fixture generator. The nightly and `full-ci` integration runs upload the report. The R22 floors for `jayt-core` apply from M1 on.
+
+## 2026-11-08 — M0 signed off; ADR 0013 accepted
+
+- The owner signed off milestone M0 (the spec). Gate report: `spec_check` 0 errors; the reference agrees with every expected document (FTX-1 60/60, FT-3185 24/24, cross-radio cases 26/26), admits 5,310 / 5,310 host frames of the protocol transcripts through its own gates, and agrees on 48,360 / 48,360 FTX-1 menu values; every ksy entry and dictionary statement carries an evidence mark; the docs build with every link resolving and the format page signed off; unit tier 624 tests, integration tier 66; coverage floors enforced on the tooling; four workflows, third-party actions SHA-pinned. Known unknowns stay listed in `undecoded.json` (largest: one 11,763-byte status range of the new FTX-1 layout).
+- ADR 0013 accepted: the Rust core embeds the dictionaries and walks them with a spec-driven decoder; the radio document types are generated from `radio.schema.json` (the codegen crate needs the owner's approval as a new dependency); state machines and gate are hand-written and read every admitted form from `protocol_*.json` only. ADR 0006 stays proposed until M5.
+- Next: M1 (Rust core, files).

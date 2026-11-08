@@ -11,7 +11,7 @@ repos:
         pass_filenames: false
         always_run: true
       - id: action-pins
-        name: third-party actions SHA-pinned
+        name: every action SHA-pinned
         entry: uv run -q tools/check_action_pins.py
         language: system
         pass_filenames: false

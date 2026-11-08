@@ -25,6 +25,9 @@ pub enum ExportMode {
 #[derive(Debug, Clone, Default)]
 pub struct ExportOptions {
     pub mode: ExportMode,
+    /// RadioCountry whose ARS table derives `tx_hz` of an ADMS-19 document (not stored in the file); `None` = the
+    /// default of rule `tx_derivation`.
+    pub country: Option<i64>,
 }
 
 /// Options of `import` (R9): which format to build and how to merge.
@@ -38,17 +41,38 @@ pub struct ImportOptions {
     pub country: Option<u32>,
 }
 
-/// A parsed file: the detection result and the bytes it came from. Walker output (regions, decoded values) will hang
-/// off this type; the fields are private so that adding them is not a breaking change.
+/// What a format module decoded: the plain document, the keys only a lossless export adds (dotted path, value) and
+/// the `info` facts.
+#[derive(Debug, Clone)]
+pub struct Decoded {
+    pub plain: Document,
+    pub lossless_extra: Vec<(String, Value)>,
+    pub info: Value,
+    /// The stored RPT SHIFT settings of the image for `tx_hz` (`None`: factory shifts); the entries get `tx_hz` on
+    /// export, because the country is named then.
+    pub shifts: Option<[i64; 4]>,
+}
+
+/// A parsed file: the detection result, the bytes it came from and, for formats with a module, the decoded document.
 #[derive(Debug, Clone)]
 pub struct Parsed {
     detected: Detected,
     bytes: Vec<u8>,
+    decoded: Option<Decoded>,
 }
 
 impl Parsed {
     pub fn new(detected: Detected, bytes: Vec<u8>) -> Self {
-        Parsed { detected, bytes }
+        Parsed {
+            detected,
+            bytes,
+            decoded: None,
+        }
+    }
+
+    pub(crate) fn with_decoded(mut self, d: Decoded) -> Self {
+        self.decoded = Some(d);
+        self
     }
 
     pub fn detected(&self) -> &Detected {
@@ -57,5 +81,9 @@ impl Parsed {
 
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    pub(crate) fn decoded(&self) -> Option<&Decoded> {
+        self.decoded.as_ref()
     }
 }

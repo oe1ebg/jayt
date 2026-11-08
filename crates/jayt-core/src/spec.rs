@@ -132,6 +132,9 @@ pub struct Region {
     pub raw_in: Vec<String>,
     #[serde(default)]
     pub size_rule: Option<String>,
+    /// Name of the `unknown_hex` entries that list the undecoded bytes of this region.
+    #[serde(default)]
+    pub doc_name: Option<String>,
 }
 
 /// An entry of `records`: a fixed or variable structure made of fields.

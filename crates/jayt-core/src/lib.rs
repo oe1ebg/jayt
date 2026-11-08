@@ -20,8 +20,9 @@ pub mod spec;
 
 pub use check::{Finding, Severity};
 pub use detect::{detect, Detected};
-pub use document::{Document, ExportMode, ExportOptions, ImportOptions, Parsed};
+pub use document::{Decoded, Document, ExportMode, ExportOptions, ImportOptions, Parsed};
 pub use error::{Error, Location, Result};
+use serde_json::Value;
 
 /// Detect the format of `bytes` and parse it.
 pub fn parse(bytes: &[u8]) -> Result<Parsed> {
@@ -40,9 +41,35 @@ pub fn check(bytes: &[u8]) -> Result<Vec<Finding>> {
 }
 
 impl Parsed {
-    /// Export the radio document (R9).
-    pub fn export(&self, _options: ExportOptions) -> Result<Document> {
-        Err(Error::Unsupported("export"))
+    /// Export the radio document (R9). `Lossless` and `All` add the keys only a lossless export holds; `Plain` is the
+    /// document without them.
+    pub fn export(&self, options: ExportOptions) -> Result<Document> {
+        let d = self
+            .decoded()
+            .ok_or(Error::Unsupported("export of this format"))?;
+        let mut doc = d.plain.clone();
+        let country = match options.country {
+            Some(c) => c,
+            None => normalise::default_country()?,
+        };
+        normalise::apply_tx(&mut doc, d.shifts.as_ref(), country)?;
+        if options.mode != ExportMode::Plain {
+            for (path, value) in &d.lossless_extra {
+                if let Some((parent, key)) = path.rsplit_once('.') {
+                    if let Some(Value::Object(m)) = format::walker::get_path_mut(&mut doc, parent) {
+                        m.insert(key.to_owned(), value.clone());
+                    }
+                }
+            }
+        }
+        Ok(doc)
+    }
+
+    /// The `info` facts of the file (R11 `info`).
+    pub fn info(&self) -> Result<Value> {
+        self.decoded()
+            .map(|d| d.info.clone())
+            .ok_or(Error::Unsupported("info of this format"))
     }
 
     /// Build the file bytes back (parse then build is byte-identical, R8).

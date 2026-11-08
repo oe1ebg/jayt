@@ -478,6 +478,18 @@ impl Conv {
                 rt.insert(name.to_owned(), v.into());
             }
         }
+        // rule ft3185_rt_vendor_only_keys.pmg_source_row: the four RptFrequency bytes
+        let rf = g("rpt_freq")?;
+        if rf != 0 {
+            if rf & 0xFFFF == 0 {
+                rt.insert(
+                    "pmg_source_row".into(),
+                    ((((rf >> 16) & 0xFF) << 8) | (rf >> 24)).into(),
+                );
+            } else {
+                rt.insert("rpt_freq".into(), rf.into());
+            }
+        }
         if g("skip")? > 1 {
             rt.insert("skip_raw".into(), g("skip")?.into());
         }
@@ -1406,6 +1418,21 @@ impl Conv {
                     d.put_text(&mut rec, "comment", v.as_str().ok_or_else(|| bad(k, v))?)?;
                 } else if k == "skip_raw" {
                     d.put(&mut rec, "skip", num(k, v)?)?;
+                } else if k == "pmg_source_row" {
+                    // rule ft3185_rt_vendor_only_keys.pmg_source_row: bytes 84-85, high byte first
+                    let row = num(k, v)?;
+                    if !(0..=0xFFFF).contains(&row) || rt.contains_key("rpt_freq") {
+                        return Err(Error::Document(format!(
+                            "rt.pmg_source_row {row} is out of range or combined with rt.rpt_freq"
+                        )));
+                    }
+                    d.put(
+                        &mut rec,
+                        "rpt_freq",
+                        ((row >> 8) << 16) | ((row & 0xFF) << 24),
+                    )?;
+                } else if k == "rpt_freq" {
+                    d.put(&mut rec, "rpt_freq", num(k, v)?)?;
                 } else if listed("flags", k) {
                     d.put(
                         &mut rec,
@@ -2052,6 +2079,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_template_keys_are_the_ones_the_spec_lists() {
+        assert_eq!(
+            MERGED_FROM_TEMPLATE.to_vec(),
+            crate::format::spec_template_keys("ft3185_rt")
+        );
+    }
+
+    #[test]
     fn python_style_title() {
         assert_eq!(py_title("WX-CH"), "Wx-Ch");
         assert_eq!(py_title("1 MIN"), "1 Min");
@@ -2371,6 +2406,34 @@ mod tests {
         assert!(l(json!({"rt": {"dcs_rx_hi": 4}})).is_err());
         assert_eq!(conv.dr.get(&rec, "dcs_rx_high").unwrap(), 2);
         assert_eq!(conv.dr.get(&rec, "skip").unwrap(), 2);
+    }
+
+    #[test]
+    fn the_pmg_source_row_survives_the_document_record_round_trip() {
+        let conv = Conv::load().unwrap();
+        let l = |v: Value| match v {
+            Value::Object(m) => conv.record_of_legacy(&m),
+            _ => unreachable!(),
+        };
+        // bytes 84 and 85, high byte first
+        let rec = l(json!({"rt": {"pmg_source_row": 300}})).unwrap();
+        assert_eq!(rec[84..86], [0x01, 0x2C]);
+        let y = conv.legacy(&rec).unwrap();
+        assert_eq!(y["rt"]["pmg_source_row"], json!(300));
+        // four bytes that are not a row stay whole
+        let rec = l(json!({"rt": {"rpt_freq": 0x1234_5678}})).unwrap();
+        assert_eq!(
+            conv.legacy(&rec).unwrap()["rt"]["rpt_freq"],
+            json!(0x1234_5678)
+        );
+        // row 0 is the empty field; out of range and both forms together are refused
+        assert_eq!(
+            l(json!({"rt": {"pmg_source_row": 0}})).unwrap(),
+            vec![0u8; 295]
+        );
+        assert!(l(json!({"rt": {"pmg_source_row": 65536}})).is_err());
+        assert!(l(json!({"rt": {"pmg_source_row": -1}})).is_err());
+        assert!(l(json!({"rt": {"pmg_source_row": 1, "rpt_freq": 1}})).is_err());
     }
 
     #[test]

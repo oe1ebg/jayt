@@ -1038,10 +1038,11 @@ mod tests {
         let junk = temp("junk2.bin", b"junk");
         let (code, _, err) = run_args(&["export", junk.to_str().unwrap()]);
         assert_eq!(code, 1, "{err}");
-        // a bare FTX-1 image has no expected document yet
+        // a bare FTX-1 image has a document of its own (rule ftx1_image_document)
         let img = temp("ftx1_image.bin", &vec![0u8; 129_011]);
-        let (code, _, err) = run_args(&["export", img.to_str().unwrap()]);
-        assert_eq!(code, 2, "{err}");
+        let (code, out, err) = run_args(&["export", img.to_str().unwrap()]);
+        assert_eq!(code, 0, "{err}");
+        assert!(out.contains("\"ftx1_image\""), "{out}");
     }
 
     #[test]
@@ -1129,7 +1130,8 @@ mod tests {
         assert_eq!(code, 1);
         let ftx_img = temp("conv_ftx1_image.bin", &vec![0u8; 129_011]);
         let (code, _, err) = run_vec(args(Some(ftx_img.to_str().unwrap())));
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 1, "{err}");
+        assert!(err.contains("not an FT-3185 radio document"), "{err}");
         let (code, _, _) = run_args(&["convert", "/no/such/doc", "--to-radio", "FTX-1", "-o", "o"]);
         assert_eq!(code, 1);
         let (code, _, _) = run_args(&[

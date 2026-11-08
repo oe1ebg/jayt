@@ -128,6 +128,7 @@ impl Parsed {
     pub fn build(&self) -> Result<Vec<u8>> {
         match self.detected().format.as_str() {
             "ftx1_adms" => format::ftx1_adms::build(self),
+            "ftx1_image" => format::ftx1_image::build(self),
             "ftx1_sd" => format::ftx1_sd::build(self),
             "ft3185_image" => format::ft3185_image::build(self),
             "ft3185_wire" => format::ft3185_wire::build(self),
@@ -161,7 +162,7 @@ mod tests {
         assert!(matches!(check(&[]), Err(Error::UnknownFormat(_))));
         assert!(matches!(parse(&[0u8; 3]), Err(Error::UnknownFormat(_))));
         let ftx1_image = vec![0u8; 129_011];
-        assert!(matches!(parse(&ftx1_image), Err(Error::Unsupported(_))));
+        assert!(parse(&ftx1_image).is_ok());
         let d = detect(&ftx1_image).unwrap();
         let p = Parsed::new(d.clone(), ftx1_image.clone());
         assert_eq!(p.detected(), &d);

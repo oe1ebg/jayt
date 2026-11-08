@@ -318,6 +318,14 @@ pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_template_keys_are_the_ones_the_spec_lists() {
+        assert_eq!(
+            MERGED_FROM_TEMPLATE.to_vec(),
+            crate::format::spec_template_keys("ft3185_wire")
+        );
+    }
+
     fn frame(addr: usize, data: &[u8]) -> Vec<u8> {
         let mut f = vec![0x54, data.len() as u8 + 3, (addr >> 8) as u8, addr as u8];
         f.extend_from_slice(data);

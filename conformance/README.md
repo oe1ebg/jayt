@@ -28,6 +28,8 @@ ADMS-19 `.FTX-1` cases (`synthetic_ftx1_adms_<case>`): `empty`, `basic`, `catego
 `vendor.adms19.mem_ch_info.extra_bits`), `band_shifts` (RPT SHIFT settings present in the image's undecoded MENU block, so `tx_derived_by` is
 `band-shift` instead of `band-shift:factory`, and a non-zero piece in `unknown_hex`)., `country_uk` (exported with RadioCountry 3: the ARS tags read `ars:UK`; the document does not record the country).
 
+Bare FTX-1 images (`synthetic_ftx1_image_<case>.bin`, rule `ftx1_image_document`): the image inside the ADMS-19 case of the same name (`empty`, `basic`, `categories`, `values`, `unknown_bits`, `extra_bits`, `band_shifts`) as a file of its own; the document is the ADMS-19 document without `model_code`, the container, the comments and the rebuild bytes (`source.format` `ftx1_image`), plain and lossless alike.
+
 RT Systems `.FTX1` cases (`synthetic_ftx1_rt_<case>`, extension `.FTX1`, written by `tools/rt_fixtures.py`):
 
 | Case | Layout | What it covers |
@@ -75,7 +77,7 @@ FT-3185 files (`synthetic_ft3185_<kind>_<case>`, written by `tools/ft3185_fixtur
 | `image_blocks` | PMS slots, HOME with name and flags, VFO, the programmable memory group with count and current, weather names |
 | `wire_basic` | the clone stream (start, one 16-byte frame, 32-byte frames from 0x30, end) of the `image_basic` image with bytes 0x10-0x2F zero |
 | `rt_basic`, `rt_new` | the same document with the image state `READIMAGE` and `NEWIMAGE-`: simplex, repeater minus and plus, split, a PMS entry, HOME, DTMF memory, comments |
-| `rt_values` | every lossy map of the `ft3185_rt_*` rules: power, step, tone, DCS polarity, direction and the 0-offset substitution, names (long, empty, non-ASCII, lower case), skip, every RT-only flag and integer, unnamed record bits, a stale unused record, split PMG records |
+| `rt_values` | every lossy map of the `ft3185_rt_*` rules: power, step, tone, DCS polarity, direction and the 0-offset substitution, names (long, empty, non-ASCII, lower case), skip, every RT-only flag and integer, unnamed record bits, a stale unused record, split PMG records, the grid row of a PMG special memory (`rt.pmg_source_row`) and four bytes that are not a row (`rt.rpt_freq`) |
 | `rt_settings` | the settings copy of the document: values, function list, DTMF memories, ARTS byte 2, busy-carrier lockout, PMG image copy, weather names |
 
 Cross-radio normalisation cases (`normalisation/cross_ftx1_to_ft3185_*`, `cross_ft3185_to_ftx1_*`, SPEC R6) apply the rules `cross_*` of `normalisation.json`; the optional case fields `template` and `refusal` are in `normalisation_case.schema.json`.

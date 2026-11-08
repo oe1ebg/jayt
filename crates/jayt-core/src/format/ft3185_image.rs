@@ -533,7 +533,11 @@ pub(crate) fn extra_info(img: &[u8]) -> Result<Value> {
     let mut out = Vec::new();
     for i in 0..r.count.unwrap_or(0) {
         let f = flags(img[r.offset + i], At::new(r.offset + i, &r.key))?;
-        out.push(json!({"used": f.used, "show_name": f.show_name, "priority": f.priority, "scan_skip": f.scan_skip}));
+        let mut e = json!({"used": f.used, "show_name": f.show_name, "priority": f.priority, "scan_skip": f.scan_skip});
+        if f.unknown != 0 {
+            e["unknown"] = f.unknown.into();
+        }
+        out.push(e);
     }
     Ok(Value::Array(out))
 }
@@ -1361,6 +1365,10 @@ pub(crate) fn encode(doc: &Value, base: Option<&[u8]>, raw_names: bool) -> Resul
             let mut e2 = e.clone();
             if let Some(m) = e2.as_object_mut() {
                 m.entry("used").or_insert(Value::Bool(false));
+                // `unknown` is the high nibble of the byte (the field's document key is `info_unknown`)
+                if let Some(u) = m.remove("unknown") {
+                    m.insert("info_unknown".into(), u);
+                }
             }
             encode_flags(&e2, &mut image[r.offset + i])?;
         }
@@ -1394,6 +1402,14 @@ pub(crate) fn encode(doc: &Value, base: Option<&[u8]>, raw_names: bool) -> Resul
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_template_keys_are_the_ones_the_spec_lists() {
+        assert_eq!(
+            MERGED_FROM_TEMPLATE.to_vec(),
+            crate::format::spec_template_keys("ft3185_image")
+        );
+    }
 
     pub(crate) fn detected() -> Detected {
         Detected {
@@ -1584,6 +1600,21 @@ pub(crate) mod tests {
         put_channel(&mut img, 3, 145_500_000, b"CALL1 \xff\xff");
         put_channel(&mut img, 201, 146_000_000, b"U0    \xff\xff");
         img
+    }
+
+    #[test]
+    fn the_unnamed_bits_of_the_extra_flag_bytes_survive_export_and_import() {
+        let mut img = used_image();
+        let o = region("extra_info").unwrap().offset;
+        img[o + 2] = 0xAF;
+        img[o + 3] = 0x90;
+        let doc = doc_of(&img);
+        let list = &doc["other"]["extra_info"];
+        assert_eq!(list[2]["unknown"], json!(10));
+        assert_eq!(list[3]["unknown"], json!(9));
+        assert!(list[0].get("unknown").is_none());
+        assert_eq!(encode(&doc, None, false).unwrap(), img);
+        assert_eq!(encode(&doc, Some(&img), false).unwrap(), img);
     }
 
     #[test]

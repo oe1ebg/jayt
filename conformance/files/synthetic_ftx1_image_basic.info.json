@@ -1,0 +1,14 @@
+{
+  "format": "ftx1_image",
+  "radio": "FTX-1",
+  "layout": "new",
+  "file_size": 129011,
+  "slots_used": {
+    "normal": 3,
+    "pms": 2,
+    "five_mhz": 0,
+    "emg": 1,
+    "wx": 10
+  },
+  "home_count": 5
+}

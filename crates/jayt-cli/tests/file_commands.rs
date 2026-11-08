@@ -50,7 +50,7 @@ fn info_stems() -> Vec<String> {
 #[test]
 fn info_equals_the_expected_info_of_every_fixture() {
     let stems = info_stems();
-    assert_eq!(stems.len(), 42);
+    assert_eq!(stems.len(), 49);
     for stem in &stems {
         let f = fixture(stem);
         let expected: Value = serde_json::from_slice(

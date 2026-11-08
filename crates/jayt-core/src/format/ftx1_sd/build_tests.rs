@@ -4,6 +4,14 @@ use super::*;
 use crate::detect::Detected;
 use serde_json::json;
 
+#[test]
+fn the_template_keys_are_the_ones_the_spec_lists() {
+    assert_eq!(
+        MERGED.to_vec(),
+        crate::format::spec_template_keys("ftx1_sd")
+    );
+}
+
 fn codec() -> Codec {
     Codec::load(spec().unwrap()).unwrap()
 }

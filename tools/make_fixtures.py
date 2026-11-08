@@ -902,6 +902,26 @@ def build_case(dd, case):
     return data, plain, lossless, info
 
 
+# --------------------------------------------------------------------------------------------- bare image
+
+# ADMS-19 cases whose image is also written as a bare FTX-1 image (`synthetic_ftx1_image_<case>.bin`)
+BARE_IMAGE_CASES = ('empty', 'basic', 'categories', 'values', 'unknown_bits', 'extra_bits', 'band_shifts')
+
+
+def bare_image(data, plain, info):
+    """The bare image of an ADMS-19 case and its expected document (rule ftx1_image_document): the same radio sections,
+    `source.format` ftx1_image, no model code (the stream holds it, not the image), and none of the container's keys."""
+    img = data[info['image_offset']:info['image_offset'] + info['image_length']]
+    doc = copy.deepcopy(plain)
+    del doc['model_code']
+    doc['source'] = {'format': 'ftx1_image', 'file': {'size': len(img), 'sha256': sha256(img)}}
+    keep = doc['vendor']['adms19']
+    doc['vendor'] = {'adms19': {'mem_ch_info': keep['mem_ch_info'], 'unused_slot_records': keep['unused_slot_records']}}
+    inf = {'format': 'ftx1_image', 'radio': 'FTX-1', 'layout': info['layout'], 'file_size': len(img),
+           'slots_used': info['slots_used'], 'home_count': info['home_count']}
+    return img, doc, inf
+
+
 # --------------------------------------------------------------------------------------------- output
 
 def schema_validator(dd):
@@ -951,6 +971,16 @@ def generate(out_dir):
         write(base + '.json', dump_json(plain))
         write(base + '.lossless.json', dump_json(lossless))
         write(base + '.info.json', dump_json(info))
+        if case.name in BARE_IMAGE_CASES:
+            img, bplain, binfo = bare_image(data, plain, info)
+            errs = sorted(validator.iter_errors(bplain), key=lambda e: list(e.absolute_path))
+            if errs:
+                raise GeneratorError('bare image %s does not validate: %s at %s' % (case.name, errs[0].message[:200], list(errs[0].absolute_path)))
+            bbase = 'files/synthetic_ftx1_image_%s' % case.name
+            write(bbase + '.bin', img)
+            write(bbase + '.json', dump_json(bplain))
+            write(bbase + '.lossless.json', dump_json(bplain))
+            write(bbase + '.info.json', dump_json(binfo))
     import rt_fixtures
     for make in rt_fixtures.CASES:
         case = make()

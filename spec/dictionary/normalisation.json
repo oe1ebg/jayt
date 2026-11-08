@@ -1602,14 +1602,19 @@
           "radio_keys": "a radio key (rpt, mode, tone) that the document value cannot be expressed in is carried as the document number when the radio has no name for it (mode: names for FM and FM Narrow only; rpt: Simplex, Minus, Plus; tone: numbers 0-11 and 14)"
         },
         "digest": "first 16 hex digits of the SHA-256 of the radio entry serialised as JSON with sorted keys (str() for values JSON cannot hold), without tx_hz and tx_derived_by",
-        "name_override": "a document name that the image conversion does not give back (longer than 6 characters, or a record without name in the image) is carried as overrides.name"
+        "name_override": "a document name that the image conversion does not give back (longer than 6 characters, or a record without name in the image) is carried as overrides.name",
+        "pmg_source_row": {
+          "field": "ft3185_rt.document_record.rpt_freq",
+          "document_key": "pmg_source_row",
+          "form": "when the field is not 0 and its low 16 bits (bytes 82-83) are 0: the integer (byte 84 << 8) | byte 85 under the key `pmg_source_row` (written by the vendor program's \"Add to PMG Group\" into the five special memories); any other non-zero value is the whole field as the integer `rpt_freq`. On import a row sets bytes 84-85 (high byte first) and is refused outside 0-65535 or together with `rpt_freq`."
+        }
       },
       "evidence": "E",
       "source": [
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "The document-record fields that the radio has no place for or that the conversion does not carry unchanged (step, tx_power and offset are lossy; see the value maps). The list, the key forms and the order are those of the FTX-1 rule rt_vendor_only_keys; which of these a lossless FT-3185 export keeps under `rt` or under `overrides.rt` is a decision of the document shape (R2). RT-only values that the radio entry also expresses (offset, step, tx_power, dcs_polarity) are kept under overrides.rt with the document value when the inverse conversion does not give it back; `rt` holds only what the radio cannot show (bank, comment, flags)."
+      "doc": "The document-record fields that the radio has no place for or that the conversion does not carry unchanged (step, tx_power and offset are lossy; see the value maps). The list, the key forms and the order are those of the FTX-1 rule rt_vendor_only_keys; which of these a lossless FT-3185 export keeps under `rt` or under `overrides.rt` is a decision of the document shape (R2). RT-only values that the radio entry also expresses (offset, step, tx_power, dcs_polarity) are kept under overrides.rt with the document value when the inverse conversion does not give it back; `rt` holds only what the radio cannot show (bank, comment, flags). The four bytes of the field rpt_freq appear as `rt.pmg_source_row` or `rt.rpt_freq` (params.pmg_source_row)."
     },
     {
       "key": "cross_slot_map",
@@ -2185,7 +2190,7 @@
       "source": [
         "vendor-program"
       ],
-      "doc": "unknown_hex of an FT-3185 document lists the bytes that no decoded field covers, by the rule rt_undecoded_listing (zero runs of at least min_zero_run bytes are zero pieces, a range that is zero all through is one piece). The unnamed bits of a channel record and of a flag byte are exported as the entry keys unknown_0, unknown_4, unknown_1_123, unknown_1_7 and info_unknown, not here. In an RT document the offsets are file offsets and the ranges are the three reserved ranges of the RadioSpecific set-mode copy and the thirteen of the embedded image."
+      "doc": "unknown_hex of an FT-3185 document lists the bytes that no decoded field covers, by the rule rt_undecoded_listing (zero runs of at least min_zero_run bytes are zero pieces, a range that is zero all through is one piece). The unnamed bits of a channel record and of a flag byte are exported as the entry keys unknown_0, unknown_4, unknown_1_123, unknown_1_7 and info_unknown (`unknown` in the entries of other.extra_info), not here. In an RT document the offsets are file offsets and the ranges are the three reserved ranges of the RadioSpecific set-mode copy and the thirteen of the embedded image."
     },
     {
       "key": "ft3185_rt_image_set_mode",
@@ -2296,6 +2301,358 @@
         "vendor-program"
       ],
       "doc": "The set-mode block of the image embedded in an RT document, shown under vendor.rtsystems.image.set_mode in the vendor program's names and value texts (the radio sections hold the menu form in settings). Names: `names`; the four key assignments prg_p1..p4 form the list `mic_keys`; the items of `booleans` are true or false; the other items are the menu text of the value with the vendor spelling of `texts` (OFF stays, a number and unit get a space and a lower-case unit, everything else is written with a capital first letter and lower-case rest, `overrides` replace single values). A value the menu cannot show stays the raw number. The forms are known only for the values the dialog was seen with; the others follow the same rule and are a guess [?]."
+    },
+    {
+      "key": "import_merge",
+      "rule": "import_merge",
+      "params": {
+        "template_kinds": "a template is a lossless radio document (JSON) or a file: for ftx1_adms and ftx1_image an ADMS-19 file or a bare image; for ftx1_sd an SD file of either kind, an ADMS-19 file or a bare image; for ftx1_rt an ftx1_rt file; for ft3185_image, ft3185_wire and ft3185_rt an ft3185_image, ft3185_wire or ft3185_rt file. A file of another format is refused. A template file supplies its lossless document and, where the format has one, its radio image (the whole file for ftx1_rt and ft3185_rt) as the base of the bytes.",
+        "template_keys": {
+          "ftx1_adms": [
+            "model_code",
+            "vendor.adms19.container",
+            "vendor.adms19.comments",
+            "vendor.adms19.unused_slot_records",
+            "vendor.adms19.rebuild",
+            "layout"
+          ],
+          "ftx1_image": "the keys of ftx1_adms (the image import shares the merge of the ADMS-19 import)",
+          "ftx1_sd": [
+            "container",
+            "prefix_hex",
+            "tail",
+            "pad",
+            "mem_ch_info",
+            "unused_slot_records",
+            "settings_raw",
+            "function_raw"
+          ],
+          "ftx1_sd_where": "the keys are below vendor.sd_memlist or vendor.sd_menu; the template supplies them only when it is a file or document of the same kind, and only on import (a parse followed by a build has no template)",
+          "ftx1_rt": [
+            "layout",
+            "settings",
+            "other",
+            "band_stack",
+            "pmg",
+            "qmb",
+            "vfo",
+            "memory_info"
+          ],
+          "ftx1_rt_where": "plus source.image_state and the keys of vendor.rtsystems: every key except `conversion` when the document has no vendor.rtsystems at all, only `rebuild` when it has one",
+          "ft3185_image": [
+            "vendor.image.unused_slot_records"
+          ],
+          "ft3185_wire": [
+            "vendor.wire",
+            "vendor.image.unused_slot_records"
+          ],
+          "ft3185_rt": [
+            "source.image_state",
+            "vendor.rtsystems.header",
+            "vendor.rtsystems.common",
+            "vendor.rtsystems.rs",
+            "vendor.rtsystems.image",
+            "vendor.rtsystems.unknown_hex",
+            "vendor.rtsystems.unused_slot_records",
+            "vendor.rtsystems.channels",
+            "vendor.rtsystems.home",
+            "vendor.rtsystems.vfo",
+            "vendor.rtsystems.special_memories",
+            "vendor.rtsystems.rebuild",
+            "special.wx"
+          ]
+        },
+        "items": [
+          {
+            "id": "template_fills_missing_keys",
+            "text": "A key of `template_keys` is taken from the template only when the document lacks it (absent, not null); a key the document has is never replaced. No other key is taken from a template document.",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd",
+              "ft3185_image",
+              "ft3185_wire",
+              "ft3185_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "a plain export imported with the file as template gives the file back, for every real file of the formats"
+          },
+          {
+            "id": "template_bytes_are_the_base",
+            "text": "The bytes of the template file (the radio image, or the whole RT file) are the base the builder starts from; ranges and records the document does not describe keep them. Without a template the base is zero bytes and the document must then be complete: a channel entry that lacks a key of the record, or a HOME entry that is missing, is a document error.",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd",
+              "ft3185_image",
+              "ft3185_wire",
+              "ft3185_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "import without and with a template over every fixture; a missing key is refused without a template (tests)"
+          },
+          {
+            "id": "unknown_hex_listing_first",
+            "text": "The `unknown_hex` listing of the document is written first, at its offsets (image offsets; file offsets in an RT document): a piece with `zero` true is zero bytes, any other piece needs `unknown_hex` of exactly `length` bytes; the `sha256` of a zero piece is derived and ignored; a range the listing does not name keeps the template byte (zero without one).",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd",
+              "ft3185_image",
+              "ft3185_wire",
+              "ft3185_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "lossless round trip of every real file"
+          },
+          {
+            "id": "unlisted_slots",
+            "text": "A slot with no entry in the document takes its bytes from the run in `unused_slot_records` of the vendor part that holds it (`first_slot`, `count`, `record_hex`); with no such run: for the FTX-1 image slots (ftx1_image, ftx1_adms, ftx1_sd and the image of ftx1_rt) the blank record, every byte 0xFF; for the document records of ftx1_rt zero bytes, whatever the template holds; for an FT-3185 slot (ft3185_image, ft3185_wire, ft3185_rt) the template's record with its used bit cleared, and without a template zero bytes (an empty name in the image formats). A deleted channel is therefore an unused slot of its format.",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd",
+              "ft3185_image",
+              "ft3185_wire",
+              "ft3185_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "edit-merge-export cycles over the fixtures and plain export imported with a template over the real files"
+          },
+          {
+            "id": "bitmaps_from_entries",
+            "text": "The MEM-CH INFO bitmaps `used`, `scan_skip` and `mgrp` are rebuilt from the entries (`used` unless an entry says false) plus the bits in `vendor.adms19.mem_ch_info.extra_bits` (the vendor.sd_*.mem_ch_info and vendor.rtsystems.image.mem_ch_info copies for the SD and RT formats); a bit beyond the 1128 of the bitmap is refused; `memory_info` and the derived bitmaps come from the document, else the template.",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "lossless round trip of every real file"
+          },
+          {
+            "id": "home_by_index",
+            "text": "HOME entries (and the other indexed lists) are matched by `index`, else by position; the same index twice is a document error; the five PMG entries of an FT-3185 document must all be present.",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd",
+              "ft3185_image",
+              "ft3185_wire",
+              "ft3185_rt"
+            ],
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "fixtures and unit tests"
+          },
+          {
+            "id": "verbatim_bytes_while_they_describe_the_document",
+            "text": "A raw container value of the lossless export is reused verbatim only while it still describes the document: ftx1_adms `vendor.adms19.rebuild` (prefix and trailer) while the container facts (not image_offset and image_length), the model code and the comments that parsing the raw bytes gives equal the document's; ftx1_rt and ft3185_rt `rebuild.header_b64` while the header fields it decodes to equal `vendor.rtsystems.header`; otherwise the bytes are rebuilt from the fields (header checksum: sum of bytes 0 to 92 modulo 256). A damaged or absent raw value is ignored, not an error; with the fields missing too the import needs a template.",
+            "formats": [
+              "ftx1_adms",
+              "ftx1_rt",
+              "ft3185_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "lossless and plain round trips of every real file; edited containers rebuild (tests)"
+          },
+          {
+            "id": "record_hex_while_it_decodes_the_same",
+            "text": "A `record_hex` (a document record verbatim) wins over the keys of its entry while the keys still decode to the same entry as the record (ftx1_rt: legacy entry compared; the filter record the same with `df_hex`), otherwise the record is rebuilt from the keys and only the bits no field names are taken from the verbatim record. In ft3185_rt a `record_hex` is used only while the `radio_digest` of the radio entry matches.",
+            "formats": [
+              "ftx1_rt",
+              "ft3185_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "lossless round trip of every real file and edited-entry tests"
+          },
+          {
+            "id": "overrides_while_the_digest_matches",
+            "text": "The `overrides` of a vendor entry (RT-only values and the document values the conversion would not produce) apply only while `radio_digest` equals the digest of the radio entry as it is now (first 16 hex digits of the SHA-256 of the entry serialised as JSON with sorted keys, without tx_hz and tx_derived_by); the `rt`, `comment` and `residual` of the entry always apply. A stale digest drops the overrides, never the RT-only values.",
+            "formats": [
+              "ftx1_rt",
+              "ft3185_rt"
+            ],
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "fixtures and unit tests with matching and stale digests"
+          },
+          {
+            "id": "residual_bits",
+            "text": "The `unknown_hex` of an entry holds the bits of its 89-byte (image) or 295-byte (RT document) record that no named field owns; the builder puts them back after the named fields, and an absent one means zero bits. A bit of it that lies inside a named field is a document error, and its length must be that of the record. (The FT-3185 image entries carry their unnamed bits as the keys unknown_0, unknown_4, unknown_1_123, unknown_1_7 and info_unknown instead.)",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_sd",
+              "ftx1_rt",
+              "ft3185_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "lossless round trip of every real file; refusal tests"
+          },
+          {
+            "id": "country",
+            "text": "RT Systems FTX-1 files only (rule country): the RadioCountry of the conversion is the one the user names, else the one recorded in `vendor.rtsystems.conversion.radio_country`, else the import is refused (error missing-country); the country used is recorded in the document that is built from and is not stored in the file.",
+            "formats": [
+              "ftx1_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "real files and country tests"
+          },
+          {
+            "id": "rt_filter_limits_without_vendor",
+            "text": "RT Systems FTX-1 files only: a document that has no vendor.rtsystems section is clamped by rule rt_filter_limits before the merge and the builder reports what it changed.",
+            "formats": [
+              "ftx1_rt"
+            ],
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "unit tests"
+          },
+          {
+            "id": "sd_menu_length_field",
+            "text": "MENU files only (rule ftx1_sd_body assembly menu): on import the length field is always the required value 00 00 10 63, with a note when the source (document, template file or template image) held another value; the prefix is `prefix_hex` of the document, else the model word of the template image (image bytes 0x10A then 0x109, none when both are 00 or both ff), else the fallback of the assembly rule (with a note); the left-over buffer is `vendor.sd_menu.tail`, else the MemList body of the template at the same offsets, else zero (with a note). A parse followed by a build (not an import) keeps the file's own length field and prefix. The banner is always the canonical one.",
+            "formats": [
+              "ftx1_sd"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-program",
+              "vendor-file"
+            ],
+            "proof": "real MENU files import with the required length field (these are the only real files an import changes)"
+          },
+          {
+            "id": "derived_keys_ignored",
+            "text": "tx_hz and tx_derived_by of an entry (rule tx_derivation) and the `source` object are informational and ignored on import. In the image and FT-3185 formats a key that the entry's record does not know is a document error.",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd",
+              "ft3185_image",
+              "ft3185_wire",
+              "ft3185_rt"
+            ],
+            "evidence": "C",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "import of every export, edited entries keep their own tx_freq"
+          },
+          {
+            "id": "target_radio_and_layout",
+            "text": "The `radio` of the document must be the radio of the format built (FTX-1 or FT-3185), else the import is refused. The layout (old, new) of an FTX-1 image is the document's `layout`, else the size of the template image, else `vendor.adms19.container.image_length`; for ftx1_rt the template file is the byte base only when its layout equals the document's.",
+            "formats": [
+              "ftx1_image",
+              "ftx1_adms",
+              "ftx1_rt",
+              "ftx1_sd",
+              "ft3185_image",
+              "ft3185_wire",
+              "ft3185_rt"
+            ],
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "unit tests"
+          },
+          {
+            "id": "wire_plan",
+            "text": "ft3185_wire only: the frames are those of the plan `vendor.wire` (template when absent); a frame beyond the image or overlapping an earlier frame is a document error, and an image byte outside every frame must be zero.",
+            "formats": [
+              "ft3185_wire"
+            ],
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "proof": "fixtures and unit tests"
+          }
+        ]
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "The merge rules of the builders of R9 (import): what a template fills in, what an unlisted slot becomes, which raw bytes of a lossless export are reused and when, when overrides apply, how the RT country and the MENU length field are chosen, which keys are ignored. Each item carries its own evidence mark: C where fixtures and the real files prove it (every real file of a format round-trips byte for byte, lossless and plain with the file as template; the only real files an import changes are the MENU files, by the length field), E where fixtures and unit tests prove it. The lists in `template_keys` are what the builders use; a unit test of each builder compares its list with this data."
+    },
+    {
+      "key": "ftx1_image_document",
+      "rule": "document_shape",
+      "params": {
+        "source_format": "ftx1_image",
+        "same_as": "ftx1_adms",
+        "sections": [
+          "channels",
+          "pms",
+          "special",
+          "home",
+          "memory_info",
+          "layout",
+          "radio",
+          "unknown_hex",
+          "vendor.adms19.mem_ch_info",
+          "vendor.adms19.unused_slot_records"
+        ],
+        "absent": [
+          "model_code",
+          "vendor.adms19.container",
+          "vendor.adms19.comments",
+          "vendor.adms19.rebuild"
+        ],
+        "source": {
+          "format": "ftx1_image",
+          "file": "size and sha256 of the image file"
+        },
+        "listing_container": "ftx1_adms",
+        "lossless": "the same as the plain document: the image holds everything the document does"
+      },
+      "evidence": "E",
+      "source": [
+        "vendor-file"
+      ],
+      "doc": "The document of a bare FTX-1 radio image (a 129,011-byte or 117,248-byte file, such as the installer's default image). It is the document of the ADMS-19 file of the same image without what the container holds: the sections `channels`, `pms`, `special`, `home`, `memory_info`, `layout` and `unknown_hex` (the listing of rule rt_undecoded_listing for the regions that raw_in names ftx1_adms) and `vendor.adms19.mem_ch_info` / `unused_slot_records` are those of the ADMS-19 document; `model_code` (which the stream holds, the image does not), the container, the comments and the rebuild bytes are absent; `source.format` is ftx1_image. Plain and lossless exports are equal, and an import of it builds the image bytes. The document of the image wrapped in a fresh ADMS-19 container equals this document in every key above."
     }
   ]
 }

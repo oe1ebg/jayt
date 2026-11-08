@@ -27,7 +27,7 @@ fn fixtures() -> Vec<PathBuf> {
 #[test]
 fn every_region_of_every_fixture_dumps_and_matches_the_bytes() {
     let all = fixtures();
-    assert_eq!(all.len(), 42);
+    assert_eq!(all.len(), 49);
     for p in all {
         let name = p.file_name().unwrap().to_string_lossy().into_owned();
         let bytes = fs::read(&p).unwrap();

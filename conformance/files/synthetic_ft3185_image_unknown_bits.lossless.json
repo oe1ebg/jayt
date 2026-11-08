@@ -5,7 +5,7 @@
     "format": "ft3185_image",
     "file": {
       "size": 6356,
-      "sha256": "dbf79bf7ef2387959c15b68538f96c2480f488a3cb216bba5df39b1d3962c278"
+      "sha256": "97a8dafb2da53f033ca549b5c4e8f31a4b31dbaf9130f6f2e1b1bf9bbdca8f20"
     }
   },
   "channels": [
@@ -376,13 +376,15 @@
         "used": true,
         "show_name": true,
         "priority": true,
-        "scan_skip": true
+        "scan_skip": true,
+        "unknown": 10
       },
       {
         "used": true,
         "show_name": false,
         "priority": true,
-        "scan_skip": false
+        "scan_skip": false,
+        "unknown": 9
       },
       {
         "used": false,

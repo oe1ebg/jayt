@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use super::walker::{self, At};
 use crate::detect::Detected;
-use crate::document::Parsed;
+use crate::document::{Decoded, Parsed};
 use crate::error::{Error, Result};
 use crate::spec::{spec, Layout};
 
@@ -22,9 +22,53 @@ const CHANNEL: &str = "ftx1.channel_record";
 const MEM_CH_INFO: &str = "ftx1.mem_ch_info";
 const FORMAT: &str = "ftx1_image";
 
-/// Parse a bare image: not offered as a document yet (no expected document is specified for it).
-pub fn parse(_detected: &Detected, _bytes: &[u8]) -> Result<Parsed> {
-    Err(Error::Unsupported("parse of ftx1_image"))
+/// The container whose undecoded listing a bare image's document uses: a bare image decodes the same sections as the
+/// ADMS-19 document (spec/README.md "Bare FTX-1 image").
+const LISTING_AS: &str = "ftx1_adms";
+
+/// Parse a bare image (rule `ftx1_image_document`): the radio sections of the ADMS-19 document of the same image, with
+/// `source.format` `ftx1_image`, and none of the container's keys. Plain and lossless documents are the same.
+pub fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
+    let layout = layout_of_len(bytes.len())?;
+    let dec = decode(bytes, LISTING_AS)?;
+    let mut doc = dec.doc;
+    doc.insert("radio".into(), detected.radio.clone().into());
+    doc.insert("layout".into(), layout.name.clone().into());
+    doc.insert(
+        "source".into(),
+        serde_json::json!({"format": FORMAT, "file": {"size": bytes.len(), "sha256": walker::sha256_hex(bytes)}}),
+    );
+    walker::set_path(
+        &mut doc,
+        "vendor.adms19.unused_slot_records",
+        Value::Array(dec.unused_slot_records),
+    );
+    doc.insert("unknown_hex".into(), Value::Array(dec.unknown));
+    let slots: Map<String, Value> = dec
+        .counts
+        .iter()
+        .map(|(k, v)| (k.clone(), (*v).into()))
+        .collect();
+    let info = serde_json::json!({
+        "format": FORMAT, "radio": detected.radio, "layout": layout.name, "file_size": bytes.len(),
+        "slots_used": slots, "home_count": dec.home_count,
+    });
+    Ok(
+        Parsed::new(detected.clone(), bytes.to_vec()).with_decoded(Decoded {
+            plain: Value::Object(doc),
+            lossless_extra: Vec::new(),
+            info,
+            shifts: dec.shifts,
+        }),
+    )
+}
+
+/// Build the bare image back from a parse (R8): the document of the parse through [`encode`], no template.
+pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
+    let d = parsed
+        .decoded()
+        .ok_or(Error::Unsupported("build of this format"))?;
+    encode(&d.plain, None)
 }
 
 /// The layout of `ftx1_image` whose size is `len`.
@@ -742,6 +786,40 @@ mod tests {
             &[]
         )
         .is_err());
+    }
+
+    #[test]
+    fn a_bare_image_parses_exports_and_builds_back_in_both_layouts() {
+        for (img, layout) in [
+            (blank_image(), "new"),
+            (
+                {
+                    let mut o = vec![0u8; 117_248];
+                    for c in categories("old").unwrap() {
+                        o[c.offset..c.offset + c.count * 89].fill(0xFF);
+                    }
+                    o
+                },
+                "old",
+            ),
+        ] {
+            let d = crate::detect(&img).unwrap();
+            assert_eq!(d.format, FORMAT);
+            let p = parse(&d, &img).unwrap();
+            let doc = p.export(crate::ExportOptions::default()).unwrap();
+            assert_eq!(doc["source"]["format"], FORMAT);
+            assert_eq!(doc["source"]["file"]["size"], img.len());
+            assert_eq!(doc["layout"], layout);
+            assert!(doc.get("model_code").is_none());
+            assert!(doc["vendor"]["adms19"].get("container").is_none());
+            assert_eq!(p.info().unwrap()["file_size"], img.len());
+            assert_eq!(p.build().unwrap(), img);
+            // the plain document, with no template, builds the same bytes
+            assert_eq!(encode(&doc, None).unwrap(), img);
+        }
+        // a parse that decoded nothing cannot build
+        let d = crate::detect(&blank_image()).unwrap();
+        assert!(build(&Parsed::new(d, blank_image())).is_err());
     }
 
     #[test]

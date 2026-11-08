@@ -1819,12 +1819,10 @@
       }
     },
     "adms19_vendor": {
-      "description": "ADMS-19 container facts, comments, derived MEM-CH INFO bitmaps, unused-slot fill and, in lossless exports, the raw container bytes. fields: ftx1_adms.*, ftx1.mem_ch_info (derived bitmaps)",
+      "description": "ADMS-19 container facts, comments, derived MEM-CH INFO bitmaps, unused-slot fill and, in lossless exports, the raw container bytes. fields: ftx1_adms.*, ftx1.mem_ch_info (derived bitmaps) The container, comments and rebuild keys are absent in the document of a bare image (source.format ftx1_image) and required in that of an ADMS-19 file (source.format ftx1_adms).",
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "container",
-        "comments",
         "mem_ch_info",
         "unused_slot_records"
       ],
@@ -10897,7 +10895,82 @@
           }
         }
       },
-      "description": "FTX-1 radio document (radio = FTX-1)."
+      "description": "FTX-1 radio document (radio = FTX-1).",
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "format"
+                ],
+                "properties": {
+                  "format": {
+                    "const": "ftx1_adms"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "vendor"
+            ],
+            "properties": {
+              "vendor": {
+                "required": [
+                  "adms19"
+                ],
+                "properties": {
+                  "adms19": {
+                    "required": [
+                      "container",
+                      "comments"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "format"
+                ],
+                "properties": {
+                  "format": {
+                    "const": "ftx1_image"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "vendor": {
+                "properties": {
+                  "adms19": {
+                    "properties": {
+                      "container": false,
+                      "comments": false,
+                      "rebuild": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "ft3185_slot_entry": {
       "type": "object",
@@ -13931,6 +14004,18 @@
                     "minimum": 0,
                     "maximum": 65535,
                     "description": "Clarifier offset word of the filter record. fields: ftx1_rt.filter_record.clar"
+                  },
+                  "pmg_source_row": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "Grid row of the channel copied into a PMG special memory by \"Add to PMG Group\" (bytes 84-85 of the document record, high byte first). fields: ft3185_rt.document_record.rpt_freq"
+                  },
+                  "rpt_freq": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295,
+                    "description": "The four bytes 82-85 of the shared record as a little-endian integer, when they are not a source row. fields: ft3185_rt.document_record.rpt_freq"
                   }
                 }
               },
@@ -14160,6 +14245,18 @@
                     "minimum": 0,
                     "maximum": 65535,
                     "description": "Clarifier offset word of the filter record. fields: ftx1_rt.filter_record.clar"
+                  },
+                  "pmg_source_row": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "Grid row of the channel copied into a PMG special memory by \"Add to PMG Group\" (bytes 84-85 of the document record, high byte first). fields: ft3185_rt.document_record.rpt_freq"
+                  },
+                  "rpt_freq": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295,
+                    "description": "The four bytes 82-85 of the shared record as a little-endian integer, when they are not a source row. fields: ft3185_rt.document_record.rpt_freq"
                   }
                 }
               },
@@ -14389,6 +14486,18 @@
                     "minimum": 0,
                     "maximum": 65535,
                     "description": "Clarifier offset word of the filter record. fields: ftx1_rt.filter_record.clar"
+                  },
+                  "pmg_source_row": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "Grid row of the channel copied into a PMG special memory by \"Add to PMG Group\" (bytes 84-85 of the document record, high byte first). fields: ft3185_rt.document_record.rpt_freq"
+                  },
+                  "rpt_freq": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295,
+                    "description": "The four bytes 82-85 of the shared record as a little-endian integer, when they are not a source row. fields: ft3185_rt.document_record.rpt_freq"
                   }
                 }
               },
@@ -14618,6 +14727,18 @@
                     "minimum": 0,
                     "maximum": 65535,
                     "description": "Clarifier offset word of the filter record. fields: ftx1_rt.filter_record.clar"
+                  },
+                  "pmg_source_row": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "Grid row of the channel copied into a PMG special memory by \"Add to PMG Group\" (bytes 84-85 of the document record, high byte first). fields: ft3185_rt.document_record.rpt_freq"
+                  },
+                  "rpt_freq": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295,
+                    "description": "The four bytes 82-85 of the shared record as a little-endian integer, when they are not a source row. fields: ft3185_rt.document_record.rpt_freq"
                   }
                 }
               },
@@ -14870,6 +14991,12 @@
                   },
                   "scan_skip": {
                     "type": "boolean"
+                  },
+                  "unknown": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 15,
+                    "description": "Unnamed bits 4-7 of the flag byte (value of the high nibble), when not 0. fields: ft3185.mem_info.unnamed_0_0xf0"
                   }
                 }
               }
@@ -16464,6 +16591,12 @@
                   },
                   "scan_skip": {
                     "type": "boolean"
+                  },
+                  "unknown": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 15,
+                    "description": "Unnamed bits 4-7 of the flag byte (value of the high nibble), when not 0. fields: ft3185.mem_info.unnamed_0_0xf0"
                   }
                 }
               }

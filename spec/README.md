@@ -80,6 +80,26 @@ update files share the container and are out of scope.)
   the length field for information, stored values the menu cannot show); the rest is the common document (`channels`, `pms`, `home`, `memory_info`, `pmg`, `settings`, `qmb`,
   `other`, `unknown_hex` with image offsets).
 
+## Bare FTX-1 image (`ftx1_image`)
+
+A 129,011-byte (new layout) or 117,248-byte (old layout) file that is only the radio image, such as the default image of the ADMS-19
+installer, has a document (rule `ftx1_image_document`): the document of the ADMS-19 file of the same image without what the container holds. It has
+`channels`, `pms`, `special`, `home`, `memory_info`, `layout`, `unknown_hex` and `vendor.adms19.mem_ch_info` / `unused_slot_records`, no
+`model_code` (the stream holds it, the image does not) and none of `vendor.adms19.container`, `comments` or `rebuild`; `source.format` is
+`ftx1_image`. The plain and the lossless export are equal. An import builds the image bytes; the layout is the document's, else the
+template image's.
+
+## Import: what a builder merges (rule `import_merge`)
+
+`import_merge` in `normalisation.json` states the rules the import builders (SPEC R9) follow beyond the byte layout, as data: `template_kinds`
+(what may be a template), `template_keys` (the keys a template supplies, per format; a unit test of each builder compares its list with this data)
+and `items`, one rule each with its own evidence mark and `formats`: what a template fills in (only keys the document lacks), what an unlisted
+slot becomes (`unused_slot_records`, else the blank record: 0xFF for FTX-1 image slots), when raw container values (`rebuild`, `header_b64`,
+`record_hex`) are reused (only while they still describe the document), when `overrides` apply (only while `radio_digest` matches), the
+`unknown_hex` rules (a bit inside a named field is an error), the RadioCountry (user, else recorded, else refused), the MENU length field
+(always `00 00 10 63` on import) and the keys ignored on import (`tx_hz`, `tx_derived_by`, `source`). `uv run tools/spec_check.py` checks the
+rule's formats, evidence marks and sources.
+
 ## Derived values, nearest values and the check
 
 - `tx_hz` / `tx_derived_by` on the entries of the channel lists are derived on export and ignored on import (rule `tx_derivation` of `normalisation.json`).

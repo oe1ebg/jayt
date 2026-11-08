@@ -29,3 +29,18 @@ pub fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
         other => Err(Error::Spec(format!("no parser for format {other}"))),
     }
 }
+
+/// The keys a builder takes from a template, as the spec lists them (`import_merge.params.template_keys`); the unit
+/// test of each builder compares its own list with this data.
+#[cfg(test)]
+pub(crate) fn spec_template_keys(format: &str) -> Vec<String> {
+    crate::spec::spec()
+        .unwrap()
+        .normalisation_rule("import_merge")
+        .unwrap()["params"]["template_keys"][format]
+        .as_array()
+        .unwrap_or_else(|| panic!("template_keys of {format} is not a list"))
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect()
+}

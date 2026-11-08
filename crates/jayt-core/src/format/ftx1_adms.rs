@@ -956,6 +956,14 @@ pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_template_keys_are_the_ones_the_spec_lists() {
+        assert_eq!(
+            MERGED_FROM_TEMPLATE.to_vec(),
+            crate::format::spec_template_keys("ftx1_adms")
+        );
+    }
+
     /// A document made from a decoded synthetic image (all slots blank except one channel and HOME defaults).
     fn doc_of_image(image: &[u8]) -> Value {
         let d = ftx1_image::decode(image, FORMAT).unwrap();

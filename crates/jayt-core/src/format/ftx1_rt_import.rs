@@ -1058,6 +1058,14 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_template_keys_are_the_ones_the_spec_lists() {
+        assert_eq!(
+            SECTIONS.to_vec(),
+            crate::format::spec_template_keys("ftx1_rt")
+        );
+    }
     use crate::format::ftx1_image;
 
     /// A blank document of the layout: marker and 0xFF image slots, everything else zero.

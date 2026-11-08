@@ -191,3 +191,9 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 ## 2026-11-08 — CLI subcommand structure (R11) reviewed by the owner
 
 - Owner decisions: cross-radio conversion is its own subcommand `jayt convert DOC --to-radio … --template … -o OUT`; `jayt ports` and `jayt identify --port P` mirror the R12 tools `radio_list_ports` and `radio_identify` (identify sends only allowlisted identity reads); one global `--json` flag for machine-readable output; YAML export/import later (a YAML crate needs the owner's approval). `read` and `write` take the protocol opt-ins as flags (`--cat-settings`, `--p105`, `--link-change`, `--rt-extra`) and `write` keeps dry run by default, `--live --backup-dir DIR` and a typed confirmation. Exit codes: 0 ok, 1 errors or findings, 2 usage, 3 written but the read-back differs, 4 refused by a safety gate before anything was sent.
+
+## 2026-11-08 — M1 wave 4: document gaps closed, import merge rules written down
+
+- FT-3185 RT: the two grid-row bytes the vendor program writes into a PMG special memory (StdMemory bytes 84-85) are `rt.pmg_source_row` of the vendor entry (any other non-zero value of the four bytes: `rt.rpt_freq`), so a real file round-trips byte for byte. `other.extra_info[]` entries carry the high nibble of the flag byte as `unknown` when it is not 0.
+- A bare FTX-1 image has a document (rule `ftx1_image_document`): the ADMS-19 document of the same image without the container keys and `model_code`; plain equals lossless; fixtures `synthetic_ftx1_image_*`.
+- The merge rules of the import builders are data now (rule `import_merge`, kind added to `normalisation.schema.json`); each item has its own evidence mark. No behaviour was changed to write them down.

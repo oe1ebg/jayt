@@ -26487,7 +26487,7 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "High nibble; never written by the vendor program and zero in every file seen. Exported as the entry key `info_unknown` when not 0.",
+      "doc": "High nibble; never written by the vendor program and zero in every file seen. Exported as the entry key `info_unknown` when not 0 (`unknown` in the entries of other.extra_info).",
       "doc_key": "info_unknown"
     },
     {
@@ -29712,6 +29712,7 @@
       "radios": [
         "FT-3185"
       ],
+      "doc_key": "rt.pmg_source_row",
       "ksy": "ft3185_rt::document_record.rpt_freq",
       "evidence": "E",
       "source": [

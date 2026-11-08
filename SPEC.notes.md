@@ -158,3 +158,7 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 - Deny patterns use only the regex subset shared by Python, Rust and JavaScript (no lookaround); `except` names the entries that may still admit a matching frame (the single `PS9;`).
 - Descriptive sections (link, frames, commands with documented true/false, address map, sequences) and `cat_block_frame.ksy` for the FTX-1 keyed block frames. `tools/protocol_gate.py` is the reference gate (built from the lists only); `tools/fake_radio.py` and `tools/protocol_host.py` produce the 33 protocol transcripts in `conformance/protocol/` (success, opt-ins, every error injection, refusals before any write frame). The reference host takes a full backup (all blocks, all 402 EX values, the CAT values with the opt-in) before the first write frame.
 - `spec_version` 0.9.0.
+
+## 2026-11-08 — Commit workflow: larger PRs, local unsigned commits, one re-sign before the push
+
+- Owner decision: a PR collects several commits, one per logical step. Agents commit locally without a signature (the pre-commit hooks and `tools/ci.sh` still gate every commit); the owner re-signs all commits of a branch at once before it is pushed, so a branch costs one signing session instead of one per commit. Unsigned commits are never pushed; pushing and opening a PR still need the owner's OK. AGENTS.md "Conventions" says so.

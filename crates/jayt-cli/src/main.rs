@@ -113,6 +113,13 @@ enum Command {
         /// FT-3185 radio document or file (needed for FT-3185 output; the base the converted channels go into).
         #[arg(long)]
         template: Option<PathBuf>,
+        /// Write a file of this format (as `import --to`) instead of the converted document; the template then also
+        /// supplies the bytes the document lacks.
+        #[arg(long)]
+        to: Option<String>,
+        /// With --to: write the file although the check of the result reports errors.
+        #[arg(long)]
+        force: bool,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -208,12 +215,18 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             document,
             to_radio,
             template,
+            to,
+            force,
             output,
         } => convert_cmd(
             &document,
             &to_radio,
             template.as_deref(),
-            &output,
+            &ConvertOut {
+                path: &output,
+                to: to.as_deref(),
+                force,
+            },
             cli.json,
             out,
             err,
@@ -620,8 +633,24 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
     for n in &notes {
         let _ = writeln!(err, "note: {n}");
     }
-    let report = jayt_core::check_report(&bytes).unwrap_or_default();
-    if report.errors() > 0 && !a.force {
+    write_built(&bytes, a.output, a.force, json, out, err)
+}
+
+/// Check the built file (R10) and write it: errors refuse the write unless `force`.
+fn write_built(
+    bytes: &[u8],
+    output: &Path,
+    force: bool,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let fail = |err: &mut dyn Write, e: &dyn std::fmt::Display, code: u8| {
+        let _ = writeln!(err, "{e}");
+        code
+    };
+    let report = jayt_core::check_report(bytes).unwrap_or_default();
+    if report.errors() > 0 && !force {
         for f in report
             .findings
             .iter()
@@ -642,12 +671,12 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
         );
         return FAILED;
     }
-    if let Err(e) = std::fs::write(a.output, &bytes) {
-        return fail(err, &format!("{}: {e}", a.output.display()), FAILED);
+    if let Err(e) = std::fs::write(output, bytes) {
+        return fail(err, &format!("{}: {e}", output.display()), FAILED);
     }
     if json {
         let v = serde_json::json!({
-            "output": a.output.display().to_string(),
+            "output": output.display().to_string(),
             "bytes": bytes.len(),
             "errors": report.errors(),
             "warnings": report.warnings(),
@@ -678,17 +707,25 @@ fn load_template(path: &std::path::Path) -> Result<serde_json::Value, jayt_core:
     })
 }
 
+/// Where `jayt convert` writes: the file, and with `--to` the format of the file to build instead of the document.
+struct ConvertOut<'a> {
+    path: &'a Path,
+    to: Option<&'a str>,
+    force: bool,
+}
+
 /// `jayt convert DOC --to-radio FTX-1|FT-3185 [--template FILE] -o OUT`: cross-radio conversion of a radio
 /// document. The notes go to stderr, or with `--json` into the one JSON value on stdout.
 fn convert_cmd(
     document: &std::path::Path,
     to_radio: &str,
     template: Option<&std::path::Path>,
-    output: &std::path::Path,
+    target: &ConvertOut,
     json: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
+    let output = target.path;
     let fail = |err: &mut dyn Write, e: &dyn std::fmt::Display, code: u8| {
         let _ = writeln!(err, "{e}");
         code
@@ -712,6 +749,34 @@ fn convert_cmd(
         Err(e @ jayt_core::Error::TemplateRequired(_)) => return fail(err, &e, NOT_IMPLEMENTED),
         Err(e) => return fail(err, &e, FAILED),
     };
+    if let Some(to) = target.to {
+        // the file of the converted document: the template (file or document) also supplies the bytes it lacks
+        let template_bytes = match template.map(std::fs::read).transpose() {
+            Ok(t) => t,
+            Err(e) => return fail(err, &e, FAILED),
+        };
+        let built = jayt_core::import_with_notes(
+            &result.fragment,
+            jayt_core::ImportOptions {
+                to: Some(to.to_owned()),
+                template: template_bytes,
+                country: None,
+            },
+        );
+        let (bytes, build_notes) = match built {
+            Ok(b) => b,
+            Err(e @ (jayt_core::Error::TemplateRequired(_) | jayt_core::Error::Unsupported(_))) => {
+                return fail(err, &e, NOT_IMPLEMENTED)
+            }
+            Err(e) => return fail(err, &e, FAILED),
+        };
+        if !json {
+            for n in result.notes.iter().chain(&build_notes) {
+                let _ = writeln!(err, "note: {n}");
+            }
+        }
+        return write_built(&bytes, output, target.force, json, out, err);
+    }
     let mut text = serde_json::to_string_pretty(&result.fragment).unwrap_or_default();
     text.push('\n');
     if let Err(e) = std::fs::write(output, text) {
@@ -1115,6 +1180,57 @@ mod tests {
     }
 
     #[test]
+    fn convert_with_to_writes_the_file_of_the_converted_document() {
+        let doc = temp("conv_to_ftx1.json", FTX1_DOC.as_bytes());
+        let mut image = vec![0u8; 6356];
+        image[..6].copy_from_slice(b"AH087N");
+        let tpl = temp("conv_to_tpl.bin", &image);
+        let out_path = temp("conv_to_out.bin", b"");
+        let run_to = |to: &str, extra: &[&str]| {
+            let mut a = vec![
+                "convert",
+                doc.to_str().unwrap(),
+                "--to-radio",
+                "FT-3185",
+                "--template",
+                tpl.to_str().unwrap(),
+                "--to",
+                to,
+                "-o",
+                out_path.to_str().unwrap(),
+            ];
+            a.extend_from_slice(extra);
+            run_args(&a)
+        };
+        for to in ["ft3185_image", "ft3185_wire", "ft3185_rt"] {
+            let (code, _, err) = run_to(to, &["--force"]);
+            // an RT file needs the vendor parts of an RT template; the image template cannot supply them
+            if to == "ft3185_rt" {
+                assert_eq!(code, 1, "{err}");
+                continue;
+            }
+            assert_eq!(code, 0, "{to}: {err}");
+            assert!(err.contains("note:"), "{err}");
+            let built = std::fs::read(&out_path).unwrap();
+            let parsed = jayt_core::parse(&built).unwrap();
+            assert_eq!(parsed.detected().format, to);
+            let doc = parsed
+                .export(ExportOptions {
+                    mode: ExportMode::Lossless,
+                    country: None,
+                })
+                .unwrap();
+            assert_eq!(doc["channels"][0]["name"], "ABC", "{to}");
+            assert_eq!(doc["channels"][0]["freq_hz"], 145_600_000, "{to}");
+        }
+        // --json: the notes stay out of stderr; a format jayt cannot build is a usage error
+        let (code, out, err) = run_to("ft3185_image", &["--json", "--force"]);
+        assert_eq!((code, err.as_str()), (0, ""), "{out}");
+        let (code, _, err) = run_to("ftx1_rt", &[]);
+        assert_eq!(code, 2, "{err}");
+    }
+
+    #[test]
     fn import_builds_the_file_back_from_lossless_and_from_plain_with_a_template() {
         let f = adms();
         let original = std::fs::read(&f).unwrap();
@@ -1185,8 +1301,8 @@ mod tests {
             run_args(&["import", p, "-o", o, "--country", "Atlantis"]).0,
             2
         );
-        // a format that is not built yet is not implemented (2)
-        let (code, _, err) = run_args(&["import", p, "-o", o, "--to", "ft3185_wire"]);
+        // a format that is not built is not implemented (2)
+        let (code, _, err) = run_args(&["import", p, "-o", o, "--to", "no_such_format"]);
         assert_eq!(code, 2, "{err}");
         // a document without container facts needs a template (2)
         let mut d: serde_json::Value = serde_json::from_str(&plain).unwrap();

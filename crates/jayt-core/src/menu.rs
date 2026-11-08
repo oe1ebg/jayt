@@ -320,6 +320,11 @@ impl MenuItem {
         let err = |m: String| Error::Document(format!("{}: {m}", self.doc_key));
         let n = self.stored_len();
         if self.encoding == Encoding::Text {
+            if let Some(h) = value.get("hex").and_then(Value::as_str) {
+                return crate::format::walker::from_hex(h)
+                    .filter(|b| b.len() == n)
+                    .ok_or_else(|| err(format!("{{\"hex\"}} must be {n} bytes of hex")));
+            }
             let t = value.as_str().ok_or_else(|| err("expected text".into()))?;
             if !t.bytes().all(|b| (32..127).contains(&b)) {
                 return Err(err("text must be printable ASCII".into()));
@@ -334,6 +339,8 @@ impl MenuItem {
             return Ok(b);
         }
         let v = self.value;
+        // `other_values: raw` (FT-3185 menu): a number the menu cannot show is stored as it is
+        let raw_other = v["other_values"] == "raw";
         let x = match v["type"].as_str() {
             Some("int") | Some("code") => value
                 .as_i64()
@@ -350,6 +357,7 @@ impl MenuItem {
                 .flatten()
                 .find(|e| &e["value"] == value)
                 .and_then(|e| e["code"].as_i64())
+                .or_else(|| value.as_i64().filter(|_| raw_other))
                 .ok_or_else(|| err(format!("{value} is not a value of the item")))?,
             _ => return Err(err("the item has no value type".into())),
         };
@@ -389,12 +397,17 @@ impl MenuItem {
             }
         };
         let back = self.decode(&bytes);
-        let expect = if v["type"] == "enum" {
-            value.clone()
+        let named = v["type"] == "enum"
+            && v["values"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|e| &e["value"] == value));
+        let expect = if named { value.clone() } else { Value::from(x) };
+        let got = if named {
+            back.value.clone()
         } else {
-            Value::from(x)
+            back.value_or_number()
         };
-        if !back.shown || back.value != expect {
+        if !(back.shown || raw_other) || got != expect {
             return Err(err(format!("{value} cannot be stored in the item")));
         }
         Ok(bytes)
@@ -433,7 +446,11 @@ impl MenuItem {
                 .get(at..at + c.size)
                 .ok_or_else(|| Error::Document(format!("{}: too few bytes", self.key)))?;
             match c.mask {
-                Some(m) => dst[0] = (dst[0] & !m) | (src[0] & m),
+                Some(m) => {
+                    for (d, s) in dst.iter_mut().zip(src) {
+                        *d = (*d & !m) | (s & m);
+                    }
+                }
                 None => dst.copy_from_slice(src),
             }
             at += c.size;
@@ -781,6 +798,121 @@ mod tests {
             real.decode(&raw).legacy["hex"].as_str().unwrap().len(),
             n * 2
         );
+    }
+
+    #[test]
+    fn encode_inverts_decode_for_the_ft3185_menu_shapes() {
+        // enums by name or number, ints with a transform, signed bytes, masked cells, text
+        let en = item(
+            Encoding::BigEndian,
+            1,
+            0,
+            json!({"type": "enum", "other_values": "raw", "values": [{"code": 0, "value": "OFF"}, {"code": 3, "value": "ON"}]}),
+        );
+        let mut one = en.clone();
+        one.cells.truncate(1);
+        assert_eq!(one.encode(&json!("ON")).unwrap(), vec![3]);
+        assert_eq!(one.encode(&json!(9)).unwrap(), vec![9]);
+        assert!(one.encode(&json!("MAYBE")).is_err());
+        assert!(one.encode(&json!(true)).is_err());
+        assert!(one.encode(&json!(256)).is_err());
+        assert!(one.encode(&json!(-1)).is_err());
+        assert!(one.encode(&json!(1.5)).is_err());
+        assert_eq!(
+            one.decode(&one.encode(&json!("ON")).unwrap()).value,
+            json!("ON")
+        );
+        // two cells = two stored bytes, big endian
+        let two = item(
+            Encoding::BigEndian,
+            1,
+            0,
+            json!({"type": "int", "min": 0, "max": 65535}),
+        );
+        assert_eq!(two.encode(&json!(258)).unwrap(), vec![1, 2]);
+        assert!(two.encode(&json!(65536)).is_err());
+        // mul + add
+        let scaled = item(
+            Encoding::BigEndian,
+            20,
+            20,
+            json!({"type": "int", "min": 20, "max": 400}),
+        );
+        assert_eq!(scaled.encode(&json!(60)).unwrap(), vec![0, 2]);
+        assert!(scaled.encode(&json!(61)).is_err());
+        // signed byte
+        let mut s8 = item(
+            Encoding::S8,
+            1,
+            0,
+            json!({"type": "int", "min": -20, "max": 10}),
+        );
+        s8.cells.truncate(1);
+        assert_eq!(s8.encode(&json!(-20)).unwrap(), vec![0xEC]);
+        assert!(s8.encode(&json!(200)).is_err());
+        // remap: the stored number whose remapped value is x
+        let mut re = item(Encoding::BigEndian, 1, 0, json!({"type": "code"}));
+        re.cells.truncate(1);
+        re.remap = Some(leak(json!({"3": 10})).as_object().unwrap());
+        assert_eq!(re.encode(&json!(10)).unwrap(), vec![3]);
+        // a masked cell keeps the other bits of the byte
+        let mut masked = item(
+            Encoding::BigEndian,
+            1,
+            0,
+            json!({"type": "int", "min": 0, "max": 3}),
+        );
+        masked.cells = vec![Cell {
+            offset: 1,
+            size: 1,
+            mask: Some(0x0C),
+            field: "",
+        }];
+        let raw = masked.encode(&json!(2)).unwrap();
+        assert_eq!(raw, vec![0x08]);
+        assert!(masked.encode(&json!(4)).is_err());
+        let mut img = [0xF3, 0xF3];
+        masked.scatter(&mut img, &raw).unwrap();
+        assert_eq!(img, [0xF3, 0xFB]);
+        assert_eq!(masked.decode(&[img[1]]).value, json!(2));
+        // text, padded with zero; not printable or too long is refused; {"hex"} is the field as it is
+        let mut t = item(Encoding::Text, 1, 0, json!({"type": "text"}));
+        t.cells = vec![Cell {
+            offset: 0,
+            size: 4,
+            mask: None,
+            field: "",
+        }];
+        assert_eq!(t.encode(&json!("AB")).unwrap(), b"AB\0\0");
+        assert!(t.encode(&json!("ABCDE")).is_err());
+        assert!(t.encode(&json!("A\u{e9}")).is_err());
+        assert!(t.encode(&json!(1)).is_err());
+        assert_eq!(
+            t.encode(&json!({"hex": "41800000"})).unwrap(),
+            vec![0x41, 0x80, 0, 0]
+        );
+        assert!(t.encode(&json!({"hex": "41"})).is_err());
+        // scatter: too few bytes, a cell beyond the image
+        assert!(t.scatter(&mut [0u8; 8], b"AB").is_err());
+        assert!(t.scatter(&mut [0u8; 2], b"ABCD").is_err());
+        assert_eq!(t.stored_len(), 4);
+    }
+
+    #[test]
+    fn ft3185_items_encode_what_they_decode() {
+        for it in ft3185_items().unwrap() {
+            if !matches!(it.value["type"].as_str(), Some("enum" | "int")) {
+                continue;
+            }
+            let first = it.first_cell().unwrap();
+            let mask = first.mask.unwrap_or(0xFF);
+            for stored in [0u8, 1, 2] {
+                let stored = (stored << mask.trailing_zeros()) & mask;
+                let d = it.decode(&[stored]);
+                let raw = it.encode(&d.value_or_number()).unwrap();
+                assert_eq!(raw, vec![stored], "{}", it.key);
+            }
+        }
     }
 
     #[test]

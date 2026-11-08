@@ -66,6 +66,9 @@ pub fn import_with_notes(
         "ftx1_adms" => format::ftx1_adms::import(document, template).map(|b| (b, Vec::new())),
         "ftx1_image" => format::ftx1_image::import(document, template).map(|b| (b, Vec::new())),
         "ftx1_sd" => format::ftx1_sd::import_noted(document, template).map(|b| (b.bytes, b.notes)),
+        "ft3185_image" => format::ft3185_image::import(document, template).map(|b| (b, Vec::new())),
+        "ft3185_wire" => format::ft3185_wire::import(document, template).map(|b| (b, Vec::new())),
+        "ft3185_rt" => format::ft3185_rt::import(document, template).map(|b| (b, Vec::new())),
         _ => Err(Error::Unsupported("import to this format")),
     }
 }
@@ -119,6 +122,9 @@ impl Parsed {
         match self.detected().format.as_str() {
             "ftx1_adms" => format::ftx1_adms::build(self),
             "ftx1_sd" => format::ftx1_sd::build(self),
+            "ft3185_image" => format::ft3185_image::build(self),
+            "ft3185_wire" => format::ft3185_wire::build(self),
+            "ft3185_rt" => format::ft3185_rt::build(self),
             _ => Err(Error::Unsupported("build")),
         }
     }
@@ -138,7 +144,7 @@ mod tests {
             import(
                 &Document::Null,
                 ImportOptions {
-                    to: Some("ft3185_wire".into()),
+                    to: Some("ftx1_rt".into()),
                     ..ImportOptions::default()
                 }
             ),

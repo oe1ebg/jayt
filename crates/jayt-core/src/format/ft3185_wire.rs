@@ -175,6 +175,145 @@ pub fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
     )
 }
 
+// ---------------------------------------------------------------------------------------------- build (R9 import)
+
+/// Merge rule of the import: the frame plan and the unused-slot runs come from the template when the document lacks
+/// them.
+const MERGED_FROM_TEMPLATE: [&str; 2] = ["vendor.wire", "vendor.image.unused_slot_records"];
+
+/// One data frame: `54 L AH AL data[L-3] ck` (frame rule of the spec; the checksum is the low byte of the sum of the
+/// earlier bytes).
+fn data_frame(marker: u8, addr: usize, data: &[u8]) -> Vec<u8> {
+    let mut f = vec![
+        marker,
+        (data.len() + 3) as u8,
+        (addr >> 8) as u8,
+        addr as u8,
+    ];
+    f.extend_from_slice(data);
+    let ck = f.iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    f.push(ck);
+    f
+}
+
+/// The frame plan of a document as `(addr, length)` pairs: the runs of `vendor.wire.frames`, else the `sent_ranges` of
+/// the spec cut into frames of `max_data_bytes` (the last of a range shorter).
+fn plan(doc: &Value) -> Result<Vec<(usize, usize)>> {
+    if let Some(w) = walker::get_path(doc, "vendor.wire") {
+        for (k, letter) in [("start", "S"), ("end", "E")] {
+            if let Some(v) = w.get(k) {
+                if v != letter {
+                    return Err(Error::Document(format!(
+                        "vendor.wire.{k} must be {letter:?}, the document has {v}"
+                    )));
+                }
+            }
+        }
+        let runs = w
+            .get("frames")
+            .and_then(Value::as_array)
+            .ok_or_else(|| Error::Document("vendor.wire.frames must be a list of runs".into()))?;
+        let mut out = Vec::new();
+        for (i, r) in runs.iter().enumerate() {
+            let n = |k: &str| {
+                r.get(k)
+                    .and_then(Value::as_u64)
+                    .map(|n| n as usize)
+                    .ok_or_else(|| Error::Document(format!("vendor.wire.frames[{i}] has no {k}")))
+            };
+            let (addr, length, count) = (n("addr")?, n("length")?, n("count")?);
+            if !(1..=252).contains(&length) {
+                return Err(Error::Document(format!(
+                    "vendor.wire.frames[{i}]: length {length} is outside 1..=252"
+                )));
+            }
+            for k in 0..count {
+                out.push((addr + k * length, length));
+            }
+        }
+        return Ok(out);
+    }
+    let wire = &spec()?
+        .format(FORMAT)
+        .ok_or_else(|| Error::Spec("ft3185_wire is not a format".into()))?
+        .wire;
+    let max = wire["frames"]
+        .as_array()
+        .and_then(|a| a.iter().find(|f| f["key"] == "data"))
+        .and_then(|f| f["max_data_bytes"].as_u64())
+        .ok_or_else(|| Error::Spec("ft3185_wire: data frame has no max_data_bytes".into()))?
+        as usize;
+    let ranges = wire["assembly"]["sent_ranges"]
+        .as_array()
+        .ok_or_else(|| Error::Spec("ft3185_wire: assembly has no sent_ranges".into()))?;
+    let mut out = Vec::new();
+    for r in ranges {
+        let (Some(o), Some(sz)) = (r["offset"].as_u64(), r["size"].as_u64()) else {
+            return Err(Error::Spec(
+                "ft3185_wire: a sent range needs offset and size".into(),
+            ));
+        };
+        let (mut a, end) = (o as usize, (o + sz) as usize);
+        while a < end {
+            let n = max.min(end - a);
+            out.push((a, n));
+            a += n;
+        }
+    }
+    Ok(out)
+}
+
+/// The clone stream of `image`: start frame, the data frames of the plan of `doc`, end frame. A plan must not leave the
+/// image or overlap itself; image bytes outside the plan are not sent, so they must be zero (what [`assemble`] gives).
+fn stream(doc: &Value, image: &[u8]) -> Result<Vec<u8>> {
+    let (start, end, marker) = (fixed_frame("start")?, fixed_frame("end")?, data_marker()?);
+    let mut sent = vec![false; image.len()];
+    let mut out = start;
+    for (addr, n) in plan(doc)? {
+        if addr + n > image.len() {
+            return Err(Error::Document(format!(
+                "the frame at {addr} with {n} data bytes reaches beyond the image ({})",
+                image.len()
+            )));
+        }
+        if sent[addr..addr + n].iter().any(|&s| s) {
+            return Err(Error::Document(format!(
+                "the frame at {addr} overlaps an earlier frame"
+            )));
+        }
+        sent[addr..addr + n].fill(true);
+        out.extend(data_frame(marker, addr, &image[addr..addr + n]));
+    }
+    if let Some(i) = (0..image.len()).find(|&i| !sent[i] && image[i] != 0) {
+        return Err(Error::Document(format!(
+            "image byte {i} is not zero but no frame carries it"
+        )));
+    }
+    out.extend(end);
+    Ok(out)
+}
+
+/// Import to a clone stream (R9): the image of the document ([`ft3185_image::encode`]) in the frames of its plan.
+pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    let tpl = template.map(ft3185_image::template_of).transpose()?;
+    let merged = ft3185_image::merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
+    let image = ft3185_image::encode(
+        &merged,
+        tpl.as_ref().and_then(|t| t.image.as_deref()),
+        false,
+    )?;
+    stream(&merged, &image)
+}
+
+/// Build the file back from a parse (R8): the document goes through the encoder of an import, with no template.
+pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
+    let d = parsed
+        .decoded()
+        .ok_or(Error::Unsupported("build of this format"))?;
+    let image = ft3185_image::encode(&d.plain, None, false)?;
+    stream(&d.plain, &image)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,6 +382,70 @@ mod tests {
             ]
         );
         assert_eq!((a.frames, a.data_bytes), (4, 87));
+    }
+
+    #[test]
+    fn the_default_plan_cuts_the_sent_ranges_into_frames_of_32_bytes() {
+        let p = plan(&json!({})).unwrap();
+        assert_eq!(p[0], (0, 16));
+        assert_eq!(p[1], (48, 32));
+        assert_eq!(p.last(), Some(&(6352, 4)));
+        assert_eq!(p.len(), 199);
+        assert_eq!(p.iter().map(|x| x.1).sum::<usize>(), 6356 - 32);
+    }
+
+    #[test]
+    fn a_stream_is_built_from_the_image_and_the_plan_and_read_back() {
+        let mut image = vec![0u8; 6356];
+        image[..6].copy_from_slice(b"AH087N");
+        image[100] = 9;
+        let doc = json!({"vendor": {"wire": {"start": "S", "frames": [
+            {"addr": 0, "length": 16, "count": 1},
+            {"addr": 48, "length": 100, "count": 63},
+            {"addr": 6348, "length": 8, "count": 1}
+        ], "end": "E"}}});
+        let s = super::stream(&doc, &image).unwrap();
+        let a = assemble(&s).unwrap();
+        assert_eq!(a.image, image);
+        assert_eq!(a.frames, 65);
+        // the same stream without a plan in the document has the default frames
+        let d = super::stream(&json!({}), &image).unwrap();
+        assert_eq!(assemble(&d).unwrap().image, image);
+        assert_eq!(d.len(), 4 + 199 * 5 + (6356 - 32) + 3);
+    }
+
+    #[test]
+    fn a_plan_that_does_not_fit_the_image_is_a_document_error() {
+        let image = vec![0u8; 6356];
+        let with_plan = |frames: Value| json!({"vendor": {"wire": {"frames": frames}}});
+        for bad in [
+            json!([{"addr": 6350, "length": 20, "count": 1}]),
+            json!([{"addr": 0, "length": 16, "count": 2}, {"addr": 8, "length": 16, "count": 1}]),
+            json!([{"addr": 0, "length": 0, "count": 1}]),
+            json!([{"addr": 0, "length": 253, "count": 1}]),
+            json!([{"addr": 0, "length": 16}]),
+            json!(7),
+        ] {
+            assert!(
+                super::stream(&with_plan(bad.clone()), &image).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(super::stream(
+            &json!({"vendor": {"wire": {"start": "X", "frames": []}}}),
+            &image
+        )
+        .is_err());
+        assert!(super::stream(
+            &json!({"vendor": {"wire": {"end": 1, "frames": []}}}),
+            &image
+        )
+        .is_err());
+        // image bytes no frame carries must be zero
+        let mut image = image;
+        image[20] = 1;
+        let e = super::stream(&json!({}), &image).unwrap_err();
+        assert!(e.to_string().contains("image byte 20"), "{e}");
     }
 
     #[test]

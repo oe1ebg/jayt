@@ -16,7 +16,7 @@
 //! `Normal`/`PMS` of `vendor.rtsystems.image.channels`, the container kind label and `rebuild.note`, and the text form of
 //! `radio_digest` (the JSON of Python's default separators with sorted keys and ASCII escapes).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
@@ -26,6 +26,7 @@ use super::walker::{self, At};
 use crate::detect::Detected;
 use crate::document::{Decoded, Parsed};
 use crate::error::{Error, Result};
+use crate::menu;
 use crate::spec::{spec, Region};
 
 const FORMAT: &str = "ft3185_rt";
@@ -130,11 +131,24 @@ impl Dr {
 
     fn put(&self, rec: &mut [u8], name: &str, v: i64) -> Result<()> {
         let f = self.fd(name)?;
+        let fits = |bits: u32| v >= 0 && (v as u64) >> bits == 0;
         match f.ty {
             "flag" | "bits" => {
+                if !fits(f.mask.count_ones()) {
+                    return Err(Error::Document(format!(
+                        "{DR}.{name}: {v} does not fit the {} bits of the field",
+                        f.mask.count_ones()
+                    )));
+                }
                 rec[f.offset] = (rec[f.offset] & !f.mask) | (((v << f.shift) as u8) & f.mask)
             }
             "u8" | "u16le" | "u24le" | "u32le" => {
+                if !fits(8 * f.size as u32) {
+                    return Err(Error::Document(format!(
+                        "{DR}.{name}: {v} does not fit {} byte(s)",
+                        f.size
+                    )));
+                }
                 for i in 0..f.size {
                     rec[f.offset + i] = ((v >> (8 * i)) & 0xFF) as u8;
                 }
@@ -1211,6 +1225,828 @@ pub fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
     )
 }
 
+// ---------------------------------------------------------------------------------------------- build (R9 import)
+
+/// Keys the template supplies to an import when the document lacks them (merge rule, SPEC R9): the vendor-only parts of
+/// the RT document. The `overrides` of an entry apply only while the radio entry still has its `radio_digest`, so a
+/// merged entry cannot change a radio entry it was not made for.
+const MERGED_FROM_TEMPLATE: [&str; 13] = [
+    "source.image_state",
+    "vendor.rtsystems.header",
+    "vendor.rtsystems.common",
+    "vendor.rtsystems.rs",
+    "vendor.rtsystems.image",
+    "vendor.rtsystems.unknown_hex",
+    "vendor.rtsystems.unused_slot_records",
+    "vendor.rtsystems.channels",
+    "vendor.rtsystems.home",
+    "vendor.rtsystems.vfo",
+    "vendor.rtsystems.special_memories",
+    "vendor.rtsystems.rebuild",
+    "special.wx",
+];
+
+/// `base` with the changes of `d` applied (the inverse of [`delta`]): `null` removes a key, objects merge, anything else
+/// replaces.
+fn apply_delta(base: &mut Map<String, Value>, d: &Map<String, Value>) {
+    for (k, v) in d {
+        match (base.get_mut(k), v) {
+            (_, Value::Null) => {
+                base.remove(k);
+            }
+            (Some(Value::Object(b)), Value::Object(o)) => apply_delta(b, o),
+            (_, Value::Object(o)) => {
+                let mut fresh = Map::new();
+                apply_delta(&mut fresh, o);
+                base.insert(k.clone(), Value::Object(fresh));
+            }
+            _ => {
+                base.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
+impl Conv {
+    /// The `delta` the vendor entry `v` stands for (inverse of `vendor_entry`): `rt` and `comment` always, `residual`
+    /// and `overrides` as the radio entry allows. `current` is the digest of the radio entry as it is now.
+    fn vendor_delta(&self, v: &Value, current: &str) -> Result<Map<String, Value>> {
+        let mut d = Map::new();
+        let fresh = v.get("radio_digest").and_then(Value::as_str) == Some(current);
+        let mut rt = match v.get("rt") {
+            Some(Value::Object(o)) => o.clone(),
+            _ => Map::new(),
+        };
+        if let Some(c) = v.get("comment") {
+            rt.insert("comment".into(), c.clone());
+        }
+        if let Some(Value::Object(res)) = v.get("residual") {
+            for (k, x) in res {
+                // the whole record verbatim belongs to the radio entry it was read with
+                if k != "record_hex" || fresh {
+                    d.insert(k.clone(), x.clone());
+                }
+            }
+        }
+        if fresh {
+            if let Some(Value::Object(ov)) = v.get("overrides") {
+                for (k, x) in ov {
+                    match (k.as_str(), x) {
+                        ("rt", Value::Null) => {
+                            d.insert("rt".into(), Value::Null);
+                        }
+                        ("rt", Value::Object(o)) => {
+                            for (rk, rv) in o {
+                                let val = match (rk.as_str(), rv) {
+                                    ("step", Value::String(n)) => {
+                                        Value::from(img::enum_value("ft3185_rt.step", n)?)
+                                    }
+                                    _ => rv.clone(),
+                                };
+                                rt.insert(rk.clone(), val);
+                            }
+                        }
+                        _ => {
+                            d.insert(k.clone(), x.clone());
+                        }
+                    }
+                }
+            }
+        }
+        if d.get("rt") != Some(&Value::Null) && !rt.is_empty() {
+            d.insert("rt".into(), Value::Object(rt));
+        }
+        Ok(d)
+    }
+
+    /// The document record of a legacy (RT-side) entry: the inverse of [`Conv::legacy`].
+    fn record_of_legacy(&self, l: &Map<String, Value>) -> Result<Vec<u8>> {
+        let size = spec()?.record(DR).map_or(295, |r| r.size);
+        if let Some(h) = l.get("record_hex").and_then(Value::as_str) {
+            return walker::from_hex(h)
+                .filter(|b| b.len() == size)
+                .ok_or_else(|| Error::Document(format!("record_hex must be {size} bytes of hex")));
+        }
+        let d = self.dr;
+        let mut rec = vec![0u8; size];
+        let bad = |k: &str, v: &Value| Error::Document(format!("{k}: unexpected {v}"));
+        let num = |k: &str, v: &Value| v.as_i64().ok_or_else(|| bad(k, v));
+        // a name from the enum `key`, else the number
+        let coded = |k: &str, key: &str, v: &Value| -> Result<Option<i64>> {
+            match v {
+                Value::String(s) => Ok(Some(img::enum_value(key, s)?)),
+                Value::Null => Ok(None),
+                other => num(k, other).map(Some),
+            }
+        };
+        for (k, v) in l {
+            match k.as_str() {
+                "used" => d.put(
+                    &mut rec,
+                    "used",
+                    i64::from(v.as_bool().ok_or_else(|| bad(k, v))?),
+                )?,
+                "scan_skip" => d.put(
+                    &mut rec,
+                    "skip",
+                    i64::from(v.as_bool().ok_or_else(|| bad(k, v))?),
+                )?,
+                "name" => d.put_text(&mut rec, "name", v.as_str().ok_or_else(|| bad(k, v))?)?,
+                "freq_hz" => d.put(&mut rec, "rx", num(k, v)?)?,
+                "tx_freq_hz" => d.put(&mut rec, "tx", num(k, v)?)?,
+                "mode" => {
+                    if let Some(n) = coded(k, "ftx1_rt.mode", v)? {
+                        d.put(&mut rec, "mode", n)?;
+                    }
+                }
+                "rpt" => {
+                    if let Some(n) = coded(k, "ftx1_rt.direction", v)? {
+                        d.put(&mut rec, "direction", n)?;
+                    }
+                }
+                "tone" => {
+                    if let Some(n) = coded(k, "ftx1_rt.tone_mode", v)? {
+                        d.put(&mut rec, "tone_mode", n)?;
+                    }
+                }
+                "ctcss_hz" | "ctcss_dec_hz" => {
+                    if let Some(n) = coded(k, "ftx1.ctcss", v)? {
+                        let f = if k == "ctcss_hz" {
+                            "ctcss_enc"
+                        } else {
+                            "ctcss_dec"
+                        };
+                        d.put(&mut rec, f, n)?;
+                    }
+                }
+                "dcs" | "dcs_dec" => {
+                    if let Some(n) = coded(k, "ftx1.dcs", v)? {
+                        let f = if k == "dcs" { "dcs_low" } else { "rx_dcs_code" };
+                        d.put(&mut rec, f, n)?;
+                    }
+                }
+                "rt" | "unknown_hex" => {}
+                other => {
+                    return Err(Error::Document(format!(
+                        "{other} is not a key of a document record"
+                    )))
+                }
+            }
+        }
+        if let Some(Value::Object(rt)) = l.get("rt") {
+            let listed = |which: &str, k: &str| {
+                self.only[which]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|x| x == k)
+            };
+            for (k, v) in rt {
+                if k == "comment" {
+                    d.put_text(&mut rec, "comment", v.as_str().ok_or_else(|| bad(k, v))?)?;
+                } else if k == "skip_raw" {
+                    d.put(&mut rec, "skip", num(k, v)?)?;
+                } else if listed("flags", k) {
+                    d.put(
+                        &mut rec,
+                        k,
+                        i64::from(v.as_bool().ok_or_else(|| bad(k, v))?),
+                    )?;
+                } else {
+                    // an int under its document key (`dcs_rx_hi` is the field `dcs_rx_high`)
+                    let field = self.only["document_key"]
+                        .as_object()
+                        .and_then(|m| m.iter().find(|(_, n)| n.as_str() == Some(k)))
+                        .map_or(k.as_str(), |(f, _)| f.as_str());
+                    if !listed("ints", field) {
+                        return Err(Error::Document(format!("rt.{k} is not a vendor-only key")));
+                    }
+                    d.put(&mut rec, field, num(k, v)?)?;
+                }
+            }
+        }
+        walker::apply_residual(DR, &mut rec, l.get("unknown_hex").and_then(Value::as_str))?;
+        Ok(rec)
+    }
+
+    /// The document record of the radio entry `r` and its vendor entry `v` (the inverse of [`radio_entry`] and
+    /// `vendor_entry`): the entry gives the 16-byte channel record, name and flags; the inverse conversion gives the
+    /// RT-side entry, which the vendor entry then completes.
+    fn build_record(
+        &self,
+        r: &Value,
+        v: Option<&Value>,
+        kind: Kind,
+        known: &BTreeSet<String>,
+        what: &str,
+    ) -> Result<Vec<u8>> {
+        let mut m = [0u8; 16];
+        img::encode_channel(r, &mut m, known, true, what)?;
+        let mut name = [0xFFu8; 8];
+        if kind != Kind::Other {
+            if let Some(n) = r.get("name") {
+                name = img::name_bytes(n, false, what)?;
+            }
+        }
+        let flag = |k: &str, d: bool| r.get(k).and_then(Value::as_bool).unwrap_or(d);
+        let c = Converted {
+            rec: m,
+            name,
+            scan_skip: flag("scan_skip", false),
+            show_name: flag("show_name", false),
+        };
+        let inv = self.to_document(
+            &c,
+            kind != Kind::Other,
+            flag("used", true),
+            flag("scan_skip", false),
+            flag("show_name", false),
+        )?;
+        let mut l = self.legacy(&inv)?;
+        if let Some(v) = v {
+            let digest = match r {
+                Value::Object(o) => walker::radio_digest(o),
+                _ => String::new(),
+            };
+            apply_delta(&mut l, &self.vendor_delta(v, &digest)?);
+        }
+        self.record_of_legacy(&l)
+    }
+}
+
+/// The list `key` of `section` of the vendor part as entries by their `index_key` (`slot` or `index`).
+fn vendor_by<'a>(
+    doc: &'a Value,
+    section: &str,
+    index_key: &str,
+) -> Result<BTreeMap<usize, &'a Value>> {
+    let mut out = BTreeMap::new();
+    match walker::get_path(doc, &format!("vendor.rtsystems.{section}")) {
+        None => {}
+        Some(Value::Array(list)) => {
+            for (pos, e) in list.iter().enumerate() {
+                let i = e
+                    .get(index_key)
+                    .and_then(Value::as_u64)
+                    .map_or(pos, |n| n as usize);
+                if out.insert(i, e).is_some() {
+                    return Err(Error::Document(format!(
+                        "vendor.rtsystems.{section}: {index_key} {i} is listed twice"
+                    )));
+                }
+            }
+        }
+        Some(_) => {
+            return Err(Error::Document(format!(
+                "vendor.rtsystems.{section} must be a list"
+            )))
+        }
+    }
+    Ok(out)
+}
+
+/// Settings from the vendor program's form `set_mode` (inverse of [`vendor_set_mode`]) plus the DTMF memories: the
+/// `settings` object of the image document.
+fn settings_from_vendor(
+    set_mode: &Map<String, Value>,
+    dtmf: Option<&Value>,
+    arts: Option<bool>,
+) -> Result<Value> {
+    let r = rule("ft3185_rt_image_set_mode")?;
+    let t = &r["texts"];
+    let items = menu::ft3185_items()?;
+    let item = |key: &str| -> Result<&'static menu::MenuItem> {
+        items
+            .iter()
+            .find(|i| i.key == key)
+            .ok_or_else(|| spec_err(format!("menu item {key} missing")))
+    };
+    let labels: HashMap<String, String> = spec()?.menu_ft3185["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|i| {
+            Some((
+                i["name"].as_str()?.to_owned(),
+                i["key"].as_str()?.to_owned(),
+            ))
+        })
+        .collect();
+    let mut out = Map::new();
+    let mut put = |key: &str, v: Value| -> Result<()> {
+        let it = item(key)?;
+        let path = it.doc_key.strip_prefix("settings.").unwrap_or(it.doc_key);
+        walker::set_path(&mut out, path, v);
+        Ok(())
+    };
+    let bad = |m: String| Error::Document(format!("vendor.rtsystems.image.set_mode: {m}"));
+    for name in r["order"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if name == "prg_keys" {
+            let mic = r["mic_keys"]["name"].as_str().unwrap_or("mic_keys");
+            let keys = r["mic_keys"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if let Some(Value::Array(vals)) = set_mode.get(mic) {
+                for (k, v) in keys.iter().filter_map(Value::as_str).zip(vals) {
+                    if !v.is_null() {
+                        put(k, v.clone())?;
+                    }
+                }
+            }
+            continue;
+        }
+        if name == "function_list" {
+            if let Some(Value::Object(fl)) = set_mode.get("function_list") {
+                let mut out_fl = Map::new();
+                for (k, v) in fl {
+                    let key = v
+                        .as_str()
+                        .and_then(|s| labels.get(s))
+                        .map_or_else(|| v.clone(), |l| l.clone().into());
+                    out_fl.insert(k.clone(), key);
+                }
+                put("function_list", Value::Object(out_fl))?;
+            }
+            continue;
+        }
+        let vendor_name = r["names"][name].as_str().unwrap_or(name);
+        let Some(v) = set_mode.get(vendor_name).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        let is_bool = r["booleans"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|b| b == name);
+        let it = item(name)?;
+        let value = match v {
+            Value::Bool(b) if is_bool => Value::from(if *b { "ON" } else { "OFF" }),
+            Value::Array(a) if name == "pag_cdr" || name == "pag_cdt" => {
+                let n: Option<Vec<i64>> = a.iter().map(Value::as_i64).collect();
+                let (lo, hi) = (
+                    it.value["min"].as_i64().unwrap_or(0),
+                    it.value["max"].as_i64().unwrap_or(255),
+                );
+                match n.as_deref() {
+                    Some([x, y]) if (lo..=hi).contains(x) && (lo..=hi).contains(y) => {
+                        Value::from(format!("{x:02}.{y:02}"))
+                    }
+                    _ => v.clone(),
+                }
+            }
+            Value::String(s) => {
+                let found = it.value["values"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e["value"].as_str())
+                    .find(|n| {
+                        t["overrides"][name][*n]
+                            .as_str()
+                            .map_or_else(|| vendor_text(n, t) == *s, |o| o == s.as_str())
+                    });
+                match found {
+                    Some(n) => Value::from(n),
+                    None => {
+                        return Err(bad(format!("{vendor_name}: {s:?} is no value of the item")))
+                    }
+                }
+            }
+            other => other.clone(),
+        };
+        put(name, value)?;
+    }
+    if let Some(d) = dtmf {
+        put("dt_mem", d.clone())?;
+    }
+    if let Some(a) = arts {
+        put("arts_enable", Value::from(if a { "ON" } else { "OFF" }))?;
+    }
+    Ok(Value::Object(out))
+}
+
+/// The image document an RT document embeds, as `ft3185_image::encode` takes it (`raw_names`): the image section of the
+/// vendor part plus the weather names of `special.wx`.
+fn embedded_image_doc(doc: &Value) -> Result<Value> {
+    let g = Geo::load()?;
+    let vi = walker::lookup(doc, "vendor.rtsystems.image")?;
+    let get = |k: &str| {
+        vi.get(k)
+            .ok_or_else(|| Error::Document(format!("vendor.rtsystems.image has no key {k}")))
+    };
+    let set_mode = get("set_mode")?.as_object().ok_or_else(|| {
+        Error::Document("vendor.rtsystems.image.set_mode must be an object".into())
+    })?;
+    let arts = get("arts_mode")?.as_bool();
+    let settings = settings_from_vendor(set_mode, vi.get("dtmf"), arts)?;
+    let (mut channels, mut pms) = (Vec::new(), Vec::new());
+    for e in get("channels")?
+        .as_array()
+        .ok_or_else(|| Error::Document("vendor.rtsystems.image.channels must be a list".into()))?
+    {
+        if img::entry_slot(&g, e)? < g.nmem {
+            channels.push(e.clone());
+        } else {
+            pms.push(e.clone());
+        }
+    }
+    let with = |head: Value, rec: &Value| -> Value {
+        let mut m = match head {
+            Value::Object(m) => m,
+            _ => Map::new(),
+        };
+        if let Value::Object(r) = rec {
+            m.extend(r.clone());
+        }
+        Value::Object(m)
+    };
+    let hinfo = get("home_info")?;
+    let mut home_head = json!({"index": 0, "name": get("home_name")?});
+    if let (Some(h), Some(i)) = (home_head.as_object_mut(), hinfo.as_object()) {
+        h.extend(i.clone());
+    }
+    let mut chans = Vec::new();
+    for (i, c) in get("pmg_chan")?
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        chans.push(with(json!({ "index": i }), c));
+    }
+    Ok(json!({
+        "radio": "FT-3185",
+        "model_code": walker::lookup(vi, "header.radio_id")?,
+        "channels": channels,
+        "pms": pms,
+        "special": {"wx": walker::lookup(doc, "special.wx")?},
+        "home": [with(home_head, get("home")?)],
+        "vfo": [with(json!({"index": 0}), get("vfo")?)],
+        "pmg": {
+            "auto_scan": get("pmg_auto_scan")?, "count": get("pmg_count")?,
+            "current": get("pmg_current")?, "channels": chans,
+        },
+        "settings": settings,
+        "other": {
+            "header": {"region": walker::lookup(vi, "header.region")?},
+            "backup_data": {"byte_59_other": get("backup_59_other")?},
+            "extra_info": get("extra_info")?,
+        },
+        "vendor": {"image": {"unused_slot_records": get("unused_slot_records")?}},
+    }))
+}
+
+/// Put `bytes` at the region `name` (starting at `at` of the region) of the file.
+fn put_at(out: &mut [u8], offset: usize, bytes: &[u8]) -> Result<()> {
+    out.get_mut(offset..offset + bytes.len())
+        .ok_or_else(|| Error::parse(offset, FORMAT, "the file ends before the region"))?
+        .copy_from_slice(bytes);
+    Ok(())
+}
+
+/// The header of the file: the encoded fields of `vendor.rtsystems.header` with their checksum (the sum of bytes 0 to
+/// 92, rule `ft3185_rt_header`), or the raw header of `vendor.rtsystems.rebuild` while that still holds the same
+/// header fields (spec: `rebuild.note`).
+fn header_bytes(doc: &Value, size: usize) -> Result<Vec<u8>> {
+    let mut hb = vec![0u8; size];
+    walker::encode_record(
+        "ft3185_rt.header",
+        doc,
+        &mut hb,
+        0,
+        walker::EncodeOptions::STRICT,
+    )?;
+    let sum = hb[..size - 1].iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    hb[size - 1] = sum;
+    if let Some(raw) = walker::get_path(doc, "vendor.rtsystems.rebuild.header_b64")
+        .and_then(Value::as_str)
+        .and_then(|t| base64::engine::general_purpose::STANDARD.decode(t).ok())
+        .filter(|b| b.len() == size)
+    {
+        let same = structure(
+            "ft3185_rt.header",
+            &raw,
+            At::new(0, "ft3185_rt.header"),
+            "vendor.rtsystems.header",
+        )
+        .ok()
+            == walker::get_path(doc, "vendor.rtsystems.header").cloned();
+        if same {
+            return Ok(raw);
+        }
+    }
+    Ok(hb)
+}
+
+/// Build the RT file from a complete document (and the template file, if any, for the bytes the document does not
+/// describe). The inverse of [`parse`]: see [`Conv::build_record`] for the document records.
+fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
+    img::check_radio(doc)?;
+    let conv = Conv::load()?;
+    let g = Geo::load()?;
+    let total = spec()?
+        .format(FORMAT)
+        .and_then(|f| f.layouts.first())
+        .map_or(0, |l| l.size);
+    let mut out = match base {
+        Some(b) if b.len() == total => b.to_vec(),
+        Some(b) => {
+            return Err(Error::Document(format!(
+                "the template file has {} bytes, an RT document has {total}",
+                b.len()
+            )))
+        }
+        None => vec![0u8; total],
+    };
+    let known = img::entry_keys()?;
+    let drs = spec()?.record(DR).map_or(295, |r| r.size);
+    let reg = |k: &str| region(k).map(|r| (r.offset, r.size, r.count.unwrap_or(1)));
+    let (o_header, header_size, _) = reg("header")?;
+    let (o_mem, _, n_mem) = reg("memory")?;
+    let (o_lim, _, n_lim) = reg("limit")?;
+    let (o_vfo, _, _) = reg("vfo")?;
+    let (o_home, _, _) = reg("home")?;
+    let (o_common, s_common, _) = reg("common")?;
+    let (o_dtmf, s_dtmf_all, n_dtmf) = reg("dtmf")?;
+    let (o_pmg, _, n_pmg) = reg("rs_pmg")?;
+    let (o_flags, s_flags, _) = reg("rs_flags")?;
+    let (o_set, s_set, _) = reg("rs_set_mode")?;
+    let (o_pmgimg, s_pmgimg, _) = reg("rs_pmg_image")?;
+    let (o_wx, _, n_wx) = reg("rs_wx_names")?;
+    let (o_state, s_state, _) = reg("image_state")?;
+    let (o_img, s_img, _) = reg("image")?;
+    let dtmf_size = s_dtmf_all / n_dtmf.max(1);
+
+    // header, common data, image-state marker
+    let hb = header_bytes(doc, header_size)?;
+    put_at(&mut out, o_header, &hb)?;
+    walker::encode_record(
+        "ft3185_rt.common",
+        doc,
+        &mut out[o_common..o_common + s_common],
+        0,
+        walker::EncodeOptions::STRICT,
+    )?;
+    walker::encode_record(
+        "ft3185_rt.image_state",
+        doc,
+        &mut out[o_state..o_state + s_state],
+        0,
+        walker::EncodeOptions::STRICT,
+    )?;
+
+    // memory and limit records
+    let mut entries: BTreeMap<usize, &Value> = BTreeMap::new();
+    for key in ["channels", "pms"] {
+        match doc.get(key) {
+            None => {}
+            Some(Value::Array(list)) => {
+                for e in list {
+                    let slot = img::entry_slot(&g, e)?;
+                    if (key == "channels") != (slot < n_mem) {
+                        return Err(Error::Document(format!(
+                            "slot {slot} does not belong to {key}"
+                        )));
+                    }
+                    if entries.insert(slot, e).is_some() {
+                        return Err(Error::Document(format!("slot {slot} is listed twice")));
+                    }
+                }
+            }
+            Some(_) => return Err(Error::Document(format!("{key} must be a list"))),
+        }
+    }
+    let vendor_channels = vendor_by(doc, "channels", "slot")?;
+    let mut unused: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
+    if let Some(runs) = walker::get_path(doc, "vendor.rtsystems.unused_slot_records") {
+        for r in runs.as_array().map_or(&[][..], Vec::as_slice) {
+            let first = r.get("first_slot").and_then(Value::as_u64);
+            let count = r.get("count").and_then(Value::as_u64);
+            let rec = r
+                .get("record_hex")
+                .and_then(Value::as_str)
+                .and_then(walker::from_hex)
+                .filter(|b| b.len() == drs);
+            let (Some(first), Some(count), Some(rec)) = (first, count, rec) else {
+                return Err(Error::Document(
+                    "unused_slot_records: each run needs first_slot, count and a record_hex of 295 bytes"
+                        .into(),
+                ));
+            };
+            for slot in first as usize..(first + count) as usize {
+                unused.insert(slot, rec.clone());
+            }
+        }
+    }
+    for slot in 0..n_mem + n_lim {
+        let o = if slot < n_mem {
+            o_mem + slot * drs
+        } else {
+            o_lim + (slot - n_mem) * drs
+        };
+        if let Some(e) = entries.get(&slot) {
+            let rec = conv.build_record(
+                e,
+                vendor_channels.get(&slot).copied(),
+                Kind::Mem,
+                &known,
+                &format!("slot {slot}"),
+            )?;
+            put_at(&mut out, o, &rec)?;
+        } else if let Some(rec) = unused.get(&slot) {
+            put_at(&mut out, o, rec)?;
+        } else if base.is_some() {
+            out[o] &= !1;
+        }
+    }
+
+    // VFO, HOME and the five programmable memories (document records)
+    let one = |key: &str| -> Result<Option<&Value>> {
+        match doc.get(key) {
+            None => Ok(None),
+            Some(Value::Array(a)) => Ok(a.first()),
+            Some(_) => Err(Error::Document(format!("{key} must be a list"))),
+        }
+    };
+    if let Some(e) = one("vfo")? {
+        let v = vendor_by(doc, "vfo", "index")?;
+        let rec = conv.build_record(e, v.get(&0).copied(), Kind::Other, &known, "vfo")?;
+        put_at(&mut out, o_vfo, &rec)?;
+    }
+    if let Some(e) = one("home")? {
+        let v = vendor_by(doc, "home", "index")?;
+        let rec = conv.build_record(e, v.get(&0).copied(), Kind::Home, &known, "home")?;
+        put_at(&mut out, o_home, &rec)?;
+    }
+    let pmg = doc.get("pmg");
+    if let Some(Value::Array(list)) = pmg.and_then(|p| p.get("channels")) {
+        if list.len() != n_pmg {
+            return Err(Error::Document(format!(
+                "pmg.channels must hold {n_pmg} entries"
+            )));
+        }
+        let v = vendor_by(doc, "special_memories", "index")?;
+        for (i, e) in list.iter().enumerate() {
+            let rec = conv.build_record(
+                e,
+                v.get(&i).copied(),
+                Kind::Other,
+                &known,
+                &format!("pmg.channels[{i}]"),
+            )?;
+            put_at(&mut out, o_pmg + i * drs, &rec)?;
+        }
+    }
+
+    // settings: the program's copy of the set-mode block, the DTMF memories, the flags
+    if let Some(settings) = doc.get("settings") {
+        let mut tmp = vec![0u8; g.size];
+        for it in menu::ft3185_items()? {
+            if it.key == "arts_enable" {
+                continue;
+            }
+            if let Some(v) = walker::get_path(doc, it.doc_key) {
+                img::store_setting(it, v, &mut tmp)?;
+            }
+        }
+        let sm = spec()?.menu_ft3185["bases"]["image_set_mode"]["offset"]
+            .as_u64()
+            .ok_or_else(|| spec_err("menu base image_set_mode missing"))? as usize;
+        put_at(&mut out, o_set, &tmp[sm..sm + s_set])?;
+        if let Some(Value::Array(mems)) = settings.get("dt_mem") {
+            if mems.len() != n_dtmf {
+                return Err(Error::Document(format!(
+                    "settings.dt_mem must hold {n_dtmf} memories"
+                )));
+            }
+            for (i, m) in mems.iter().enumerate() {
+                let text = match m.get("hex").and_then(Value::as_str) {
+                    Some(h) => walker::from_hex(h).unwrap_or_default(),
+                    None => m.as_str().unwrap_or_default().as_bytes().to_vec(),
+                };
+                if text.len() >= dtmf_size || !text.is_ascii() || text.contains(&0) {
+                    return Err(Error::Document(format!(
+                        "settings.dt_mem[{i}] is not ASCII text of fewer than {dtmf_size} characters"
+                    )));
+                }
+                let mut b = text;
+                b.resize(dtmf_size, 0);
+                put_at(&mut out, o_dtmf + i * dtmf_size, &b)?;
+            }
+        }
+        if let Some(v) = walker::get_path(settings, "other.arts_enable") {
+            let it = menu::ft3185_items()?
+                .iter()
+                .find(|i| i.key == "arts_enable")
+                .ok_or_else(|| spec_err("menu item arts_enable missing"))?;
+            // a whole byte in the program's copy: the code of the enum value (rt_copy storage)
+            let code = match v {
+                Value::String(s) => it.value["values"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|e| e["value"].as_str() == Some(s.as_str()))
+                    .and_then(|e| e["code"].as_i64()),
+                other => other.as_i64(),
+            };
+            out[o_flags] = code.and_then(|c| u8::try_from(c).ok()).ok_or_else(|| {
+                Error::Document(format!("settings.other.arts_enable: {v} is no value"))
+            })?;
+        }
+    }
+
+    // the rest of the RadioSpecific structure
+    if let Some(v) = walker::get_path(doc, "vendor.rtsystems.rs.busy_carrier_lockout") {
+        out[o_flags + 1] = match v {
+            Value::Bool(b) => u8::from(*b),
+            other => other
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .ok_or_else(|| {
+                    Error::Document(format!("rs.busy_carrier_lockout: {other} is no byte"))
+                })?,
+        };
+    }
+    debug_assert_eq!(s_flags, 2);
+    if let Some(p) = pmg {
+        let mut p2 = p.clone();
+        let chans = walker::get_path(doc, "vendor.rtsystems.rs.pmg_chan").cloned();
+        if let Some(Value::Array(ch)) = chans {
+            let prepared: Result<Vec<Value>> = ch
+                .iter()
+                .enumerate()
+                .map(|(i, c)| img::prep_channel(c, &known, &format!("rs.pmg_chan[{i}]")))
+                .collect();
+            if let Some(m) = p2.as_object_mut() {
+                m.insert("channels".into(), Value::Array(prepared?));
+            }
+            walker::encode_record(
+                "ft3185.pmg",
+                &json!({ "pmg": p2 }),
+                &mut out[o_pmgimg..o_pmgimg + s_pmgimg],
+                0,
+                walker::EncodeOptions::KEEP,
+            )?;
+        }
+    }
+    if let Some(Value::Array(wx)) = walker::get_path(doc, "vendor.rtsystems.rs.wx_names") {
+        if wx.len() != n_wx {
+            return Err(Error::Document(format!(
+                "rs.wx_names must hold {n_wx} names"
+            )));
+        }
+        for (i, n) in wx.iter().enumerate() {
+            put_at(
+                &mut out,
+                o_wx + 8 * i,
+                &img::name_bytes(n, true, &format!("rs.wx_names[{i}]"))?,
+            )?;
+        }
+    }
+
+    // the embedded image
+    if walker::get_path(doc, "vendor.rtsystems.image").is_some() {
+        let base_img = base.map(|b| &b[o_img..o_img + s_img]);
+        let image = img::encode(&embedded_image_doc(doc)?, base_img, true)?;
+        put_at(&mut out, o_img, &image)?;
+    }
+
+    // the undecoded ranges (file offsets)
+    img::apply_unknown(
+        &mut out,
+        walker::get_path(doc, "vendor.rtsystems.unknown_hex"),
+        0,
+    )?;
+    Ok(out)
+}
+
+/// Import to an RT document (R9): the document merged with the template, built by [`build_file`].
+pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    let tpl = template.map(img::template_of).transpose()?;
+    let merged = img::merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
+    build_file(&merged, tpl.as_ref().and_then(|t| t.rt_file.as_deref()))
+}
+
+/// Build the file back from a parse (R8): the lossless document goes through the encoder of an import, with no template.
+pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
+    let d = parsed
+        .decoded()
+        .ok_or(Error::Unsupported("build of this format"))?;
+    let mut doc = d.plain.clone();
+    for (path, value) in &d.lossless_extra {
+        if let Some(m) = doc.as_object_mut() {
+            walker::set_path(m, path, value.clone());
+        }
+    }
+    build_file(&doc, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1396,6 +2232,230 @@ mod tests {
             "vendor.rtsystems.nope"
         )
         .is_err());
+    }
+
+    /// The radio entry and the vendor entry of a document record, as the parser makes them.
+    fn entry_of(conv: &Conv, rec: &[u8], kind: Kind) -> (Value, Option<Value>) {
+        let mut head = Map::new();
+        head.insert("slot".into(), 0.into());
+        let (r, d) = radio_entry(
+            conv,
+            rec,
+            head.clone(),
+            kind,
+            At::new(94, "ft3185_rt.memory"),
+        )
+        .unwrap();
+        let v = (!d.is_empty()).then(|| Value::Object(vendor_entry(conv, head, &d, &r)));
+        (Value::Object(r), v)
+    }
+
+    fn lossy_record() -> Vec<u8> {
+        record(|d, r| {
+            d.put(r, "used", 1).unwrap();
+            d.put(r, "rx", 145_000_000).unwrap();
+            d.put(r, "tx", 145_000_000).unwrap();
+            d.put(r, "tx_power", 3).unwrap();
+            d.put(r, "step", 2).unwrap();
+            d.put(r, "tx_inhibit", 1).unwrap();
+            d.put(r, "bank", 9).unwrap();
+            d.put(r, "skip", 2).unwrap();
+            d.put_text(r, "comment", "hello").unwrap();
+            d.put_text(r, "name", "A VERY LONG NAME").unwrap();
+        })
+    }
+
+    #[test]
+    fn a_record_is_rebuilt_from_its_radio_and_vendor_entries() {
+        let conv = Conv::load().unwrap();
+        let known = img::entry_keys().unwrap();
+        for rec in [lossy_record(), record(|_, _| {})] {
+            for kind in [Kind::Mem, Kind::Home, Kind::Other] {
+                let (r, v) = entry_of(&conv, &rec, kind);
+                let back = conv
+                    .build_record(&r, v.as_ref(), kind, &known, "t")
+                    .unwrap();
+                assert_eq!(back, rec);
+            }
+        }
+        // the whole record verbatim: a text that does not re-encode the same way
+        let mut odd = lossy_record();
+        let name_at = dr().unwrap().fd("name").unwrap().offset;
+        odd[name_at..name_at + 2].copy_from_slice(&[0x00, 0xD8]); // a lone surrogate
+        let (r, v) = entry_of(&conv, &odd, Kind::Mem);
+        assert!(v.as_ref().unwrap()["residual"]["record_hex"].is_string());
+        assert_eq!(
+            conv.build_record(&r, v.as_ref(), Kind::Mem, &known, "t")
+                .unwrap(),
+            odd
+        );
+    }
+
+    #[test]
+    fn overrides_apply_only_while_the_radio_entry_has_its_digest() {
+        let conv = Conv::load().unwrap();
+        let known = img::entry_keys().unwrap();
+        let rec = lossy_record();
+        let (mut r, v) = entry_of(&conv, &rec, Kind::Mem);
+        let v = v.unwrap();
+        assert!(v["overrides"].is_object() && v["radio_digest"].is_string());
+        // an edited radio entry: the document offset 0 / the step / the power override go, the RT-only values stay
+        r["freq_hz"] = json!(145_500_000);
+        r["tx_hz"] = json!(145_500_000);
+        let edited = conv
+            .build_record(&r, Some(&v), Kind::Mem, &known, "t")
+            .unwrap();
+        let d = conv.dr;
+        assert_eq!(d.get(&edited, "rx").unwrap(), 145_500_000);
+        assert_eq!(d.get(&edited, "bank").unwrap(), 9);
+        assert_eq!(d.get(&edited, "tx_inhibit").unwrap(), 1);
+        assert_eq!(d.text(&edited, "comment").unwrap(), "hello");
+        // the standard offset the conversion substituted is now the document offset
+        assert_eq!(d.get(&edited, "offset").unwrap(), 600_000);
+        assert_eq!(d.text(&edited, "name").unwrap(), "A VERY");
+        // the vendor entry may be absent
+        let plain = conv.build_record(&r, None, Kind::Mem, &known, "t").unwrap();
+        assert_eq!(d.get(&plain, "bank").unwrap(), 0);
+        // unchanged: the overrides give the document values back
+        let (r0, _) = entry_of(&conv, &rec, Kind::Mem);
+        let kept = conv
+            .build_record(&r0, Some(&v), Kind::Mem, &known, "t")
+            .unwrap();
+        assert_eq!(d.get(&kept, "offset").unwrap(), 0);
+        assert_eq!(d.get(&kept, "step").unwrap(), 2);
+        assert_eq!(d.get(&kept, "tx_power").unwrap(), 3);
+    }
+
+    #[test]
+    fn deltas_apply_nulls_objects_and_values() {
+        let mut base = json!({"a": 1, "b": {"x": 1, "y": 2}, "gone": 3})
+            .as_object()
+            .unwrap()
+            .clone();
+        let d = json!({"b": {"y": 5, "z": null}, "gone": null, "new": {"k": 1, "n": null}})
+            .as_object()
+            .unwrap()
+            .clone();
+        apply_delta(&mut base, &d);
+        assert_eq!(
+            Value::Object(base),
+            json!({"a": 1, "b": {"x": 1, "y": 5}, "new": {"k": 1}})
+        );
+        // delta then apply gives the actual entry back
+        let (b, a) = (
+            json!({"p": {"q": 1}, "r": 2}),
+            json!({"p": {"q": 3}, "s": 4}),
+        );
+        let mut m = b.as_object().unwrap().clone();
+        apply_delta(&mut m, delta(&b, &a).as_object().unwrap());
+        assert_eq!(Value::Object(m), a);
+    }
+
+    #[test]
+    fn a_legacy_entry_with_a_wrong_value_is_a_document_error() {
+        let conv = Conv::load().unwrap();
+        let l = |v: Value| conv.record_of_legacy(v.as_object().unwrap());
+        assert!(l(json!({"used": 1})).is_err());
+        assert!(l(json!({"freq_hz": "x"})).is_err());
+        assert!(l(json!({"mode": "NOPE"})).is_err());
+        assert!(l(json!({"nope": 1})).is_err());
+        assert!(l(json!({"rt": {"nope": 1}})).is_err());
+        assert!(l(json!({"rt": {"show_alpha": 3}})).is_err());
+        assert!(l(json!({"record_hex": "00"})).is_err());
+        assert!(l(json!({"unknown_hex": "00"})).is_err());
+        assert_eq!(
+            l(json!({"tone": null, "mode": null})).unwrap(),
+            vec![0u8; 295]
+        );
+        let rec = l(json!({"rt": {"dcs_rx_hi": 2, "skip_raw": 2}})).unwrap();
+        assert!(l(json!({"rt": {"dcs_rx_hi": 4}})).is_err());
+        assert_eq!(conv.dr.get(&rec, "dcs_rx_high").unwrap(), 2);
+        assert_eq!(conv.dr.get(&rec, "skip").unwrap(), 2);
+    }
+
+    #[test]
+    fn the_vendor_form_of_the_set_mode_block_reads_back_as_settings() {
+        let mut img_bytes = vec![0u8; 6356];
+        img_bytes[..6].copy_from_slice(b"AH087N");
+        let settings = img::settings_doc(&img_bytes).unwrap();
+        let vendor = vendor_set_mode(&settings).unwrap();
+        let back = settings_from_vendor(&vendor, settings.get("dt_mem"), Some(false)).unwrap();
+        for (k, v) in &settings {
+            if k != "other" {
+                assert_eq!(&back[k], v, "{k}");
+            }
+        }
+        // the vendor spelling of values the dialog shows
+        let mut vm = vendor.clone();
+        vm.insert("scan_resume".into(), json!("3 s"));
+        vm.insert("pager_rx_code".into(), json!([0, 99]));
+        let b = settings_from_vendor(&vm, None, None).unwrap();
+        assert_eq!(b["scn_rsm"], json!("3SEC"));
+        assert_eq!(b["pag_cdr"], json!([0, 99]));
+        vm.insert("scan_resume".into(), json!("never"));
+        assert!(settings_from_vendor(&vm, None, None).is_err());
+    }
+
+    #[test]
+    fn the_header_is_encoded_with_its_checksum_or_reused_while_it_describes_the_file() {
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../conformance/files/synthetic_ft3185_rt_basic.FT3185"),
+        )
+        .unwrap();
+        let d = Detected {
+            format: FORMAT.into(),
+            layout: "default".into(),
+            radio: "FT-3185".into(),
+            size: bytes.len(),
+            image_state: None,
+            sd_kind: None,
+            notes: vec![],
+        };
+        let p = parse(&d, &bytes).unwrap();
+        let mut doc = p.decoded().unwrap().plain.clone();
+        let sum = bytes[..93].iter().fold(0u8, |a, &b| a.wrapping_add(b));
+        assert_eq!(header_bytes(&doc, 94).unwrap(), bytes[..94]);
+        assert_eq!(bytes[93], sum);
+        // a raw header with a checksum of its own is reused; once the fields change it is not
+        let mut raw = bytes[..94].to_vec();
+        raw[93] ^= 0xFF;
+        walker::set_path(
+            doc.as_object_mut().unwrap(),
+            "vendor.rtsystems.rebuild.header_b64",
+            base64::engine::general_purpose::STANDARD
+                .encode(&raw)
+                .into(),
+        );
+        assert_eq!(header_bytes(&doc, 94).unwrap(), raw);
+        doc["vendor"]["rtsystems"]["header"]["file_version"] = json!(6);
+        let changed = header_bytes(&doc, 94).unwrap();
+        assert_eq!(changed[37], 6);
+        assert_eq!(
+            changed[93],
+            changed[..93].iter().fold(0u8, |a, &b| a.wrapping_add(b))
+        );
+        doc["vendor"]["rtsystems"]["header"] = Value::Null;
+        assert!(header_bytes(&doc, 94).is_err());
+    }
+
+    #[test]
+    fn building_needs_a_whole_document_or_a_template() {
+        assert!(build_file(&json!({"radio": "FTX-1"}), None).is_err());
+        assert!(build_file(&json!({"radio": "FT-3185"}), None).is_err());
+        assert!(build_file(&json!({"radio": "FT-3185"}), Some(&[0u8; 10])).is_err());
+        assert!(put_at(&mut [0u8; 2], 1, &[1, 2]).is_err());
+        assert!(vendor_by(
+            &json!({"vendor": {"rtsystems": {"channels": 5}}}),
+            "channels",
+            "slot"
+        )
+        .is_err());
+        let twice = json!({"vendor": {"rtsystems": {"channels": [{"slot": 1}, {"slot": 1}]}}});
+        assert!(vendor_by(&twice, "channels", "slot").is_err());
+        let doc = json!({"vendor": {"rtsystems": {"home": [{"a": 1}]}}});
+        let by = vendor_by(&doc, "home", "index").unwrap();
+        assert!(by.contains_key(&0));
     }
 
     #[test]

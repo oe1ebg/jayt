@@ -70,9 +70,6 @@ enum Command {
         /// Lossless export: add the keys only a lossless document holds (raw container bytes).
         #[arg(long)]
         lossless: bool,
-        /// Add every vendor field.
-        #[arg(long)]
-        all: bool,
         /// RadioCountry for the conversion (name such as UK or EU, or its number); default: the spec's rule.
         #[arg(long)]
         country: Option<String>,
@@ -83,7 +80,8 @@ enum Command {
         /// Write the file here.
         #[arg(short, long)]
         output: PathBuf,
-        /// Format to build (`ftx1_adms`, `ftx1_image`); default: the `source.format` of the document.
+        /// Format to build (`ftx1_adms`, `ftx1_image`, `ftx1_rt`, `ftx1_sd`, `ft3185_image`, `ft3185_wire`,
+        /// `ft3185_rt`); default: the `source.format` of the document.
         #[arg(long)]
         to: Option<String>,
         /// Existing file (or lossless document) that supplies what the document lacks.
@@ -92,7 +90,7 @@ enum Command {
         /// RadioCountry for the ARS tables (name such as UK or EU, or its number).
         #[arg(long)]
         country: Option<String>,
-        /// Write the file although the check of the result reports errors.
+        /// Write the file although the check of the result reports errors (they are printed, with a warning).
         #[arg(long)]
         force: bool,
     },
@@ -108,6 +106,7 @@ enum Command {
     /// Convert a radio document between the FTX-1 and the FT-3185.
     Convert {
         document: PathBuf,
+        /// Target radio: `FTX-1` or `FT-3185`.
         #[arg(long)]
         to_radio: String,
         /// FT-3185 radio document or file (needed for FT-3185 output; the base the converted channels go into).
@@ -117,9 +116,10 @@ enum Command {
         /// supplies the bytes the document lacks.
         #[arg(long)]
         to: Option<String>,
-        /// With --to: write the file although the check of the result reports errors.
+        /// With --to: write the file although the check of the result reports errors (printed, with a warning).
         #[arg(long)]
         force: bool,
+        /// Write the converted document (or, with --to, the file) here.
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -180,13 +180,11 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             file,
             output,
             lossless,
-            all,
             country,
         } => export(
             &file,
             output.as_deref(),
             lossless,
-            all,
             country.as_deref(),
             out,
             err,
@@ -511,7 +509,6 @@ fn export(
     file: &Path,
     output: Option<&Path>,
     lossless: bool,
-    all: bool,
     country: Option<&str>,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -524,9 +521,7 @@ fn export(
             return FAILED;
         }
     };
-    let mode = if all {
-        ExportMode::All
-    } else if lossless {
+    let mode = if lossless {
         ExportMode::Lossless
     } else {
         ExportMode::Plain
@@ -652,7 +647,7 @@ fn write_built(
         code
     };
     let report = jayt_core::check_report(bytes).unwrap_or_default();
-    if report.errors() > 0 && !force {
+    if report.errors() > 0 {
         for f in report
             .findings
             .iter()
@@ -667,11 +662,18 @@ fn write_built(
                 f.code, f.rule, f.region, f.message
             );
         }
+        if !force {
+            let _ = writeln!(
+                err,
+                "the built file has errors; nothing was written (use --force to write it anyway)"
+            );
+            return FAILED;
+        }
         let _ = writeln!(
             err,
-            "the built file has errors; nothing was written (use --force to write it anyway)"
+            "WARNING: writing a file with {} check error(s) because of --force; do not load it into a radio",
+            report.errors()
         );
-        return FAILED;
     }
     if let Err(e) = std::fs::write(output, bytes) {
         return fail(err, &format!("{}: {e}", output.display()), FAILED);
@@ -1005,11 +1007,8 @@ mod tests {
         assert_eq!(code, 0);
         let lossless: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert!(lossless["vendor"]["adms19"].get("rebuild").is_some());
-        let (_, out, _) = run_args(&["export", "--all", f.to_str().unwrap()]);
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&out).unwrap(),
-            lossless
-        );
+        let (code, _, err) = run_args(&["export", "--all", f.to_str().unwrap()]);
+        assert_eq!(code, 2, "--all was removed: {err}");
     }
 
     #[test]

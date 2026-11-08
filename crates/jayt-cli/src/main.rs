@@ -432,10 +432,32 @@ mod tests {
         let junk = temp("junk2.bin", b"junk");
         let (code, _, err) = run_args(&["export", junk.to_str().unwrap()]);
         assert_eq!(code, 1, "{err}");
-        let mut v = vec![0u8; 6356];
-        v[..6].copy_from_slice(b"AH087N");
-        let img = temp("ft3185.bin", &v);
+        // a bare FTX-1 image has no expected document yet
+        let img = temp("ftx1_image.bin", &vec![0u8; 129_011]);
         let (code, _, err) = run_args(&["export", img.to_str().unwrap()]);
         assert_eq!(code, 2, "{err}");
+    }
+
+    #[test]
+    fn export_handles_the_three_ft3185_formats() {
+        let mut image = vec![0u8; 6356];
+        image[..6].copy_from_slice(b"AH087N");
+        let f = temp("ft3185_export.bin", &image);
+        let (code, out, err) = run_args(&["export", f.to_str().unwrap()]);
+        assert_eq!(code, 0, "{err}");
+        let doc: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(doc["radio"], "FT-3185");
+        assert_eq!(doc["source"]["format"], "ft3185_image");
+        let mut wire = vec![0x53, 0x03, 0x00, 0x56];
+        wire.extend_from_slice(&[0x54, 0x13, 0x00, 0x00]);
+        wire.extend_from_slice(b"AH087N\0\0\0\0\0\0\0\0\0\0");
+        let ck = wire[4..].iter().fold(0u8, |a, &b| a.wrapping_add(b));
+        wire.push(ck);
+        wire.extend_from_slice(&[0x45, 0x01, 0x46]);
+        let f = temp("ft3185_export_wire.bin", &wire);
+        let (code, out, err) = run_args(&["export", "--lossless", f.to_str().unwrap()]);
+        assert_eq!(code, 0, "{err}");
+        let doc: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(doc["vendor"]["wire"]["end"], "E");
     }
 }

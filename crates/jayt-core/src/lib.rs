@@ -55,7 +55,11 @@ impl Parsed {
             Some(c) => c,
             None => normalise::default_country()?,
         };
-        normalise::apply_tx(&mut doc, d.shifts.as_ref(), country)?;
+        // an FT-3185 document carries `tx_hz` from the parse: its offset is stored in the entry (rule
+        // `tx_derivation.params.ft3185`), there is no country or band-shift table to apply
+        if doc.get("radio").and_then(Value::as_str) != Some("FT-3185") {
+            normalise::apply_tx(&mut doc, d.shifts.as_ref(), country)?;
+        }
         if options.mode != ExportMode::Plain {
             for (path, value) in &d.lossless_extra {
                 if let Some((parent, key)) = path.rsplit_once('.') {
@@ -93,16 +97,12 @@ mod tests {
         ));
         assert!(matches!(check(&[]), Err(Error::Unsupported(_))));
         assert!(matches!(parse(&[0u8; 3]), Err(Error::UnknownFormat(_))));
-        let ft3185_image = {
-            let mut v = vec![0u8; 6356];
-            v[..6].copy_from_slice(b"AH087N");
-            v
-        };
-        assert!(matches!(parse(&ft3185_image), Err(Error::Unsupported(_))));
-        let d = detect(&ft3185_image).unwrap();
-        let p = Parsed::new(d.clone(), ft3185_image.clone());
+        let ftx1_image = vec![0u8; 129_011];
+        assert!(matches!(parse(&ftx1_image), Err(Error::Unsupported(_))));
+        let d = detect(&ftx1_image).unwrap();
+        let p = Parsed::new(d.clone(), ftx1_image.clone());
         assert_eq!(p.detected(), &d);
-        assert_eq!(p.bytes().len(), 6356);
+        assert_eq!(p.bytes().len(), 129_011);
         assert!(matches!(
             p.export(ExportOptions::default()),
             Err(Error::Unsupported(_))

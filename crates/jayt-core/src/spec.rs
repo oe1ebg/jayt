@@ -186,14 +186,14 @@ pub struct Field {
     pub bit_order: Option<String>,
     #[serde(default)]
     pub derived: bool,
-    /// Menu cross-reference: a string or a list of strings; kept raw.
-    #[serde(default)]
-    pub menu: Value,
-    /// Index of this field among the parts that `doc_join` joins into one document string (`6.1.70` from three bytes).
+    /// Fields that share a `doc_key` are parts of one value: this is the part's position, `doc_join` the separator.
     #[serde(default)]
     pub doc_part: Option<usize>,
     #[serde(default)]
     pub doc_join: Option<String>,
+    /// Menu cross-reference: a string or a list of strings; kept raw.
+    #[serde(default)]
+    pub menu: Value,
     /// Name of the field in other programs (`{"rtsystems": "..."}`), kept raw.
     #[serde(default)]
     pub vendor_names: Value,

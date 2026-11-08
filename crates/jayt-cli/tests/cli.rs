@@ -113,3 +113,33 @@ fn export_every_sd_fixture_equals_its_expected_document() {
     }
     assert_eq!(n, 11);
 }
+
+/// `jayt export` of every FT-3185 fixture prints the expected plain document, and `--lossless` the lossless one.
+#[test]
+fn export_every_ft3185_fixture_matches_the_expected_documents() {
+    let dir = conformance().join("files");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            let n = p.file_name().unwrap().to_string_lossy().into_owned();
+            n.starts_with("synthetic_ft3185_") && !n.ends_with(".json")
+        })
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 12);
+    for f in files {
+        let stem = f.file_stem().unwrap().to_string_lossy().into_owned();
+        for (flag, suffix) in [(None, ".json"), (Some("--lossless"), ".lossless.json")] {
+            let mut args = vec!["export"];
+            args.extend(flag);
+            args.push(f.to_str().unwrap());
+            let (code, out, err) = jayt(&args);
+            assert_eq!(code, 0, "{stem}: {err}");
+            let got: serde_json::Value = serde_json::from_str(&out).unwrap();
+            let want = std::fs::read_to_string(dir.join(format!("{stem}{suffix}"))).unwrap();
+            let want: serde_json::Value = serde_json::from_str(&want).unwrap();
+            assert_eq!(got, want, "{stem} {flag:?}");
+        }
+    }
+}

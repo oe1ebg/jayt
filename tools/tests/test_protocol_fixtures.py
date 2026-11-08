@@ -38,7 +38,7 @@ EXPECTED = {
     'ftx1_write_restart_timeout': ('aborted', 'restart_timeout'), 'ftx1_write_readback_differs': ('written_different', None),
     'ftx1_write_refused_model': ('refused', 'model_mismatch'), 'ftx1_write_refused_firmware': ('refused', 'firmware_too_old'),
     'ftx1_write_refused_firmware_mismatch': ('refused', 'firmware_mismatch'),
-    'ftx1_write_refused_backup_in_repository': ('refused', 'backup_in_repository'),
+    'ftx1_write_refused_backup_dir_missing': ('refused', 'backup_dir_missing'),
     'ftx1_write_refused_link_change': ('refused', 'link_change'),
     'ft3185_read_ok': ('completed', None), 'ft3185_read_bad_checksum': ('aborted', 'bad_checksum'),
     'ft3185_read_truncated': ('aborted', 'truncated'), 'ft3185_read_write_mode_request': ('aborted', 'unexpected_frame'),
@@ -197,7 +197,7 @@ def test_a_refused_write_sends_no_write_frame(name):
     assert not [e for e in host_events(doc) if e.get('entry') in write_only]
     if doc['radio'] == 'ft3185' or 'model' in name or 'firmware' in name:   # includes firmware_mismatch
         assert not any(e.get('block', {}).get('frame') == 'a0r_answer' for e in doc['events'])   # refused before the backup
-    if name.endswith(('backup_in_repository', 'link_change', 'wrong_model')):
+    if name.endswith(('backup_dir_missing', 'link_change', 'wrong_model')):
         assert [e for e in doc['events'] if e['dir'] == 'h2r'] == []
 
 

@@ -3143,7 +3143,7 @@
         },
         {
           "check": {
-            "rule": "a live run needs the explicit live flag and a backup directory outside any repository",
+            "rule": "a live run needs the explicit live flag and a backup directory (any location the user chooses)",
             "gate": "live_opt_in"
           }
         },
@@ -3317,7 +3317,7 @@
               }
             ]
           },
-          "doc": "The backup is saved outside any repository before the first write frame."
+          "doc": "The backup is saved in the directory the user named before the first write frame."
         },
         {
           "repeat": {
@@ -5660,7 +5660,7 @@
       ]
     },
     "approved": "2026-11-07",
-    "doc": "Every live write: dry run unless the live flag is given, backup read immediately before into a directory outside any repository, identity and firmware checked, read-back compared after.",
+    "doc": "Every live write: dry run unless the live flag is given, backup read immediately before into a directory the user named, identity and firmware checked, read-back compared after.",
     "evidence": "C",
     "source": [
       "vendor-program",

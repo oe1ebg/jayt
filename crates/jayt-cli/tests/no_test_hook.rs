@@ -19,6 +19,9 @@ fn the_test_option_is_rejected() {
         &["identify", "--test-ports", "x"],
         &["identify", "--port", "p", "--test-transcript", "x"],
         &["read", "--port", "p", "-o", "x", "--test-transcript", "x"],
+        &["--test-stdout-terminal", "ports"],
+        &["--test-stderr-terminal", "ports"],
+        &["read", "--port", "p", "--test-stdout-terminal"],
     ] {
         let o = Command::new(bin()).args(args).output().unwrap();
         assert_eq!(o.status.code(), Some(2), "{args:?}");
@@ -36,6 +39,22 @@ fn the_executable_does_not_contain_the_option_or_the_scripted_transport() {
     assert!(!has(b"test_transcript"), "the field name is in the binary");
     assert!(!has(b"test-ports"), "the option name is in the binary");
     assert!(!has(b"test_ports"), "the field name is in the binary");
+    assert!(
+        !has(b"test-stdout-terminal"),
+        "the option name is in the binary"
+    );
+    assert!(
+        !has(b"test_stdout_terminal"),
+        "the field name is in the binary"
+    );
+    assert!(
+        !has(b"test-stderr-terminal"),
+        "the option name is in the binary"
+    );
+    assert!(
+        !has(b"test_stderr_terminal"),
+        "the field name is in the binary"
+    );
     assert!(!has(b"TEST-ONLY"), "the test backend is in the binary");
 }
 

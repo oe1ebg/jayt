@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use super::super::gate::{Gate, Refused};
-use super::{Abort, Action, Details, Done, Failed, Failure, Refuse, Sent, Status};
+use super::{Abort, Action, Details, Done, Failed, Failure, Progress, Refuse, Sent, Status};
 
 /// The wait in force. Exactly one at a time.
 #[derive(Debug)]
@@ -152,6 +152,16 @@ impl Core {
     pub fn set_baud(&mut self, baud: u32) {
         self.baud = baud;
         self.out.push(Action::SetBaud(baud));
+    }
+
+    /// Report how far the sequence is.
+    pub fn progress(&mut self, phase: &'static str, unit: &'static str, done: usize, total: usize) {
+        self.out.push(Action::Progress(Progress {
+            phase,
+            unit,
+            done,
+            total,
+        }));
     }
 
     pub fn push(&mut self, action: Action) {

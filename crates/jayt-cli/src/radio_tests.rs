@@ -178,10 +178,19 @@ fn read_checks_its_arguments_before_connecting() {
     let dir = scratch("read-args");
     let t = vanishing(&dir);
     let base = ["read", "--port", "FAKE", "--test-transcript", s(&t)];
-    // no -o with an image plan
-    let (code, _, err) = run_args(&base);
+    // no -o with an image plan: the image would go to stdout, which must not be a terminal, nor mixed with --json
+    let mut args = base.to_vec();
+    args.push("--test-stdout-terminal");
+    let (code, out, err) = run_args(&args);
     assert_eq!(code, NOT_IMPLEMENTED);
-    assert!(err.contains("-o FILE"), "{err}");
+    assert!(out.is_empty());
+    assert!(err.contains("terminal") && err.contains("-o FILE"), "{err}");
+    let mut args = base.to_vec();
+    args.insert(0, "--json");
+    let (code, out, err) = run_args(&args);
+    assert_eq!(code, NOT_IMPLEMENTED);
+    assert!(out.is_empty());
+    assert!(err.contains("--json") && err.contains("-o FILE"), "{err}");
     // the FT-3185 clone receive has no plan, no baud
     let out = dir.join("x.img");
     for extra in [
@@ -225,56 +234,77 @@ fn read_checks_its_arguments_before_connecting() {
 }
 
 #[test]
-fn read_never_writes_inside_a_repository_or_over_a_file() {
+fn read_writes_anywhere_but_over_a_file_without_force() {
     let dir = scratch("read-out");
     let t = vanishing(&dir);
-    // a directory that is a git working tree
+    // a directory that is a git working tree is no obstacle: the capture of a failed read is written there
     let repo = dir.join("work");
     std::fs::create_dir_all(repo.join(".git")).unwrap();
     std::fs::create_dir_all(repo.join("sub")).unwrap();
-    for target in [repo.join("a.img"), repo.join("sub/a.img")] {
-        let (code, _, err) = run_args(&[
+    let cap = repo.join("sub/c.json");
+    let run_capture = |extra: &[&str]| {
+        let mut args = vec![
+            "read",
+            "--port",
+            "FAKE",
+            "--plan",
+            "none",
+            "--capture",
+            s(&cap),
+            "--test-transcript",
+            s(&t),
+        ];
+        args.extend_from_slice(extra);
+        run_args(&args)
+    };
+    let (code, _, err) = run_capture(&[]);
+    assert_eq!(code, FAILED, "{err}");
+    assert!(err.contains("disconnect"), "{err}");
+    assert!(!err.contains("git"), "{err}");
+    let first = std::fs::read(&cap).unwrap();
+    // an existing capture is refused before the port is touched ...
+    std::fs::write(&cap, b"keep").unwrap();
+    let (code, _, err) = run_capture(&[]);
+    assert_eq!(code, FAILED);
+    assert!(
+        err.contains("already exists") && err.contains("--force"),
+        "{err}"
+    );
+    assert_eq!(std::fs::read(&cap).unwrap(), b"keep");
+    // ... and replaced with --force
+    let (code, _, err) = run_capture(&["--force"]);
+    assert_eq!(code, FAILED, "{err}");
+    assert_eq!(std::fs::read(&cap).unwrap().len(), first.len());
+    assert_ne!(std::fs::read(&cap).unwrap(), b"keep");
+    // an existing image file is refused unless --force; a read that fails writes no image either way
+    let existing = dir.join("old.img");
+    std::fs::write(&existing, b"keep").unwrap();
+    let image_args = |force: bool| {
+        let mut args = vec![
             "read",
             "--port",
             "FAKE",
             "-o",
-            s(&target),
+            s(&existing),
             "--test-transcript",
             s(&t),
-        ]);
-        assert_eq!(code, REFUSED, "{err}");
-        assert!(err.contains("git working tree"), "{err}");
-        assert!(!target.exists());
-    }
-    let (code, _, _) = run_args(&[
-        "read",
-        "--port",
-        "FAKE",
-        "--plan",
-        "none",
-        "--capture",
-        s(&repo.join("c.json")),
-        "--test-transcript",
-        s(&t),
-    ]);
-    assert_eq!(code, REFUSED);
-    // an existing file is never overwritten
-    let existing = dir.join("old.img");
-    std::fs::write(&existing, b"keep").unwrap();
-    let (code, _, err) = run_args(&[
-        "read",
-        "--port",
-        "FAKE",
-        "-o",
-        s(&existing),
-        "--test-transcript",
-        s(&t),
-    ]);
+        ];
+        if force {
+            args.push("--force");
+        }
+        run_args(&args)
+    };
+    let (code, _, err) = image_args(false);
     assert_eq!(code, FAILED);
-    assert!(err.contains("already exists"), "{err}");
+    assert!(
+        err.contains("already exists") && err.contains("--force"),
+        "{err}"
+    );
     assert_eq!(std::fs::read(&existing).unwrap(), b"keep");
-    // a read that fails writes no image
-    let fresh = dir.join("new.img");
+    let (code, _, _) = image_args(true);
+    assert_eq!(code, FAILED);
+    assert_eq!(std::fs::read(&existing).unwrap(), b"keep"); // the read failed: nothing replaced
+    let fresh = repo.join("new.img");
     let (code, _, _) = run_args(&[
         "read",
         "--port",
@@ -289,17 +319,84 @@ fn read_never_writes_inside_a_repository_or_over_a_file() {
 }
 
 #[test]
-fn the_repository_test_looks_at_ancestors_only_that_exist() {
-    let dir = scratch("repo-test");
-    assert!(!crate::radio_cmds::inside_repository(
-        &dir.join("a/b/c.img")
-    ));
-    std::fs::create_dir_all(dir.join(".git")).unwrap();
-    assert!(crate::radio_cmds::inside_repository(&dir.join("a/b/c.img")));
-    // a .git file (a worktree) counts as well
-    let other = scratch("repo-test-file");
-    std::fs::write(other.join(".git"), b"gitdir: x").unwrap();
-    assert!(crate::radio_cmds::inside_repository(&other.join("x.img")));
+fn progress_goes_to_stderr_plain_or_as_one_line_and_never_into_json() {
+    let dir = scratch("progress");
+    let t = vanishing(&dir);
+    let base = [
+        "read",
+        "--port",
+        "FAKE",
+        "--plan",
+        "none",
+        "--progress",
+        "--test-transcript",
+        s(&t),
+    ];
+    // not a terminal: plain lines
+    let (code, out, err) = run_args(&base);
+    assert_eq!(code, FAILED);
+    assert!(err.contains("identify: 0/1 steps (0%)\n"), "{err:?}");
+    assert!(!err.contains('\r'));
+    assert!(!out.contains("identify: 0/1"), "{out}");
+    // a terminal: one updating line, cleared before the messages
+    let mut args = base.to_vec();
+    args.push("--test-stderr-terminal");
+    let (_, _, err) = run_args(&args);
+    assert!(err.contains("\r\x1b[Kidentify: 0/1 steps (0%)"), "{err:?}");
+    assert!(err.contains("\x1b[K"), "{err:?}");
+    // without --progress nothing extra
+    let (_, _, err) = run_args(&[
+        "read",
+        "--port",
+        "FAKE",
+        "--plan",
+        "none",
+        "--test-transcript",
+        s(&t),
+    ]);
+    assert!(!err.contains("identify: 0/1"), "{err}");
+    // --json: stdout is the one JSON value, the progress is on stderr
+    let mut args = vec!["--json"];
+    args.extend_from_slice(&base);
+    let (_, out, err) = run_args(&args);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(v["status"], "aborted");
+    assert!(err.contains("identify: 0/1 steps"), "{err}");
+    // write accepts the flag and stays refused
+    let (code, _, _) = run_args(&["write", "--progress"]);
+    assert_eq!(code, REFUSED);
+}
+
+#[test]
+fn identify_capture_needs_force_to_replace_a_file() {
+    let dir = scratch("identify-force");
+    let t = vanishing(&dir);
+    let cap = dir.join("c.json");
+    std::fs::write(&cap, b"keep").unwrap();
+    let args = |force: bool| {
+        let mut a = vec![
+            "identify",
+            "--port",
+            "FAKE",
+            "--capture",
+            s(&cap),
+            "--test-transcript",
+            s(&t),
+        ];
+        if force {
+            a.push("--force");
+        }
+        run_args(&a)
+    };
+    let (code, _, err) = args(false);
+    assert_eq!(code, FAILED);
+    assert!(err.contains("--force"), "{err}");
+    assert_eq!(std::fs::read(&cap).unwrap(), b"keep");
+    args(true);
+    assert_ne!(std::fs::read(&cap).unwrap(), b"keep");
+    // --force without --capture is a usage error
+    let (code, _, _) = run_args(&["identify", "--port", "FAKE", "--force"]);
+    assert_eq!(code, NOT_IMPLEMENTED);
 }
 
 #[test]

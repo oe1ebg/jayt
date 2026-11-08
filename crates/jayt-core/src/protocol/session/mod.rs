@@ -22,8 +22,10 @@
 //!   `tick` with that time. Only the last `Wait` of a list is in force. The machine itself knows whether the wait is
 //!   for an answer, a pause or a drain; a caller treats them alike.
 //! * [`Action::SetBaud`]: change the serial rate before anything else is sent.
-//! * [`Action::SaveBackup`]: the FTX-1 write holds the backup it read; store it outside any repository and call
+//! * [`Action::SaveBackup`]: the FTX-1 write holds the backup it read; store it in the directory the caller named and call
 //!   `backup_saved`. No write frame is emitted before that.
+//! * [`Action::Progress`]: how far the sequence is (a phase, a unit, done of total); it changes nothing that is sent
+//!   and a caller may ignore it;
 //! * [`Action::Done`] / [`Action::Failed`]: the sequence ended; further calls return nothing.
 //!
 //! Timing, retries and plans come from the `sequences` of `spec/dictionary/protocol_<radio>.json`
@@ -110,6 +112,18 @@ impl Sent {
     }
 }
 
+/// How far a sequence is. Emitted at each step that advances; `done` never decreases within a phase and reaches
+/// `total` when the phase is complete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    /// `identify`, `read`, `settings`, `backup`, `backup_settings`, `write`, `readback`, `write_settings`, `clone`.
+    pub phase: &'static str,
+    /// What `done` and `total` count: `steps`, `blocks`, `reads`, `items` or `bytes`.
+    pub unit: &'static str,
+    pub done: usize,
+    pub total: usize,
+}
+
 /// What a machine asks its caller to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -117,6 +131,7 @@ pub enum Action {
     Wait(Duration),
     SetBaud(u32),
     SaveBackup(Box<Backup>),
+    Progress(Progress),
     Done(Box<Done>),
     Failed(Box<Failed>),
 }
@@ -262,7 +277,6 @@ impl Abort {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refuse {
     BackupDirMissing,
-    BackupInRepository,
     NoVe0,
     ModelMismatch,
     UsageMismatch,
@@ -284,7 +298,6 @@ impl Refuse {
     pub fn as_str(self) -> &'static str {
         match self {
             Refuse::BackupDirMissing => "backup_dir_missing",
-            Refuse::BackupInRepository => "backup_in_repository",
             Refuse::NoVe0 => "no_ve0",
             Refuse::ModelMismatch => "model_mismatch",
             Refuse::UsageMismatch => "usage_mismatch",
@@ -353,7 +366,7 @@ pub struct Failed {
 }
 
 /// The full backup an FTX-1 write reads before its first write frame. The caller stores it (image, the settings, the
-/// identity) outside any repository.
+/// identity) in the directory the caller named.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Backup {
     /// The image as the radio holds it, `memory_usage` bytes.

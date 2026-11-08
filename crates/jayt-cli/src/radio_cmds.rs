@@ -6,21 +6,22 @@
 //! 1. Every live command needs an explicit `--port`; nothing here lists ports and picks one.
 //! 2. The flags are the only way to open an opt-in. No environment variable and no file is read, and nothing here can
 //!    change a list: the machines are built on read-path gates of the embedded dictionary (`jayt-serial::live`).
-//! 3. Everything that can be refused is refused before the port is opened: unknown flags, an output inside a git
-//!    working tree, an output that already exists.
+//! 3. Everything that can be refused is refused before the port is opened: unknown flags, an output that already
+//!    exists (unless `--force`), the image to a terminal, `--json` mixed with an image on stdout.
 //! 4. `write` is declared and refuses; no write machine is built anywhere in this crate.
 
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
-use jayt_core::protocol::session::{BaudMode, ReadPlan};
+use jayt_core::protocol::session::{BaudMode, Progress, ReadPlan};
 use jayt_serial::identity;
 use jayt_serial::live::{self, LiveError, ReadRequest, Request, Run};
 use jayt_serial::transcript::Transcript;
 use jayt_serial::{decode_document, ClassifiedPort, Link, PortClass, PortInfo, Radio, Verdict};
 use serde_json::{json, Value};
 
+use crate::progress::ProgressLine;
 use crate::{FAILED, NOT_IMPLEMENTED, OK, REFUSED};
 
 /// Where the bytes of a live command come from.
@@ -84,16 +85,25 @@ impl Backend {
 }
 
 fn run_request(backend: &Backend, request: &Request, port: &str) -> Result<Run, LiveError> {
+    run_request_with(backend, request, port, &mut |_| {})
+}
+
+fn run_request_with(
+    backend: &Backend,
+    request: &Request,
+    port: &str,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Run, LiveError> {
     match backend {
-        Backend::Serial => live::run_on_port(request, port),
+        Backend::Serial => live::run_on_port_with_progress(request, port, progress),
         #[cfg(any(test, feature = "integration"))]
-        Backend::Script(path) => play(request, path),
+        Backend::Script(path) => play(request, path, progress),
         #[cfg(any(test, feature = "integration"))]
         Backend::FakePorts(fakes) => match fakes.iter().find(|f| f.info.name == port) {
             Some(FakePort {
                 transcript: Some(path),
                 ..
-            }) => play(request, path),
+            }) => play(request, path, progress),
             _ => Err(LiveError::Request(format!(
                 "TEST-ONLY: the port {port} was opened"
             ))),
@@ -102,10 +112,14 @@ fn run_request(backend: &Backend, request: &Request, port: &str) -> Result<Run, 
 }
 
 #[cfg(any(test, feature = "integration"))]
-fn play(request: &Request, path: &Path) -> Result<Run, LiveError> {
+fn play(
+    request: &Request,
+    path: &Path,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Run, LiveError> {
     let t = Transcript::from_file(path, false).map_err(|e| LiveError::Request(e.to_string()))?;
     let mut transport = jayt_serial::ScriptedTransport::from_transcript(&t);
-    live::run_on(request, &mut transport)
+    live::run_on_with_progress(request, &mut transport, progress)
 }
 
 // ---- ports ---------------------------------------------------------------------------------------------------------
@@ -246,30 +260,12 @@ fn baud_of(text: Option<&str>, radio: Radio) -> Result<BaudMode, String> {
     }
 }
 
-/// Is `path` (not yet existing) inside a git working tree? The nearest existing ancestor is searched upwards for `.git`.
-pub(crate) fn inside_repository(path: &Path) -> bool {
-    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    absolute
-        .ancestors()
-        .skip(1)
-        .filter(|a| a.exists())
-        .any(|a| a.join(".git").exists())
-}
-
-/// Refuse an output file before the port is opened: inside a repository (exit 4), or already there (exit 1).
-fn check_output(path: &Path, what: &str, err: &mut dyn Write) -> Option<u8> {
-    if inside_repository(path) {
+/// Refuse an output file before the port is opened when it already exists (exit 1) and `--force` is not given.
+fn check_output(path: &Path, what: &str, force: bool, err: &mut dyn Write) -> Option<u8> {
+    if path.exists() && !force {
         let _ = writeln!(
             err,
-            "jayt: refusing to write the {what} {} inside a git working tree (real radio data must stay out of repositories)",
-            path.display()
-        );
-        return Some(REFUSED);
-    }
-    if path.exists() {
-        let _ = writeln!(
-            err,
-            "jayt: the {what} {} already exists; it is never overwritten",
+            "jayt: the {what} {} already exists; use --force to overwrite it",
             path.display()
         );
         return Some(FAILED);
@@ -277,12 +273,16 @@ fn check_output(path: &Path, what: &str, err: &mut dyn Write) -> Option<u8> {
     None
 }
 
-fn create_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
-    f.write_all(bytes)
+/// Create the file; without `force` an existing file is an error.
+fn create_file(path: &Path, bytes: &[u8], force: bool) -> std::io::Result<()> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true);
+    if force {
+        opts.create(true).truncate(true);
+    } else {
+        opts.create_new(true);
+    }
+    opts.open(path)?.write_all(bytes)
 }
 
 /// The details of a run as `key: value` lines.
@@ -303,6 +303,8 @@ struct Finish<'a> {
     command: &'a str,
     json: bool,
     capture_path: Option<&'a Path>,
+    /// Overwrite an existing capture file (`--force`).
+    force: bool,
     /// The one-line display of an identified radio (`identify` only): printed first, and the `display` of the JSON.
     display: Option<String>,
 }
@@ -340,7 +342,7 @@ fn finish(
     if let Some(p) = f.capture_path {
         let doc = run.capture_document();
         let text = serde_json::to_vec_pretty(&doc).unwrap_or_default();
-        match create_new(p, &text) {
+        match create_file(p, &text, f.force) {
             Ok(()) => capture_note = json!(p.display().to_string()),
             Err(e) => {
                 let _ = writeln!(err, "jayt {}: capture {}: {e}", f.command, p.display());
@@ -413,6 +415,7 @@ pub(crate) fn report(
             command,
             json,
             capture_path: None,
+            force: false,
             display: None,
         },
         run,
@@ -428,9 +431,10 @@ pub struct IdentifyArgs<'a> {
     pub port: &'a str,
     pub baud: Option<&'a str>,
     pub capture: Option<&'a Path>,
+    pub force: bool,
 }
 
-/// `jayt identify --port P [--baud auto|N] [--capture FILE]`: the FTX-1 identity reads only (`ID;`, `VE0;`..`VE5;`,
+/// `jayt identify --port P [--baud auto|N] [--capture FILE [--force]]`: the FTX-1 identity reads only (`ID;`, `VE0;`..`VE5;`,
 /// A2, A1); every frame passes the read-path gate.
 pub fn identify(
     a: &IdentifyArgs<'_>,
@@ -447,7 +451,7 @@ pub fn identify(
         }
     };
     if let Some(p) = a.capture {
-        if let Some(code) = check_output(p, "capture", err) {
+        if let Some(code) = check_output(p, "capture", a.force, err) {
             return code;
         }
     }
@@ -458,6 +462,7 @@ pub fn identify(
                 command: "identify",
                 json,
                 capture_path: a.capture,
+                force: a.force,
                 display: jayt_serial::identity::display_line(
                     Radio::Ftx1,
                     &run.outcome().details,
@@ -739,6 +744,13 @@ pub struct ReadArgs<'a> {
     pub opt_ins: &'a [String],
     pub ex_keys: &'a [String],
     pub capture: Option<&'a Path>,
+    pub force: bool,
+    /// Is stdout a terminal? Decided by the caller (a test hook can set it).
+    pub stdout_is_terminal: bool,
+    /// `--progress`: report how far the read is on stderr.
+    pub progress: bool,
+    /// Is stderr a terminal (one updating line instead of plain lines)? Decided by the caller.
+    pub stderr_is_terminal: bool,
 }
 
 /// What the file holds, in the words of the user.
@@ -754,12 +766,13 @@ fn container_words(radio: Radio, detected: Option<&jayt_core::Detected>) -> Stri
 }
 
 /// `jayt read --port P -o FILE [--radio ftx1|ft3185] [--plan rt|adms|none] [--baud auto|N] [--opt-in KEY]...
-/// [--ex KEY]... [--capture FILE]`.
+/// [--ex KEY]... [--capture FILE] [--force]`.
 ///
 /// FTX-1: the plan `rt` (the default) reads the whole image; `adms` only the regions the ADMS-19 reads; `none` reads
 /// no image (identity and the optional reads only; `-o` is not needed). FT-3185: the clone receive. The image file is
-/// the radio image itself (see [`container_words`]); it is created, never overwritten, and only after the read ended
-/// as `completed`.
+/// the radio image itself (see [`container_words`]); it goes to `-o FILE` (an existing file is refused unless
+/// `--force`) or, without `-o`, to stdout when that is not a terminal (then every human message goes to stderr). It
+/// is written only after the read ended as `completed`.
 pub fn read(
     a: &ReadArgs<'_>,
     backend: &Backend,
@@ -786,8 +799,19 @@ pub fn read(
         }
     };
     let wants_image = plan != ReadPlan::None;
-    if wants_image && a.output.is_none() {
-        let _ = writeln!(err, "jayt read: -o FILE is required (or --plan none)");
+    let to_stdout = wants_image && a.output.is_none();
+    if to_stdout && a.stdout_is_terminal {
+        let _ = writeln!(
+            err,
+            "jayt read: refusing to write the binary image to a terminal; use -o FILE or redirect stdout (jayt read ... > FILE)"
+        );
+        return NOT_IMPLEMENTED;
+    }
+    if to_stdout && json {
+        let _ = writeln!(
+            err,
+            "jayt read: --json cannot be combined with the image on stdout; give -o FILE"
+        );
         return NOT_IMPLEMENTED;
     }
     let request = Request::Read(ReadRequest {
@@ -802,20 +826,44 @@ pub fn read(
     }
     for (path, what) in [(a.output, "image"), (a.capture, "capture")] {
         if let Some(p) = path {
-            if let Some(code) = check_output(p, what, err) {
+            if let Some(code) = check_output(p, what, a.force, err) {
                 return code;
             }
         }
     }
-    let run = match run_request(backend, &request, a.port) {
+    let run = if a.progress {
+        let started = std::time::Instant::now();
+        let mut line = ProgressLine::new(a.stderr_is_terminal);
+        let result = run_request_with(backend, &request, a.port, &mut |p| {
+            line.update(err, p, started.elapsed());
+        });
+        line.finish(err);
+        result
+    } else {
+        run_request(backend, &request, a.port)
+    };
+    let run = match run {
         Ok(r) => r,
         Err(e) => return live_failure("read", &e, err),
     };
     let mut image_note = None;
     let mut write_failed = false;
+    let mut stdout_image: Option<&[u8]> = None;
+    if let (Some(image), None, true) = (run.image(), a.output, to_stdout) {
+        let detected = jayt_core::detect(image).ok();
+        stdout_image = Some(image);
+        image_note = Some(json!({
+            "path": "stdout",
+            "bytes": image.len(),
+            "sha256": sha256_hex(image),
+            "container": container_words(radio, detected.as_ref()),
+            "format": detected.as_ref().map(|d| d.format.clone()),
+            "layout": detected.as_ref().map(|d| d.layout.clone()),
+        }));
+    }
     if let (Some(image), Some(path)) = (run.image(), a.output) {
         let detected = jayt_core::detect(image).ok();
-        match create_new(path, image) {
+        match create_file(path, image, a.force) {
             Ok(()) => {
                 image_note = Some(json!({
                     "path": path.display().to_string(),
@@ -832,18 +880,28 @@ pub fn read(
             }
         }
     }
-    let code = finish(
-        &Finish {
-            command: "read",
-            json,
-            capture_path: a.capture,
-            display: None,
-        },
-        &run,
-        image_note,
-        out,
-        err,
-    );
+    let finish_args = Finish {
+        command: "read",
+        json,
+        capture_path: a.capture,
+        force: a.force,
+        display: None,
+    };
+    let mut code = if to_stdout {
+        // the image owns stdout: every human message goes to stderr
+        let mut messages = Vec::new();
+        let code = finish(&finish_args, &run, image_note, &mut messages, err);
+        let _ = err.write_all(&messages);
+        code
+    } else {
+        finish(&finish_args, &run, image_note, out, err)
+    };
+    if let Some(image) = stdout_image {
+        if out.write_all(image).and_then(|()| out.flush()).is_err() {
+            let _ = writeln!(err, "jayt read: could not write the image to stdout");
+            code = code.max(FAILED);
+        }
+    }
     if write_failed {
         code.max(FAILED)
     } else {

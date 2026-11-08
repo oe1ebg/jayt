@@ -1,10 +1,10 @@
 {
-  "scenario": "ftx1_write_refused_backup_in_repository",
+  "scenario": "ftx1_write_refused_backup_dir_missing",
   "radio": "ftx1",
   "sequence": "jayt_write",
   "path": "write",
   "opt_ins": [],
-  "doc": "The backup directory lies inside a repository: refused before any frame.",
+  "doc": "A live write without a backup directory: refused before any frame.",
   "images": {
     "base": {
       "path": "protocol/ftx1_base.bin",
@@ -21,8 +21,7 @@
       "live": true,
       "target": {
         "$image": "target"
-      },
-      "backup_dir": "inside_repository"
+      }
     }
   },
   "radio_config": {
@@ -32,7 +31,7 @@
   },
   "outcome": {
     "status": "refused",
-    "reason": "backup_in_repository",
+    "reason": "backup_dir_missing",
     "image_sha256": null,
     "radio_image_sha256": "e46646b848b460aad586eb00f36877a4c6d55c6306caa7176f6c4b5761e8a68a",
     "details": {}

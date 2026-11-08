@@ -100,8 +100,7 @@ fn build(t: &Transcript) -> Box<dyn Machine> {
                 live: arg(doc, "live").is_some_and(|v| v == true),
                 backup_dir: match arg(doc, "backup_dir").and_then(Value::as_str) {
                     None => BackupDir::Missing,
-                    Some("outside") => BackupDir::Outside,
-                    Some(_) => BackupDir::InsideRepository,
+                    Some(_) => BackupDir::Given,
                 },
                 force: arg(doc, "force").is_some_and(|v| v == true),
                 pmg: false,

@@ -201,7 +201,7 @@ all radio bytes (blocks expanded), a byte-exact check for that rebuilding.
 | `ftx1_write_readback_differs` | write | block 1 acknowledged but not kept: `written_different` |
 | `ftx1_write_refused_model`, `_refused_firmware` | write | A2 model code wrong / VE0 older than V01-10: refused `model_mismatch` / `firmware_too_old` before the backup, no write frame |
 | `ftx1_write_refused_firmware_mismatch` | write | the backup passed in records VE0 0110, the radio now answers 0113: refused `firmware_mismatch` before the backup, no write frame |
-| `ftx1_write_refused_backup_in_repository`, `_refused_link_change` | write | backup directory inside a repository / a link item (03-01-05) without `link_change`: refused, no frame at all |
+| `ftx1_write_refused_backup_dir_missing`, `_refused_link_change` | write | no backup directory given / a link item (03-01-05) without `link_change`: refused, no frame at all |
 | `ft3185_read_ok` | read | start, 203 data frames (16, 32, 5, 7, 24 byte units), end, each acknowledged: completed, image equal but for 0x10-0x2F |
 | `ft3185_read_bad_checksum`, `_truncated`, `_write_mode_request` | read | bad checksum: aborted `bad_checksum`, not acknowledged; a cut frame: `truncated`; a request in a read: `unexpected_frame`, not answered |
 | `ft3185_write_ok` | write | start, 203 requests answered from the target, end: completed, the radio ends with the target (but for 0x10-0x2F) |

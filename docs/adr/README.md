@@ -17,3 +17,4 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0010](0010-oracle-never-referenced.md) | The oracle is consulted, never referenced | accepted | 2026-11-06 |
 | [0011](0011-repo-tooling-uv-pre-commit-just.md) | Repository tooling: uv scripts, pre-commit hooks, a Justfile | accepted | 2026-11-07 |
 | [0012](0012-docs-generator-and-diagrams.md) | Format documentation: stdlib generator, own SVG byte maps, Mermaid as a pinned build-time dependency | accepted | 2026-11-07 |
+| [0013](0013-core-consumes-spec-data.md) | How the Rust core consumes the spec: embedded dictionaries, a spec-driven decoder, hand-written state machines reading the lists | proposed | 2026-11-08 |

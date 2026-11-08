@@ -4,8 +4,11 @@
 //! * [`frames`]: build and parse the FTX-1 keyed block frames, the ASCII CAT frames and the FT-3185 clone frames, from
 //!   the byte layouts of `spec/ksy/` and the facts of `spec/dictionary/protocol_*.json`.
 //! * [`gate`]: the protocol gate; every frame that leaves the core is checked by [`gate::Gate::check`] first.
+//! * [`session`]: the state machines of the sequences (identify, read, write); events in, actions out, every frame
+//!   they emit has passed the gate they were built with.
 
 pub mod frames;
 pub mod gate;
+pub mod session;
 
 pub use gate::{EntryId, Gate, GateError, Path, Refused};

@@ -48,6 +48,9 @@ macro_rules! machine {
                 let first = self.c.expire(elapsed);
                 $crate::protocol::session::io::run(self, first)
             }
+            fn path(&self) -> $crate::protocol::gate::Path {
+                self.c.path()
+            }
             fn disconnected(&mut self) -> Vec<Action> {
                 if !self.c.done {
                     self.c.abort(Abort::Disconnect);
@@ -72,7 +75,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::gate::{EntryId, Refused};
+use super::gate::{EntryId, Path, Refused};
 
 pub use ft3185::{Ft3185Read, Ft3185Write, Ft3185WriteConfig};
 pub use ftx1::{
@@ -127,6 +130,10 @@ pub trait Machine {
     /// The caller stored the backup of an [`Action::SaveBackup`]. Machines that never ask for one ignore it.
     fn backup_saved(&mut self) -> Vec<Action> {
         Vec::new()
+    }
+    /// The path of the gate the machine sends through. A machine that does not say is treated as a write.
+    fn path(&self) -> Path {
+        Path::Write
     }
 }
 

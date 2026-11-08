@@ -1,0 +1,34 @@
+//! `jayt-serial` (R11, R12, ADR 0004): everything between the sans-IO protocol machines of `jayt-core` and a serial port.
+//!
+//! * [`transport`]: the [`Transport`] trait (write, read with a timeout, set the rate, close, a monotonic clock).
+//! * [`serial`]: the `serialport` implementation and the port listing. Port settings come from the `link` section of
+//!   `protocol_<radio>.json` ([`link`]), never from constants.
+//! * [`driver`]: [`drive`] runs a [`jayt_core::protocol::session::Machine`] over a [`Transport`]. It executes `Send`,
+//!   `Wait`, `SetBaud` and `SaveBackup`, feeds bytes and elapsed time back, and records every frame both ways in a
+//!   [`capture::Capture`].
+//! * [`capture`]: the capture recorder and its JSON form, which is the transcript format of `conformance/protocol/`
+//!   (`spec/schema/protocol_transcript.schema.json`) with a `t_ms` time stamp on every event; and the decoder that
+//!   lists the frames of a capture or transcript with the gate's verdict on every host frame.
+//! * [`fake`] and [`transcript`]: a scripted transport that replays a transcript, so the driver and everything above it
+//!   are tested without a radio.
+//! * [`live`]: the read-only operations (identify, read) the command-line tool offers. They build their machines from
+//!   a **read-path** gate only; this crate has no entry point that turns a write machine loose on a real port.
+//!
+//! The crate never picks a port by itself, reads no environment variable and no configuration file.
+
+pub mod capture;
+pub mod driver;
+pub mod fake;
+mod hex;
+pub mod link;
+pub mod live;
+pub mod serial;
+pub mod transcript;
+pub mod transport;
+
+pub use capture::{decode_document, Capture, Decoded, Verdict};
+pub use driver::{drive, DriverError, End};
+pub use fake::ScriptedTransport;
+pub use link::{Link, Radio};
+pub use serial::{list_ports, PortInfo, SerialTransport};
+pub use transport::{Transport, TransportError};

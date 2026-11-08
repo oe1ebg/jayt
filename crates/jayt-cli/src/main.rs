@@ -1,6 +1,10 @@
-//! `jayt`: the command-line tool (R11). `detect`, `check`, `export`, `import` and `convert` work; the other subcommands are declared and report that
-//! they are not implemented yet (exit code 2). Exit codes: 0 ok, 1 errors or findings, 2 usage or not implemented,
-//! 3 written but the read-back differs, 4 refused by a safety gate.
+//! `jayt`: the command-line tool (R11). The file commands (`detect`, `check`, `info`, `dump`, `diff`, `export`, `import`,
+//! `convert`) and the radio commands `ports`, `identify`, `read` and `capture decode` work; `write` is declared and
+//! refuses; `mcp` is declared and reports that it is not implemented yet (exit code 2). Exit codes: 0 ok, 1 errors or
+//! findings, 2 usage or not implemented, 3 written but the read-back differs, 4 refused by a safety gate (nothing was
+//! sent).
+
+mod radio_cmds;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,6 +19,8 @@ const OK: u8 = 0;
 const FAILED: u8 = 1;
 /// Exit code for usage errors and subcommands that do not exist yet.
 const NOT_IMPLEMENTED: u8 = 2;
+/// Exit code when a safety gate or an identity check refused the operation; nothing outside the read allowlist was sent.
+const REFUSED: u8 = 4;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -26,6 +32,11 @@ struct Cli {
     /// Machine-readable output (one JSON value per result) for every subcommand.
     #[arg(long, global = true)]
     json: bool,
+    /// Test builds only: play the radio of this transcript instead of opening the port. The option does not exist in a
+    /// release build.
+    #[cfg(any(test, feature = "integration"))]
+    #[arg(long, global = true, hide = true, value_name = "FILE")]
+    test_transcript: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -101,10 +112,44 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Read a radio (allowlist only) and write a backup file.
-    Read,
-    /// Write a radio (dry run by default).
-    Write,
+    /// Read a radio (read allowlist only) and write its image to a new file.
+    ///
+    /// FTX-1: the file is the raw radio image (what the radio holds, `memory_usage` bytes), not the ADMS-19 or RT
+    /// Systems container; FT-3185: the raw image assembled from the clone transfer. The command says what `detect`
+    /// makes of it. The file is created, never overwritten, and refused inside a git working tree. The read sends only
+    /// frames of `read_allowlist`; the opt-ins are the flags you give and nothing else.
+    Read {
+        /// Serial port of the radio (required; a port is never picked for you, `jayt ports` lists them).
+        #[arg(long)]
+        port: String,
+        /// Write the radio image here (required unless `--plan none`).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Radio to read.
+        #[arg(long, default_value = "ftx1", value_parser = ["ftx1", "ft3185"])]
+        radio: String,
+        /// FTX-1 read plan: `rt` the whole image (default), `adms` only the regions the ADMS-19 reads, `none` no image.
+        #[arg(long, value_parser = ["rt", "adms", "none"])]
+        plan: Option<String>,
+        /// FTX-1 serial rate: `auto` (search) or one of the rates the radio offers; default: the rate of the spec.
+        #[arg(long)]
+        baud: Option<String>,
+        /// Open an optional read (FTX-1): `cat_settings` (CAT settings reads) or `p105` (P1 05 reads). Repeatable.
+        #[arg(long = "opt-in", value_name = "KEY", value_parser = ["cat_settings", "p105"])]
+        opt_in: Vec<String>,
+        /// FTX-1: read this EX item (`PP-QQ-RR`) after the image. Repeatable.
+        #[arg(long = "ex", value_name = "PP-QQ-RR")]
+        ex: Vec<String>,
+        /// Also write every frame both ways, with time stamps, to this new file (the transcript format of
+        /// `conformance/protocol/`; `jayt capture decode` reads it).
+        #[arg(long)]
+        capture: Option<PathBuf>,
+    },
+    /// Write a radio. Declared, and refused: live writes are not enabled in this build.
+    Write {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, num_args = 0..)]
+        args: Vec<String>,
+    },
     /// Decode captured traffic.
     Capture {
         #[command(subcommand)]
@@ -137,10 +182,17 @@ enum Command {
     },
     /// List serial ports.
     Ports,
-    /// Identify the radio on a port.
+    /// Identify the FTX-1 on a port (identity reads only: ID, VE0..VE5, A2, A1).
     Identify {
+        /// Serial port of the radio (required; a port is never picked for you).
         #[arg(long)]
         port: String,
+        /// Serial rate: `auto` (search) or one of the rates the radio offers; default: the rate of the spec.
+        #[arg(long)]
+        baud: Option<String>,
+        /// Also write every frame both ways, with time stamps, to this new file.
+        #[arg(long)]
+        capture: Option<PathBuf>,
     },
     /// Run the local MCP server.
     Mcp,
@@ -148,7 +200,8 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum CaptureAction {
-    /// Decode a pcap or pcapng capture into frames.
+    /// List the frames of a capture or transcript (JSON) with the gate's verdict on every host frame. pcap and pcapng
+    /// files are not decoded yet.
     Decode { file: PathBuf },
 }
 
@@ -162,8 +215,8 @@ impl Command {
             Command::Diff { .. } => "diff",
             Command::Export { .. } => "export",
             Command::Import { .. } => "import",
-            Command::Read => "read",
-            Command::Write => "write",
+            Command::Read { .. } => "read",
+            Command::Write { .. } => "write",
             Command::Capture { .. } => "capture decode",
             Command::Convert { .. } => "convert",
             Command::Ports => "ports",
@@ -185,6 +238,13 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             return code;
         }
     };
+    #[cfg(any(test, feature = "integration"))]
+    let backend = cli
+        .test_transcript
+        .clone()
+        .map_or(radio_cmds::Backend::Serial, radio_cmds::Backend::Script);
+    #[cfg(not(any(test, feature = "integration")))]
+    let backend = radio_cmds::Backend::Serial;
     match cli.command {
         Command::Detect { files } => detect(&files, cli.json, out, err),
         Command::Check { files, strict } => check(&files, strict, cli.json, out, err),
@@ -253,6 +313,51 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             ..
         } => dump(&file, &region, decoded, cli.json, out, err),
         Command::Diff { old, new } => diff(&old, &new, cli.json, out, err),
+        Command::Ports => radio_cmds::ports(cli.json, out, err),
+        Command::Identify {
+            port,
+            baud,
+            capture,
+        } => radio_cmds::identify(
+            &radio_cmds::IdentifyArgs {
+                port: &port,
+                baud: baud.as_deref(),
+                capture: capture.as_deref(),
+            },
+            &backend,
+            cli.json,
+            out,
+            err,
+        ),
+        Command::Read {
+            port,
+            output,
+            radio,
+            plan,
+            baud,
+            opt_in,
+            ex,
+            capture,
+        } => radio_cmds::read(
+            &radio_cmds::ReadArgs {
+                port: &port,
+                output: output.as_deref(),
+                radio: &radio,
+                plan: plan.as_deref(),
+                baud: baud.as_deref(),
+                opt_ins: &opt_in,
+                ex_keys: &ex,
+                capture: capture.as_deref(),
+            },
+            &backend,
+            cli.json,
+            out,
+            err,
+        ),
+        Command::Write { .. } => radio_cmds::write(cli.json, out, err),
+        Command::Capture {
+            action: CaptureAction::Decode { file },
+        } => radio_cmds::capture_decode(&file, cli.json, out, err),
         other => {
             let _ = writeln!(err, "jayt {}: not implemented yet", other.name());
             NOT_IMPLEMENTED
@@ -901,19 +1006,10 @@ mod tests {
 
     #[test]
     fn every_unimplemented_subcommand_exits_2() {
-        for args in [
-            &["ports"][..],
-            &["identify", "--port", "p"],
-            &["read"],
-            &["write"],
-            &["capture", "decode", "f"],
-            &["mcp"],
-        ] {
-            let (code, out, err) = run_args(args);
-            assert_eq!(code, 2, "{args:?}");
-            assert!(out.is_empty());
-            assert!(err.contains("not implemented yet"), "{err}");
-        }
+        let (code, out, err) = run_args(&["mcp"]);
+        assert_eq!(code, 2);
+        assert!(out.is_empty());
+        assert!(err.contains("not implemented yet"), "{err}");
     }
 
     #[test]
@@ -1646,3 +1742,6 @@ mod tests {
         assert_eq!(code, 1);
     }
 }
+
+#[cfg(test)]
+mod radio_tests;

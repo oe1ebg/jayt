@@ -141,6 +141,10 @@ impl Core {
     }
 
     /// The gate's verdict on `frame`, without sending it (planning a write).
+    pub fn path(&self) -> super::super::gate::Path {
+        self.gate.path()
+    }
+
     pub fn check(&mut self, frame: &[u8]) -> Result<(), Refused> {
         self.gate.check(frame).map(|_| ())
     }

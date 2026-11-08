@@ -1,0 +1,21 @@
+[package]
+name = "jayt-serial"
+description = "Serial transports and the driver that runs the jayt-core protocol state machines over them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# integration tier (SPEC R22): the conformance transcripts through driver + fake transport
+integration = ["jayt-core/integration"]
+
+[dependencies]
+jayt-core = { path = "../jayt-core" }
+serialport.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

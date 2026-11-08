@@ -12,12 +12,16 @@ path = "src/main.rs"
 
 [features]
 # integration tier (SPEC R22); lets `cargo test --workspace --features integration` resolve in every member
-integration = ["jayt-core/integration"]
+integration = ["jayt-core/integration", "jayt-serial/integration"]
 
 [dependencies]
 jayt-core = { path = "../jayt-core" }
+jayt-serial = { path = "../jayt-serial" }
 clap.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
 
 [lints]
 workspace = true

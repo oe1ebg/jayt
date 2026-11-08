@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-# jayt-serial, jayt-py and jayt-wasm join the workspace in later milestones.
-members = ["crates/jayt-core", "crates/jayt-cli"]
+# jayt-py and jayt-wasm join the workspace in later milestones.
+members = ["crates/jayt-core", "crates/jayt-serial", "crates/jayt-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +17,8 @@ sha2 = "0.11.1"
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 base64 = "0.23.1"
 regex = "1.13.1"
+# serial port access (owner-approved 2026-11-08); no default features: no libudev system dependency
+serialport = { version = "4.10.1", default-features = false }
 clap = { version = "4.6.7", features = ["derive"] }
 
 [workspace.lints.rust]

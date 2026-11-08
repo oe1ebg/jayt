@@ -2,7 +2,8 @@
 """Install the pinned developer tools of tools/build_deps.json (entries of kind `cargo-install`), locally and in CI.
 
     uv run tools/install_dev_tools.py           install what is missing or at another version
-    uv run tools/install_dev_tools.py --check   exit 1 if a tool is missing or at another version, install nothing
+    uv run tools/install_dev_tools.py --check   exit 1 if a tool is missing or incompatible, install nothing
+    uv run tools/install_dev_tools.py --exact   install the exact pins even over a compatible local version (CI)
     uv run tools/install_dev_tools.py --llvm-env print `export LLVM_COV=... LLVM_PROFDATA=...` when needed (see below)
 
 For each tool: `rustup component add` of its components, then `cargo install --locked <crate> --version <pin>` unless
@@ -23,15 +24,28 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEPS = json.loads((ROOT / 'tools' / 'build_deps.json').read_text(encoding='utf-8'))
 
 
+KINDS = ('cargo-install', 'npm-global')
+
+
 def tools(deps=DEPS):
-    return {k: v for k, v in sorted(deps.items()) if not k.startswith('_') and v.get('kind') == 'cargo-install'}
+    return {k: v for k, v in sorted(deps.items()) if not k.startswith('_') and v.get('kind') in KINDS}
+
+
+def npm_version(package, run=subprocess.run):
+    """The version `<package> --version` reports, or None."""
+    try:
+        r = run([package, '--version'], capture_output=True, text=True, encoding='utf-8', cwd=ROOT)
+    except OSError:
+        return None
+    m = re.search(r'(\d+\.\d+\.\d+)', r.stdout) if r.returncode == 0 else None
+    return m.group(1) if m else None
 
 
 def installed_version(crate, run=subprocess.run):
-    """The version `cargo <sub> --version` reports for a `cargo-<sub>` crate, or None."""
-    sub = crate[len('cargo-'):] if crate.startswith('cargo-') else crate
+    """The version `cargo <sub> --version` reports for a `cargo-<sub>` crate (`<crate> --version` for any other), or None."""
+    cmd = ['cargo', crate[len('cargo-'):], '--version'] if crate.startswith('cargo-') else [crate, '--version']
     try:
-        r = run(['cargo', sub, '--version'], capture_output=True, text=True, encoding='utf-8', cwd=ROOT)
+        r = run(cmd, capture_output=True, text=True, encoding='utf-8', cwd=ROOT)
     except OSError:
         return None
     if r.returncode != 0:
@@ -67,9 +81,17 @@ def llvm_env(run=subprocess.run, which=shutil.which, candidates=None):
     return {}
 
 
+def compatible(have, pinned):
+    """A local version another way installed (e.g. Homebrew) is accepted when its major version equals the pin's (its
+    minor too for 0.x); CI installs the exact pin."""
+    h, p = have.split('.'), pinned.split('.')
+    return h[0] == p[0] and (p[0] != '0' or h[1] == p[1])
+
+
 def main(argv=None, run=subprocess.run):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--check', action='store_true', help='report only; exit 1 if anything is missing or differs')
+    ap.add_argument('--exact', action='store_true', help='install the exact pins even when a compatible version is present (CI)')
     ap.add_argument('--llvm-env', action='store_true', help='print the LLVM_COV/LLVM_PROFDATA exports a rustup-less Rust needs')
     a = ap.parse_args(argv)
     if a.llvm_env:
@@ -78,21 +100,32 @@ def main(argv=None, run=subprocess.run):
         return 0
     bad = 0
     for name, t in tools().items():
-        have = installed_version(t['crate'], run)
+        npm = t['kind'] == 'npm-global'
+        label = t['package'] if npm else t['crate']
+        have = npm_version(t['package'], run) if npm else installed_version(t['crate'], run)
         if have == t['version']:
-            print('%s %s: installed' % (t['crate'], have))
+            print('%s %s: installed' % (label, have))
+            continue
+        if have and compatible(have, t['version']) and not a.exact:
+            print('%s %s: installed, differs from the pin %s (accepted locally; CI uses the pin)' % (label, have, t['version']))
             continue
         if a.check:
-            print('%s: have %s, pinned %s' % (t['crate'], have or 'nothing', t['version']))
+            print('%s: have %s, pinned %s' % (label, have or 'nothing', t['version']))
             bad += 1
+            continue
+        if npm:
+            run(['npm', 'install', '-g', '%s@%s' % (t['package'], t['version'])], check=True, cwd=ROOT)
+            print('%s %s: installed now' % (label, t['version']))
             continue
         if shutil.which('rustup'):
             for c in t.get('rustup_components', []):
                 run(['rustup', 'component', 'add', c], check=True, cwd=ROOT)
-        else:
-            print('no rustup: skipping %s; coverage uses an LLVM matching rustc (--llvm-env)' % ', '.join(t.get('rustup_components', [])))
+            for target in t.get('rustup_targets', []):
+                run(['rustup', 'target', 'add', target], check=True, cwd=ROOT)
+        elif t.get('rustup_components') or t.get('rustup_targets'):
+            print('no rustup: skipping %s' % ', '.join(t.get('rustup_components', []) + t.get('rustup_targets', [])))
         run(['cargo', 'install', '--locked', t['crate'], '--version', t['version']], check=True, cwd=ROOT)
-        print('%s %s: installed now' % (t['crate'], t['version']))
+        print('%s %s: installed now' % (label, t['version']))
     return 1 if bad else 0
 
 

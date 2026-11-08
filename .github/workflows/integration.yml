@@ -34,7 +34,7 @@ jobs:
       - run: uv sync --group dev
       - name: Rust coverage tooling, pinned in tools/build_deps.json (rust-toolchain.toml pins the compiler)
         shell: bash
-        run: uv run tools/install_dev_tools.py
+        run: uv run tools/install_dev_tools.py --exact
       - run: bash tools/ci.sh --integration --coverage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

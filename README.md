@@ -11,6 +11,7 @@ the `jayt` CLI (also a local MCP server), a desktop application and a web viewer
 - Working rules for agents and people: [`AGENTS.md`](AGENTS.md)
 - Architecture decisions: [`docs/adr/`](docs/adr/README.md)
 - Safety rules for anything that talks to a radio: [`docs/SAFETY.md`](docs/SAFETY.md)
+- Development setup (system tools, pinned dev tools): [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)
 
 ## Status
 
@@ -26,7 +27,7 @@ crates/          Rust workspace (jayt-core, jayt-serial, jayt-cli, jayt-py, jayt
 packages/        pnpm workspace (jayt-js, ui)
 apps/            web, desktop
 tools/           repo-internal scripts; tools/ci.sh runs what CI runs
-docs/            ARCHITECTURE.md, SAFETY.md, RELEASING.md, CONFIG_IN_GIT.md, adr/
+docs/            ARCHITECTURE.md, SAFETY.md, RELEASING.md, CONFIG_IN_GIT.md, DEVELOPMENT.md, adr/
 ```
 
 ## Quick start (tooling only, for now)

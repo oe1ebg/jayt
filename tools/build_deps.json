@@ -28,5 +28,20 @@
     "crate": "cargo-deny",
     "version": "0.20.2",
     "doc": "Dependency policy for the Rust workspace (deny.toml: licences, RustSec advisories, bans, sources). Installed by tools/install_dev_tools.py (`just dev-tools`); run by `just audit` and in CI."
+  },
+  "wasm_pack": {
+    "kind": "cargo-install",
+    "crate": "wasm-pack",
+    "version": "0.15.0",
+    "rustup_targets": [
+      "wasm32-unknown-unknown"
+    ],
+    "doc": "Builds crates/jayt-wasm for packages/jayt-js (SPEC R14). Installed by tools/install_dev_tools.py with the rustup target it needs."
+  },
+  "pnpm": {
+    "kind": "npm-global",
+    "package": "pnpm",
+    "version": "12.15.0",
+    "doc": "JavaScript workspace (packages/, apps/). Installed by tools/install_dev_tools.py with `npm install -g`; package.json `packageManager` names the same version."
   }
 }

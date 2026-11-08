@@ -17,12 +17,13 @@ class Runner:
 
     def __call__(self, cmd, **kw):
         self.calls.append(cmd)
-        if cmd[2:] == ['--version'] and cmd[0] == 'cargo':
+        pins = {t.get('crate') or t['package']: t['version'] for t in idt.tools().values()}
+        if cmd[-1] == '--version' and cmd[0] in ('cargo', 'pnpm', 'wasm-pack'):
             if self.version is None:
                 return subprocess.CompletedProcess(cmd, 101, '', 'no such command')
-            crate = 'cargo-' + cmd[1]
-            version = self.version if crate == 'cargo-llvm-cov' else idt.tools()['cargo_deny']['version']
-            return subprocess.CompletedProcess(cmd, 0, '%s %s\n' % (crate, version), '')
+            name = cmd[0] if cmd[0] != 'cargo' else 'cargo-' + cmd[1]
+            version = self.version if name == 'cargo-llvm-cov' else pins[name]
+            return subprocess.CompletedProcess(cmd, 0, '%s %s\n' % (name, version), '')
         return subprocess.CompletedProcess(cmd, 0, '', '')
 
 
@@ -32,7 +33,9 @@ def pinned():
 
 def test_the_coverage_tool_is_pinned_as_a_cargo_install_entry():
     t = idt.tools()
-    assert list(t) == ['cargo_deny', 'cargo_llvm_cov']
+    assert list(t) == ['cargo_deny', 'cargo_llvm_cov', 'pnpm', 'wasm_pack']
+    assert t['wasm_pack']['rustup_targets'] == ['wasm32-unknown-unknown']
+    assert t['pnpm']['kind'] == 'npm-global'
     assert t['cargo_deny']['crate'] == 'cargo-deny'
     assert t['cargo_llvm_cov']['crate'] == 'cargo-llvm-cov'
     assert t['cargo_llvm_cov']['rustup_components'] == ['llvm-tools-preview']
@@ -58,7 +61,8 @@ def test_reinstalls_another_version_and_leaves_the_pinned_one_alone():
 def test_check_mode_installs_nothing_and_fails_on_a_difference():
     r = Runner(None)
     assert idt.main(['--check'], run=r) == 1
-    assert r.calls == [['cargo', 'deny', '--version'], ['cargo', 'llvm-cov', '--version']]
+    assert r.calls == [['cargo', 'deny', '--version'], ['cargo', 'llvm-cov', '--version'], ['pnpm', '--version'],
+                       ['wasm-pack', '--version']]
     assert idt.main(['--check'], run=Runner(pinned())) == 0
 
 
@@ -94,3 +98,34 @@ def test_llvm_env_finds_an_llvm_of_rustcs_major_version(tmp_path, monkeypatch):
     assert env == {'LLVM_COV': str(good / 'llvm-cov'), 'LLVM_PROFDATA': str(good / 'llvm-profdata')}
     assert idt.llvm_env(run, which=lambda n: '/x/rustup', candidates=[str(good)]) == {}
     assert idt.llvm_env(run, which=lambda n: None, candidates=[str(other)]) == {}
+
+
+def test_npm_global_tools_install_with_npm_and_wasm_pack_adds_its_target(monkeypatch):
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    r = Runner(None)
+    assert idt.main([], run=r) == 0
+    assert ['npm', 'install', '-g', 'pnpm@%s' % idt.tools()['pnpm']['version']] in r.calls
+    assert ['rustup', 'target', 'add', 'wasm32-unknown-unknown'] in r.calls
+
+
+def test_a_compatible_local_version_is_accepted_unless_exact(monkeypatch):
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    assert idt.compatible('12.18.0', '12.15.0') and idt.compatible('0.15.1', '0.15.0')
+    assert not idt.compatible('0.16.0', '0.15.0') and not idt.compatible('13.0.0', '12.15.0')
+    pinned = idt.tools()['cargo_llvm_cov']['version']
+    near = '.'.join(pinned.split('.')[:2] + ['999'])
+    r = Runner(near)
+    assert idt.main([], run=r) == 0
+    assert not any(c[:3] == ['cargo', 'install', '--locked'] and 'cargo-llvm-cov' in c for c in r.calls)
+    r = Runner(near)
+    assert idt.main(['--exact'], run=r) == 0
+    assert ['cargo', 'install', '--locked', 'cargo-llvm-cov', '--version', pinned] in r.calls
+
+
+def test_every_pinned_dev_tool_is_listed_in_the_development_docs():
+    doc = (idt.ROOT / 'docs' / 'DEVELOPMENT.md').read_text(encoding='utf-8')
+    for t in idt.tools().values():
+        name = t.get('crate') or t['package']
+        row = next((line for line in doc.splitlines() if line.startswith('| %s |' % name)), None)
+        assert row is not None, name
+        assert '| %s |' % t['version'] in row, (name, t['version'])

@@ -76,11 +76,18 @@ pub struct Layout {
     pub variable: bool,
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// An entry of `formats`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Format {
     pub key: String,
     pub name: String,
+    /// False for a format that is never a file of its own (decoded body, wire frames).
+    #[serde(default = "yes")]
+    pub file: bool,
     pub radio: String,
     #[serde(default)]
     pub embeds: Option<String>,

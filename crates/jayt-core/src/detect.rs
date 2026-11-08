@@ -46,8 +46,6 @@ pub enum Matcher {
     SdBanner,
     /// The start frame of the clone stream.
     StartFrame,
-    /// Not a file format (a decoded body, keyed frames of the wire protocol).
-    NotAFile,
 }
 
 /// The kind of test for a format key; `None` for a key this core does not know (a spec addition to handle).
@@ -59,7 +57,6 @@ pub fn matcher_for(format_key: &str) -> Option<Matcher> {
         "ftx1_rt" | "ft3185_rt" => Matcher::LayoutRule,
         "ftx1_sd" => Matcher::SdBanner,
         "ft3185_wire" => Matcher::StartFrame,
-        "ftx1_sd_body" | "cat_block_frame" => Matcher::NotAFile,
         _ => return None,
     })
 }
@@ -74,12 +71,11 @@ pub fn detect(data: &[u8]) -> Result<Detected> {
     let spec = spec()?;
     let mut hits: Vec<Detected> = Vec::new();
     let mut reasons: Vec<String> = Vec::new();
-    for fmt in &spec.formats {
+    for fmt in spec.formats.iter().filter(|f| f.file) {
         let matcher = matcher_for(&fmt.key).ok_or_else(|| {
             Error::Spec(format!("detect does not know the format key {}", fmt.key))
         })?;
         let outcome = match matcher {
-            Matcher::NotAFile => continue,
             Matcher::ImageBySize { model_code } => by_size(spec, fmt, data, model_code)?,
             Matcher::NrbfContainer => nrbf_container(spec, fmt, data)?,
             Matcher::LayoutRule => layout_rule(spec, fmt, data)?,
@@ -192,7 +188,7 @@ fn by_size(spec: &Spec, fmt: &Format, data: &[u8], model_code: bool) -> Result<O
     else {
         return Ok(Err(format!("no layout of {} bytes", data.len())));
     };
-    let d = found(fmt, &layout.name, data);
+    let mut d = found(fmt, &layout.name, data);
     if model_code {
         let rule = spec
             .check_rule("ft3185_image_model_code")
@@ -203,7 +199,8 @@ fn by_size(spec: &Spec, fmt: &Format, data: &[u8], model_code: bool) -> Result<O
         let at = offset_of(spec, &region_key, &["ft3185.header.model_code"])?;
         let got = data.get(at..at + f.size).unwrap_or(&[]);
         if got != want.as_bytes() {
-            return Ok(Err(format!("model code at {at} is not {want}")));
+            // check.json: a non-fatal finding, so the file is still an FT-3185 image
+            d.notes.push(format!("model code at {at} is not {want}"));
         }
     }
     Ok(Ok(d))
@@ -213,13 +210,9 @@ fn nrbf_container(spec: &Spec, fmt: &Format, data: &[u8]) -> Result<Outcome> {
     let Some(layout) = fmt.layouts.first() else {
         return spec_err(format!("{} has no layout", fmt.key));
     };
-    if data.len() < layout.size {
-        return Ok(Err(format!(
-            "{} bytes, the smallest container has {}",
-            data.len(),
-            layout.size
-        )));
-    }
+    // A file shorter than the smallest container is still an ADMS-19 container (a truncated one): `check` ends on the
+    // fatal rule adms_declared_length. Identity is the library record at its place.
+    let short = data.len() < layout.size;
     let rule = spec
         .check_rule("adms_library")
         .ok_or_else(|| Error::Spec("check rule adms_library missing".into()))?;
@@ -253,7 +246,15 @@ fn nrbf_container(spec: &Spec, fmt: &Format, data: &[u8]) -> Result<Outcome> {
             "library record at {at} does not name {assembly}"
         )));
     }
-    Ok(Ok(found(fmt, &layout.name, data)))
+    let mut d = found(fmt, &layout.name, data);
+    if short {
+        d.notes.push(format!(
+            "{} bytes, the smallest container has {}",
+            data.len(),
+            layout.size
+        ));
+    }
+    Ok(Ok(d))
 }
 
 fn layout_rule(spec: &Spec, fmt: &Format, data: &[u8]) -> Result<Outcome> {
@@ -511,11 +512,18 @@ mod tests {
         let s = spec().unwrap();
         for f in &s.formats {
             assert!(
-                matcher_for(&f.key).is_some(),
+                !f.file || matcher_for(&f.key).is_some(),
                 "detect has no test for format {}",
                 f.key
             );
         }
+        let not_files: Vec<&str> = s
+            .formats
+            .iter()
+            .filter(|f| !f.file)
+            .map(|f| f.key.as_str())
+            .collect();
+        assert_eq!(not_files, ["ftx1_sd_body", "cat_block_frame"]);
         assert!(matcher_for("unknown_format").is_none());
     }
 
@@ -570,12 +578,17 @@ mod tests {
     }
 
     #[test]
-    fn ft3185_image_needs_the_model_code() {
+    fn ft3185_image_model_code_is_a_note() {
         let n = 6356;
-        assert!(detect(&vec![0u8; n]).is_err());
         let d = detect(&synth(n, &[(0, b"AH087N")])).unwrap();
         assert_eq!(d.format, "ft3185_image");
-        assert!(detect(&synth(n, &[(0, b"AH087M")])).is_err());
+        assert!(d.notes.is_empty());
+        // another model code is a finding of `check`, not a reason to refuse the file
+        for v in [vec![0u8; n], synth(n, &[(0, b"AH087M")])] {
+            let d = detect(&v).unwrap();
+            assert_eq!(d.format, "ft3185_image");
+            assert_eq!(d.notes.len(), 1);
+        }
         assert!(detect(&synth(n + 1, &[(0, b"AH087N")])).is_err());
     }
 
@@ -735,8 +748,9 @@ mod tests {
         let mut v = adms();
         v[23 + 17] = b'2';
         assert_eq!(detect(&v).unwrap().format, "ftx1_adms");
-        // too short, other assembly, odd length prefix
-        assert!(detect(&adms()[..136968]).is_err());
+        // truncated (a note), too short for the library name, other assembly, odd length prefix
+        assert_eq!(detect(&adms()[..136968]).unwrap().notes.len(), 1);
+        assert!(detect(&adms()[..50]).is_err());
         let mut v = adms();
         v[23] = b'X';
         assert!(detect(&v).is_err());

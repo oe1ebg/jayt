@@ -90,8 +90,14 @@ fn detect_identifies_every_fixture() {
     }
 }
 
+/// Fatal rules that end `check` *inside* a file that detection has already identified (the frame run of a clone
+/// stream, the NRBF stream): they need a structural parse, which belongs to the format modules, not to detect.
+const PARSE_PHASE_RULES: &[&str] = &["adms_parse", "adms_declared_length", "ft3185_wire_parse"];
+
 #[test]
-fn detect_never_panics_on_check_mutants_and_agrees_when_it_accepts() {
+fn mutants_are_identified_unless_a_fatal_rule_fires() {
+    // Identity is what a fatal check rule tests (check.json): a non-fatal finding never makes a file unknown.
+    let spec = jayt_core::spec::spec().unwrap();
     let mutants = byte_fixtures("check");
     assert!(mutants.len() >= 50, "only {} mutants", mutants.len());
     let (mut accepted, mut refused) = (0, 0);
@@ -100,8 +106,16 @@ fn detect_never_panics_on_check_mutants_and_agrees_when_it_accepts() {
         let outcome = catch_unwind(|| jayt_core::detect(&bytes))
             .unwrap_or_else(|_| panic!("{rel}: detect panicked"));
         let findings = read_json(&path.with_file_name(format!("{}.findings.json", stem(&path))));
-        match outcome {
-            Ok(d) => {
+        let fatal = findings["findings"].as_array().unwrap().iter().any(|f| {
+            let rule = f["rule"].as_str().unwrap();
+            let fatal = spec
+                .check_rule(rule)
+                .unwrap_or_else(|| panic!("{rel}: unknown rule {rule}"))
+                .fatal;
+            fatal && !PARSE_PHASE_RULES.contains(&rule)
+        });
+        match (fatal, outcome) {
+            (false, Ok(d)) => {
                 accepted += 1;
                 assert_eq!(
                     Some(d.format.as_str()),
@@ -109,16 +123,20 @@ fn detect_never_panics_on_check_mutants_and_agrees_when_it_accepts() {
                     "{rel}"
                 );
             }
-            Err(e) => {
+            (false, Err(e)) => panic!("{rel}: no fatal finding, but detect refused it: {e}"),
+            (true, Err(e)) => {
                 refused += 1;
                 assert!(
                     matches!(e, jayt_core::Error::UnknownFormat(_)),
                     "{rel}: {e}"
                 );
             }
+            (true, Ok(d)) => panic!(
+                "{rel}: a fatal rule fires, but detect identified {}",
+                d.format
+            ),
         }
     }
-    // Mutants that cut or extend a file are refused; the rest are identified so that `check` can report them.
     assert!(
         accepted > 0 && refused > 0,
         "accepted {accepted}, refused {refused}"

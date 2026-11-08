@@ -93,6 +93,11 @@
         "name": {
           "type": "string"
         },
+        "file": {
+          "type": "boolean",
+          "default": true,
+          "description": "False for a format that is never a file of its own (a decoded body, keyed wire frames); content detection skips it. Absent means true."
+        },
         "radio": {
           "$ref": "common.schema.json#/$defs/radio"
         },

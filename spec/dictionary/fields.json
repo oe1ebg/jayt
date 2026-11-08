@@ -170,6 +170,7 @@
     {
       "key": "ftx1_sd_body",
       "name": "FTX-1 microSD file body (decoded)",
+      "file": false,
       "radio": "FTX-1",
       "ksy": "ftx1_sd_body::ftx1_sd_body",
       "embeds": "ftx1_image",
@@ -617,6 +618,7 @@
     {
       "key": "cat_block_frame",
       "name": "FTX-1 keyed block frames (A0R, A0W, A1, A2)",
+      "file": false,
       "radio": "FTX-1",
       "ksy": "cat_block_frame::cat_block_frame",
       "layouts": [

@@ -125,11 +125,6 @@ fn valid_fixtures_have_no_error_findings() {
         {
             continue;
         }
-        // SPEC GAP, reported to the owner: a File > New document has the program versions `read_from` and `save`
-        // 0.0.0, but `ft3185_rt_program_versions.params.zero_allowed` lists only `send_to`
-        if name.contains("ft3185_rt_new") {
-            continue;
-        }
         let bytes = fs::read(&p).unwrap();
         n += 1;
         match check_report(&bytes) {

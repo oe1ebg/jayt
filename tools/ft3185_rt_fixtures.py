@@ -302,10 +302,10 @@ class RtCase(F.Case):
         self.pmg_image = bytearray(83)
         self.wx = [b'\xff' * 8] * 10
         self.stale = {}                        # absolute file offset -> bytes (unused-record content, reserved ranges)
-        self.common = {'new': (234, 10, 7, 12, 30, (6, 1, 19))}
-        if state == 'READIMAGE':               # a document read from a radio and saved has the three steps; send_to stays zero
-            self.common['read_from'] = (234, 10, 7, 12, 31, (6, 1, 19))
-            self.common['save'] = (234, 10, 7, 12, 32, (6, 1, 19))
+        # every saved document, NEWIMAGE- included, carries the new, read-from and save steps; send_to stays zero
+        self.common = {'new': (234, 10, 7, 12, 30, (6, 1, 19)),
+                       'read_from': (234, 10, 7, 12, 31, (6, 1, 19)),
+                       'save': (234, 10, 7, 12, 32, (6, 1, 19))}
         self.extra = {}
 
     def rec(self, slot, **kw):

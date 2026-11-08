@@ -143,3 +143,49 @@ fn export_every_ft3185_fixture_matches_the_expected_documents() {
         }
     }
 }
+
+/// The fixtures converted with a named RadioCountry agree when `jayt export --country` names it (by name or number).
+#[test]
+fn export_with_a_named_country_matches_the_expected_documents() {
+    let dir = conformance().join("files");
+    for (file, country, stem) in [
+        (
+            "synthetic_ftx1_adms_country_uk.FTX-1",
+            "UK",
+            "synthetic_ftx1_adms_country_uk",
+        ),
+        (
+            "synthetic_ftx1_rt_country_us.FTX1",
+            "us",
+            "synthetic_ftx1_rt_country_us",
+        ),
+        (
+            "synthetic_ftx1_rt_country_us.FTX1",
+            "1",
+            "synthetic_ftx1_rt_country_us",
+        ),
+    ] {
+        let f = dir.join(file);
+        for (flag, suffix) in [(None, ".json"), (Some("--lossless"), ".lossless.json")] {
+            let mut args = vec!["export", "--country", country];
+            args.extend(flag);
+            args.push(f.to_str().unwrap());
+            let (code, out, err) = jayt(&args);
+            assert_eq!(code, 0, "{file}: {err}");
+            let got: serde_json::Value = serde_json::from_str(&out).unwrap();
+            let want = std::fs::read_to_string(dir.join(format!("{stem}{suffix}"))).unwrap();
+            let want: serde_json::Value = serde_json::from_str(&want).unwrap();
+            assert_eq!(got, want, "{file} --country {country} {flag:?}");
+        }
+    }
+    let (code, _, err) = jayt(&[
+        "export",
+        "--country",
+        "Atlantis",
+        dir.join("synthetic_ftx1_rt_basic_new.FTX1")
+            .to_str()
+            .unwrap(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown RadioCountry"), "{err}");
+}

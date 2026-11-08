@@ -63,6 +63,9 @@ enum Command {
         /// Add every vendor field.
         #[arg(long)]
         all: bool,
+        /// RadioCountry for the conversion (name such as UK or EU, or its number); default: the spec's rule.
+        #[arg(long)]
+        country: Option<String>,
     },
     /// Build a file from a radio document.
     Import { document: PathBuf },
@@ -142,7 +145,16 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             output,
             lossless,
             all,
-        } => export(&file, output.as_deref(), lossless, all, out, err),
+            country,
+        } => export(
+            &file,
+            output.as_deref(),
+            lossless,
+            all,
+            country.as_deref(),
+            out,
+            err,
+        ),
         other => {
             let _ = writeln!(err, "jayt {}: not implemented yet", other.name());
             NOT_IMPLEMENTED
@@ -198,6 +210,7 @@ fn export(
     output: Option<&Path>,
     lossless: bool,
     all: bool,
+    country: Option<&str>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
@@ -216,12 +229,17 @@ fn export(
     } else {
         ExportMode::Plain
     };
-    let doc = jayt_core::parse(&bytes).and_then(|p| {
-        p.export(ExportOptions {
-            mode,
-            country: None,
-        })
-    });
+    let country = match country
+        .map(jayt_core::normalise::country_by_name)
+        .transpose()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = writeln!(err, "{e}");
+            return NOT_IMPLEMENTED;
+        }
+    };
+    let doc = jayt_core::parse(&bytes).and_then(|p| p.export(ExportOptions { mode, country }));
     let doc = match doc {
         Ok(d) => d,
         Err(e @ jayt_core::Error::Unsupported(_)) => {

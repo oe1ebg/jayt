@@ -109,6 +109,32 @@ pub fn default_country() -> Result<i64> {
     Ok(rules()?.without_record)
 }
 
+/// The RadioCountry number the user names: a number of `countries` or its name (`US`, `UK`, ...; case ignored).
+pub fn country_by_name(name: &str) -> Result<i64> {
+    let r = rules()?;
+    if let Ok(n) = name.trim().parse::<i64>() {
+        if r.countries.contains_key(&n) {
+            return Ok(n);
+        }
+    }
+    r.countries
+        .iter()
+        .find(|(_, c)| c.label.eq_ignore_ascii_case(name.trim()))
+        .map(|(n, _)| *n)
+        .ok_or_else(|| {
+            let mut known: Vec<_> = r
+                .countries
+                .iter()
+                .map(|(n, c)| format!("{} ({n})", c.label))
+                .collect();
+            known.sort();
+            Error::Document(format!(
+                "unknown RadioCountry {name:?}; known: {}",
+                known.join(", ")
+            ))
+        })
+}
+
 /// The four stored RPT SHIFT settings of a radio image in Hz, in the order of the bands of `rt_band_shifts` (the cells
 /// of the menu items, big endian, times the item's `mul` or `unit_scale` kHz). `None` when all four are 0: the file
 /// does not carry the menu block and the factory shifts apply.

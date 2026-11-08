@@ -32,7 +32,15 @@ jobs:
           path: .cache/build-deps
           key: build-deps-${{ hashFiles('tools/build_deps.json') }}
       - run: uv sync --group dev
-      - name: Rust coverage tooling, pinned in tools/build_deps.json (rust-toolchain.toml pins the compiler)
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          # the cargo-installed dev tools (wasm-pack, ...) at the versions of tools/build_deps.json: built once, restored after
+          path: ~/.cargo/bin
+          key: cargo-bin-${{ runner.os }}-${{ hashFiles('tools/build_deps.json', 'rust-toolchain.toml') }}
+      - name: Rust coverage tooling and the JavaScript build tools, pinned in tools/build_deps.json (rust-toolchain.toml pins the compiler)
         shell: bash
         run: uv run tools/install_dev_tools.py --exact
       - run: bash tools/ci.sh --integration --coverage

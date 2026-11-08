@@ -4,6 +4,7 @@
     uv run tools/install_dev_tools.py           install what is missing or at another version
     uv run tools/install_dev_tools.py --check   exit 1 if a tool is missing or incompatible, install nothing
     uv run tools/install_dev_tools.py --exact   install the exact pins even over a compatible local version (CI)
+    uv run tools/install_dev_tools.py --only wasm_pack pnpm   handle just these entries of build_deps.json (CI jobs that need a few)
     uv run tools/install_dev_tools.py --llvm-env print `export LLVM_COV=... LLVM_PROFDATA=...` when needed (see below)
 
 For each tool: `rustup component add` of its components, then `cargo install --locked <crate> --version <pin>` unless
@@ -88,22 +89,42 @@ def compatible(have, pinned):
     return h[0] == p[0] and (p[0] != '0' or h[1] == p[1])
 
 
+def add_rustup(t, run):
+    """The rustup components and targets a tool needs (`rustup ... add` is idempotent)."""
+    if shutil.which('rustup'):
+        for c in t.get('rustup_components', []):
+            run(['rustup', 'component', 'add', c], check=True, cwd=ROOT)
+        for target in t.get('rustup_targets', []):
+            run(['rustup', 'target', 'add', target], check=True, cwd=ROOT)
+    elif t.get('rustup_components') or t.get('rustup_targets'):
+        print('no rustup: skipping %s' % ', '.join(t.get('rustup_components', []) + t.get('rustup_targets', [])))
+
+
 def main(argv=None, run=subprocess.run):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--check', action='store_true', help='report only; exit 1 if anything is missing or differs')
     ap.add_argument('--exact', action='store_true', help='install the exact pins even when a compatible version is present (CI)')
+    ap.add_argument('--only', nargs='+', metavar='TOOL', help='keys of tools/build_deps.json to handle (default: all)')
     ap.add_argument('--llvm-env', action='store_true', help='print the LLVM_COV/LLVM_PROFDATA exports a rustup-less Rust needs')
     a = ap.parse_args(argv)
     if a.llvm_env:
         for k, v in llvm_env(run).items():
             print('export %s=%s' % (k, v))
         return 0
+    wanted = tools()
+    if a.only:
+        unknown = [n for n in a.only if n not in wanted]
+        if unknown:
+            ap.error('unknown tool %s (known: %s)' % (', '.join(unknown), ', '.join(wanted)))
+        wanted = {n: wanted[n] for n in a.only}
     bad = 0
-    for name, t in tools().items():
+    for name, t in wanted.items():
         npm = t['kind'] == 'npm-global'
         label = t['package'] if npm else t['crate']
         have = npm_version(t['package'], run) if npm else installed_version(t['crate'], run)
         if have == t['version']:
+            if a.exact and not npm:
+                add_rustup(t, run)  # CI restores cargo-installed binaries from a cache, not the toolchain's components
             print('%s %s: installed' % (label, have))
             continue
         if have and compatible(have, t['version']) and not a.exact:
@@ -117,13 +138,7 @@ def main(argv=None, run=subprocess.run):
             run(['npm', 'install', '-g', '%s@%s' % (t['package'], t['version'])], check=True, cwd=ROOT)
             print('%s %s: installed now' % (label, t['version']))
             continue
-        if shutil.which('rustup'):
-            for c in t.get('rustup_components', []):
-                run(['rustup', 'component', 'add', c], check=True, cwd=ROOT)
-            for target in t.get('rustup_targets', []):
-                run(['rustup', 'target', 'add', target], check=True, cwd=ROOT)
-        elif t.get('rustup_components') or t.get('rustup_targets'):
-            print('no rustup: skipping %s' % ', '.join(t.get('rustup_components', []) + t.get('rustup_targets', [])))
+        add_rustup(t, run)
         run(['cargo', 'install', '--locked', t['crate'], '--version', t['version']], check=True, cwd=ROOT)
         print('%s %s: installed now' % (label, t['version']))
     return 1 if bad else 0

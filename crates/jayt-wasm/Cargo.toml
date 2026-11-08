@@ -1,0 +1,32 @@
+[package]
+name = "jayt-wasm"
+description = "wasm-bindgen glue of jayt-core for the JavaScript package (packages/jayt-js): type conversion only"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib for wasm-pack; rlib so `cargo test --workspace` runs the unit tests of the pure part natively
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# integration tier (SPEC R22); lets `cargo test --workspace --features integration` resolve in every member
+integration = []
+
+[dependencies]
+jayt-core = { path = "../jayt-core" }
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+serde-wasm-bindgen.workspace = true
+
+# wasm-opt is not run (no binaryen download in the build)
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
+
+# No `[lints] workspace = true`: the workspace forbids `unsafe`, and the wasm-bindgen macros expand to it. This crate
+# denies it instead and allows it once, in lib.rs, for the generated glue only (no `unsafe` is written by hand).
+[lints.rust]
+unsafe_code = "deny"

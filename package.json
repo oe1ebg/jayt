@@ -1,0 +1,9 @@
+{
+  "name": "jayt-workspace",
+  "private": true,
+  "description": "The pnpm workspace of jayt: packages/ (libraries) and apps/ (web, desktop). Tooling lives in the packages that use it.",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

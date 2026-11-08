@@ -1,5 +1,6 @@
 # Unit tier (SPEC R19, R22). Lean by default to save CI minutes (macOS bills 10x, Windows 2x on private repos):
-# - every PR: the full unit tier on Ubuntu, and the same script on Windows in parallel (catches encoding/path bugs);
+# - every PR: the full unit tier on Ubuntu, and the same script on Windows in parallel (catches encoding/path bugs); the
+#   JavaScript package (wasm-pack, pnpm, vitest unit project) is part of that script, so both legs build and test it;
 # - push to main: Ubuntu only (the PR already ran on its merge ref; the nightly integration run covers all OSes);
 # - macOS and the integration tier: integration.yml (nightly, on demand, or a PR labelled `full-ci`).
 # Third-party actions must be SHA-pinned; tools/check_action_pins.py enforces it.
@@ -28,6 +29,16 @@ jobs:
           path: .cache/build-deps
           key: build-deps-${{ hashFiles('tools/build_deps.json') }}
       - run: uv sync --group dev
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          # the cargo-installed dev tools (wasm-pack, ...) at the versions of tools/build_deps.json: built once, restored after
+          path: ~/.cargo/bin
+          key: cargo-bin-${{ runner.os }}-${{ hashFiles('tools/build_deps.json', 'rust-toolchain.toml') }}
+      - name: JavaScript build tools (wasm-pack, pnpm, the rustup target), pinned in tools/build_deps.json
+        run: uv run tools/install_dev_tools.py --exact --only wasm_pack pnpm
       - name: install kaitai-struct-compiler (pinned in tools/build_deps.json)
         run: |
           deb="$(uv run -q tools/fetch_build_deps.py --path kaitai_struct_compiler_deb)"
@@ -54,4 +65,14 @@ jobs:
           path: .cache/build-deps
           key: build-deps-${{ hashFiles('tools/build_deps.json') }}
       - run: uv sync --group dev
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          # the cargo-installed dev tools (wasm-pack, ...) at the versions of tools/build_deps.json: built once, restored after
+          path: ~/.cargo/bin
+          key: cargo-bin-${{ runner.os }}-${{ hashFiles('tools/build_deps.json', 'rust-toolchain.toml') }}
+      - name: JavaScript build tools (wasm-pack, pnpm, the rustup target), pinned in tools/build_deps.json
+        run: uv run tools/install_dev_tools.py --exact --only wasm_pack pnpm
       - run: bash tools/ci.sh

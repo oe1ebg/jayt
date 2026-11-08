@@ -1,0 +1,61 @@
+{
+  "name": "jayt",
+  "version": "0.1.0",
+  "description": "jayt (just a Yaesu tool) for JavaScript: Yaesu FTX-1 and FT-3185 codeplug files and radio protocols, over one Rust core compiled to WebAssembly",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "private": true,
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./webserial": {
+      "types": "./dist/transport/webserial.d.ts",
+      "default": "./dist/transport/webserial.js"
+    },
+    "./node-serial": {
+      "types": "./dist/transport/node-serial.d.ts",
+      "default": "./dist/transport/node-serial.js"
+    }
+  },
+  "files": [
+    "dist",
+    "wasm-pkg/jayt_wasm.js",
+    "wasm-pkg/jayt_wasm.d.ts",
+    "wasm-pkg/jayt_wasm_bg.wasm",
+    "wasm-pkg/jayt_wasm_bg.wasm.d.ts"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "gen:wasm": "node scripts/build-wasm.mjs",
+    "gen:types": "node scripts/gen-types.mjs",
+    "build": "pnpm run gen:wasm && pnpm run gen:types && tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run typecheck && vitest run --project unit",
+    "test:integration": "vitest run --project integration"
+  },
+  "peerDependencies": {
+    "serialport": ">=12"
+  },
+  "peerDependenciesMeta": {
+    "serialport": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.2",
+    "eslint": "10.13.0",
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.0",
+    "vitest": "5.0.5"
+  }
+}

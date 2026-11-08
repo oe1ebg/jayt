@@ -86,13 +86,17 @@ else skip "no Python binding yet"; fi
 if [ "$COVERAGE" = 1 ] && [ -d tools/tests ]; then uv run --group dev tools/check_coverage.py --python; fi
 
 step "javascript"
-if [ -f pnpm-workspace.yaml ]; then
+if [ ! -f pnpm-workspace.yaml ]; then skip "no pnpm workspace yet"
+elif ! command -v pnpm >/dev/null || ! command -v wasm-pack >/dev/null; then
+  # the build of packages/jayt-js runs wasm-pack on crates/jayt-wasm; CI installs both (docs/DEVELOPMENT.md)
+  skip "pnpm or wasm-pack not installed (just dev-tools; CI installs the pinned versions)"
+else
   pnpm install --frozen-lockfile
   pnpm -r lint
   pnpm -r build
   pnpm -r test
   if [ "$INTEGRATION" = 1 ]; then pnpm -r test:integration; fi
-else skip "no pnpm workspace yet"; fi
+fi
 
 step "deny list"
 if [ -n "${JAYT_DENY_LIST:-}" ]; then uv run tools/check_deny_list.py; else skip "JAYT_DENY_LIST not set (CI secret / .local brief)"; fi

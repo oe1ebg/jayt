@@ -129,3 +129,28 @@ def test_every_pinned_dev_tool_is_listed_in_the_development_docs():
         row = next((line for line in doc.splitlines() if line.startswith('| %s |' % name)), None)
         assert row is not None, name
         assert '| %s |' % t['version'] in row, (name, t['version'])
+
+
+def test_only_handles_the_named_entries(monkeypatch):
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    r = Runner(None)
+    assert idt.main(['--only', 'wasm_pack', 'pnpm'], run=r) == 0
+    assert ['rustup', 'target', 'add', 'wasm32-unknown-unknown'] in r.calls
+    assert ['npm', 'install', '-g', 'pnpm@%s' % idt.tools()['pnpm']['version']] in r.calls
+    assert not any('cargo-llvm-cov' in c or 'cargo-deny' in c for c in r.calls)
+    assert idt.main(['--check', '--only', 'wasm_pack'], run=Runner(None)) == 1
+
+
+def test_only_refuses_an_unknown_entry():
+    import pytest
+    with pytest.raises(SystemExit):
+        idt.main(['--only', 'no_such_tool'], run=Runner(None))
+
+
+def test_exact_adds_the_rustup_target_even_when_the_binary_is_already_there(monkeypatch):
+    # CI restores ~/.cargo/bin from a cache onto a fresh runner: the binary is current, the target is not installed
+    monkeypatch.setattr(idt.shutil, 'which', lambda name: '/x/rustup')
+    r = Runner(pinned())
+    assert idt.main(['--exact', '--only', 'wasm_pack'], run=r) == 0
+    assert ['rustup', 'target', 'add', 'wasm32-unknown-unknown'] in r.calls
+    assert not any(c[:2] == ['cargo', 'install'] for c in r.calls)

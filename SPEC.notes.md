@@ -162,3 +162,7 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 ## 2026-11-08 — Commit workflow: larger PRs, local unsigned commits, one re-sign before the push
 
 - Owner decision: a PR collects several commits, one per logical step. Agents commit locally without a signature (the pre-commit hooks and `tools/ci.sh` still gate every commit); the owner re-signs all commits of a branch at once before it is pushed, so a branch costs one signing session instead of one per commit. Unsigned commits are never pushed; pushing and opening a PR still need the owner's OK. AGENTS.md "Conventions" says so.
+
+## 2026-11-08 — Docs signed off (R7, G2)
+
+- The owner signed off the readability of the generated format page of the FTX-1 image (byte maps and coverage of both layouts, record and flag-byte diagrams, field tables, menu cross-links) as the model for the other pages. The generator now covers every R7 item: coverage per layout, a relationship page (file, image, document and radio of both radios, the cross-radio rules, the shared document keys) and a search over all pages that works offline.

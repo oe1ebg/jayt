@@ -1,7 +1,7 @@
 # Safety rules for anything that talks to a radio
 
 These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.json`
-(`read_allowlist`, `write_set`, `deny_list`); this page explains them. `AGENTS.md` repeats them for agents.
+(`read_allowlist`, `write_set`, `deny`); this page explains them. `AGENTS.md` repeats them for agents.
 
 ## Tiers
 

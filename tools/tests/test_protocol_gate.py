@@ -769,7 +769,7 @@ def test_ft3185_every_image_range_is_admitted_exactly_when_outside_the_forbidden
 
 # ---- property: random and mutated byte strings --------------------------------------------------------------
 
-def oracle_read(frame):
+def independent_read(frame):
     """Independent statement of what the default read path (no opt-ins) admits."""
     if frame in (b'ID;', bytes.fromhex('4131723b'), bytes.fromhex('4132733b')) or re.fullmatch(rb'VE[0-5];', frame):
         return True
@@ -783,7 +783,7 @@ def oracle_read(frame):
     return False
 
 
-def test_random_and_mutated_frames_the_read_path_admits_exactly_the_oracle_set(gates):
+def test_random_and_mutated_frames_the_read_path_admits_exactly_the_independent_set(gates):
     rng = random.Random(20261107)
     g = gates[('read', NONE)]
     seeds = [b'ID;', b'VE0;', bytes.fromhex('4131723b'), bytes.fromhex('4132733b'), a0r(0, 1024), a0r(0x70D6, 7, key=9),
@@ -809,7 +809,7 @@ def test_random_and_mutated_frames_the_read_path_admits_exactly_the_oracle_set(g
                 elif op == 4:
                     b = b[:rng.randrange(len(b) + 1)]
             frame = bytes(b)
-        expected = oracle_read(frame)
+        expected = independent_read(frame)
         got = admitted(g, frame) is not None
         assert got == expected, frame
         count += 1

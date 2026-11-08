@@ -258,3 +258,90 @@ def test_protocol_descriptive_sections_absent_note(site):
         for sec in ('link', 'frames', 'commands', 'address_map', 'sequences'):
             if not doc.get(sec):
                 assert 'has no <code>%s</code>' % sec in text
+
+
+# ---- R7 acceptance: anchors, byte maps, relationships, search ------------------------------------------------
+
+def _ids_of(p):
+    return {html.unescape(i) for i in re.findall(r'\sid="([^"]+)"', p.read_text(encoding='utf-8'))}
+
+
+def _ids(out):
+    ids = set()
+    for p in out.rglob('*.html'):
+        ids |= _ids_of(p)
+    return ids
+
+
+def test_every_region_record_field_enum_and_menu_item_has_an_anchor(site):
+    out, model = site
+    ids = _ids(out)
+    need = ['region-' + r['key'] for r in model.regions] + ['record-' + k for k in model.records] + ['field-' + f['key'] for f in model.fields]
+    need += ['menu-%s-%s' % key for key in model.menu_items]
+    need += ['enum-' + e['key'] for e in model.enums]
+    assert len(model.menu_items) > 0 and len(model.regions) > 0
+    assert not [n for n in need if n not in ids]
+
+
+def test_every_internal_link_resolves_and_a_broken_one_is_caught(site, tmp_path):
+    out, model = site
+    assert spec_docs.check_links(out.resolve(), model) == []
+    spec_docs.build(tmp_path)
+    p = tmp_path / 'index.html'
+    p.write_text(p.read_text(encoding='utf-8').replace('</main>', '<a href="formats/ftx1_image.html#no-such-anchor">x</a></main>'), encoding='utf-8')
+    assert any('no-such-anchor' in e for e in spec_docs.check_links(tmp_path.resolve(), model))
+
+
+def test_byte_map_per_format_with_legend_and_coverage(site):
+    out, model = site
+    for f in model.formats:
+        text = (out / 'formats' / ('%s.html' % f['key'])).read_text(encoding='utf-8')
+        assert text.count('<svg class="map"') >= len(f['layouts']), f['key']
+        assert 'class="legend"' in text, f['key']
+        assert text.count('Coverage of layout') == len(f['layouts']), f['key']
+
+
+def test_coverage_shares_sum_to_the_layout(site):
+    out, _ = site
+    text = (out / 'formats/ftx1_image.html').read_text(encoding='utf-8')
+    tables = re.findall(r'<table class="cov">.*?</table>', text, re.S)
+    assert tables
+    for t in tables:
+        shares = [float(x) for x in re.findall(r'([\d.]+) %</td>', t)]
+        assert abs(sum(shares) - 100.0) < 0.3
+
+
+def test_relationship_page(site):
+    out, model = site
+    text = (out / 'relationships.html').read_text(encoding='utf-8')
+    assert 'flowchart LR' in text and 'cross rules' in text
+    for f in model.formats:
+        assert 'formats/%s.html' % f['key'] in text
+    assert 'normalisation.html#rule-cross_ftx1_to_ft3185' in text
+    ids = _ids(out)
+    keys = {f['doc_key'] for f in model.fields if f.get('doc_key')}
+    assert keys and all(spec_docs.anchor_id('dk-', k) in ids for k in keys)
+    shared = re.search(r'Shared fields <small>(\d+)', text)
+    assert shared and int(shared.group(1)) > 0
+    assert 'relationships.html' in (out / 'index.html').read_text(encoding='utf-8')
+
+
+def test_search_index_resolves_and_loads_without_a_server(site):
+    out, model = site
+    raw = (out / 'assets/search-index.js').read_text(encoding='utf-8')
+    assert raw.startswith('window.JAYT_INDEX=')
+    ix = json.loads(raw[len('window.JAYT_INDEX='):].strip().rstrip(';'))
+    assert all(len(e) == 4 for e in ix)
+    kinds = {e[1] for e in ix}
+    assert {'region', 'record', 'field', 'menu', 'enum', 'document key'} <= kinds
+    ids = {p.relative_to(out).as_posix(): _ids_of(p) for p in out.rglob('*.html')}
+    for e in ix:
+        page, _, frag = e[2].partition('#')
+        assert page in ids and (not frag or frag in ids[page]), e[2]
+    hrefs = {e[2] for e in ix}
+    for f in model.fields:
+        assert '%s#field-%s' % (model.page_of('field', f['key']), f['key']) in hrefs
+    page = (out / 'index.html').read_text(encoding='utf-8')
+    assert 'id="q"' in page and 'id="res"' in page and 'assets/site.js' in page
+    js = (out / 'assets/site.js').read_text(encoding='utf-8')
+    assert 'search-index.js' in js and 'fetch(' not in js  # a script tag works from file://

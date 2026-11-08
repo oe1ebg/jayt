@@ -459,7 +459,7 @@ class Site:
                 '<title>%s – jayt spec</title><link rel="stylesheet" href="%sassets/style.css">%s</head>\n'
                 '<body>%s<div class="shell"><aside class="side"><div class="brand"><a href="%sindex.html">jayt spec</a> '
                 '<small>%s</small> <button id="theme" type="button" title="toggle light/dark">&#9680;</button></div>'
-                '<input id="q" type="search" placeholder="filter…" aria-label="filter navigation and tables">%s</aside>'
+                '<input id="q" type="search" placeholder="search…" aria-label="search the spec; also filters navigation and tables"><ul id="res" class="res" hidden></ul>%s</aside>'
                 '<main class="main">%s%s</main></div>%s</body></html>\n'
                 % (esc(title), prefix, head_extra, svg_defs(), prefix, esc(self.m.spec_version), self.nav_common(path) + nav, body, foot, scripts))
 
@@ -479,6 +479,7 @@ class Site:
                 p = 'protocol/%s.html' % slug
                 s.append('<a href="%s%s"%s>%s protocol</a>' % (prefix, p, ' class="cur"' if p == path else '', esc(self.m.protocols[slug]['radio'])))
         s.append('<h4>Reference</h4><a href="%senums.html"%s>Enums</a>' % (prefix, ' class="cur"' if path == 'enums.html' else ''))
+        s.append('<a href="%srelationships.html"%s>Relationships</a>' % (prefix, ' class="cur"' if path == 'relationships.html' else ''))
         if self.m.norm:
             s.append('<a href="%snormalisation.html"%s>Conversion rules</a>' % (prefix, ' class="cur"' if path == 'normalisation.html' else ''))
         if self.m.check:
@@ -510,6 +511,7 @@ class Site:
             counts = ', '.join('%d %s' % (len(d[k]), k.replace('_', ' ')) for k, _, _ in MENU_SECTIONS if d.get(k))
             mrows.append('<tr><td><a href="menu/%s.html">%s menu</a></td><td>%s</td><td>%s</td></tr>'
                          % (esc(slug), esc(d['radio']), d['manual_rows'], esc(counts)))
+        body.append('<p>See <a href="relationships.html">Relationships</a>: file &harr; image &harr; document &harr; radio, FTX-1 &harr; FT-3185 shared fields, document keys.</p>')
         body.append('<h2 id="menus">Menus</h2><div class="tw"><table><thead><tr><th>Menu</th><th>Manual rows</th><th>Items</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(mrows))
         if m.protocols:
             prow = []
@@ -644,6 +646,21 @@ class Site:
                                                                  ' (variable)' if not r['size'] else ''),
         }
 
+    def coverage_table(self, lr, layout):
+        """Share of the layout by region kind, counted on the leaf regions (a region with sub-regions is counted through them)."""
+        parents = {r['parent'] for r in lr if r.get('parent')}
+        by = {k: 0 for k in KINDS}
+        for r in lr:
+            if r['key'] not in parents:
+                by[r['kind']] += self.eff_size(r, layout)
+        tot = sum(by.values()) or 1
+        cells = ''.join('<tr><td><svg width="18" height="12" viewBox="0 0 18 12"><rect class="cell k-%s" width="18" height="12"/></svg> %s</td>'
+                        '<td class="num">%s</td><td class="num">%.1f %%</td></tr>' % (k, k, format(by[k], ','), 100.0 * by[k] / tot) for k in KINDS if by[k])
+        decoded = by['decoded'] + by['structure'] + by['unused'] + by['zero']
+        return ('<details class="mm" open><summary>Coverage of layout <code>%s</code>: <b>%.1f %%</b> of %s bytes understood, %s listed as unknown (every byte is tiled)</summary>'
+                '<div class="tw"><table class="cov"><thead><tr><th>Kind</th><th>Bytes</th><th>Share</th></tr></thead><tbody>%s</tbody></table></div></details>'
+                % (esc(layout['name']), 100.0 * decoded / tot, format(tot, ','), format(by['unknown'], ','), cells))
+
     def format_page(self, f):
         m = self.m
         page = 'formats/%s.html' % f['key']
@@ -689,6 +706,7 @@ class Site:
             body.append('<h3 id="layout-%s">Layout <code>%s</code> – %s bytes%s</h3><div class="mapwrap">%s</div>'
                         % (esc(l['name']), esc(l['name']), format(l['size'], ','), ' (minimum)' if l.get('variable') else '',
                            strip_svg(items, l['size'], page, children)))
+            body.append(self.coverage_table(lr, l))
 
         # region table
         rrows = []
@@ -813,7 +831,8 @@ class Site:
                      '<td>%s</td>' % bits, '<td class="num">%d</td>' % f['size'], '<td>%s</td>' % typ,
                      '<td>%s%s</td>' % (badge_kind(f['kind']), ' <small class="muted">derived</small>' if f.get('derived') else ''),
                      '<td>%s</td>' % unit, '<td>%s</td>' % en, '<td>%s</td>' % rg,
-                     '<td>%s%s</td>' % (code(f['doc_key']) if f.get('doc_key') else '', self.field_menu_links(f, page)),
+                     '<td>%s%s</td>' % (('<a href="%s">%s</a>' % (esc(link_to(page, 'relationships.html', anchor_id('dk-', f['doc_key']))), code(f['doc_key']))) if f.get('doc_key') else '',
+                                        self.field_menu_links(f, page)),
                      '<td>%s</td>' % vn,
                      '<td>%s</td>' % evidence_badge(f), '<td>%s</td>' % esc(f.get('doc', ''))]
             rows.append('<tr id="field-%s"%s>%s</tr>' % (esc(f['key']), ' class="derived"' if f.get('derived') else '', ''.join(cells)))
@@ -954,7 +973,7 @@ class Site:
                     x += ' <small class="muted">%s</small>' % esc(' '.join('%s %d' % (k, v) for k, v in sorted(dp.items())))
                 cells.append('<td class="num">%s</td>' % x)
             elif c == 'doc_key':
-                cells.append('<td>%s</td>' % (code(it['doc_key']) if it.get('doc_key') else ''))
+                cells.append('<td>%s</td>' % (('<a href="%s">%s</a>' % (esc(link_to(page, 'relationships.html', anchor_id('dk-', it['doc_key']))), code(it['doc_key']))) if it.get('doc_key') else ''))
             elif c == 'programs':
                 p = it.get('programs') or {}
                 x = ['%s %s' % (lbl, esc(', '.join(p[k]))) for k, lbl in (('carried_by', 'carried'), ('sent_by', 'sent'), ('read_by', 'read')) if p.get(k)]
@@ -1105,6 +1124,150 @@ class Site:
                 parts.append(esc(k))
         return '<br><small class="muted">menu %s</small>' % ', '.join(parts)
 
+
+    # -- relationships and document keys
+    def doc_key_index(self):
+        """doc_key -> {'fields': {radio slug: [field keys]}, 'menu': [(slug, item key)]}."""
+        m = self.m
+        idx = {}
+        for f in m.fields:
+            if f.get('doc_key'):
+                fmt = m.format_by_key.get(m.field_record_format.get(f['key']))
+                slug = radio_slug(fmt['radio']) if fmt else '?'
+                idx.setdefault(f['doc_key'], {'fields': {}, 'menu': []})['fields'].setdefault(slug, []).append(f['key'])
+        for (slug, key), it in sorted(m.menu_items.items()):
+            if it.get('doc_key'):
+                idx.setdefault(it['doc_key'], {'fields': {}, 'menu': []})['menu'].append((slug, key))
+        return idx
+
+    def relationship_mermaid(self):
+        m = self.m
+        embedded = {f['embeds'] for f in m.formats if f.get('embeds')}
+        lines = ['flowchart LR']
+        for slug in sorted(m.protocols):
+            radio = m.protocols[slug]['radio']
+            lines.append('  subgraph %s["%s"]' % (slug, radio))
+            lines.append('    radio_%s(("%s radio"))' % (slug, radio))
+            lines.append('    doc_%s["radio document (JSON)"]' % slug)
+            for f in m.formats:
+                if radio_slug(f['radio']) == slug:
+                    lines.append('    %s["%s<br/>%s"]' % (f['key'], f['key'], f['name'].replace('"', "'")))
+            lines.append('  end')
+        for f in m.formats:
+            slug = radio_slug(f['radio'])
+            if f['key'] in embedded and not f.get('embeds'):
+                lines.append('  radio_%s <-->|"protocol: block read / write"| %s' % (slug, f['key']))
+                lines.append('  %s <-->|"export / import"| doc_%s' % (f['key'], slug))
+            if f.get('embeds'):
+                lines.append('  %s -->|"embeds / assembled from"| %s' % (f['key'], f['embeds']))
+            if f['key'].endswith('_body') and f['key'][:-5] in m.format_by_key:
+                lines.append('  %s -->|"decoded body"| %s' % (f['key'][:-5], f['key']))
+            if f['key'] == 'cat_block_frame':
+                lines.append('  radio_%s -.->|"serial frames"| %s' % (slug, f['key']))
+        slugs = sorted(m.protocols)
+        if len(slugs) == 2:
+            lines.append('  doc_%s <-->|"cross rules (conversion)"| doc_%s' % (slugs[0], slugs[1]))
+        return '\n'.join(lines)
+
+    def relationships_page(self):
+        m = self.m
+        page = 'relationships.html'
+        idx = self.doc_key_index()
+        nav = ['<nav class="nav"><h4>This page</h4><a href="#map">File, image, document, radio</a><a href="#formats">Formats</a>'
+               '<a href="#cross">Cross-radio rules</a><a href="#shared">Shared fields</a><a href="#doc-keys">Document keys</a></nav>']
+        body = ['<h1>Relationships</h1><p class="lead">How a file, a radio image, the radio document and the radio relate, and which fields the two radios share. '
+                'Generated from <code>fields.json</code> (<code>embeds</code>, <code>doc_key</code>), the protocol files and the cross rules of '
+                '<code>normalisation.json</code>.</p>',
+                '<h2 id="map">File &harr; image &harr; document &harr; radio</h2>',
+                '<details class="mm" open><summary>Diagram (Mermaid flowchart)%s</summary><pre class="mermaid">%s</pre></details>'
+                % ('' if self.mermaid else ' <small class="muted">– rendered when built with --mermaid (just docs)</small>', esc(self.relationship_mermaid()))]
+        rows = []
+        for f in m.formats:
+            slug = radio_slug(f['radio'])
+            rows.append('<tr><td><a href="formats/%s.html">%s</a><br><code>%s</code></td><td>%s</td><td>%s</td><td>%s</td></tr>'
+                        % (esc(f['key']), esc(f['name']), esc(f['key']), esc(f['radio']),
+                           ('<a href="formats/%s.html">%s</a>' % (esc(f['embeds']), esc(f['embeds']))) if f.get('embeds') else '&ndash;',
+                           ('<a href="protocol/%s.html">%s protocol</a>' % (esc(slug), esc(f['radio']))) if slug in m.protocols else ''))
+        body.append('<h2 id="formats">Formats</h2><div class="tw"><table><thead><tr><th>Format</th><th>Radio</th><th>Contains or is built from</th><th>Protocol</th></tr></thead>'
+                    '<tbody>%s</tbody></table></div>' % ''.join(rows))
+        crow = []
+        for r in (m.norm or {}).get('rules', []):
+            if r['key'].startswith('cross_'):
+                crow.append('<tr><td><a href="normalisation.html#rule-%s">%s</a></td><td>%s</td><td>%s</td><td>%s</td></tr>'
+                            % (esc(r['key']), esc(r['key']), code(r['rule']), evidence_badge(r), esc(short(r.get('doc', ''), 160))))
+        body.append('<h2 id="cross">Cross-radio rules</h2><p class="muted">FTX-1 &harr; FT-3185 conversion; the rule data is on the '
+                    '<a href="normalisation.html">conversion rules</a> page.</p><div class="tw"><table><thead><tr><th>Rule</th><th>Kind</th><th>Evidence</th><th>Summary</th></tr></thead>'
+                    '<tbody>%s</tbody></table></div>' % ''.join(crow))
+        shared = [k for k, v in sorted(idx.items()) if len(v['fields']) > 1]
+        body.append('<h2 id="shared">Shared fields <small>%d document keys in both radios</small></h2>'
+                    '<p class="muted">A document key that fields of both radios carry: the same radio-document value stored in both formats.</p>' % len(shared))
+
+        def flinks(keys):
+            return ', '.join('<a href="%s">%s</a>' % (esc(link_to(page, m.page_of('field', k), 'field-' + k)), esc(k)) for k in keys)
+
+        def key_row(k):
+            v = idx[k]
+            cols = ''.join('<td>%s</td>' % flinks(v['fields'].get(sl, [])) for sl in sorted(m.protocols))
+            mn = ', '.join('<a href="menu/%s.html#menu-%s-%s">%s</a>' % (esc(sl), esc(sl), esc(ik), esc(ik)) for sl, ik in v['menu'])
+            return '<tr id="%s"><td><code>%s</code></td>%s<td>%s</td></tr>' % (esc(anchor_id('dk-', k)), esc(k), cols, mn)
+        head = '<thead><tr><th>Document key</th>%s<th>Menu items</th></tr></thead>' % ''.join('<th>%s fields</th>' % esc(m.protocols[sl]['radio']) for sl in sorted(m.protocols))
+        body.append('<details class="grp" open><summary><b>Shared</b> <small>%d keys</small></summary><div class="tw"><table class="dk">%s<tbody>%s</tbody></table></div></details>'
+                    % (len(shared), head, ''.join(key_row(k) for k in shared)))
+        sset = set(shared)
+        rest = [k for k in sorted(idx) if k not in sset]
+        body.append('<h2 id="doc-keys">Document keys <small>%d, every key has an anchor</small></h2>'
+                    '<p class="muted">The keys of the radio document (<code>spec/schema/radio.schema.json</code>) with the fields and menu items that store or edit them; '
+                    'the shared keys are listed above.</p>'
+                    '<details class="grp"><summary><b>Other keys</b> <small>%d keys</small></summary><div class="tw"><table class="dk">%s<tbody>%s</tbody></table></div></details>'
+                    % (len(idx), len(rest), head, ''.join(key_row(k) for k in rest)))
+        self.write(page, self.page(page, 'Relationships', ''.join(body), nav=''.join(nav)))
+
+    # -- search index
+    def search_index(self):
+        """Compact index for the client-side search: [label, kind, href relative to the site root, extra words]."""
+        m = self.m
+        ix = []
+
+        def add(label, kind, href, extra=''):
+            ix.append([label, kind, href, short(extra, 90) if extra else ''])
+        add('Overview', 'page', 'index.html')
+        add('Relationships', 'page', 'relationships.html', 'file image document radio shared fields cross')
+        add('Enums', 'page', 'enums.html')
+        if m.norm:
+            add('Conversion rules', 'page', 'normalisation.html')
+        if m.check:
+            add('Check codes', 'page', 'check.html')
+        for f in m.formats:
+            add(f['name'], 'format', 'formats/%s.html' % f['key'], f['key'])
+        for r in m.regions:
+            add(r['key'], 'region', '%s#region-%s' % (m.page_of('region', r['key']), r['key']), r['name'] + ' ' + r.get('vendor_name', ''))
+        for k, r in sorted(m.records.items()):
+            add(k, 'record', '%s#record-%s' % (m.page_of('record', k), k), r['name'])
+        for f in m.fields:
+            add(f['key'], 'field', '%s#field-%s' % (m.page_of('field', f['key']), f['key']),
+                ' '.join(x for x in (f.get('doc_key'), f.get('doc')) if x))
+        for e in m.enums:
+            add(e['key'], 'enum', 'enums.html#enum-%s' % e['key'], e['name'])
+            for v in e['values']:
+                add('%s = %s' % (e['key'], v['name']), 'enum value', 'enums.html#enum-%s-%d' % (e['key'], v['value']), str(v['value']))
+        for (slug, key), it in sorted(m.menu_items.items()):
+            add(('EX ' + key) if (slug == 'ftx1' and 'command' not in it) else key, 'menu', 'menu/%s.html#menu-%s-%s' % (slug, slug, key),
+                ' '.join(x for x in (it.get('name'), it.get('doc_key')) if x))
+        for k in sorted(self.doc_key_index()):
+            add(k, 'document key', 'relationships.html#' + anchor_id('dk-', k))
+        for slug, d in sorted(m.protocols.items()):
+            pg = 'protocol/%s.html' % slug
+            for sec in ('read_allowlist', 'write_set', 'deny'):
+                for e in d[sec]:
+                    add(e['id'], 'protocol ' + sec.replace('_', ' '), '%s#%s' % (pg, e['id']), e.get('label', ''))
+        for c in (m.check or {}).get('codes', []):
+            add(c['key'], 'check code', 'check.html#code-%s' % c['key'], c['summary'])
+        for r in (m.check or {}).get('rules', []):
+            add(r['key'], 'check rule', 'check.html#rule-%s' % r['key'])
+        for r in (m.norm or {}).get('rules', []):
+            add(r['key'], 'conversion rule', 'normalisation.html#rule-%s' % r['key'])
+        return ix
+
     def write(self, rel, text):
         p = self.out / rel
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -1126,6 +1289,8 @@ class Site:
         for slug in sorted(self.m.menus):
             self.menu_page(slug)
         ProtocolDocs(self).build()
+        self.relationships_page()
+        self.write('assets/search-index.js', 'window.JAYT_INDEX=' + json.dumps(self.search_index(), ensure_ascii=False, separators=(',', ':')) + ';\n')
 
 
 # ---------------------------------------------------------------------------------------------- protocols
@@ -1631,6 +1796,9 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
 th{background:var(--panel);font-weight:600;white-space:nowrap}
 td.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.res{list-style:none;margin:0 0 8px;padding:0;max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
+.res li{padding:1px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+table.cov{width:auto}
 tr.child td:first-child{box-shadow:inset 3px 0 var(--accent)}tr.derived{opacity:.7}
 tr:target td{background:color-mix(in srgb,var(--accent) 22%,transparent)}
 table.kv th{width:1%}
@@ -1679,9 +1847,45 @@ JS = """\
     root.setAttribute('data-theme', next);
     try { localStorage.setItem('jayt-theme', next); } catch (e) {}
   });
+  var base = document.currentScript ? document.currentScript.src.slice(0, document.currentScript.src.lastIndexOf('/') + 1) : '';
+  var res = document.getElementById('res'), idx = null, loading = false;
+  function find(v) {
+    var w = v.split(' ').filter(Boolean), out = [];
+    for (var i = 0; i < idx.length && out.length < 40; i++) {
+      var h = (idx[i][0] + ' ' + idx[i][1] + ' ' + idx[i][3]).toLowerCase(), ok = true;
+      for (var j = 0; j < w.length; j++) if (h.indexOf(w[j]) < 0) { ok = false; break; }
+      if (ok) out.push(idx[i]);
+    }
+    return out;
+  }
+  function show(v) {
+    if (!res) return;
+    res.textContent = '';
+    if (v.length < 2) { res.hidden = true; return; }
+    if (!idx) {
+      if (!loading) {
+        loading = true;
+        var s = document.createElement('script');
+        s.src = base + 'search-index.js';
+        s.onload = function () { idx = window.JAYT_INDEX; show(q.value.toLowerCase()); };
+        document.head.appendChild(s);
+      }
+      return;
+    }
+    var hits = find(v);
+    for (var i = 0; i < hits.length; i++) {
+      var li = document.createElement('li'), a = document.createElement('a'), k = document.createElement('small');
+      a.href = base.slice(0, -7) + hits[i][2];
+      a.textContent = hits[i][0];
+      k.textContent = ' ' + hits[i][1];
+      li.appendChild(a); li.appendChild(k); res.appendChild(li);
+    }
+    res.hidden = !hits.length;
+  }
   var q = document.getElementById('q');
   if (q) q.addEventListener('input', function () {
     var v = q.value.toLowerCase();
+    show(v);
     var links = document.querySelectorAll('.nav a');
     for (var i = 0; i < links.length; i++) links[i].hidden = v && links[i].textContent.toLowerCase().indexOf(v) < 0;
     if (v) { var d = document.querySelectorAll('.nav details'); for (var k = 0; k < d.length; k++) d[k].open = true; }

@@ -187,3 +187,7 @@ Append-only. Requirement-level decisions and their reasons; structural decisions
 ## 2026-11-08 — ADR 0014: the Rust core keeps radio documents as JSON values
 
 - A spike with a JSON-Schema code generator on `radio.schema.json` showed that generated document types would need the schema bent for one generator and still lose empty arrays (no lossless round trip). Owner decision: ADR 0014 supersedes 0013. The core builds and reads documents as JSON values through the spec-driven walker, with small hand-written typed views where code needs them; schema conformance is checked at test time (`spec_check` validates the expected documents, the Rust integration tests compare every export with them). Everything else of 0013 stands. No generator dependency is added.
+
+## 2026-11-08 — CLI subcommand structure (R11) reviewed by the owner
+
+- Owner decisions: cross-radio conversion is its own subcommand `jayt convert DOC --to-radio … --template … -o OUT`; `jayt ports` and `jayt identify --port P` mirror the R12 tools `radio_list_ports` and `radio_identify` (identify sends only allowlisted identity reads); one global `--json` flag for machine-readable output; YAML export/import later (a YAML crate needs the owner's approval). `read` and `write` take the protocol opt-ins as flags (`--cat-settings`, `--p105`, `--link-change`, `--rt-extra`) and `write` keeps dry run by default, `--live --backup-dir DIR` and a typed confirmation. Exit codes: 0 ok, 1 errors or findings, 2 usage, 3 written but the read-back differs, 4 refused by a safety gate before anything was sent.

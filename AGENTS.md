@@ -33,7 +33,7 @@ docs/            human-written docs: ARCHITECTURE.md, SAFETY.md, RELEASING.md, a
 ## Commands
 
 - Rust: stable toolchain, `cargo build --workspace`, `cargo test --workspace`, `cargo clippy --workspace -- -D warnings`, `cargo fmt --check`.
-- Python binding: `uv run --project crates/jayt-py maturin develop` then `uv run pytest crates/jayt-py/tests`. Python tooling is **uv only**; never `pip install` into the system Python.
+- Python binding: `uv run --project crates/jayt-py maturin develop -m crates/jayt-py/Cargo.toml` then `uv run pytest crates/jayt-py/tests`. Python tooling is **uv only**; never `pip install` into the system Python.
 - JavaScript: `pnpm install`, `pnpm -r build`, `pnpm -r test` (vitest), `pnpm -r lint`.
 - wasm: `pnpm -F jayt build` (wraps `wasm-pack`).
 - Desktop: `pnpm -F desktop tauri dev` / `tauri build`.

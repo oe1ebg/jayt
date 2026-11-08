@@ -416,6 +416,43 @@ pub fn ftx1_home_defaults() -> Result<Vec<Value>> {
         .collect()
 }
 
+/// A new memory-channel entry of `radio` (`FTX-1` or `FT-3185`) for `slot`: the slot and number the slot map of rule
+/// `cross_slot_map` gives, and the entry defaults of the conversion rules (`ftx1_defaults`, `ft3185_defaults`) for
+/// everything else, so the importer has a complete entry. The frequency is 0 until the caller sets it. A slot outside
+/// the memory channels of the radio is refused.
+pub fn new_channel_entry(radio: &str, slot: i64) -> Result<Value> {
+    let c = p(rule("cross_slot_map")?, "channels")?;
+    let (number, defaults) = match radio {
+        "FTX-1" => {
+            if slot < n(c, "ftx1_first_slot")? {
+                return Err(Error::Request(format!(
+                    "slot {slot} is not a memory channel of the FTX-1"
+                )));
+            }
+            (
+                (slot + n(c, "ftx1_number_offset")?).to_string(),
+                p(rule("cross_ft3185_to_ftx1")?, "ftx1_defaults")?,
+            )
+        }
+        "FT-3185" => {
+            let first = n(c, "ft3185_first_slot")?;
+            if slot < first || slot >= first + n(c, "ft3185_count")? {
+                return Err(Error::Request(format!(
+                    "slot {slot} is not a memory channel of the FT-3185 ({first} to {})",
+                    first + n(c, "ft3185_count")? - 1
+                )));
+            }
+            (
+                s(c, "ft3185_number")?.replace("{slot}", &slot.to_string()),
+                p(rule("cross_ftx1_to_ft3185")?, "ft3185_defaults")?,
+            )
+        }
+        other => return Err(Error::Request(format!("unknown radio {other:?}"))),
+    };
+    let head = obj(&serde_json::json!({"slot": slot, "number": number}));
+    Ok(merge(head, obj(defaults)))
+}
+
 fn from_ft3185(doc: &Value) -> Result<Conversion> {
     let rp = rule("cross_ft3185_to_ftx1")?;
     let slots = rule("cross_slot_map")?;
@@ -741,5 +778,22 @@ mod tests {
         assert_eq!(m.fragment["channels"].as_array().unwrap().len(), 1);
         assert_eq!(m.fragment["home"], tpl["home"]);
         assert!(m.notes.iter().any(|t| t.starts_with("no 2 m HOME")));
+    }
+
+    #[test]
+    fn new_channel_entries_come_from_the_slot_map_and_the_entry_defaults() {
+        let a = new_channel_entry("FTX-1", 7).unwrap();
+        assert_eq!(a["slot"], 7);
+        assert_eq!(a["number"], "8");
+        assert_eq!(a["used"], true);
+        assert_eq!(a["freq_hz"], 0);
+        assert!(a["modes"]["SSB"].is_object());
+        let b = new_channel_entry("FT-3185", 15).unwrap();
+        assert_eq!(b["number"], "15");
+        assert_eq!(b["tx_power"], "HIGH");
+        assert!(new_channel_entry("FT-3185", 200).is_err());
+        assert!(new_channel_entry("FT-3185", -1).is_err());
+        assert!(new_channel_entry("FTX-1", -1).is_err());
+        assert!(new_channel_entry("X", 0).is_err());
     }
 }

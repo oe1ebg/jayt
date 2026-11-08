@@ -1,9 +1,9 @@
 //! `jayt`: the command-line tool (R11). The file commands (`detect`, `check`, `info`, `dump`, `diff`, `export`, `import`,
-//! `convert`) and the radio commands `ports`, `identify`, `read` and `capture decode` work; `write` is declared and
-//! refuses; `mcp` is declared and reports that it is not implemented yet (exit code 2). Exit codes: 0 ok, 1 errors or
-//! findings, 2 usage or not implemented, 3 written but the read-back differs, 4 refused by a safety gate (nothing was
-//! sent).
+//! `convert`), the radio commands `ports`, `identify`, `read` and `capture decode`, and the read-only MCP server `mcp` (R12)
+//! work; `write` is declared and refuses. Exit codes: 0 ok, 1 errors or findings, 2 usage or not enabled (the write and
+//! operate tiers of `mcp`), 3 written but the read-back differs, 4 refused by a safety gate (nothing was sent).
 
+mod mcp;
 mod progress;
 mod radio_cmds;
 
@@ -228,8 +228,22 @@ enum Command {
         #[arg(long, requires = "capture")]
         force: bool,
     },
-    /// Run the local MCP server.
-    Mcp,
+    /// Run the local MCP server on standard input and output. This build has the read-only tier only: file, lookup and
+    /// radio read tools; there is no tool that writes to a radio.
+    Mcp {
+        /// The read-only tier (the default and the only one in this build).
+        #[arg(long, conflicts_with_all = ["allow_write", "backup_dir", "allow_operate"])]
+        read_only: bool,
+        /// The write tier. Refused: it is not enabled in this build.
+        #[arg(long)]
+        allow_write: bool,
+        /// Backup directory of the write tier. Refused with `--allow-write`: the write tier is not enabled in this build.
+        #[arg(long, value_name = "DIR")]
+        backup_dir: Option<PathBuf>,
+        /// The operate tier (live CAT set commands; reserved, off, no allowlist). Refused.
+        #[arg(long)]
+        allow_operate: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -237,27 +251,6 @@ enum CaptureAction {
     /// List the frames of a capture or transcript (JSON) with the gate's verdict on every host frame. pcap and pcapng
     /// files are not decoded yet.
     Decode { file: PathBuf },
-}
-
-impl Command {
-    fn name(&self) -> &'static str {
-        match self {
-            Command::Detect { .. } => "detect",
-            Command::Check { .. } => "check",
-            Command::Info { .. } => "info",
-            Command::Dump { .. } => "dump",
-            Command::Diff { .. } => "diff",
-            Command::Export { .. } => "export",
-            Command::Import { .. } => "import",
-            Command::Read { .. } => "read",
-            Command::Write { .. } => "write",
-            Command::Capture { .. } => "capture decode",
-            Command::Convert { .. } => "convert",
-            Command::Ports { .. } => "ports",
-            Command::Identify { .. } => "identify",
-            Command::Mcp => "mcp",
-        }
-    }
 }
 
 fn real_stderr_is_terminal() -> bool {
@@ -306,6 +299,17 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let stderr_is_terminal = cli.test_stderr_terminal || (!cfg!(test) && real_stderr_is_terminal());
     #[cfg(not(any(test, feature = "integration")))]
     let stderr_is_terminal = real_stderr_is_terminal();
+    // test builds only: the options that select the simulated transport reach the commands the MCP tools run
+    #[cfg(any(test, feature = "integration"))]
+    let mcp_test_args: Vec<String> = cli
+        .test_ports
+        .iter()
+        .map(|p| ("--test-ports", p))
+        .chain(cli.test_transcript.iter().map(|p| ("--test-transcript", p)))
+        .flat_map(|(o, p)| [o.to_owned(), p.display().to_string()])
+        .collect();
+    #[cfg(not(any(test, feature = "integration")))]
+    let mcp_test_args: Vec<String> = Vec::new();
     match cli.command {
         Command::Detect { files } => detect(&files, cli.json, out, err),
         Command::Check { files, strict } => check(&files, strict, cli.json, out, err),
@@ -430,9 +434,28 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Capture {
             action: CaptureAction::Decode { file },
         } => radio_cmds::capture_decode(&file, cli.json, out, err),
-        other => {
-            let _ = writeln!(err, "jayt {}: not implemented yet", other.name());
-            NOT_IMPLEMENTED
+        Command::Mcp {
+            allow_write,
+            backup_dir,
+            allow_operate,
+            ..
+        } => {
+            if allow_write || backup_dir.is_some() {
+                let _ = writeln!(
+                    err,
+                    "jayt mcp: the write tier is not enabled in this build: --allow-write and --backup-dir are refused. \
+                     The server runs read-only (file, lookup and radio read tools); nothing can write to a radio through it."
+                );
+                return NOT_IMPLEMENTED;
+            }
+            if allow_operate {
+                let _ = writeln!(
+                    err,
+                    "jayt mcp: the operate tier is reserved and has no allowlist; --allow-operate is refused in this build."
+                );
+                return NOT_IMPLEMENTED;
+            }
+            mcp::serve(mcp_test_args)
         }
     }
 }
@@ -1046,7 +1069,8 @@ fn convert_cmd(
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
-    let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+    // not locked: `jayt mcp` serves the protocol on stdout from another thread, which a lock held here would block
+    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     ExitCode::from(run(&args, &mut out, &mut err))
 }
 
@@ -1077,11 +1101,28 @@ mod tests {
     }
 
     #[test]
-    fn every_unimplemented_subcommand_exits_2() {
-        let (code, out, err) = run_args(&["mcp"]);
+    fn the_mcp_server_refuses_the_write_and_operate_tiers_before_it_starts() {
+        for args in [
+            &["mcp", "--allow-write"][..],
+            &["mcp", "--allow-write", "--backup-dir", "/somewhere"],
+            &["mcp", "--backup-dir", "/somewhere"],
+        ] {
+            let (code, out, err) = run_args(args);
+            assert_eq!(code, 2, "{args:?}");
+            assert!(out.is_empty());
+            assert!(
+                err.contains("the write tier is not enabled in this build"),
+                "{err}"
+            );
+        }
+        let (code, out, err) = run_args(&["mcp", "--allow-operate"]);
         assert_eq!(code, 2);
         assert!(out.is_empty());
-        assert!(err.contains("not implemented yet"), "{err}");
+        assert!(err.contains("operate tier is reserved"), "{err}");
+        // --read-only names the one tier there is, and excludes the others
+        let (code, _, err) = run_args(&["mcp", "--read-only", "--allow-write"]);
+        assert_eq!(code, 2);
+        assert!(err.contains("cannot be used with"), "{err}");
     }
 
     #[test]

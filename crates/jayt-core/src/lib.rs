@@ -8,6 +8,8 @@
 //! * [`document`]: the radio document, export and import options.
 //! * [`check`], [`menu`], [`normalise`]: the check rules, the menu codec, the nearest-value rules.
 //! * [`protocol`]: the frame codecs and the protocol gate of the radio protocols.
+//! * [`edit`]: document-level edits of channels and settings (R12).
+//! * [`lookup`]: look-ups in the embedded spec (R12).
 //! * [`error`]: errors that carry offset and region name.
 
 pub mod check;
@@ -17,8 +19,10 @@ pub mod detect;
 pub mod diff;
 pub mod document;
 pub mod dump;
+pub mod edit;
 pub mod error;
 pub mod format;
+pub mod lookup;
 pub mod menu;
 pub mod normalise;
 pub mod protocol;

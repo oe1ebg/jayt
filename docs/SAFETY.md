@@ -8,7 +8,7 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 | Tier | May send | Enabled by |
 |---|---|---|
 | **read** | only `read_allowlist` (identification, image block reads, menu reads, channel reads) | always |
-| **write** | only `write_set`: the image block writes, the post-write save command, the menu set items the vendor program sends (FTX-1); the clone transfer (FT-3185) | CLI `--live --backup-dir DIR`; MCP `--allow-write --backup-dir DIR`; desktop/web: explicit write flow |
+| **write** | only `write_set`: the image block writes, the post-write save command, the menu set items the vendor program sends (FTX-1); the clone transfer (FT-3185) | CLI `--live --backup-dir DIR`; MCP `--allow-write --backup-dir DIR` (refused in this build, see "The MCP server in this build"); desktop/web: explicit write flow |
 | **operate** | reserved; no allowlist defined | not implemented; needs an owner decision (SPEC Q3) |
 | **deny** | never, whatever the tier: transmit, power off, reset, firmware, VOX on | — |
 
@@ -29,6 +29,22 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 - A capture records every frame both ways with time stamps, including the radio's identity answers; treat it like the image: never commit it to this repository (`.gitignore` covers `captures/` and the extensions; the pre-commit hook `tools/check_no_radio_data.py` blocks radio files by content).
 
 - The serial driver refuses any write-path machine on a transport that reaches a radio; live writes are not enabled in this build (only the simulated transport of the tests runs a write).
+
+## The MCP server in this build (`jayt mcp`)
+
+`jayt mcp` serves MCP on stdio (SPEC R12). **This build has the read-only tier only.** Its 23 tools are: files (`file_detect`, `file_check`, `file_info`, `file_export`, `file_import`, `file_diff`, `file_dump`, `channels_get`, `channels_set`, `channels_delete`, `settings_get`, `settings_set`, `convert`), lookup (`dict_lookup`, `dict_search`, `cat_describe`, `tones`, `spec_version`) and radio read (`radio_list_ports`, `radio_identify`, `radio_read`, `radio_get_setting`, `radio_get_channel`). Each tool description starts with its tier:
+
+| Tier text | Tools | What they may do |
+|---|---|---|
+| `[read-only, file]` | `file_detect`, `file_check`, `file_info`, `file_diff`, `file_dump`, `channels_get`, `settings_get` | read files by path |
+| `[read-only, file; writes a new output file]` | `file_export`, `file_import`, `channels_set`, `channels_delete`, `settings_set`, `convert` | write a NEW file at a path the caller gives; an existing file is refused unless `force: true`; `channels_set`/`channels_delete`/`settings_set` build the file from the input (as template), run the check (R10) and write nothing when it finds an error; the input is never an output; never a radio |
+| `[read-only, lookup]` | `dict_lookup`, `dict_search`, `cat_describe`, `tones`, `spec_version` | read the embedded spec; `cat_describe` only asks the gates about a frame, it sends nothing |
+| `[read-only, radio]` | `radio_list_ports`, `radio_identify`, `radio_read`, `radio_get_setting`, `radio_get_channel` | the read path of the CLI, with the same gates: frames of `read_allowlist` only; an explicit `port` (only `radio_identify` without a port probes the FTX-1 candidate ports, like `jayt identify`); opt-ins only `cat_settings` and `p105` |
+
+- There is **no radio write tool**: no `radio_write_plan`, `radio_write`, `radio_set_setting` or `radio_set_channels`. The tool table has no entry for them, a call to one is a protocol error, and the tool list of the normal build is checked for their absence (`tests/no_test_hook.rs`, `tests/mcp.rs`). No write machine is built in `jayt-cli`; the serial driver refuses one on a real port.
+- `--allow-write`, `--backup-dir` and `--allow-operate` are accepted by the parser and refused before the server starts (`the write tier is not enabled in this build`, exit 2). `--read-only` names the default and conflicts with them. The operate tier is reserved and empty. A tool's input schema has no property that opens a tier, and tools refuse arguments they do not declare.
+- Nothing at run time widens the gates: no environment variable or file is read, the allowlists come from the embedded dictionary, and the MCP client can give a tool only the arguments of its schema. A live read through a tool is a live session against a radio: it needs the owner's go in that session like any other (AGENTS.md); CI uses the scripted transport.
+- The scripted transport used by the tests reaches the tools only through the test-only options `--test-ports`/`--test-transcript`; they do not exist in a normal build.
 
 ## Write procedure (every implementation, no exceptions)
 

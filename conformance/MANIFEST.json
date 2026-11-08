@@ -436,7 +436,7 @@
     "protocol/ftx1_write_no_ack.transcript.json": "3c56ab1578ac2478793c2f9b1c793c6c5be96556b16f391826d7ad28b37ef5d7",
     "protocol/ftx1_write_ok.transcript.json": "ff198300b2036e83f84a7a2c7d5a44ef4afdf99a5a686d2c8f0aeefd186e4de8",
     "protocol/ftx1_write_readback_differs.transcript.json": "9abbd086259ec3acc0c8a6dc7938ef366931c5ece73f5725422835354e8e02f5",
-    "protocol/ftx1_write_refused_backup_in_repository.transcript.json": "9e5cc53ab8deae6d79172ff62d692264bb28a458e1412d4a2e161bd7404a63b2",
+    "protocol/ftx1_write_refused_backup_dir_missing.transcript.json": "267ba1ff15d1800d61d66fef9578a9fa27e34c2b56b57b3ecb2c739c110d6b00",
     "protocol/ftx1_write_refused_firmware.transcript.json": "655fc4c773c6604178ded755b47371cc073e20ed95df086b5b9d93766b1b56eb",
     "protocol/ftx1_write_refused_firmware_mismatch.transcript.json": "10e4e083e911d151ee0fb0fd97f0da9743c848a070140ffbeec9d7e2401db696",
     "protocol/ftx1_write_refused_link_change.transcript.json": "7117004b42990871ead9e08ab95473a9b0b8dc1b1727d6f13d2c1b29631d6582",

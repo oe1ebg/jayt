@@ -12,12 +12,12 @@ use std::collections::BTreeSet;
 
 use jayt_core::protocol::gate::{Gate, GateError, Path};
 use jayt_core::protocol::session::{
-    BaudMode, Ft3185Read, Ftx1Identify, Ftx1Read, Ftx1ReadConfig, Machine, ReadPlan,
+    BaudMode, Ft3185Read, Ftx1Identify, Ftx1Read, Ftx1ReadConfig, Machine, Progress, ReadPlan,
 };
 use serde_json::{json, Value};
 
 use crate::capture::{Capture, Meta, Outcome};
-use crate::driver::{drive, DriverError, End};
+use crate::driver::{drive_with_progress, DriverError, End};
 use crate::hex;
 use crate::link::{Link, LinkError, Radio};
 use crate::serial::SerialTransport;
@@ -258,12 +258,27 @@ pub fn run_on<T: Transport + ?Sized>(
     request: &Request,
     transport: &mut T,
 ) -> Result<Run, LiveError> {
+    run_on_with_progress(request, transport, &mut |_| {})
+}
+
+/// As [`run_on`], reporting the progress of the sequence to `progress`.
+pub fn run_on_with_progress<T: Transport + ?Sized>(
+    request: &Request,
+    transport: &mut T,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Run, LiveError> {
     let mut machine = request.machine()?;
     let mut capture = Capture::new();
     // a read path never asks for a backup; a sink that refuses makes sure nothing is stored by accident
     let mut no_backup =
         |_: &jayt_core::protocol::session::Backup| Err("the read path stores no backup".to_owned());
-    let end = drive(machine.as_mut(), transport, &mut no_backup, &mut capture)?;
+    let end = drive_with_progress(
+        machine.as_mut(),
+        transport,
+        &mut no_backup,
+        &mut capture,
+        progress,
+    )?;
     Ok(Run {
         radio: request.radio(),
         end,
@@ -275,10 +290,19 @@ pub fn run_on<T: Transport + ?Sized>(
 /// Open the port the caller named, with the settings of the radio's link description, and run `request` on it.
 /// Nothing is picked: `port` is the explicit `--port`.
 pub fn run_on_port(request: &Request, port: &str) -> Result<Run, LiveError> {
+    run_on_port_with_progress(request, port, &mut |_| {})
+}
+
+/// As [`run_on_port`], reporting the progress of the sequence to `progress`.
+pub fn run_on_port_with_progress(
+    request: &Request,
+    port: &str,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Run, LiveError> {
     request.validate()?;
     let link = Link::for_radio(request.radio())?;
     let mut transport = SerialTransport::open(port, &link, open_baud(&link, request.baud()))?;
-    run_on(request, &mut transport)
+    run_on_with_progress(request, &mut transport, progress)
 }
 
 #[cfg(test)]

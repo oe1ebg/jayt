@@ -170,10 +170,9 @@ def test_dry_run_is_the_default_and_sends_nothing():
     assert out.status == 'dry_run' and t.trace == [] and out.details['planned_blocks'] == 102 and out.details['planned_ex'] == 1
 
 
-def test_a_live_write_needs_a_backup_directory_outside_any_repository(tmp_path):
+def test_a_live_write_needs_a_backup_directory_given(tmp_path):
     radio, t, h = setup('write')
     assert h.write(tgt(), live=True).reason == 'backup_dir_missing'
-    assert h.write(tgt(), live=True, backup_dir=str(REPO / 'conformance')).reason == 'backup_in_repository'
     assert h.write(tgt()[:-1], live=True, backup_dir=str(tmp_path)).reason == 'target_size'
     assert t.trace == []
 

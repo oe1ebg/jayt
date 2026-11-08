@@ -4,6 +4,7 @@
 //! findings, 2 usage or not implemented, 3 written but the read-back differs, 4 refused by a safety gate (nothing was
 //! sent).
 
+mod progress;
 mod radio_cmds;
 
 use std::io::Write;
@@ -42,6 +43,14 @@ struct Cli {
     #[cfg(any(test, feature = "integration"))]
     #[arg(long, global = true, hide = true, value_name = "FILE")]
     test_ports: Option<PathBuf>,
+    /// Test builds only: behave as if stdout were a terminal. The option does not exist in a release build.
+    #[cfg(any(test, feature = "integration"))]
+    #[arg(long, global = true, hide = true)]
+    test_stdout_terminal: bool,
+    /// Test builds only: behave as if stderr were a terminal. The option does not exist in a release build.
+    #[cfg(any(test, feature = "integration"))]
+    #[arg(long, global = true, hide = true)]
+    test_stderr_terminal: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -121,13 +130,15 @@ enum Command {
     ///
     /// FTX-1: the file is the raw radio image (what the radio holds, `memory_usage` bytes), not the ADMS-19 or RT
     /// Systems container; FT-3185: the raw image assembled from the clone transfer. The command says what `detect`
-    /// makes of it. The file is created, never overwritten, and refused inside a git working tree. The read sends only
-    /// frames of `read_allowlist`; the opt-ins are the flags you give and nothing else.
+    /// makes of it. Without `-o` the image goes to stdout (only when stdout is not a terminal; the messages then go to
+    /// stderr); an existing file is refused unless `--force`. The read sends only frames of `read_allowlist`; the
+    /// opt-ins are the flags you give and nothing else.
     Read {
         /// Serial port of the radio (required; a port is never picked for you, `jayt ports` lists them).
         #[arg(long)]
         port: String,
-        /// Write the radio image here (required unless `--plan none`).
+        /// Write the radio image here. Without it the image goes to stdout, unless stdout is a terminal (then the
+        /// command refuses: use `-o FILE` or redirect). `--json` needs `-o`.
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// Radio to read.
@@ -149,9 +160,18 @@ enum Command {
         /// `conformance/protocol/`; `jayt capture decode` reads it).
         #[arg(long)]
         capture: Option<PathBuf>,
+        /// Overwrite an existing image or capture file (without it an existing file is refused).
+        #[arg(long)]
+        force: bool,
+        /// Show how far the read is on stderr: one updating line on a terminal, else a line per phase and per 10 %.
+        #[arg(long)]
+        progress: bool,
     },
     /// Write a radio. Declared, and refused: live writes are not enabled in this build.
     Write {
+        /// Show progress on stderr (accepted for when writes are enabled; the command is refused today).
+        #[arg(long)]
+        progress: bool,
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, num_args = 0..)]
         args: Vec<String>,
     },
@@ -204,6 +224,9 @@ enum Command {
         /// Also write every frame both ways, with time stamps, to this new file (needs --port).
         #[arg(long, requires = "port")]
         capture: Option<PathBuf>,
+        /// Overwrite an existing capture file (without it an existing file is refused).
+        #[arg(long, requires = "capture")]
+        force: bool,
     },
     /// Run the local MCP server.
     Mcp,
@@ -237,6 +260,16 @@ impl Command {
     }
 }
 
+fn real_stderr_is_terminal() -> bool {
+    use std::io::IsTerminal;
+    std::io::stderr().is_terminal()
+}
+
+fn real_stdout_is_terminal() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdout().is_terminal()
+}
+
 /// Run the CLI on `args` (first element is the program name); text goes to `out`, diagnostics to `err`.
 fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let cli = match Cli::try_parse_from(args) {
@@ -265,6 +298,14 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     };
     #[cfg(not(any(test, feature = "integration")))]
     let backend = radio_cmds::Backend::Serial;
+    #[cfg(any(test, feature = "integration"))]
+    let stdout_is_terminal = cli.test_stdout_terminal || (!cfg!(test) && real_stdout_is_terminal());
+    #[cfg(not(any(test, feature = "integration")))]
+    let stdout_is_terminal = real_stdout_is_terminal();
+    #[cfg(any(test, feature = "integration"))]
+    let stderr_is_terminal = cli.test_stderr_terminal || (!cfg!(test) && real_stderr_is_terminal());
+    #[cfg(not(any(test, feature = "integration")))]
+    let stderr_is_terminal = real_stderr_is_terminal();
     match cli.command {
         Command::Detect { files } => detect(&files, cli.json, out, err),
         Command::Check { files, strict } => check(&files, strict, cli.json, out, err),
@@ -341,11 +382,13 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             port: Some(port),
             baud,
             capture,
+            force,
         } => radio_cmds::identify(
             &radio_cmds::IdentifyArgs {
                 port: &port,
                 baud: baud.as_deref(),
                 capture: capture.as_deref(),
+                force,
             },
             &backend,
             cli.json,
@@ -361,6 +404,8 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             opt_in,
             ex,
             capture,
+            force,
+            progress,
         } => radio_cmds::read(
             &radio_cmds::ReadArgs {
                 port: &port,
@@ -371,6 +416,10 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 opt_ins: &opt_in,
                 ex_keys: &ex,
                 capture: capture.as_deref(),
+                force,
+                stdout_is_terminal,
+                progress,
+                stderr_is_terminal,
             },
             &backend,
             cli.json,

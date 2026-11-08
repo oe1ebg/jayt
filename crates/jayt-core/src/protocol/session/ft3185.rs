@@ -75,6 +75,9 @@ pub struct Ft3185Read {
     image: Vec<u8>,
     got: Vec<bool>,
     frames: usize,
+    /// Bytes of the image received so far, and the bytes the transfer carries (the image without its gap).
+    bytes: usize,
+    total: usize,
 }
 
 impl Ft3185Read {
@@ -82,6 +85,7 @@ impl Ft3185Read {
     pub fn new(gate: Gate) -> Result<Ft3185Read> {
         let (c, f, t) = core(gate, Path::Read)?;
         let size = f.image_size;
+        let total = transferable(&f).iter().map(|&(a, b)| b - a).sum();
         Ok(Ft3185Read {
             c,
             f,
@@ -91,6 +95,8 @@ impl Ft3185Read {
             image: vec![0; size],
             got: vec![false; size],
             frames: 0,
+            bytes: 0,
+            total,
         })
     }
 
@@ -194,6 +200,9 @@ impl Flow for Ft3185Read {
                 self.image[addr..addr + data.len()].copy_from_slice(data);
                 self.got[addr..addr + data.len()].fill(true);
                 self.frames += 1;
+                self.bytes += data.len();
+                self.c
+                    .progress("clone", "bytes", self.bytes.min(self.total), self.total);
                 self.ack()?;
                 self.next_frame()
             }
@@ -241,6 +250,9 @@ pub struct Ft3185Write {
     st: WSt,
     discarded: usize,
     requests: usize,
+    /// Bytes of the target sent so far, and the bytes the transfer carries.
+    bytes: usize,
+    total: usize,
 }
 
 impl Ft3185Write {
@@ -254,6 +266,8 @@ impl Ft3185Write {
             st: WSt::Init,
             discarded: 0,
             requests: 0,
+            bytes: 0,
+            total: 0,
         })
     }
 
@@ -291,6 +305,7 @@ impl Ft3185Write {
             self.c.details.set("planned_frames", planned);
             return self.c.finish(Status::DryRun, None);
         }
+        self.total = transferable(&self.f).iter().map(|&(a, b)| b - a).sum();
         self.c.exact(1, self.t.start);
         self.st = WSt::WaitStart;
         Some(())
@@ -372,6 +387,9 @@ impl Flow for Ft3185Write {
                     return self.c.abort(Abort::RequestInGap);
                 }
                 self.requests += 1;
+                self.bytes += n;
+                self.c
+                    .progress("clone", "bytes", self.bytes.min(self.total), self.total);
                 let frame = self
                     .f
                     .host_data(u16::try_from(addr).ok()?, &self.cfg.target[addr..addr + n]);

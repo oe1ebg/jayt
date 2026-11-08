@@ -29,6 +29,7 @@ struct Rig {
     end: Option<End>,
     bauds: Vec<u32>,
     backups: Vec<Backup>,
+    progress: Vec<Progress>,
     /// Do not call `backup_saved` by itself.
     hold_backup: bool,
     /// Frames of `sent` the radio has been shown.
@@ -45,6 +46,7 @@ impl Rig {
             end: None,
             bauds: Vec::new(),
             backups: Vec::new(),
+            progress: Vec::new(),
             hold_backup: false,
             shown: 0,
         }
@@ -63,6 +65,7 @@ impl Rig {
                 }
                 Action::Wait(d) => self.wait = Some(d),
                 Action::SetBaud(b) => self.bauds.push(b),
+                Action::Progress(p) => self.progress.push(p),
                 Action::SaveBackup(b) => {
                     self.backups.push(*b);
                     if !self.hold_backup {
@@ -625,7 +628,6 @@ fn outcome_names_match_the_transcript_schema() {
     }
     for r in [
         Refuse::BackupDirMissing,
-        Refuse::BackupInRepository,
         Refuse::NoVe0,
         Refuse::ModelMismatch,
         Refuse::UsageMismatch,
@@ -1199,7 +1201,7 @@ fn write_cfg(target: Vec<u8>) -> Ftx1WriteConfig {
     Ftx1WriteConfig {
         target,
         live: true,
-        backup_dir: BackupDir::Outside,
+        backup_dir: BackupDir::Given,
         force: false,
         pmg: false,
         opt_ins: BTreeSet::new(),
@@ -1286,18 +1288,13 @@ fn refusals_come_before_the_first_frame() {
     let rig = run_write(write_cfg(vec![0; 100]), &[], &mut Fake::new());
     assert_eq!(rig.why(), "refused:target_size");
     no_frame_sent(&rig);
-    // no backup directory, a backup directory inside a repository
-    for (dir, why) in [
-        (BackupDir::Missing, "refused:backup_dir_missing"),
-        (BackupDir::InsideRepository, "refused:backup_in_repository"),
-    ] {
-        let mut cfg = write_cfg(good.clone());
-        cfg.backup_dir = dir;
-        let rig = run_write(cfg, &[], &mut Fake::new());
-        assert_eq!(rig.why(), why);
-        no_frame_sent(&rig);
-        assert!(rig.bauds.is_empty());
-    }
+    // no backup directory
+    let mut cfg = write_cfg(good.clone());
+    cfg.backup_dir = BackupDir::Missing;
+    let rig = run_write(cfg, &[], &mut Fake::new());
+    assert_eq!(rig.why(), "refused:backup_dir_missing");
+    no_frame_sent(&rig);
+    assert!(rig.bauds.is_empty());
     // a link item without the opt-in
     let mut cfg = write_cfg(good.clone());
     cfg.ex_target.insert("03-01-05".into(), "1".into());
@@ -2272,4 +2269,140 @@ fn a_clone_machine_treats_checksum_and_framing_helpers_alike() {
     let f = ft();
     let frame = f.radio_data(5, &[1, 2, 3]);
     assert_eq!(*frame.last().unwrap(), checksum(&frame[..frame.len() - 1]));
+}
+
+// ---- progress ---------------------------------------------------------------------------------------------------------
+
+/// The progress reports of one phase, checked to be monotonic; returns (first, last).
+fn phase_progress(rig: &Rig, phase: &str) -> (Progress, Progress) {
+    let list: Vec<Progress> = rig
+        .progress
+        .iter()
+        .filter(|p| p.phase == phase)
+        .copied()
+        .collect();
+    assert!(!list.is_empty(), "no progress in the phase {phase}");
+    for w in list.windows(2) {
+        assert!(w[0].done <= w[1].done, "{phase}: {w:?}");
+        assert_eq!(w[0].total, w[1].total, "{phase}: the total changes");
+        assert_eq!(w[0].unit, w[1].unit);
+    }
+    assert!(list.iter().all(|p| p.done <= p.total), "{phase}");
+    (list[0], *list.last().unwrap())
+}
+
+fn assert_reaches_total(rig: &Rig, phase: &str, unit: &str) -> Progress {
+    let (_, last) = phase_progress(rig, phase);
+    assert_eq!(last.done, last.total, "{phase} ends at its total");
+    assert_eq!(last.unit, unit);
+    last
+}
+
+#[test]
+fn a_read_reports_identify_blocks_and_settings() {
+    let cfg = Ftx1ReadConfig {
+        ex_keys: vec!["01-01-01".into(), "01-03-37".into()],
+        cat: true,
+        p105: true,
+        ..read_cfg(ReadPlan::Rt)
+    };
+    let rig = run_read(cfg, &["cat_settings", "p105"], &mut Fake::new());
+    assert_eq!(rig.done().status, Status::Completed);
+    let id = assert_reaches_total(&rig, "identify", "steps");
+    assert_eq!(id.total, 1);
+    assert_eq!(assert_reaches_total(&rig, "read", "blocks").total, 126);
+    // EX, CAT and P1 05 reads are three runs of the one phase: each ends at its own total
+    let totals: Vec<usize> = rig
+        .progress
+        .iter()
+        .filter(|p| p.phase == "settings" && p.done == p.total)
+        .map(|p| p.total)
+        .collect();
+    assert_eq!(totals, [2, 22, 10]);
+    // identify first, then the blocks, then the settings
+    let order: Vec<&str> = rig.progress.iter().map(|p| p.phase).collect();
+    let first = |ph| order.iter().position(|&x| x == ph).unwrap();
+    assert!(first("identify") < first("read") && first("read") < first("settings"));
+}
+
+#[test]
+fn a_read_without_a_plan_has_no_block_progress() {
+    let rig = run_read(read_cfg(ReadPlan::None), &[], &mut Fake::new());
+    assert!(rig.progress.iter().all(|p| p.phase != "read"));
+}
+
+#[test]
+fn a_write_reports_backup_write_readback_and_settings() {
+    let mut radio = Fake::new();
+    let mut cfg = settings_cfg(&radio);
+    cfg.target[8313] ^= 1;
+    let rig = run_write(cfg, &[], &mut radio);
+    assert_eq!(rig.done().status, Status::Completed);
+    assert_reaches_total(&rig, "identify", "steps");
+    assert_eq!(assert_reaches_total(&rig, "backup", "blocks").total, 126);
+    assert_reaches_total(&rig, "backup_settings", "reads");
+    let written = rig
+        .done()
+        .details
+        .get("blocks_written")
+        .unwrap()
+        .as_u64()
+        .unwrap() as usize;
+    assert!(written > 0);
+    assert_eq!(assert_reaches_total(&rig, "write", "blocks").total, written);
+    assert_eq!(
+        assert_reaches_total(&rig, "readback", "blocks").total,
+        written
+    );
+    let (first, last) = phase_progress(&rig, "write_settings");
+    assert_eq!((first.done, last.done, last.total), (0, 3, 3));
+    // the order of the phases
+    let order: Vec<&str> = rig.progress.iter().map(|p| p.phase).collect();
+    let pos = |ph| order.iter().position(|&x| x == ph).unwrap();
+    assert!(pos("identify") < pos("backup") && pos("backup") < pos("write"));
+    assert!(pos("write") < pos("readback") && pos("readback") < pos("write_settings"));
+}
+
+#[test]
+fn an_unchanged_write_with_cat_settings_reports_the_cat_backup() {
+    let mut radio = Fake::new();
+    let mut cfg = write_cfg(radio.image.clone());
+    cfg.opt_ins = opts(&["cat_settings"]);
+    let rig = run_write(cfg, &["cat_settings"], &mut radio);
+    assert_eq!(rig.done().status, Status::Completed);
+    assert!(rig.progress.iter().all(|p| p.phase != "write"));
+    let totals: Vec<usize> = rig
+        .progress
+        .iter()
+        .filter(|p| p.phase == "backup_settings" && p.done == p.total)
+        .map(|p| p.total)
+        .collect();
+    assert_eq!(totals.len(), 2);
+    assert_eq!(totals[1], 22);
+}
+
+#[test]
+fn a_dry_run_reports_nothing_that_did_not_happen() {
+    let mut cfg = write_cfg(target_of(&Fake::new()));
+    cfg.live = false;
+    let rig = run_write(cfg, &[], &mut Fake::new());
+    assert_eq!(rig.done().status, Status::DryRun);
+    assert!(rig.progress.is_empty());
+}
+
+#[test]
+fn the_clone_machines_report_bytes() {
+    let image = ft_image();
+    let rig = run_ft_read(ft_read_frames(&image));
+    assert_eq!(rig.done().status, Status::Completed);
+    let last = assert_reaches_total(&rig, "clone", "bytes");
+    assert!(last.total < 6356, "the image without its gap");
+    assert_eq!(rig.progress.len(), 199, "one report per data frame");
+    let rig = run_ft_write(
+        ft_write_cfg(true),
+        ft_requests(&[(0, 16), (48, 32), (80, 20), (6340, 16)]),
+    );
+    let (first, last) = phase_progress(&rig, "clone");
+    assert_eq!((first.done, last.done, last.unit), (16, 84, "bytes"));
+    assert_eq!(rig.progress.len(), 4);
 }

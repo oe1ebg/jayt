@@ -34,3 +34,9 @@ repos:
         language: system
         pass_filenames: false
         files: ^(spec/|conformance/|tools/make_fixtures\.py)
+      - id: no-radio-data
+        name: no real radio files or images by content
+        entry: uv run -q tools/check_no_radio_data.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true

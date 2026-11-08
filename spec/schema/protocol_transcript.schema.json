@@ -76,7 +76,7 @@
         },
         "args": {
           "type": "object",
-          "description": "Keyword arguments of the call. {\"$image\": name} stands for the bytes of a named image; \"$backup_dir\" is \"outside\" (a directory outside any repository) or \"inside_repository\"."
+          "description": "Keyword arguments of the call. {\"$image\": name} stands for the bytes of a named image; \"backup_dir\" is \"outside\" (a directory the user named; absent when none is given)."
         }
       }
     },
@@ -293,7 +293,6 @@
             {
               "enum": [
                 "backup_dir_missing",
-                "backup_in_repository",
                 "backup_model",
                 "bad_address",
                 "bad_checksum",

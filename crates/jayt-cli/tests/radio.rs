@@ -153,6 +153,227 @@ fn every_read_transcript_runs_through_the_read_command() {
     assert_eq!(ran, 13, "the read corpus");
 }
 
+fn jayt_raw(args: &[&str]) -> (i32, Vec<u8>, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_jayt"))
+        .args(args)
+        .output()
+        .expect("run jayt");
+    (
+        o.status.code().expect("exit code"),
+        o.stdout,
+        String::from_utf8(o.stderr).unwrap(),
+    )
+}
+
+/// The image on stdout (piped, so not a terminal) is byte-identical to the file `-o` writes, for every read transcript
+/// with an image; the human messages go to stderr then, and a failed read leaves stdout empty.
+#[test]
+fn the_image_on_stdout_equals_the_file_of_dash_o() {
+    let mut compared = 0;
+    for (name, path, doc) in transcripts() {
+        if doc["path"] != "read" || name == "ftx1_read_p105_gated.transcript.json" {
+            continue;
+        }
+        let mut base: Vec<String> = vec!["read".into(), "--port".into(), "FAKE".into()];
+        if doc["radio"] == "ft3185" {
+            base.extend(["--radio".into(), "ft3185".into()]);
+        } else {
+            let plan = doc["host"]["args"]["plan"].as_str().unwrap_or("rt");
+            if plan == "none" {
+                continue;
+            }
+            base.extend(["--plan".into(), plan.into()]);
+            for o in doc["opt_ins"].as_array().unwrap() {
+                base.extend(["--opt-in".into(), o.as_str().unwrap().into()]);
+            }
+            for k in doc["host"]["args"]["ex_keys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                base.extend(["--ex".into(), k.as_str().unwrap().into()]);
+            }
+            if doc["host"]["args"]["baud"] == "auto" {
+                base.extend(["--baud".into(), "auto".into()]);
+            }
+        }
+        base.extend(["--test-transcript".into(), path.to_str().unwrap().into()]);
+        let dir = scratch(&format!("stdout-{name}"));
+        let file = dir.join("image.bin");
+        let mut with_file = base.clone();
+        with_file.extend(["-o".into(), file.to_str().unwrap().into()]);
+        let refs: Vec<&str> = with_file.iter().map(String::as_str).collect();
+        let (code_file, out_file, _) = jayt_raw(&refs);
+        let refs: Vec<&str> = base.iter().map(String::as_str).collect();
+        let (code, out, err) = jayt_raw(&refs);
+        assert_eq!(code, code_file, "{name}");
+        if file.exists() {
+            assert_eq!(out, std::fs::read(&file).unwrap(), "{name}");
+            assert!(
+                String::from_utf8_lossy(&out_file).contains("written:"),
+                "{name}"
+            );
+            assert!(err.contains("read: completed"), "{name}: {err}");
+            assert!(err.contains("written: stdout"), "{name}: {err}");
+            compared += 1;
+        } else {
+            assert!(out.is_empty(), "{name}: stdout holds only the image");
+            assert!(err.contains("jayt read"), "{name}: {err}");
+        }
+    }
+    assert!(compared >= 2, "{compared} transcripts compared");
+}
+
+/// `--progress` shows the phases on stderr and changes nothing else: the image on stdout is byte-identical.
+#[test]
+fn progress_shows_the_phases_and_leaves_the_image_alone() {
+    for (name, extra, phases) in [
+        ("ft3185_read_ok", vec!["--radio", "ft3185"], vec!["clone: "]),
+        (
+            "ftx1_read_ok",
+            vec![],
+            vec![
+                "identify: 0/1 steps",
+                "identify: 1/1 steps",
+                "read: 126/126 blocks (100%)",
+            ],
+        ),
+    ] {
+        let t = conformance().join(format!("protocol/{name}.transcript.json"));
+        let mut args = vec!["read", "--port", "FAKE"];
+        args.extend(&extra);
+        args.extend(["--test-transcript", t.to_str().unwrap()]);
+        let (code_plain, plain, plain_err) = jayt_raw(&args);
+        assert_eq!(code_plain, 0, "{name}: {plain_err}");
+        assert!(!plain_err.contains("steps"), "{name}: {plain_err}");
+        let mut with = args.clone();
+        with.push("--progress");
+        let (code, image, err) = jayt_raw(&with);
+        assert_eq!(code, 0, "{name}: {err}");
+        assert_eq!(image, plain, "{name}: the image is unchanged");
+        assert!(!image.is_empty());
+        for ph in phases {
+            assert!(err.contains(ph), "{name}: {ph} not in {err}");
+        }
+        assert!(
+            !err.contains('\r'),
+            "{name}: plain lines when stderr is not a terminal"
+        );
+        // a terminal: carriage returns and a cleared line
+        let mut term = with.clone();
+        term.push("--test-stderr-terminal");
+        let (_, image, err) = jayt_raw(&term);
+        assert_eq!(image, plain);
+        assert!(err.contains('\r') && err.contains("\x1b[K"), "{name}");
+        // --json with -o: stdout is only the JSON
+        let dir = scratch(&format!("progress-{name}"));
+        let file = dir.join("i.bin");
+        let mut js = vec!["--json"];
+        js.extend(&with);
+        js.extend(["-o", file.to_str().unwrap()]);
+        let (code, out, err) = jayt_raw(&js);
+        assert_eq!(code, 0, "{err}");
+        let v: Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(v["status"], "completed");
+        assert!(err.contains("100%"), "{err}");
+        assert_eq!(std::fs::read(&file).unwrap(), plain);
+    }
+}
+
+#[test]
+fn stdout_refuses_a_terminal_and_json_and_files_are_replaced_only_with_force() {
+    let t = conformance().join("protocol/ft3185_read_ok.transcript.json");
+    let t = t.to_str().unwrap();
+    let (code, out, err) = jayt_raw(&[
+        "read",
+        "--port",
+        "FAKE",
+        "--radio",
+        "ft3185",
+        "--test-stdout-terminal",
+        "--test-transcript",
+        t,
+    ]);
+    assert_eq!(code, 2);
+    assert!(out.is_empty());
+    assert!(err.contains("terminal"), "{err}");
+    let (code, out, err) = jayt_raw(&[
+        "--json",
+        "read",
+        "--port",
+        "FAKE",
+        "--radio",
+        "ft3185",
+        "--test-transcript",
+        t,
+    ]);
+    assert_eq!(code, 2);
+    assert!(out.is_empty());
+    assert!(err.contains("--json"), "{err}");
+    // -o on a terminal is fine, and --json with -o too
+    let dir = scratch("force");
+    let file = dir.join("clone.img");
+    let f = file.to_str().unwrap();
+    let args = |extra: &[&str]| {
+        let mut a = vec![
+            "read",
+            "--port",
+            "FAKE",
+            "--radio",
+            "ft3185",
+            "-o",
+            f,
+            "--test-stdout-terminal",
+            "--test-transcript",
+            t,
+        ];
+        a.extend_from_slice(extra);
+        jayt_raw(&a)
+    };
+    let (code, _, err) = args(&[]);
+    assert_eq!(code, 0, "{err}");
+    let image = std::fs::read(&file).unwrap();
+    // inside a git working tree nothing is refused
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let in_repo = repo.join("clone.img");
+    let (code, _, err) = jayt_raw(&[
+        "read",
+        "--port",
+        "FAKE",
+        "--radio",
+        "ft3185",
+        "-o",
+        in_repo.to_str().unwrap(),
+        "--test-transcript",
+        t,
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(std::fs::read(&in_repo).unwrap(), image);
+    // an existing file is refused (exit 1) without --force, replaced with it
+    std::fs::write(&file, b"old").unwrap();
+    let (code, _, err) = args(&[]);
+    assert_eq!(code, 1);
+    assert!(err.contains("--force"), "{err}");
+    assert_eq!(std::fs::read(&file).unwrap(), b"old");
+    let (code, _, err) = args(&["--force"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(std::fs::read(&file).unwrap(), image);
+    // captures: the same rule
+    let cap = dir.join("cap.json");
+    std::fs::write(&cap, b"old").unwrap();
+    let c = cap.to_str().unwrap();
+    std::fs::remove_file(&file).unwrap();
+    let (code, _, err) = args(&["--capture", c]);
+    assert_eq!(code, 1);
+    assert!(err.contains("capture") && err.contains("--force"), "{err}");
+    assert_eq!(std::fs::read(&cap).unwrap(), b"old");
+    let (code, _, err) = args(&["--capture", c, "--force"]);
+    assert_eq!(code, 0, "{err}");
+    let doc: Value = serde_json::from_slice(&std::fs::read(&cap).unwrap()).unwrap();
+    assert_eq!(doc["outcome"]["status"], "completed");
+}
+
 #[test]
 fn read_in_human_words_says_which_file_it_wrote() {
     let t = conformance().join("protocol/ft3185_read_ok.transcript.json");

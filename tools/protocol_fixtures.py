@@ -30,7 +30,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFORMANCE = ROOT / 'conformance'
 DIR = 'protocol'
 SPA1_FLAG = 0x3CA3                    # accessory flag byte; see fake_radio.ACCESSORY_SPA1
-REPO_PROBE = ROOT / 'conformance' / 'protocol' / 'backup-is-never-written-here'
 INLINE_MAX = 64                       # frames up to this size are written as hex; larger ones as block references
 
 
@@ -327,9 +326,9 @@ def ftx1_scenarios():
           'The backup file passed in comes from an earlier session and records VE0 0110; the radio now answers 0113: refused before '
           'the backup, no write frame.',
           'write', dict(WRITE, backup_ve0='0110'), dict(WRITE_CFG, forbid_writes=True), images=['base', 'target']),
-        S('ftx1_write_refused_backup_in_repository', 'ftx1', 'jayt_write', 'write',
-          'The backup directory lies inside a repository: refused before any frame.',
-          'write', dict(WRITE, backup_dir='inside_repository'), dict(WRITE_CFG, forbid_writes=True), images=['base', 'target']),
+        S('ftx1_write_refused_backup_dir_missing', 'ftx1', 'jayt_write', 'write',
+          'A live write without a backup directory: refused before any frame.',
+          'write', {k: v for k, v in WRITE.items() if k != 'backup_dir'}, dict(WRITE_CFG, forbid_writes=True), images=['base', 'target']),
         S('ftx1_write_refused_link_change', 'ftx1', 'jayt_write', 'write',
           'The settings to write include a CAT link item (03-01-05) and the link_change opt-in is not given: refused before any frame.',
           'write', dict(WRITE, ex_target={'01-01-01': '+05', '03-01-05': '1'}), dict(WRITE_CFG, forbid_writes=True),
@@ -390,7 +389,7 @@ def _resolve(args, images, workdir):
         if isinstance(v, dict) and '$image' in v:
             v = images[v['$image']]
         elif k == 'backup_dir':
-            v = str(workdir) if v == 'outside' else str(REPO_PROBE)
+            v = str(workdir)
         out[k] = v
     return out
 

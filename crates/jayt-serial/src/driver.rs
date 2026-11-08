@@ -21,7 +21,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use jayt_core::protocol::gate::Path;
-use jayt_core::protocol::session::{Action, Backup, Done, Failed, Machine};
+use jayt_core::protocol::session::{Action, Backup, Done, Failed, Machine, Progress};
 
 use crate::capture::Capture;
 use crate::transport::Transport;
@@ -69,11 +69,27 @@ where
     T: Transport + ?Sized,
     M: Machine + ?Sized,
 {
+    drive_with_progress(machine, transport, save_backup, capture, &mut |_| {})
+}
+
+/// As [`drive`], and every [`Action::Progress`] of the machine is handed to `progress`. Progress is not part of the
+/// capture and changes nothing that is sent.
+pub fn drive_with_progress<T, M>(
+    machine: &mut M,
+    transport: &mut T,
+    save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
+    capture: &mut Capture,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<End, DriverError>
+where
+    T: Transport + ?Sized,
+    M: Machine + ?Sized,
+{
     if machine.path() == Path::Write && transport.reaches_radio() {
         transport.close();
         return Err(DriverError::WritesNotEnabled);
     }
-    let result = run(machine, transport, save_backup, capture);
+    let result = run(machine, transport, save_backup, capture, progress);
     transport.close();
     result
 }
@@ -97,6 +113,7 @@ fn run<T, M>(
     transport: &mut T,
     save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
     capture: &mut Capture,
+    progress: &mut dyn FnMut(&Progress),
 ) -> Result<End, DriverError>
 where
     T: Transport + ?Sized,
@@ -132,6 +149,7 @@ where
                     save_backup(&backup).map_err(DriverError::Backup)?;
                     queue.extend(machine.backup_saved());
                 }
+                Action::Progress(p) => progress(&p),
                 Action::Done(done) => return Ok(End::Done(done)),
                 Action::Failed(failed) => return Ok(End::Failed(failed)),
             }
@@ -252,6 +270,38 @@ mod tests {
         assert_eq!(t.now(), Duration::from_millis(250));
         assert!(t.is_closed());
         assert!(c.events().is_empty());
+    }
+
+    #[test]
+    fn progress_goes_to_the_callback_and_not_into_the_capture() {
+        let p = |done| {
+            Action::Progress(Progress {
+                phase: "read",
+                unit: "blocks",
+                done,
+                total: 2,
+            })
+        };
+        let mut m = Script::new(vec![vec![p(1), Action::Wait(secs(1))], vec![p(2), done()]]);
+        let mut t = ScriptedTransport::new(vec![Step::Radio(vec![1])]);
+        let mut c = Capture::new();
+        let mut seen = Vec::new();
+        let end = drive_with_progress(&mut m, &mut t, &mut ok_sink(), &mut c, &mut |p| {
+            seen.push((p.phase, p.done, p.total))
+        })
+        .unwrap();
+        assert!(matches!(end, End::Done(_)));
+        assert_eq!(seen, [("read", 1, 2), ("read", 2, 2)]);
+        assert_eq!(c.events().len(), 1, "only the radio's byte is captured");
+        // drive() ignores progress
+        let mut m = Script::new(vec![vec![p(1), done()]]);
+        drive(
+            &mut m,
+            &mut ScriptedTransport::new(vec![]),
+            &mut ok_sink(),
+            &mut Capture::new(),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -461,7 +511,7 @@ mod tests {
             Ftx1WriteConfig {
                 target: vec![0; usage],
                 live: true,
-                backup_dir: BackupDir::Outside,
+                backup_dir: BackupDir::Given,
                 force: false,
                 pmg: false,
                 opt_ins: none.clone(),

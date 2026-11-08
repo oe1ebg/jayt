@@ -1577,7 +1577,7 @@ class ProtocolDocs:
                 '<div class="tw"><table class="kv">'
                 '<tr><th>dry run by default</th><td>%s</td></tr>'
                 '<tr><th>live write needs</th><td>the explicit flag %s</td></tr>'
-                '<tr><th>backup</th><td>directory outside any repository: %s; full read immediately before the write: %s</td></tr>'
+                '<tr><th>backup</th><td>directory the user names: %s; full read immediately before the write: %s</td></tr>'
                 '<tr><th>identity</th><td><table class="kv">%s</table><small class="muted">a mismatch refuses the write before any write frame</small></td></tr>'
                 '<tr><th>read-back</th><td>compare: %s%s</td></tr>'
                 '<tr><th>approved</th><td>%s</td></tr></table></div>'

@@ -91,14 +91,12 @@ impl Default for Ftx1ReadConfig {
     }
 }
 
-/// Where the backup of a write is going to be stored. The caller inspects the directory; the machine refuses anything
-/// but [`BackupDir::Outside`].
+/// Whether the caller names a directory for the backup of a write (any location the user chooses, a repository
+/// included). The machine refuses a live write while it is [`BackupDir::Missing`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackupDir {
     Missing,
-    InsideRepository,
-    /// A directory outside any repository.
-    Outside,
+    Given,
 }
 
 /// What a write does.
@@ -356,9 +354,17 @@ struct Blocks {
     cur_key: u8,
     st: BSt,
     pieces: Vec<Vec<u8>>,
+    /// The phase named in the progress reports.
+    phase: &'static str,
 }
 
 impl Blocks {
+    /// Name the phase of the progress reports (default `read`).
+    fn phased(mut self, phase: &'static str) -> Blocks {
+        self.phase = phase;
+        self
+    }
+
     fn new(plan: Vec<(u32, u16)>, timeout: Duration, fixed_key: Option<u8>) -> Blocks {
         Blocks {
             plan,
@@ -372,6 +378,7 @@ impl Blocks {
             cur_key: 0,
             st: BSt::Answer,
             pieces: Vec::new(),
+            phase: "read",
         }
     }
 
@@ -418,6 +425,7 @@ impl Blocks {
                         self.pieces.push(data);
                         self.i += 1;
                         self.attempt = 0;
+                        c.progress(self.phase, "blocks", self.i, self.plan.len());
                         if let Some(d) = self.pause {
                             c.sleep(d);
                             self.st = BSt::Pause;
@@ -529,9 +537,16 @@ struct Queries {
     i: usize,
     timeout: Duration,
     got: Vec<(String, Option<String>)>,
+    phase: &'static str,
 }
 
 impl Queries {
+    /// Name the phase of the progress reports.
+    fn phased(mut self, phase: &'static str) -> Queries {
+        self.phase = phase;
+        self
+    }
+
     fn new(items: Vec<(String, Vec<u8>)>, timeout: Duration) -> Queries {
         Queries {
             items: items
@@ -544,6 +559,7 @@ impl Queries {
             i: 0,
             timeout,
             got: Vec::new(),
+            phase: "settings",
         }
     }
 
@@ -557,7 +573,7 @@ impl Queries {
         Some(true)
     }
 
-    fn answer(&mut self, a: Ascii) {
+    fn answer(&mut self, c: &mut Core, a: Ascii) {
         let (key, _, prefix) = &self.items[self.i];
         let value = match a {
             Ascii::Got(frame) => Some(latin1(&frame[prefix.len()..frame.len() - 1])),
@@ -565,6 +581,7 @@ impl Queries {
         };
         self.got.push((key.clone(), value));
         self.i += 1;
+        c.progress(self.phase, "reads", self.i, self.items.len());
     }
 
     fn into_value(self) -> Value {
@@ -701,6 +718,7 @@ impl Ftx1Read {
     }
 
     fn after_ident(&mut self) -> Option<()> {
+        self.c.progress("identify", "steps", 1, 1);
         if let Some(why) = identity_mismatch(&self.c, &self.f) {
             return self.c.abort(why);
         }
@@ -828,6 +846,7 @@ impl Flow for Ftx1Read {
         match self.st {
             RSt::Init => {
                 self.st = RSt::Ident;
+                self.c.progress("identify", "steps", 0, 1);
                 self.ident.begin(&mut self.c, self.p)
             }
             RSt::Ident => match self.ident.on(&mut self.c, &self.f, self.p, resp)? {
@@ -837,7 +856,7 @@ impl Flow for Ftx1Read {
             RSt::Blocks => self.block_step(Some(resp)),
             RSt::Ex | RSt::Cat | RSt::P105 => {
                 if let Resp::Ascii(a) = resp {
-                    self.queries.answer(a);
+                    self.queries.answer(&mut self.c, a);
                 }
                 self.ask()
             }
@@ -976,7 +995,8 @@ impl Ftx1Write {
             })
             .collect();
         let ident = Ident::new(BaudMode::Default, p.write.id.clone(), p, true);
-        let mut backup_blocks = Blocks::new(rt_plan(&f), p.write.backup_block, Some(p.read_key));
+        let mut backup_blocks =
+            Blocks::new(rt_plan(&f), p.write.backup_block, Some(p.read_key)).phased("backup");
         backup_blocks.retries = p.write.backup_retries;
         backup_blocks.retry_drain = p.write.backup_retry_drain;
         backup_blocks.pause = Some(p.write.backup_pause);
@@ -1064,9 +1084,9 @@ impl Ftx1Write {
         }
         match self.cfg.backup_dir {
             BackupDir::Missing => return self.c.refuse(Refuse::BackupDirMissing),
-            BackupDir::InsideRepository => return self.c.refuse(Refuse::BackupInRepository),
-            BackupDir::Outside => {}
+            BackupDir::Given => {}
         }
+        self.c.progress("identify", "steps", 0, 1);
         self.st = WSt::Ident;
         self.ident.begin(&mut self.c, self.p)
     }
@@ -1134,7 +1154,8 @@ impl Ftx1Write {
                     .iter()
                     .filter_map(|k| Some((k.clone(), self.f.ex_read(k)?)))
                     .collect();
-                self.queries = Queries::new(items, self.p.write.backup_ex);
+                self.queries =
+                    Queries::new(items, self.p.write.backup_ex).phased("backup_settings");
                 self.st = WSt::BackupEx;
                 self.backup_ask()
             }
@@ -1155,7 +1176,8 @@ impl Ftx1Write {
                     .iter()
                     .map(|r| (latin1(r), r.clone()))
                     .collect();
-                self.queries = Queries::new(items, self.p.write.backup_ex);
+                self.queries =
+                    Queries::new(items, self.p.write.backup_ex).phased("backup_settings");
                 self.st = WSt::BackupCat;
                 return self.backup_ask();
             }
@@ -1262,8 +1284,17 @@ impl Ftx1Write {
             .is_some_and(|v| trim(v) == trim(want))
     }
 
+    fn settings_progress(&mut self) {
+        let total = self.ex_sets.len() + self.cat_sets.len();
+        if total > 0 {
+            self.c
+                .progress("write_settings", "items", self.set_i, total);
+        }
+    }
+
     fn settings_next(&mut self) -> Option<()> {
         loop {
+            self.settings_progress();
             if let Some(s) = self.ex_sets.get(self.set_i) {
                 if self.ex_unchanged(&s.key, &s.want) {
                     self.set_i += 1;
@@ -1328,11 +1359,14 @@ impl Flow for Ftx1Write {
             (WSt::Init, _) => self.plan(),
             (WSt::Ident, r) => match self.ident.on(&mut self.c, &self.f, self.p, r)? {
                 Step::Pending => Some(()),
-                Step::Complete => self.identity_gate(),
+                Step::Complete => {
+                    self.c.progress("identify", "steps", 1, 1);
+                    self.identity_gate()
+                }
             },
             (WSt::BackupBlocks, r) => self.backup_step(Some(r)),
             (WSt::BackupEx | WSt::BackupCat, Resp::Ascii(a)) => {
-                self.queries.answer(a);
+                self.queries.answer(&mut self.c, a);
                 self.backup_ask()
             }
             (WSt::AwaitSave, _) => self.after_save(),
@@ -1351,6 +1385,7 @@ impl Flow for Ftx1Write {
                 if self.f.parse_a0w_ack(&buf).is_none() {
                     return self.c.abort(Abort::NoAck);
                 }
+                self.c.progress("write", "blocks", i + 1, self.todo.len());
                 if i + 1 < self.todo.len() {
                     self.c.sleep(self.p.write.block_pause);
                     self.st = WSt::BlockPause(i + 1);
@@ -1378,7 +1413,8 @@ impl Flow for Ftx1Write {
             }
             (WSt::Probe, Resp::Ascii(a)) => {
                 if matches!(a, Ascii::Got(_)) {
-                    self.readback = Blocks::new(self.todo.clone(), self.p.write.readback, None);
+                    self.readback = Blocks::new(self.todo.clone(), self.p.write.readback, None)
+                        .phased("readback");
                     self.st = WSt::Readback;
                     self.readback_step(None)
                 } else {

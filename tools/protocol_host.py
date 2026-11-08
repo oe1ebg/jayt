@@ -25,7 +25,7 @@ ABORT_REASONS = ['wrong_radio', 'no_answer', 'model_mismatch', 'usage_mismatch',
                  'block_bcc', 'block_echo', 'no_ack', 'restart_timeout', 'readback_failed', 'disconnect', 'timeout',
                  'truncated', 'bad_checksum', 'bad_address', 'unexpected_frame', 'request_in_gap', 'bad_request',
                  'radio_in_transmit_mode', 'incomplete']
-REFUSE_REASONS = ['backup_dir_missing', 'backup_in_repository', 'no_ve0', 'model_mismatch', 'usage_mismatch', 'firmware_too_old',
+REFUSE_REASONS = ['backup_dir_missing', 'no_ve0', 'model_mismatch', 'usage_mismatch', 'firmware_too_old',
                   'wrong_radio', 'no_answer', 'target_size', 'link_change', 'firmware_mismatch', 'not_admitted', 'wrong_model', 'no_backup',
                   'backup_model']
 REASONS = sorted(set(ABORT_REASONS + REFUSE_REASONS))
@@ -52,11 +52,6 @@ class Outcome:
     reason: str = None
     image: bytes = None
     details: dict = field(default_factory=dict)
-
-
-def inside_repository(path):
-    p = Path(path).resolve()
-    return any((q / '.git').exists() for q in [p] + list(p.parents))
 
 
 def chunks(start, end, size):
@@ -312,8 +307,6 @@ class Ftx1Host:
             return Outcome('dry_run', details={'planned_blocks': len(planned), 'planned_ex': len(ex_sets), 'planned_cat': len(cat_sets)})
         if backup_dir is None:
             raise Refuse('backup_dir_missing')
-        if inside_repository(backup_dir):
-            raise Refuse('backup_in_repository')
         self.t.set_baud(s.default_baud)
         try:
             self.identify(2.0)

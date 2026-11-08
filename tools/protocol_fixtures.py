@@ -22,6 +22,7 @@ from pathlib import Path
 
 import fake_radio as fr
 import protocol_gate as pg
+import protocol_gate_corpus
 import protocol_host as ph
 from protocol_frames import Ft3185Spec, Ftx1Spec, keyed_frame, parse_keyed
 
@@ -523,6 +524,7 @@ def generate(dd):
         out[fx[name]['path']] = fx[name]['bytes']
     frames = frame_fixtures()
     out['%s/frames.json' % DIR] = (json.dumps({'frames': frames}, indent=2) + '\n').encode('utf-8')
+    out['%s/gate_decisions.json' % DIR] = protocol_gate_corpus.generate()
     for sc in all_scenarios():
         pool = fx if sc['radio'] == 'ftx1' else ft
         doc = build_transcript(sc, pool)

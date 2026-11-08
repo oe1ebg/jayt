@@ -7,6 +7,7 @@
 //! * [`format`]: one module per format plus the generic [`format::walker`].
 //! * [`document`]: the radio document, export and import options.
 //! * [`check`], [`menu`], [`normalise`]: the check rules, the menu codec, the nearest-value rules.
+//! * [`protocol`]: the frame codecs and the protocol gate of the radio protocols.
 //! * [`error`]: errors that carry offset and region name.
 
 pub mod check;
@@ -20,6 +21,7 @@ pub mod error;
 pub mod format;
 pub mod menu;
 pub mod normalise;
+pub mod protocol;
 pub mod spec;
 
 pub use check::{check_report, check_with, CheckOptions, Finding, Report, Severity};

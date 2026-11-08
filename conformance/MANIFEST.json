@@ -442,6 +442,7 @@
     "protocol/ftx1_write_refused_link_change.transcript.json": "7117004b42990871ead9e08ab95473a9b0b8dc1b1727d6f13d2c1b29631d6582",
     "protocol/ftx1_write_refused_model.transcript.json": "9192657b5360e19901c7c2108fd250f1c4b4feadca830a2cfddc4ae63f284ec5",
     "protocol/ftx1_write_restart_timeout.transcript.json": "4f6e44894fbdd8ad8f927537e87221e1f118fd71f171d99cdc9a4c2b148452db",
-    "protocol/ftx1_write_rt_extra.transcript.json": "cecb203659881d99ecef98299b7931f2c216cec3a14442101852d8cd29b9f9ef"
+    "protocol/ftx1_write_rt_extra.transcript.json": "cecb203659881d99ecef98299b7931f2c216cec3a14442101852d8cd29b9f9ef",
+    "protocol/gate_decisions.json": "73f7d7adf2a6612d2e78e25f2b95d3555ca20628e19860164633ef38d597eb5a"
   }
 }

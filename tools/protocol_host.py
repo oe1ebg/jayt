@@ -453,17 +453,38 @@ class Ft3185Host:
         if b + rest != s.start:
             raise Abort('bad_frame')
 
+    def _start_phase(self, start_timeout, frame_timeout):
+        """Acknowledge the start frame, then every repeat of it (quirk start_repeat) until the first real frame.
+
+        Returns that first byte. Until it arrives the wait is the start wait."""
+        s, repeats = self.spec, 0
+        self._wait_start(start_timeout)
+        self._send(s.ack, 'ACK start')
+        while True:
+            first = self.t.read(1, start_timeout)
+            if not first:
+                raise Abort('timeout')
+            if first[0] != 0x53:
+                break
+            repeats += 1
+            rest = self._read_exact(3, frame_timeout, 'truncated')
+            self.details['start_repeats'] = repeats
+            if first + rest != s.start:
+                raise Abort('bad_frame')
+            self._send(s.ack, 'ACK start')
+        return first
+
     @_guard
     def read(self, start_timeout=300.0, frame_timeout=5.0):
         s = self.spec
-        self._wait_start(start_timeout)
-        self._send(s.ack, 'ACK start')
+        first = self._start_phase(start_timeout, frame_timeout)
         image, got = bytearray(s.image_size), set()
         frames = 0
         while True:
-            first = self.t.read(1, frame_timeout)
-            if not first:
-                raise Abort('timeout')
+            if first is None:
+                first = self.t.read(1, frame_timeout)
+                if not first:
+                    raise Abort('timeout')
             if first[0] == 0x45:
                 rest = self._read_exact(2, frame_timeout, 'truncated')
                 if first + rest != s.end:
@@ -486,6 +507,7 @@ class Ft3185Host:
             got.update(range(addr, addr + len(data)))
             frames += 1
             self._send(s.ack, 'ACK data')
+            first = None
         need = set(range(s.image_size)) - {i for a, b in s.gap for i in range(a, b)}
         if need - got:
             raise Abort('incomplete')
@@ -510,19 +532,20 @@ class Ft3185Host:
             for frame in planned:
                 self.gate.check(frame)
             return Outcome('dry_run', details={'planned_frames': len(planned)})
-        self._wait_start(start_timeout)
-        self._send(s.ack, 'ACK start')
+        first = self._start_phase(start_timeout, frame_timeout)
         requests = 0
         while True:
-            first = self.t.read(1, frame_timeout)
-            if not first:
-                raise Abort('timeout')
+            if first is None:
+                first = self.t.read(1, frame_timeout)
+                if not first:
+                    raise Abort('timeout')
             if first[0] == 0x45:
                 rest = self._read_exact(2, frame_timeout, 'truncated')
                 if first + rest != s.end:
                     raise Abort('bad_frame')
                 self._send(s.ack, 'ACK end')
-                return Outcome('completed', details={'requests': requests})
+                repeats = self.details.get('start_repeats')
+                return Outcome('completed', details={'requests': requests, **({'start_repeats': repeats} if repeats else {})})
             if first[0] == 0x54:
                 raise Abort('radio_in_transmit_mode')     # the radio is still sending: not answered
             if first[0] != 0x52:
@@ -537,3 +560,4 @@ class Ft3185Host:
                 raise Abort('request_in_gap')              # never answered
             requests += 1
             self._send(s.host_data(addr, target[addr:addr + n]), 'R data')
+            first = None

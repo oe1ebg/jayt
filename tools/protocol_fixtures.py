@@ -357,10 +357,19 @@ def ft3185_scenarios():
           'The radio is in the write mode: after the start frame it sends a request instead of data. The host never answers a request '
           'in a read.',
           'read', {}, read([{'at': 1, 'mode': 'write_request'}])),
+        S('ft3185_read_start_repeat', 'ft3185', 'jayt_read', 'read',
+          'Quirk start_repeat: the radio ignores the first two acknowledgements of its start frame and sends the start frame again '
+          '(after 1.5 s and after 11 s). The host acknowledges every start frame, waits the start wait until the first data frame and '
+          'completes the read; the details count the repeats.',
+          'read', {}, dict(read(), start_repeats=2, start_repeat_delay=11.0)),
         S('ft3185_write_ok', 'ft3185', 'jayt_write', 'write',
           'Radio-driven clone write: start frame, 203 requests, each answered with the requested slice of the target, end frame, acknowledged. '
           'The radio ends with the target image (but for 0x10-0x2F).',
           'write', wargs, write(), images=both),
+        S('ft3185_write_start_repeat', 'ft3185', 'jayt_write', 'write',
+          'Quirk start_repeat in a clone write: the radio sends its start frame a second time before the first request. The host '
+          'acknowledges both and completes the write; the details count the repeat.',
+          'write', wargs, dict(write(), start_repeats=1), images=both),
         S('ft3185_write_request_in_gap', 'ft3185', 'jayt_write', 'write',
           'The tenth request is for 0x10-0x1F, a range that is never transferred: the host does not answer it and stops.',
           'write', wargs, write([{'at': 10, 'mode': 'gap'}]), images=both),

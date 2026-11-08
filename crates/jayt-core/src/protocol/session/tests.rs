@@ -2095,6 +2095,40 @@ fn a_clone_write_answers_each_request_with_the_target_bytes() {
 }
 
 #[test]
+fn a_repeated_start_frame_before_the_first_request_is_acknowledged_again() {
+    let f = ft();
+    let cfg = ft_write_cfg(true);
+    let target = cfg.target.clone();
+    let reqs = ft_requests(&[(0, 16), (48, 32)]);
+    let radio = [vec![f.start.clone(), f.start.clone()], reqs.clone()].concat();
+    let rig = run_ft_write(cfg, radio);
+    let d = rig.done();
+    assert_eq!(d.status, Status::Completed);
+    assert_eq!(d.details.get("requests"), Some(&json!(2)));
+    assert_eq!(d.details.get("start_repeats"), Some(&json!(2)));
+    // three acknowledgements of start frames, two data answers, the end acknowledgement
+    assert_eq!(rig.sent.len(), 6);
+    assert_eq!(rig.sent[3], f.host_data(0, &target[..16]));
+    // until the first request the wait is the start wait
+    let cfg = ft_write_cfg(true);
+    let g = ft_gate(GatePath::Write, Some(&cfg.target));
+    let mut rig = Rig::new(Ft3185Write::new(g, cfg).unwrap());
+    rig.start();
+    rig.feed(&f.start);
+    assert_eq!(rig.wait, Some(Duration::from_secs(300)));
+    // after the first request a start frame is unexpected
+    let mut late = reqs;
+    late.insert(1, f.start.clone());
+    assert_eq!(
+        run_ft_write(ft_write_cfg(true), late).why(),
+        "aborted:unexpected_frame"
+    );
+    // no start repeat: the key is absent
+    let rig = run_ft_write(ft_write_cfg(true), ft_requests(&[(0, 16)]));
+    assert!(rig.done().details.get("start_repeats").is_none());
+}
+
+#[test]
 fn a_clone_write_answers_nothing_it_should_not() {
     let f = ft();
     let case = |reqs: Vec<Vec<u8>>| run_ft_write(ft_write_cfg(true), reqs);

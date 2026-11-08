@@ -269,6 +269,8 @@ pub struct Ft3185Write {
     st: WSt,
     discarded: usize,
     requests: usize,
+    /// Start frames the radio sent again before its first request (each acknowledged again).
+    start_repeats: usize,
     /// Bytes of the target sent so far, and the bytes the transfer carries.
     bytes: usize,
     total: usize,
@@ -285,6 +287,7 @@ impl Ft3185Write {
             st: WSt::Init,
             discarded: 0,
             requests: 0,
+            start_repeats: 0,
             bytes: 0,
             total: 0,
         })
@@ -331,7 +334,13 @@ impl Ft3185Write {
     }
 
     fn next_frame(&mut self) -> Option<()> {
-        self.c.exact(1, self.t.frame);
+        // until the first request the radio may still repeat its start frame (quirk `start_repeat`): the start wait
+        let wait = if self.requests == 0 {
+            self.t.start
+        } else {
+            self.t.frame
+        };
+        self.c.exact(1, wait);
         self.st = WSt::Frame;
         Some(())
     }
@@ -358,6 +367,9 @@ impl Flow for Ft3185Write {
             (WSt::WaitStart, _) => self.c.abort(Abort::Timeout),
             (WSt::StartRest, Resp::Bytes(rest)) => {
                 self.c.details.set("discarded", self.discarded);
+                if self.start_repeats > 0 {
+                    self.c.details.set("start_repeats", self.start_repeats);
+                }
                 if rest != self.f.start[1..] {
                     return self.c.abort(Abort::BadFrame);
                 }
@@ -372,6 +384,12 @@ impl Flow for Ft3185Write {
                 } else if b[0] == self.f.data_opcode {
                     // the radio is still sending: nothing is answered
                     self.c.abort(Abort::RadioInTransmitMode)
+                } else if b[0] == self.f.start_opcode && self.requests == 0 {
+                    // the radio did not take the acknowledgement and sends its start frame again: answer it again
+                    self.start_repeats += 1;
+                    self.c.exact(self.f.start.len() - 1, self.t.frame);
+                    self.st = WSt::StartRest;
+                    Some(())
                 } else if b[0] == self.f.host_opcode {
                     self.c.exact(5, self.t.frame);
                     self.st = WSt::RequestRest;
@@ -389,6 +407,9 @@ impl Flow for Ft3185Write {
                 // a completed write reports the requests it answered
                 self.c.details.0.clear();
                 self.c.details.set("requests", self.requests);
+                if self.start_repeats > 0 {
+                    self.c.details.set("start_repeats", self.start_repeats);
+                }
                 self.c.finish(Status::Completed, None)
             }
             (WSt::RequestRest, Resp::Bytes(rest)) => {

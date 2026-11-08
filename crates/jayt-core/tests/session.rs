@@ -472,7 +472,7 @@ fn every_transcript_replays_through_its_machine() {
         .filter(|p| p.to_string_lossy().ends_with(".transcript.json"))
         .collect();
     files.sort();
-    assert_eq!(files.len(), 33, "the corpus has 33 transcripts");
+    assert_eq!(files.len(), 35, "the corpus has 35 transcripts");
     let mut failures = Vec::new();
     for f in &files {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();

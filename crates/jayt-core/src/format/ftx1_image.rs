@@ -334,7 +334,7 @@ fn leaf_paths(m: &Map<String, Value>, prefix: &str, out: &mut BTreeSet<String>) 
 }
 
 /// The `doc_key`s a channel entry may carry, found by decoding a zero record.
-fn entry_keys() -> Result<BTreeSet<String>> {
+pub(crate) fn entry_keys() -> Result<BTreeSet<String>> {
     let mut m = Map::new();
     walker::decode_record(
         CHANNEL,
@@ -348,7 +348,7 @@ fn entry_keys() -> Result<BTreeSet<String>> {
 }
 
 /// Refuse a key of an entry that no field of the record owns (a typo must not be dropped silently).
-fn check_entry_keys(e: &Value, known: &BTreeSet<String>, prefix: &str) -> Result<()> {
+pub(crate) fn check_entry_keys(e: &Value, known: &BTreeSet<String>, prefix: &str) -> Result<()> {
     let Value::Object(m) = e else {
         return Err(Error::Document(format!(
             "{prefix}: an entry must be an object"
@@ -677,7 +677,7 @@ pub fn encode(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
 }
 
 /// Encode one channel entry into the record bytes `rec` (the template's record, or zeros without a template).
-fn encode_entry(e: &Value, rec: &mut [u8], strict: bool) -> Result<()> {
+pub(crate) fn encode_entry(e: &Value, rec: &mut [u8], strict: bool) -> Result<()> {
     if strict {
         rec.fill(0);
     }

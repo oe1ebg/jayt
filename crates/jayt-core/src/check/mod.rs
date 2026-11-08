@@ -333,7 +333,25 @@ fn rebuild(ctx: &mut Ctx, bytes: &[u8]) {
             .notes
             .push(format!("rebuild_equals skipped: the build failed: {e}")),
         Ok(built) => {
-            if built != bytes {
+            // a microSD file whose banner is not the canonical one: the writer emits the canonical banner (rule of
+            // `ftx1_sd`, reported by `sd_banner_spacing`); the rest of the file must still be rebuilt exactly
+            let banner_only = parsed.detected().format == "ftx1_sd"
+                && parsed
+                    .detected()
+                    .notes
+                    .iter()
+                    .any(|n| n.contains("canonical"))
+                && crate::spec::spec()
+                    .and_then(crate::format::ftx1_sd::Codec::load)
+                    .is_ok_and(|c| {
+                        built.len() == bytes.len()
+                            && built[c.banner_size..] == bytes[c.banner_size..]
+                    });
+            if banner_only {
+                ctx.notes.push(
+                    "rebuild_equals: the banner is written in its canonical form (the body is rebuilt exactly)".into(),
+                );
+            } else if built != bytes {
                 let at = built
                     .iter()
                     .zip(bytes)

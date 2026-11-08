@@ -601,7 +601,7 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
         Ok(c) => c.and_then(|c| u32::try_from(c).ok()),
         Err(e) => return fail(err, &e, NOT_IMPLEMENTED),
     };
-    let built = jayt_core::import(
+    let built = jayt_core::import_with_notes(
         &doc,
         jayt_core::ImportOptions {
             to: a.to.map(str::to_owned),
@@ -609,7 +609,7 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
             country,
         },
     );
-    let bytes = match built {
+    let (bytes, notes) = match built {
         Ok(b) => b,
         // a document that needs a template, or a format that is not built yet: usage errors
         Err(e @ (jayt_core::Error::TemplateRequired(_) | jayt_core::Error::Unsupported(_))) => {
@@ -617,6 +617,9 @@ fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Wri
         }
         Err(e) => return fail(err, &e, FAILED),
     };
+    for n in &notes {
+        let _ = writeln!(err, "note: {n}");
+    }
     let report = jayt_core::check_report(&bytes).unwrap_or_default();
     if report.errors() > 0 && !a.force {
         for f in report

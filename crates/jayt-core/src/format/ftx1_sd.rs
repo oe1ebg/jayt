@@ -25,6 +25,10 @@ use crate::error::{Error, Result};
 use crate::menu;
 use crate::spec::{spec, Spec};
 
+mod build;
+pub(crate) use build::build;
+pub use build::{import, import_noted, Built};
+
 const FORMAT: &str = "ftx1_sd";
 const BODY: &str = "ftx1_sd_body";
 const IMAGE: &str = "ftx1_image";

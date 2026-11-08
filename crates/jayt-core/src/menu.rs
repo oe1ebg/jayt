@@ -307,6 +307,140 @@ impl MenuItem {
             .unwrap_or_else(|| self.value["unit_scale"].as_i64().unwrap_or(1))
     }
 
+    /// The number of bytes of all cells of the item.
+    pub fn stored_len(&self) -> usize {
+        self.cells.iter().map(|c| c.size).sum()
+    }
+
+    /// The stored bytes of a document value: the inverse of [`MenuItem::decode`] for a shown item (text padded with
+    /// zero; number or enum name through the range, the enum, the transform and the cell layout). For an item that
+    /// owns some bits of a byte the bytes hold only those bits (see [`MenuItem::scatter`]). The result is checked by
+    /// reading it back: a value the cells cannot hold is a document error.
+    pub fn encode(&self, value: &Value) -> Result<Vec<u8>> {
+        let err = |m: String| Error::Document(format!("{}: {m}", self.doc_key));
+        let n = self.stored_len();
+        if self.encoding == Encoding::Text {
+            let t = value.as_str().ok_or_else(|| err("expected text".into()))?;
+            if !t.bytes().all(|b| (32..127).contains(&b)) {
+                return Err(err("text must be printable ASCII".into()));
+            }
+            if t.len() > n {
+                return Err(err(format!(
+                    "text is longer than the {n} bytes of the item"
+                )));
+            }
+            let mut b = t.as_bytes().to_vec();
+            b.resize(n, 0);
+            return Ok(b);
+        }
+        let v = self.value;
+        let x = match v["type"].as_str() {
+            Some("int") | Some("code") => value
+                .as_i64()
+                .or_else(|| {
+                    value
+                        .as_f64()
+                        .filter(|f| f.fract() == 0.0)
+                        .map(|f| f as i64)
+                })
+                .ok_or_else(|| err(format!("{value} is not a whole number")))?,
+            Some("enum") => v["values"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|e| &e["value"] == value)
+                .and_then(|e| e["code"].as_i64())
+                .ok_or_else(|| err(format!("{value} is not a value of the item")))?,
+            _ => return Err(err("the item has no value type".into())),
+        };
+        let m = self.mul.unwrap_or(1);
+        let un = x.wrapping_sub(self.add);
+        if m == 0 || un % m != 0 {
+            return Err(err(format!("{x} is not a multiple of the item's unit")));
+        }
+        let mut stored = un / m;
+        if let Some(k) = self.remap.and_then(|r| {
+            r.iter()
+                .find(|(_, y)| y.as_i64() == Some(stored))
+                .and_then(|(k, _)| k.parse::<i64>().ok())
+        }) {
+            stored = k;
+        }
+        let bytes = match (self.encoding, self.cells.as_slice()) {
+            (Encoding::S8, _) => {
+                let b =
+                    i8::try_from(stored).map_err(|_| err(format!("{x} does not fit a byte")))?;
+                vec![b as u8]
+            }
+            (_, [Cell { mask: Some(mk), .. }]) => {
+                let sh = mk.trailing_zeros();
+                let b = u8::try_from(stored << sh)
+                    .ok()
+                    .filter(|b| b & !mk == 0 && stored >= 0)
+                    .ok_or_else(|| err(format!("{x} does not fit the bits of the item")))?;
+                vec![b]
+            }
+            _ => {
+                let u = u64::try_from(stored).map_err(|_| err(format!("{x} is negative")))?;
+                if n < 8 && u >> (8 * n) != 0 {
+                    return Err(err(format!("{x} does not fit {n} bytes")));
+                }
+                u.to_be_bytes()[8 - n.min(8)..].to_vec()
+            }
+        };
+        let back = self.decode(&bytes);
+        let expect = if v["type"] == "enum" {
+            value.clone()
+        } else {
+            Value::from(x)
+        };
+        if !back.shown || back.value != expect {
+            return Err(err(format!("{value} cannot be stored in the item")));
+        }
+        Ok(bytes)
+    }
+
+    /// The stored bytes of the `legacy` form of an item that is not shown (the stored number, or `{"hex": ...}`): the
+    /// inverse of the `legacy` of [`MenuItem::decode`].
+    pub fn encode_legacy(&self, legacy: &Value) -> Result<Vec<u8>> {
+        let err = |m: String| Error::Document(format!("{}: {m}", self.key));
+        let n = self.stored_len();
+        if let Some(h) = legacy.get("hex").and_then(Value::as_str) {
+            return crate::format::walker::from_hex(h)
+                .filter(|b| b.len() == n)
+                .ok_or_else(|| err(format!("hex must be {n} bytes")));
+        }
+        let u = legacy.as_u64().ok_or_else(|| {
+            err(format!(
+                "{legacy} is neither a stored number nor an object with hex"
+            ))
+        })?;
+        if n < 8 && u >> (8 * n) != 0 {
+            return Err(err(format!("{u} does not fit {n} bytes")));
+        }
+        Ok(u.to_be_bytes()[8 - n.min(8)..].to_vec())
+    }
+
+    /// Write the stored bytes `raw` of the item (see [`MenuItem::encode`]) into the cells of `image`; a cell that owns
+    /// some bits of a byte changes only those bits.
+    pub fn scatter(&self, image: &mut [u8], raw: &[u8]) -> Result<()> {
+        let mut at = 0;
+        for c in &self.cells {
+            let dst = image.get_mut(c.offset..c.offset + c.size).ok_or_else(|| {
+                Error::Document(format!("{}: cell is outside the image", self.key))
+            })?;
+            let src = raw
+                .get(at..at + c.size)
+                .ok_or_else(|| Error::Document(format!("{}: too few bytes", self.key)))?;
+            match c.mask {
+                Some(m) => dst[0] = (dst[0] & !m) | (src[0] & m),
+                None => dst.copy_from_slice(src),
+            }
+            at += c.size;
+        }
+        Ok(())
+    }
+
     /// Read the item from its stored bytes `raw` (see [`MenuItem::gather`]).
     pub fn decode(&self, raw: &[u8]) -> Decoded {
         if self.encoding == Encoding::Text {
@@ -413,6 +547,97 @@ mod tests {
 
     fn doc_item(doc_key: &str) -> &'static MenuItem {
         ftx1_item(doc_key).unwrap()
+    }
+
+    #[test]
+    fn encode_is_the_inverse_of_decode() {
+        let int = json!({"type": "int", "min": -20, "max": 100});
+        let m = item(Encoding::BigEndian, 10, 5, int.clone());
+        // two cells, stored = (x - 5) / 10
+        let b = m.encode(&json!(55)).unwrap();
+        assert_eq!(b, [0, 5]);
+        assert_eq!(m.decode(&b).value, json!(55));
+        assert!(m.encode(&json!(56)).is_err()); // not a multiple of the unit
+        assert!(m.encode(&json!(-30)).is_err()); // below the range
+        assert!(m.encode(&json!("x")).is_err());
+        assert_eq!(m.encode(&json!(55.0)).unwrap(), [0, 5]);
+        // signed byte
+        let s = item(Encoding::S8, 1, 0, int);
+        assert_eq!(s.encode(&json!(-7)).unwrap(), [0xF9]);
+        // text
+        let t = item(Encoding::Text, 1, 0, json!({"type": "text"}));
+        assert_eq!(t.encode(&json!("AB")).unwrap(), [b'A', b'B']);
+        assert!(t.encode(&json!("ABC")).is_err());
+        assert!(t.encode(&json!("\u{e4}")).is_err());
+        assert!(t.encode(&json!(5)).is_err());
+        // enum by name, code by number
+        let e = item(
+            Encoding::BigEndian,
+            1,
+            0,
+            json!({"type": "enum", "values": [{"code": 0, "value": "A"}, {"code": 258, "value": "B"}]}),
+        );
+        assert_eq!(e.encode(&json!("B")).unwrap(), [1, 2]);
+        assert!(e.encode(&json!("C")).is_err());
+        let c = item(Encoding::BigEndian, 1, 0, json!({"type": "code"}));
+        assert_eq!(c.encode(&json!(3)).unwrap(), [0, 3]);
+        assert!(c.encode(&json!(70_000)).is_err());
+        assert!(c.encode(&json!(-1)).is_err());
+        let other = item(Encoding::BigEndian, 1, 0, json!({"type": "nope"}));
+        assert!(other.encode(&json!(1)).is_err());
+    }
+
+    #[test]
+    fn legacy_values_and_cells_with_masks_are_written_back() {
+        let c = item(Encoding::BigEndian, 1, 0, json!({"type": "code"}));
+        assert_eq!(c.encode_legacy(&json!(258)).unwrap(), [1, 2]);
+        assert_eq!(c.encode_legacy(&json!({"hex": "0a0b"})).unwrap(), [10, 11]);
+        assert!(c.encode_legacy(&json!({"hex": "0a"})).is_err());
+        assert!(c.encode_legacy(&json!(70_000)).is_err());
+        assert!(c.encode_legacy(&json!("x")).is_err());
+        // scatter puts the bytes in the cells; a masked cell changes only its bits
+        let mut image = vec![0xFFu8; 8];
+        c.scatter(&mut image, &[1, 2]).unwrap();
+        assert_eq!((image[2], image[5], image[3]), (1, 2, 0xFF));
+        let mut masked = item(
+            Encoding::BigEndian,
+            1,
+            0,
+            json!({"type": "int", "min": 0, "max": 3}),
+        );
+        masked.cells = vec![Cell {
+            offset: 1,
+            size: 1,
+            mask: Some(0x0C),
+            field: "",
+        }];
+        let b = masked.encode(&json!(3)).unwrap();
+        assert_eq!(b, [0x0C]);
+        let mut image = vec![0xF3u8; 4];
+        masked.scatter(&mut image, &b).unwrap();
+        assert_eq!(image, [0xF3, 0xFF, 0xF3, 0xF3]);
+        assert_eq!(masked.decode(&image[1..2]).value, json!(3));
+        assert!(masked.encode(&json!(4)).is_err());
+        assert!(c.scatter(&mut [0u8; 3], &[1, 2]).is_err());
+        assert!(c.scatter(&mut [0u8; 8], &[1]).is_err());
+    }
+
+    #[test]
+    fn every_shown_dictionary_item_reads_back_what_it_stored() {
+        // data-free: the all-zero image decodes every item; encoding the decoded value gives the same bytes
+        let image = vec![0u8; 129_011];
+        let mut shown = 0;
+        for it in ftx1_items().unwrap() {
+            let raw = it.gather(&image);
+            let d = it.decode(&raw);
+            if d.shown {
+                assert_eq!(it.encode(&d.value).unwrap(), raw, "{}", it.key);
+                shown += 1;
+            } else {
+                assert_eq!(it.encode_legacy(&d.legacy).unwrap(), raw, "{}", it.key);
+            }
+        }
+        assert!(shown > 50);
     }
 
     #[test]

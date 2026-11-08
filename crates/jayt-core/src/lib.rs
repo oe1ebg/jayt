@@ -38,6 +38,15 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed> {
 /// supplies what the document lacks. `options.country` is not used by the formats built so far: `tx_hz` is derived on
 /// export and ignored on input.
 pub fn import(document: &Document, options: ImportOptions) -> Result<Vec<u8>> {
+    import_with_notes(document, options).map(|(bytes, _)| bytes)
+}
+
+/// [`import`] and the notes of the builder: what it changed or defaulted that the caller should tell the user (for
+/// example a MENU file whose source held another length field than `00 00 10 63`, which is written canonical).
+pub fn import_with_notes(
+    document: &Document,
+    options: ImportOptions,
+) -> Result<(Vec<u8>, Vec<String>)> {
     let to = options
         .to
         .clone()
@@ -54,8 +63,9 @@ pub fn import(document: &Document, options: ImportOptions) -> Result<Vec<u8>> {
         })?;
     let template = options.template.as_deref();
     match to.as_str() {
-        "ftx1_adms" => format::ftx1_adms::import(document, template),
-        "ftx1_image" => format::ftx1_image::import(document, template),
+        "ftx1_adms" => format::ftx1_adms::import(document, template).map(|b| (b, Vec::new())),
+        "ftx1_image" => format::ftx1_image::import(document, template).map(|b| (b, Vec::new())),
+        "ftx1_sd" => format::ftx1_sd::import_noted(document, template).map(|b| (b.bytes, b.notes)),
         _ => Err(Error::Unsupported("import to this format")),
     }
 }
@@ -108,6 +118,7 @@ impl Parsed {
     pub fn build(&self) -> Result<Vec<u8>> {
         match self.detected().format.as_str() {
             "ftx1_adms" => format::ftx1_adms::build(self),
+            "ftx1_sd" => format::ftx1_sd::build(self),
             _ => Err(Error::Unsupported("build")),
         }
     }

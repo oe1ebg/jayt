@@ -12,6 +12,22 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 | **operate** | reserved; no allowlist defined | not implemented; needs an owner decision (SPEC Q3) |
 | **deny** | never, whatever the tier: transmit, power off, reset, firmware, VOX on | — |
 
+## The read path of the command-line tool
+
+`jayt ports`, `identify`, `read` and `capture decode` (SPEC R11). What each does, and what it cannot do:
+
+- `ports` lists the serial ports the operating system knows, with USB vendor and product id and description. It opens nothing and picks nothing; the ids of the radios' bridges are shown only as a hint.
+- `identify --port P [--baud auto|N]` and `read --port P -o FILE [--plan rt|adms|none] [--opt-in cat_settings|p105]... [--ex PP-QQ-RR]... [--capture FILE]` (FTX-1), `read --radio ft3185 --port P -o FILE` (clone receive) send only what the machines build on a **read-path gate** of the embedded dictionary: a frame outside `read_allowlist`, and every set form, is refused inside the machine and ends the sequence (exit 4); it never reaches the transport. The FT-3185 receive sends only the acknowledgements its read entries admit.
+- Every live command needs an explicit `--port`; there is no automatic choice, no default port, no scan. The only inputs are the flags: no environment variable and no configuration file is read, so none can open an opt-in or change a list. The opt-ins are the `--opt-in` flags the user types, limited to the two the read path implements (`cat_settings`, `p105`); the write opt-ins (`link_change`, `rt_extra`) are rejected as unknown values.
+- Before the port is opened, the command refuses an output file (`-o`, `--capture`) that is inside a git working tree (exit 4: real radio data stays out of repositories) or that already exists (exit 1: a backup is never overwritten). The image file is created only after the read ended as `completed`; a failed read leaves none. `--capture` is written in every case, so a failed session can be examined.
+- The image file is the raw radio image as the radio holds it (FTX-1 `memory_usage` bytes; for the FT-3185 the image assembled from the clone frames), not the ADMS-19, RT Systems or wire container; the command prints what `jayt detect` makes of it.
+- Exit codes: 0 completed, 1 the sequence aborted (no answer, bad frame, disconnect, timeout, ...) or the port could not be opened, 2 usage, 4 a gate or identity check refused.
+- `write` is declared and refuses with exit 4 whatever it is given. No write machine is built in `jayt-cli`, and `jayt-serial` offers no live entry point for one. The write path stays off real ports until the condition of "Before the first live write" is met and the owner enables it in a spec/code change.
+- The scripted transport used by the tests is selected by an option that exists only in test builds; the unit tier checks on the real binary that the option is rejected and absent from the executable.
+- A capture records every frame both ways with time stamps, including the radio's identity answers; treat it like the image: never commit it (`.gitignore` covers `captures/` and the extensions, the CLI refuses repository paths).
+
+- The serial driver refuses any write-path machine on a transport that reaches a radio; live writes are not enabled in this build (only the simulated transport of the tests runs a write).
+
 ## Write procedure (every implementation, no exceptions)
 
 1. Dry run is the default: the plan (frames, blocks, addresses, counts) is produced and shown; nothing is sent.

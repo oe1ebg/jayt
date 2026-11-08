@@ -124,11 +124,9 @@ fn detect_text_output_and_exit_codes() {
 
 #[test]
 fn other_subcommands_are_not_implemented_yet() {
-    for args in [&["read"][..], &["write"], &["mcp"]] {
-        let (code, _, err) = jayt(args);
-        assert_eq!(code, 2, "{args:?}");
-        assert!(err.contains("not implemented yet"), "{err}");
-    }
+    let (code, _, err) = jayt(&["mcp"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("not implemented yet"), "{err}");
 }
 
 #[test]

@@ -232,6 +232,11 @@
             }
           }
         },
+        "t_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Captures only: milliseconds since the port was opened, as the transport's clock read when the event happened. Recorded exchanges (conformance/) carry none."
+        },
         "lost": {
           "const": true,
           "description": "h2r only: the write failed because the radio had gone."
@@ -336,8 +341,15 @@
           "description": "The image the host assembled (a read), else null."
         },
         "radio_image_sha256": {
-          "$ref": "#/$defs/sha",
-          "description": "The fake radio's image after the exchange: the resulting image of a write."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha"
+            }
+          ],
+          "description": "The fake radio's image after the exchange: the resulting image of a write. null in a capture of a real session, where the host does not know the radio's image."
         },
         "details": {
           "type": "object",

@@ -1,0 +1,84 @@
+//! CLI end to end (SPEC R22 integration tier): the built `jayt` binary against the conformance fixtures.
+#![cfg(feature = "integration")]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn conformance() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance")
+}
+
+fn jayt(args: &[&str]) -> (i32, String, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_jayt"))
+        .args(args)
+        .output()
+        .expect("run jayt");
+    (
+        o.status.code().expect("exit code"),
+        String::from_utf8(o.stdout).unwrap(),
+        String::from_utf8(o.stderr).unwrap(),
+    )
+}
+
+#[test]
+fn detect_every_fixture_in_one_call() {
+    let dir = conformance().join("files");
+    let mut files: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e != "json"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    files.sort();
+    assert!(files.len() >= 40);
+    let mut args = vec!["detect", "--json"];
+    args.extend(files.iter().map(String::as_str));
+    let (code, out, err) = jayt(&args);
+    assert_eq!(code, 0, "{err}");
+    let lines: Vec<serde_json::Value> = out
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), files.len());
+    for (line, file) in lines.iter().zip(&files) {
+        let stem = Path::new(file)
+            .file_stem()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let want = std::fs::read_to_string(dir.join(format!("{stem}.json"))).unwrap();
+        let want: serde_json::Value = serde_json::from_str(&want).unwrap();
+        assert_eq!(line["format"], want["source"]["format"], "{file}");
+    }
+}
+
+#[test]
+fn detect_text_output_and_exit_codes() {
+    let f = conformance().join("files/synthetic_ft3185_wire_basic.bin");
+    let (code, out, _) = jayt(&["detect", f.to_str().unwrap()]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("ft3185_wire (FT-3185), layout read_stream"),
+        "{out}"
+    );
+    // a truncated mutant is refused with exit code 1
+    let m = conformance().join("check/ft3185_image_truncated.bin");
+    let (code, _, err) = jayt(&["detect", m.to_str().unwrap()]);
+    assert_eq!(code, 1);
+    assert!(err.contains("not a recognised file"), "{err}");
+}
+
+#[test]
+fn other_subcommands_are_not_implemented_yet() {
+    for args in [
+        &["check", "x"][..],
+        &["info", "x"],
+        &["read"],
+        &["write"],
+        &["mcp"],
+    ] {
+        let (code, _, err) = jayt(args);
+        assert_eq!(code, 2, "{args:?}");
+        assert!(err.contains("not implemented yet"), "{err}");
+    }
+}

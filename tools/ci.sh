@@ -68,6 +68,9 @@ if [ -f Cargo.toml ]; then
   fi
 else skip "no Cargo workspace yet"; fi
 
+step "dependency policy (cargo-deny, deny.toml)"
+if [ -f deny.toml ] && cargo deny --version >/dev/null 2>&1; then cargo deny check; else skip "cargo-deny not installed (just dev-tools; CI runs it nightly and with full-ci)"; fi
+
 step "python"
 if [ -d crates/jayt-py ]; then
   uv run --project crates/jayt-py maturin develop --release

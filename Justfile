@@ -35,6 +35,10 @@ clean:
 dev-tools:
     uv run tools/install_dev_tools.py
 
+# dependency policy of the Rust workspace: licences, RustSec advisories, bans, sources (deny.toml; needs `just dev-tools`)
+audit:
+    cargo deny check
+
 # unit + integration tiers with coverage and the enforced floors (tools/coverage_floors.json); needs `just dev-tools`
 coverage:
     tools/ci.sh --integration --coverage

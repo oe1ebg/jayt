@@ -12,7 +12,9 @@
 pub mod check;
 pub mod convert;
 pub mod detect;
+pub mod diff;
 pub mod document;
+pub mod dump;
 pub mod error;
 pub mod format;
 pub mod menu;

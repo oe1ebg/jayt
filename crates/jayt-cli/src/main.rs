@@ -48,7 +48,17 @@ enum Command {
     /// Show the facts of a file.
     Info { file: PathBuf },
     /// Dump one region of a file.
-    Dump { file: PathBuf, region: String },
+    Dump {
+        file: PathBuf,
+        /// A region key of `fields.json` (or its name); an unknown name lists the keys.
+        region: String,
+        /// Hex dump with offsets (the default).
+        #[arg(long, conflicts_with = "decoded")]
+        hex: bool,
+        /// The decoded fields of the region as JSON.
+        #[arg(long)]
+        decoded: bool,
+    },
     /// Compare two files: named differences first, byte ranges for the rest.
     Diff { old: PathBuf, new: PathBuf },
     /// Export a file as a radio document (JSON).
@@ -171,6 +181,14 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             out,
             err,
         ),
+        Command::Info { file } => info(&file, cli.json, out, err),
+        Command::Dump {
+            file,
+            region,
+            decoded,
+            ..
+        } => dump(&file, &region, decoded, cli.json, out, err),
+        Command::Diff { old, new } => diff(&old, &new, cli.json, out, err),
         other => {
             let _ = writeln!(err, "jayt {}: not implemented yet", other.name());
             NOT_IMPLEMENTED
@@ -287,6 +305,156 @@ fn check(
         }
     }
     code
+}
+
+/// Read and parse a file for `info`, `dump` and `diff`; the error text is already printed.
+fn load(path: &Path, err: &mut dyn Write) -> Option<jayt_core::Parsed> {
+    let shown = path.display();
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = writeln!(err, "{shown}: {e}");
+            return None;
+        }
+    };
+    match jayt_core::parse(&bytes) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            let _ = writeln!(err, "{shown}: {e}");
+            None
+        }
+    }
+}
+
+/// `jayt info FILE` (R11): the facts of `Parsed::info()`; JSON with `--json`, a short text otherwise.
+fn info(file: &Path, json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let Some(p) = load(file, err) else {
+        return FAILED;
+    };
+    let facts = match p.info() {
+        Ok(f) => f,
+        Err(e) => {
+            let _ = writeln!(err, "{}: {e}", file.display());
+            return FAILED;
+        }
+    };
+    if json {
+        let _ = writeln!(out, "{facts}");
+        return OK;
+    }
+    if let Some(m) = facts.as_object() {
+        for (k, v) in m {
+            let _ = writeln!(out, "{k}: {}", info_text(v));
+        }
+    }
+    OK
+}
+
+/// One value of the `info` text: scalars plain, objects and arrays as compact JSON.
+fn info_text(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// `jayt dump FILE REGION [--hex|--decoded]` (R11).
+fn dump(
+    file: &Path,
+    region: &str,
+    decoded: bool,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let Some(p) = load(file, err) else {
+        return FAILED;
+    };
+    let shown = file.display();
+    if decoded {
+        return match jayt_core::dump::decoded(&p, region) {
+            Ok(v) => {
+                let text = if json {
+                    v.to_string()
+                } else {
+                    serde_json::to_string_pretty(&v).unwrap_or_default()
+                };
+                let _ = writeln!(out, "{text}");
+                OK
+            }
+            Err(e) => {
+                let _ = writeln!(err, "{shown}: {e}");
+                FAILED
+            }
+        };
+    }
+    match jayt_core::dump::find_region(&p, region) {
+        Ok(d) if json => {
+            let _ = writeln!(out, "{}", jayt_core::dump::dump_json(&d));
+            OK
+        }
+        Ok(d) => {
+            let _ = writeln!(out, "{}", jayt_core::dump::dump_header(&d));
+            let _ = write!(out, "{}", jayt_core::dump::hex_dump(&d.bytes, d.offset));
+            OK
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{shown}: {e}");
+            FAILED
+        }
+    }
+}
+
+/// `jayt diff OLD NEW` (R11): exit 0 when the files do not differ, 1 when they do or on an error.
+fn diff(old: &Path, new: &Path, json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let (Some(a), Some(b)) = (load(old, err), load(new, err)) else {
+        return FAILED;
+    };
+    let report = match jayt_core::diff::diff(&a, &b) {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = writeln!(err, "{e}");
+            return FAILED;
+        }
+    };
+    if json {
+        let mut v = serde_json::to_value(&report).unwrap_or(serde_json::Value::Null);
+        v["old"] = old.display().to_string().into();
+        v["new"] = new.display().to_string().into();
+        v["differs"] = report.differs().into();
+        let _ = writeln!(out, "{v}");
+    } else {
+        for d in &report.named {
+            let _ = writeln!(
+                out,
+                "{}: {} -> {}",
+                d.path,
+                jayt_core::diff::show(&d.old),
+                jayt_core::diff::show(&d.new)
+            );
+        }
+        for r in &report.ranges {
+            let _ = writeln!(
+                out,
+                "bytes {:#x}..{:#x} ({} bytes) in {}",
+                r.offset,
+                r.offset + r.length,
+                r.length,
+                r.region
+            );
+        }
+        if let Some(n) = &report.bytes_skipped {
+            let _ = writeln!(out, "note: {n}");
+        }
+        if !report.differs() {
+            let _ = writeln!(out, "no differences");
+        }
+    }
+    if report.differs() {
+        FAILED
+    } else {
+        OK
+    }
 }
 
 fn export(
@@ -452,10 +620,7 @@ mod tests {
     #[test]
     fn every_unimplemented_subcommand_exits_2() {
         for args in [
-            &["info", "f"][..],
-            &["dump", "f", "r"],
-            &["diff", "a", "b"],
-            &["ports"],
+            &["ports"][..],
             &["identify", "--port", "p"],
             &["import", "d"],
             &["read"],

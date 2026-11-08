@@ -49,6 +49,9 @@ pub enum Error {
     /// A conversion that needs a template (rule `cross_template`) was asked for without one.
     #[error("{0}")]
     TemplateRequired(String),
+    /// A request that cannot be served as asked (unknown region name, files of different radios).
+    #[error("{0}")]
+    Request(String),
     #[error("json: {0}")]
     Json(#[from] serde_json::Error),
 }

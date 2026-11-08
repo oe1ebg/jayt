@@ -19,3 +19,4 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0012](0012-docs-generator-and-diagrams.md) | Format documentation: stdlib generator, own SVG byte maps, Mermaid as a pinned build-time dependency | accepted | 2026-11-07 |
 | [0013](0013-core-consumes-spec-data.md) | How the Rust core consumes the spec: embedded dictionaries, a spec-driven decoder, hand-written state machines reading the lists | superseded by 0014 | 2026-11-08 |
 | [0014](0014-core-documents-as-json-values.md) | The Rust core keeps radio documents as JSON values (supersedes 0013) | accepted | 2026-11-08 |
+| [0015](0015-binding-api-shape.md) | Binding API shape: plain data in and out, the core's sans-IO machines exposed as objects | proposed | 2026-11-08 |

@@ -1,4 +1,4 @@
-//! `jayt`: the command-line tool (R11). `detect`, `check` and `export` work; the other subcommands are declared and report that
+//! `jayt`: the command-line tool (R11). `detect`, `check`, `export`, `import` and `convert` work; the other subcommands are declared and report that
 //! they are not implemented yet (exit code 2). Exit codes: 0 ok, 1 errors or findings, 2 usage or not implemented,
 //! 3 written but the read-back differs, 4 refused by a safety gate.
 
@@ -77,8 +77,25 @@ enum Command {
         #[arg(long)]
         country: Option<String>,
     },
-    /// Build a file from a radio document.
-    Import { document: PathBuf },
+    /// Build a file from a radio document (JSON).
+    Import {
+        document: PathBuf,
+        /// Write the file here.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Format to build (`ftx1_adms`, `ftx1_image`); default: the `source.format` of the document.
+        #[arg(long)]
+        to: Option<String>,
+        /// Existing file (or lossless document) that supplies what the document lacks.
+        #[arg(long)]
+        template: Option<PathBuf>,
+        /// RadioCountry for the ARS tables (name such as UK or EU, or its number).
+        #[arg(long)]
+        country: Option<String>,
+        /// Write the file although the check of the result reports errors.
+        #[arg(long)]
+        force: bool,
+    },
     /// Read a radio (allowlist only) and write a backup file.
     Read,
     /// Write a radio (dry run by default).
@@ -164,6 +181,26 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             lossless,
             all,
             country.as_deref(),
+            out,
+            err,
+        ),
+        Command::Import {
+            document,
+            output,
+            to,
+            template,
+            country,
+            force,
+        } => import_cmd(
+            &ImportArgs {
+                document: &document,
+                output: &output,
+                to: to.as_deref(),
+                template: template.as_deref(),
+                country: country.as_deref(),
+                force,
+            },
+            cli.json,
             out,
             err,
         ),
@@ -520,6 +557,109 @@ fn export(
     }
 }
 
+/// The arguments of `jayt import`.
+struct ImportArgs<'a> {
+    document: &'a Path,
+    output: &'a Path,
+    to: Option<&'a str>,
+    template: Option<&'a Path>,
+    country: Option<&'a str>,
+    force: bool,
+}
+
+/// `jayt import DOC -o OUT [--to FORMAT] [--template FILE] [--country CC] [--force]` (R9, R11): build a file from a
+/// radio document. The result is checked (R10) before it is written; errors refuse the write unless `--force`.
+fn import_cmd(a: &ImportArgs, json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let fail = |err: &mut dyn Write, e: &dyn std::fmt::Display, code: u8| {
+        let _ = writeln!(err, "{e}");
+        code
+    };
+    let doc: serde_json::Value = match std::fs::read(a.document)
+        .map_err(|e| format!("{}: {e}", a.document.display()))
+        .and_then(|b| {
+            serde_json::from_slice(&b)
+                .map_err(|e| format!("{}: not JSON: {e}", a.document.display()))
+        }) {
+        Ok(d) => d,
+        Err(e) => return fail(err, &e, FAILED),
+    };
+    let template = match a.template.map(std::fs::read).transpose() {
+        Ok(t) => t,
+        Err(e) => {
+            let shown = a
+                .template
+                .map(|t| t.display().to_string())
+                .unwrap_or_default();
+            return fail(err, &format!("{shown}: {e}"), FAILED);
+        }
+    };
+    let country = match a
+        .country
+        .map(jayt_core::normalise::country_by_name)
+        .transpose()
+    {
+        Ok(c) => c.and_then(|c| u32::try_from(c).ok()),
+        Err(e) => return fail(err, &e, NOT_IMPLEMENTED),
+    };
+    let built = jayt_core::import(
+        &doc,
+        jayt_core::ImportOptions {
+            to: a.to.map(str::to_owned),
+            template,
+            country,
+        },
+    );
+    let bytes = match built {
+        Ok(b) => b,
+        // a document that needs a template, or a format that is not built yet: usage errors
+        Err(e @ (jayt_core::Error::TemplateRequired(_) | jayt_core::Error::Unsupported(_))) => {
+            return fail(err, &e, NOT_IMPLEMENTED)
+        }
+        Err(e) => return fail(err, &e, FAILED),
+    };
+    let report = jayt_core::check_report(&bytes).unwrap_or_default();
+    if report.errors() > 0 && !a.force {
+        for f in report
+            .findings
+            .iter()
+            .filter(|f| f.severity == jayt_core::Severity::Error)
+        {
+            let at = f
+                .offset
+                .map_or_else(String::new, |o| format!(" at offset {o}"));
+            let _ = writeln!(
+                err,
+                "error: {} [{}]{at} in {}: {}",
+                f.code, f.rule, f.region, f.message
+            );
+        }
+        let _ = writeln!(
+            err,
+            "the built file has errors; nothing was written (use --force to write it anyway)"
+        );
+        return FAILED;
+    }
+    if let Err(e) = std::fs::write(a.output, &bytes) {
+        return fail(err, &format!("{}: {e}", a.output.display()), FAILED);
+    }
+    if json {
+        let v = serde_json::json!({
+            "output": a.output.display().to_string(),
+            "bytes": bytes.len(),
+            "errors": report.errors(),
+            "warnings": report.warnings(),
+        });
+        let _ = writeln!(out, "{v}");
+    } else if report.warnings() > 0 {
+        let _ = writeln!(
+            err,
+            "note: the built file has {} warning(s)",
+            report.warnings()
+        );
+    }
+    OK
+}
+
 /// A template: a JSON radio document, or any file jayt can export (lossless).
 fn load_template(path: &std::path::Path) -> Result<serde_json::Value, jayt_core::Error> {
     let bytes = std::fs::read(path)
@@ -622,7 +762,6 @@ mod tests {
         for args in [
             &["ports"][..],
             &["identify", "--port", "p"],
-            &["import", "d"],
             &["read"],
             &["write"],
             &["capture", "decode", "f"],
@@ -970,5 +1109,119 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
         assert_eq!(v["radio"], "FTX-1");
         assert_eq!(v["channels"][0]["number"], "1");
+    }
+
+    #[test]
+    fn import_builds_the_file_back_from_lossless_and_from_plain_with_a_template() {
+        let f = adms();
+        let original = std::fs::read(&f).unwrap();
+        let (_, lossless, _) = run_args(&["export", "--lossless", f.to_str().unwrap()]);
+        let ldoc = temp("imp_lossless.json", lossless.as_bytes());
+        let out = temp("imp_out1.FTX-1", b"");
+        let (code, _, err) = run_args(&[
+            "import",
+            ldoc.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(std::fs::read(&out).unwrap(), original);
+
+        let (_, plain, _) = run_args(&["export", f.to_str().unwrap()]);
+        let pdoc = temp("imp_plain.json", plain.as_bytes());
+        let out = temp("imp_out2.FTX-1", b"");
+        let (code, stdout, err) = run_args(&[
+            "--json",
+            "import",
+            pdoc.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+            "--to",
+            "ftx1_adms",
+            "--template",
+            f.to_str().unwrap(),
+            "--country",
+            "UK",
+        ]);
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(std::fs::read(&out).unwrap(), original);
+        let v: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(v["bytes"], original.len());
+        assert_eq!(v["errors"], 0);
+        // the bare image
+        let img = temp("imp_out3.img", b"");
+        let (code, _, err) = run_args(&[
+            "import",
+            pdoc.to_str().unwrap(),
+            "-o",
+            img.to_str().unwrap(),
+            "--to",
+            "ftx1_image",
+        ]);
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(std::fs::read(&img).unwrap().len(), 129_011);
+    }
+
+    #[test]
+    fn import_refuses_what_it_cannot_build_and_a_result_with_errors() {
+        let f = adms();
+        let (_, plain, _) = run_args(&["export", f.to_str().unwrap()]);
+        let out = temp("imp_out4.FTX-1", b"");
+        let o = out.to_str().unwrap();
+        // not JSON, missing, bad template, bad country
+        let junk = temp("imp_junk.json", b"not json");
+        assert_eq!(run_args(&["import", junk.to_str().unwrap(), "-o", o]).0, 1);
+        assert_eq!(run_args(&["import", "/no/such", "-o", o]).0, 1);
+        let pdoc = temp("imp_plain2.json", plain.as_bytes());
+        let p = pdoc.to_str().unwrap();
+        assert_eq!(
+            run_args(&["import", p, "-o", o, "--template", "/no/such"]).0,
+            1
+        );
+        assert_eq!(
+            run_args(&["import", p, "-o", o, "--country", "Atlantis"]).0,
+            2
+        );
+        // a format that is not built yet is not implemented (2)
+        let (code, _, err) = run_args(&["import", p, "-o", o, "--to", "ft3185_wire"]);
+        assert_eq!(code, 2, "{err}");
+        // a document without container facts needs a template (2)
+        let mut d: serde_json::Value = serde_json::from_str(&plain).unwrap();
+        d["vendor"]["adms19"] = serde_json::json!({});
+        let bare = temp("imp_bare.json", d.to_string().as_bytes());
+        let (code, _, err) = run_args(&["import", bare.to_str().unwrap(), "-o", o]);
+        assert_eq!(code, 2, "{err}");
+        // a document error (1)
+        d["channels"][0]["freq_hz"] = serde_json::json!("fast");
+        let badv = temp("imp_badv.json", d.to_string().as_bytes());
+        assert_eq!(
+            run_args(&[
+                "import",
+                badv.to_str().unwrap(),
+                "-o",
+                o,
+                "--template",
+                f.to_str().unwrap()
+            ])
+            .0,
+            1
+        );
+        // a result with a check error is not written without --force
+        let mut d: serde_json::Value = serde_json::from_str(&plain).unwrap();
+        d["channels"][0]["mode"] = serde_json::json!(31);
+        let enum_bad = temp("imp_enum.json", d.to_string().as_bytes());
+        let target = temp("imp_out5.FTX-1", b"");
+        std::fs::remove_file(&target).unwrap();
+        let t = target.to_str().unwrap();
+        let (code, _, err) = run_args(&["import", enum_bad.to_str().unwrap(), "-o", t]);
+        assert_eq!(code, 1, "{err}");
+        assert!(err.contains("nothing was written"), "{err}");
+        assert!(!target.exists());
+        let (code, _, err) = run_args(&["import", enum_bad.to_str().unwrap(), "-o", t, "--force"]);
+        assert_eq!(code, 0, "{err}");
+        assert!(target.exists());
+        // an unwritable target
+        let (code, _, _) = run_args(&["import", p, "-o", "/no/such/dir/x"]);
+        assert_eq!(code, 1);
     }
 }

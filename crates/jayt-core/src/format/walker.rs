@@ -10,8 +10,12 @@
 //! * [`residual_hex`]: the bits of a record that no decoded field covers, as the `unknown_hex` of an entry;
 //! * region helpers: the regions of a format and layout in file order, the children of a region, the undecoded-range
 //!   listing ([`segment`], [`unknown_entry`], [`undecoded_regions`]) and the grouping of equal records ([`runs`]);
-//! * the stored integers of a field ([`raw_get`], [`raw_put`]) and the record encoder that is the inverse of the
-//!   decoder ([`encode_doc`], [`to_raw`], [`text_bytes`]); the enum tables and fields by key live in [`Plans`];
+//! * the stored integers of a field ([`raw_get`], [`raw_put`]: the whole stored unit, the mask of an integer type is
+//!   not applied; [`stored_int`]/[`put_stored_at`] are the masked pair the document codec uses);
+//! * the encoder, the inverse of the decoder for every field type: [`encode_field`] (one value), [`encode_fields`] /
+//!   [`encode_record`] (a record from a document by `doc_key`, with [`Missing`] and [`EncodeOptions`]),
+//!   [`apply_residual`] (the `unknown_hex` bits), [`encode_doc`] (the strict form RT uses), [`to_raw`],
+//!   [`text_field_bytes`], [`bitmap_bytes`]; the enum tables and fields by key live in [`Plans`];
 //! * the `b64z` form of large raw blocks ([`b64z_encode`], [`b64z_decode`]) and small helpers ([`hex`], [`set_path`]).
 //!
 //! Rules of the decoder that the formats share: a fixed byte field is text when it is printable ASCII (0xDF is the
@@ -819,6 +823,8 @@ fn short(f: &Field, off: usize) -> Error {
 
 /// The stored value of field `f` of the record that starts at `base` of `buf` (no enum, scale or text rule applied;
 /// the inverse of [`raw_put`]).
+/// For the integer types this is the whole stored word: a `mask` is *not* applied (unlike [`stored_int`], which the
+/// decoder uses); see [`put_stored_at`] for the masked inverse of the decoder.
 pub fn raw_get(f: &Field, buf: &[u8], base: usize) -> Result<Raw> {
     let off = base + f.offset;
     let ty = f.ty.as_str();
@@ -944,62 +950,449 @@ pub fn to_raw(f: &Field, v: &Value) -> Result<i64> {
     Ok(if scale == 0 { n } else { n / scale })
 }
 
-/// Record bytes from a document entry (the inverse of [`decode_record`] for the fields with a `doc_key`); `res` ORs
-/// the bits no field names back (see [`residual`]).
+/// What an encoder does with a field whose `doc_key` the document lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missing {
+    /// A document error naming the key (a document must be complete unless a base supplies the bytes).
+    Error,
+    /// The bytes already in the buffer stay (a template or earlier content is the base).
+    Keep,
+}
+
+/// Options of the document encoder ([`encode_fields`]).
+#[derive(Debug, Clone, Copy)]
+pub struct EncodeOptions {
+    pub missing: Missing,
+    /// Encode only fields of kind `decoded` (the rule of [`encode_doc`]); else every field that has a `doc_key`, so the
+    /// fields of kind `zero` that the document still carries (reserved bitmaps) are written, too.
+    pub decoded_only: bool,
+}
+
+impl EncodeOptions {
+    /// Every key must be present; every field with a `doc_key` is written.
+    pub const STRICT: EncodeOptions = EncodeOptions {
+        missing: Missing::Error,
+        decoded_only: false,
+    };
+    /// Keys the document lacks keep the bytes of the buffer.
+    pub const KEEP: EncodeOptions = EncodeOptions {
+        missing: Missing::Keep,
+        decoded_only: false,
+    };
+}
+
+fn missing_key(f: &Field, key: &str, opts: EncodeOptions) -> Result<()> {
+    match opts.missing {
+        Missing::Error => Err(Error::Document(format!(
+            "the document has no key {key} (field {})",
+            f.key
+        ))),
+        Missing::Keep => Ok(()),
+    }
+}
+
+/// Store a stored integer into the element of field `f` that starts at the absolute offset `off` of `buf`: the exact
+/// inverse of [`stored_int`].
+///
+/// **Masked integers (decision).** [`stored_int`] (the decoder) masks and shifts down the integer types, too, when a
+/// field has a `mask` (a 16-bit word holding two sub-fields), and a `flag`/`bits` value is always masked. This function
+/// is its inverse: it clears the mask bits, ORs in `value << shift` and leaves every other bit of the word alone, and a
+/// value that does not fit the mask is refused. [`raw_get`]/[`raw_put`] are *not* part of that pair: they move the
+/// whole stored unit of the field (mask ignored for the integer types) and stay that way because the RT converter
+/// relies on it for whole-word fields. The document encoder never calls them.
+pub fn put_stored_at(f: &Field, buf: &mut [u8], off: usize, value: i64) -> Result<()> {
+    let ty = f.ty.as_str();
+    let bad = |what: &str| Error::Document(format!("{}: value {value} {what}", f.key));
+    let mask = mask_of(f)?;
+    if ty == "flag" || ty == "bits" {
+        let m = mask.ok_or_else(|| Error::Spec(format!("{}: no mask", f.key)))?;
+        let sh = m.trailing_zeros();
+        if value < 0 || ((value as u64) << sh) & !m != 0 || m > 0xFF {
+            return Err(bad("does not fit the mask"));
+        }
+        let b = buf.get_mut(off).ok_or_else(|| short(f, off))?;
+        *b = (*b & !(m as u8)) | ((value as u8) << sh);
+        return Ok(());
+    }
+    let (signed, big, width) =
+        int_shape(ty).ok_or_else(|| bad("cannot be stored as an integer"))?;
+    let dst = buf.get_mut(off..off + width).ok_or_else(|| short(f, off))?;
+    let word = if let Some(m) = mask {
+        let sh = m.trailing_zeros();
+        if value < 0 || ((value as u64) << sh) & !m != 0 {
+            return Err(bad("does not fit the mask"));
+        }
+        let old = if big { int_be(dst) } else { int_le(dst) };
+        (old & !m) | ((value as u64) << sh)
+    } else {
+        let fits = if signed {
+            let half = 1i128 << (width * 8 - 1);
+            (-half..half).contains(&i128::from(value))
+        } else {
+            (0..(1i128 << (width * 8))).contains(&i128::from(value))
+        };
+        if !fits {
+            return Err(bad(&format!("is out of range for {ty}")));
+        }
+        value as u64
+    };
+    let bytes = word.to_le_bytes();
+    for (i, d) in dst.iter_mut().enumerate() {
+        *d = if big { bytes[width - 1 - i] } else { bytes[i] };
+    }
+    Ok(())
+}
+
+/// [`put_stored_at`] for the record that starts at `base`.
+pub fn put_stored(f: &Field, buf: &mut [u8], base: usize, value: i64) -> Result<()> {
+    put_stored_at(f, buf, base + f.offset, value)
+}
+
+/// Bytes of a fixed text field from a document string (the inverse of [`decode_text`]/[`ascii_doc`]): `{"hex": ...}`
+/// gives the field's bytes as they are; text is encoded as the type says (ASCII with 0xDF for the degree sign, UTF-8,
+/// UTF-16) and filled up to `size` with the pad character of the field (else zero). Text longer than the field is
+/// refused, never cut.
+pub fn text_field_bytes(f: &Field, v: &Value, size: usize) -> Result<Vec<u8>> {
+    if let Some(h) = v.get("hex").and_then(Value::as_str) {
+        let b = from_hex(h)
+            .ok_or_else(|| Error::Document(format!("{}: {{\"hex\"}} is not hex", f.key)))?;
+        if b.len() != size {
+            return Err(Error::Document(format!(
+                "{}: {{\"hex\"}} has {} bytes, the field {size}",
+                f.key,
+                b.len()
+            )));
+        }
+        return Ok(b);
+    }
+    let text = v
+        .as_str()
+        .ok_or_else(|| Error::Document(format!("{}: expected text, got {v}", f.key)))?;
+    let pad = pad_char(f)?;
+    let too_long = |n: usize, unit: &str| {
+        Error::Document(format!(
+            "{}: {text:?} is longer than the field ({n} {unit})",
+            f.key
+        ))
+    };
+    let mut out: Vec<u8> = match f.ty.as_str() {
+        "ascii" => {
+            let mut b = Vec::with_capacity(size);
+            for c in text.chars() {
+                if c == '\u{b0}' {
+                    b.push(0xDF);
+                } else if (' '..='~').contains(&c) {
+                    b.push(c as u8);
+                } else {
+                    return Err(Error::Document(format!(
+                        "{}: {text:?} has a character that is not printable ASCII (use {{\"hex\"}})",
+                        f.key
+                    )));
+                }
+            }
+            if b.len() > size {
+                return Err(too_long(size, "bytes"));
+            }
+            b.resize(size, pad.map_or(0, |p| p as u8));
+            b
+        }
+        "utf8" => {
+            let mut b = text.as_bytes().to_vec();
+            if b.len() > size {
+                return Err(too_long(size, "bytes"));
+            }
+            b.resize(size, pad.map_or(0, |p| p as u8));
+            b
+        }
+        ty @ ("utf16be" | "utf16le") => {
+            let units_max = size / 2;
+            let mut units: Vec<u16> = text.encode_utf16().collect();
+            if units.len() > units_max {
+                return Err(too_long(units_max, "characters"));
+            }
+            units.resize(units_max, pad.map_or(0, |p| p as u32 as u16));
+            let mut b = Vec::with_capacity(size);
+            for u in units {
+                b.extend(if ty == "utf16be" {
+                    u.to_be_bytes()
+                } else {
+                    u.to_le_bytes()
+                });
+            }
+            b.resize(size, 0);
+            b
+        }
+        other => {
+            return Err(Error::Spec(format!(
+                "{}: {other} is not a text type",
+                f.key
+            )))
+        }
+    };
+    out.truncate(size);
+    Ok(out)
+}
+
+/// The bytes of a `bitmap` value (a list of bit indexes, least significant bit first) of `size` bytes.
+pub fn bitmap_bytes(f: &Field, v: &Value, size: usize) -> Result<Vec<u8>> {
+    let list = v
+        .as_array()
+        .ok_or_else(|| Error::Document(format!("{}: expected a list of bit numbers", f.key)))?;
+    let mut b = vec![0u8; size];
+    for x in list {
+        let n = x
+            .as_u64()
+            .ok_or_else(|| Error::Document(format!("{}: {x} is not a bit number", f.key)))?
+            as usize;
+        let byte = b.get_mut(n / 8).ok_or_else(|| {
+            Error::Document(format!(
+                "{}: bit {n} is outside the {} bits of the field",
+                f.key,
+                size * 8
+            ))
+        })?;
+        *byte |= 1 << (n % 8);
+    }
+    Ok(b)
+}
+
+/// The bytes of a `bcd_le` value: `n / scale` in decimal digits, two per byte, least significant byte first.
+fn bcd_bytes(f: &Field, v: &Value, size: usize) -> Result<Vec<u8>> {
+    let raw = to_raw(f, v)?;
+    let mut n =
+        u64::try_from(raw).map_err(|_| Error::Document(format!("{}: {raw} is negative", f.key)))?;
+    let mut b = vec![0u8; size];
+    for x in b.iter_mut() {
+        let lo = (n % 10) as u8;
+        n /= 10;
+        let hi = (n % 10) as u8;
+        n /= 10;
+        *x = (hi << 4) | lo;
+    }
+    if n != 0 {
+        return Err(Error::Document(format!(
+            "{}: {raw} has more digits than {size} bytes of BCD hold",
+            f.key
+        )));
+    }
+    Ok(b)
+}
+
+/// Write one element of field `f` (value `v`) at the absolute offset `off` of `buf`; `size` is the element's size.
+fn encode_one(f: &Field, v: &Value, buf: &mut [u8], off: usize, size: usize) -> Result<()> {
+    let put = |buf: &mut [u8], bytes: &[u8]| -> Result<()> {
+        buf.get_mut(off..off + bytes.len())
+            .ok_or_else(|| short(f, off))?
+            .copy_from_slice(bytes);
+        Ok(())
+    };
+    match f.ty.as_str() {
+        "bitmap" => put(buf, &bitmap_bytes(f, v, size)?),
+        "bytes" => {
+            let b = v
+                .as_str()
+                .and_then(from_hex)
+                .ok_or_else(|| Error::Document(format!("{}: expected hex text", f.key)))?;
+            if b.len() != size {
+                return Err(Error::Document(format!(
+                    "{}: {} bytes, the field {size}",
+                    f.key,
+                    b.len()
+                )));
+            }
+            put(buf, &b)
+        }
+        "ascii" | "utf8" | "utf16be" | "utf16le" => put(buf, &text_field_bytes(f, v, size)?),
+        "bcd_le" => put(buf, &bcd_bytes(f, v, size)?),
+        _ => put_stored_at(f, buf, off, to_raw(f, v)?),
+    }
+}
+
+/// Encode the value `v` of field `f` into the record that starts at `base` of `buf`: the inverse of [`decode_field`]
+/// (a counted field takes a list of exactly `count` elements). Enum names, `scale`, flags, masks, `bcd_le`, text with
+/// its pad rule and the `{"hex"}` fallback, bitmaps and hex byte strings are all handled by the field's `type`.
+pub fn encode_field(f: &Field, v: &Value, buf: &mut [u8], base: usize) -> Result<()> {
+    let off = base + f.offset;
+    match f.count {
+        Some(n) if n >= 1 && f.ty != "bitmap" && f.ty != "bytes" => {
+            let list = v.as_array().filter(|a| a.len() == n).ok_or_else(|| {
+                Error::Document(format!("{}: expected a list of {n} values", f.key))
+            })?;
+            let each = f.size / n;
+            for (i, x) in list.iter().enumerate() {
+                encode_one(f, x, buf, off + i * each, each)?;
+            }
+            Ok(())
+        }
+        _ => encode_one(f, v, buf, off, f.size),
+    }
+}
+
+/// Encode `fields` of a record found at `base` of `buf` from `doc` by `doc_key`: the inverse of [`decode_fields`].
+/// Sub-record fields recurse (a counted one with a `doc_key` takes a list of objects; one without a `doc_key` reads
+/// its fields' own keys from `doc`; a counted one without any key cannot be told apart in a document and is skipped),
+/// fields that share a `doc_key` are parts of one joined string and are split again, and derived fields (not in
+/// `fields`) are never written. The bits and bytes no field names are left alone: see [`apply_residual`].
+pub fn encode_fields(
+    fields: &[&Field],
+    doc: &Value,
+    buf: &mut [u8],
+    base: usize,
+    opts: EncodeOptions,
+) -> Result<()> {
+    let spec = spec()?;
+    // parts of one string: (doc_key, doc_join) -> (part, field)
+    let mut parts: BTreeMap<(&str, &str), BTreeMap<usize, &Field>> = BTreeMap::new();
+    for f in fields {
+        if f.ty == "record" {
+            let Some(el) = f.element.as_deref() else {
+                continue;
+            };
+            let size = spec
+                .record(el)
+                .ok_or_else(|| Error::Spec(format!("{}: unknown record {el}", f.key)))?
+                .size;
+            let sub = plans()?.fields(el);
+            match (&f.doc_key, f.count) {
+                (Some(k), Some(n)) => match get_path(doc, k) {
+                    None => missing_key(f, k, opts)?,
+                    Some(v) => {
+                        let list = v.as_array().filter(|a| a.len() == n).ok_or_else(|| {
+                            Error::Document(format!("{k}: expected a list of {n} entries"))
+                        })?;
+                        for (i, item) in list.iter().enumerate() {
+                            encode_fields(sub, item, buf, base + f.offset + i * size, opts)?;
+                        }
+                    }
+                },
+                (Some(k), None) => match get_path(doc, k) {
+                    None => missing_key(f, k, opts)?,
+                    Some(v) => encode_fields(sub, v, buf, base + f.offset, opts)?,
+                },
+                (None, None) => encode_fields(sub, doc, buf, base + f.offset, opts)?,
+                (None, Some(_)) => {}
+            }
+        } else if let Some(k) = &f.doc_key {
+            if opts.decoded_only && f.kind != "decoded" {
+                continue;
+            }
+            if let Some(part) = f.doc_part {
+                let join = f.doc_join.as_deref().unwrap_or_default();
+                parts.entry((k, join)).or_default().insert(part, f);
+                continue;
+            }
+            match get_path(doc, k) {
+                None => missing_key(f, k, opts)?,
+                Some(v) => encode_field(f, v, buf, base)?,
+            }
+        }
+    }
+    for ((key, join), group) in parts {
+        let Some(v) = get_path(doc, key) else {
+            for f in group.values() {
+                missing_key(f, key, opts)?;
+            }
+            continue;
+        };
+        let text = match v {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        let pieces: Vec<&str> = if join.is_empty() {
+            vec![text.as_str()]
+        } else {
+            text.split(join).collect()
+        };
+        if pieces.len() != group.len() {
+            return Err(Error::Document(format!(
+                "{key}: {text:?} has {} parts joined with {join:?}, the file stores {}",
+                pieces.len(),
+                group.len()
+            )));
+        }
+        for (piece, f) in pieces.into_iter().zip(group.values()) {
+            let val = if int_shape(&f.ty).is_some() && f.enum_key.is_none() {
+                Value::from(piece.parse::<i64>().map_err(|_| {
+                    Error::Document(format!("{key}: part {piece:?} is not a number"))
+                })?)
+            } else {
+                Value::String(piece.to_owned())
+            };
+            encode_field(f, &val, buf, base)?;
+        }
+    }
+    Ok(())
+}
+
+/// Encode record `record` from `doc` into the record that starts at `base` of `buf` ([`encode_fields`] over the fields of
+/// the record).
+pub fn encode_record(
+    record: &str,
+    doc: &Value,
+    buf: &mut [u8],
+    base: usize,
+    opts: EncodeOptions,
+) -> Result<()> {
+    let p = plans()?;
+    if spec()?.record(record).is_none() {
+        return Err(Error::Spec(format!("unknown record {record}")));
+    }
+    encode_fields(p.fields(record), doc, buf, base, opts)
+}
+
+/// Put the bits of `unknown` (the `unknown_hex` of an entry; `None` = all zero) into the bits of `buf` that no decoded
+/// field of `record` covers (see [`residual`]) and clear those bits first, so the result is what the decoder
+/// would have read. Bits of `unknown` inside a decoded field are a document error.
+pub fn apply_residual(record: &str, buf: &mut [u8], unknown: Option<&str>) -> Result<()> {
+    let mask = plans()?
+        .residual_mask(record)
+        .ok_or_else(|| Error::Spec(format!("unknown record {record}")))?;
+    let bits = match unknown {
+        None => vec![0u8; mask.len()],
+        Some(h) => from_hex(h)
+            .filter(|b| b.len() == mask.len())
+            .ok_or_else(|| {
+                Error::Document(format!(
+                    "unknown_hex of {record} must be {} bytes of hex",
+                    mask.len()
+                ))
+            })?,
+    };
+    for (i, (b, (m, u))) in buf.iter_mut().zip(mask.iter().zip(&bits)).enumerate() {
+        if u & !m != 0 {
+            return Err(Error::Document(format!(
+                "unknown_hex of {record}: byte {i} has bits that a named field owns"
+            )));
+        }
+        *b = (*b & !m) | u;
+    }
+    Ok(())
+}
+
+/// Record bytes from a document entry (the inverse of [`decode_record`] for the fields of kind `decoded` that have a
+/// `doc_key`; every key must be present); `res` ORs the bits no field names back (see [`residual`]).
 pub fn encode_doc(record: &str, doc: &Value, res: Option<&[u8]>) -> Result<Vec<u8>> {
     let size = spec()?
         .record(record)
         .ok_or_else(|| Error::Spec(format!("unknown record {record}")))?
         .size;
     let mut buf = vec![0u8; size];
-    encode_into(record, doc, 0, &mut buf)?;
+    encode_record(
+        record,
+        doc,
+        &mut buf,
+        0,
+        EncodeOptions {
+            missing: Missing::Error,
+            decoded_only: true,
+        },
+    )?;
     if let Some(r) = res {
         for (b, x) in buf.iter_mut().zip(r) {
             *b |= x;
         }
     }
     Ok(buf)
-}
-
-fn encode_into(record: &str, doc: &Value, base: usize, buf: &mut [u8]) -> Result<()> {
-    for f in plans()?.fields(record) {
-        if f.ty == "record" && f.element.is_some() {
-            if f.count.is_none_or(|c| c == 0) {
-                encode_into(
-                    f.element.as_deref().unwrap_or_default(),
-                    doc,
-                    base + f.offset,
-                    buf,
-                )?;
-            }
-        } else if f.kind == "decoded" {
-            let Some(k) = &f.doc_key else { continue };
-            let v = lookup(doc, k)?;
-            if f.ty == "utf16be" {
-                let text = v
-                    .as_str()
-                    .ok_or_else(|| Error::Document(format!("{}: expected text", f.key)))?;
-                let chars = f.chars.unwrap_or(f.size / 2);
-                if text.chars().count() > chars {
-                    return Err(Error::Document(format!(
-                        "{}: {text:?} is longer than {chars} characters",
-                        f.key
-                    )));
-                }
-                let pad = pad_char(f)?.unwrap_or('\0');
-                let mut units: Vec<u16> = text.encode_utf16().collect();
-                units.resize(chars, pad as u16);
-                let o = base + f.offset;
-                let dst = buf.get_mut(o..o + f.size).ok_or_else(|| short(f, o))?;
-                for (d, u) in dst.chunks_exact_mut(2).zip(units) {
-                    d.copy_from_slice(&u.to_be_bytes());
-                }
-                continue;
-            }
-            raw_put(f, buf, base, to_raw(f, v)?)?;
-        }
-    }
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------------- regions
@@ -1636,5 +2029,324 @@ mod tests {
         assert_eq!(plain.len(), 16);
         m.insert("b".into(), json!(2));
         assert_ne!(radio_digest(&m), plain);
+    }
+
+    // ---- the encoding half: every case is the inverse of a decoder case above
+
+    fn enc(f: &Field, v: Value, size: usize) -> Vec<u8> {
+        let mut buf = vec![0u8; size];
+        encode_field(f, &v, &mut buf, 0).unwrap();
+        buf
+    }
+
+    #[test]
+    fn integers_encode_in_every_width_and_order() {
+        let cases: &[(&str, usize, i64, &[u8])] = &[
+            ("u8", 1, 254, &[0xFE]),
+            ("s8", 1, -2, &[0xFE]),
+            ("u16be", 2, 0x0102, &[0x01, 0x02]),
+            ("s16be", 2, -2, &[0xFF, 0xFE]),
+            ("u32be", 4, 256, &[0, 0, 1, 0]),
+            ("u16le", 2, 0x0102, &[0x02, 0x01]),
+            ("s16le", 2, -2, &[0xFE, 0xFF]),
+            ("u24le", 3, 0x030201, &[1, 2, 3]),
+            ("u32le", 4, 1, &[1, 0, 0, 0]),
+            ("s32le", 4, -1, &[0xFF, 0xFF, 0xFF, 0xFF]),
+        ];
+        for (ty, size, v, bytes) in cases {
+            let f = field(json!({"type": ty, "size": size}));
+            assert_eq!(enc(&f, json!(v), *size), *bytes, "{ty}");
+            // and back through the decoder
+            assert_eq!(val(&f, bytes), json!(v), "{ty}");
+        }
+        let f = field(json!({"type": "u8"}));
+        let mut b = [0u8];
+        assert!(encode_field(&f, &json!(256), &mut b, 0).is_err());
+        assert!(encode_field(&f, &json!(-1), &mut b, 0).is_err());
+        assert!(encode_field(&f, &json!("x"), &mut b, 0).is_err());
+        let s = field(json!({"type": "s8"}));
+        assert!(encode_field(&s, &json!(128), &mut b, 0).is_err());
+        let mut short = [];
+        assert!(encode_field(&f, &json!(1), &mut short, 0).is_err());
+    }
+
+    #[test]
+    fn scale_divides_and_refuses_what_it_cannot_store() {
+        let f = field(json!({"type": "u16be", "size": 2, "scale": 10}));
+        assert_eq!(enc(&f, json!(1500), 2), [0x00, 0x96]);
+        let mut b = [0u8; 2];
+        assert!(encode_field(&f, &json!(1505), &mut b, 0).is_err());
+    }
+
+    #[test]
+    fn masked_fields_keep_the_other_bits_of_the_word() {
+        // the decoder masks and shifts the integer types, too; the encoder is its inverse
+        let f = field(json!({"type": "u8", "mask": "0x0F"}));
+        let mut b = [0xA0u8];
+        encode_field(&f, &json!(0x0B), &mut b, 0).unwrap();
+        assert_eq!(b, [0xAB]);
+        assert_eq!(val(&f, &b), json!(0x0B));
+        assert!(encode_field(&f, &json!(16), &mut b, 0).is_err());
+        assert!(encode_field(&f, &json!(-1), &mut b, 0).is_err());
+        let w = field(json!({"type": "u16be", "size": 2, "mask": "0x0FF0"}));
+        let mut b = [0xF0u8, 0x0F];
+        encode_field(&w, &json!(0x12), &mut b, 0).unwrap();
+        assert_eq!(b, [0xF1, 0x2F]);
+        assert_eq!(val(&w, &b), json!(0x12));
+        let flag = field(json!({"type": "flag", "mask": "0x80"}));
+        assert_eq!(enc(&flag, json!(true), 1), [0x80]);
+        assert_eq!(enc(&flag, json!(false), 1), [0x00]);
+        let bits = field(json!({"type": "bits", "mask": "0x1C"}));
+        assert_eq!(enc(&bits, json!(5), 1), [0b0001_0100]);
+        let mut b = [0u8];
+        assert!(encode_field(&bits, &json!(8), &mut b, 0).is_err());
+        let nomask = field(json!({"type": "flag"}));
+        assert!(matches!(
+            encode_field(&nomask, &json!(true), &mut b, 0),
+            Err(Error::Spec(_))
+        ));
+        // whole-unit raw access is not the masked pair
+        let mut raw = [0u8];
+        raw_put(&f, &mut raw, 0, 0xAB).unwrap();
+        assert_eq!(raw_get(&f, &raw, 0).unwrap(), Raw::Int(0xAB));
+        assert_eq!(stored_int(&f, &raw).unwrap(), Some(0x0B));
+    }
+
+    #[test]
+    fn enums_encode_names_and_raw_numbers() {
+        let f = field(json!({"type": "bits", "mask": "0x1F", "enum": "ftx1.mode"}));
+        assert_eq!(enc(&f, json!("USB"), 1), [0x01]);
+        assert_eq!(
+            enc(&f, json!(31), 1),
+            [0x1F],
+            "a raw number outside the table"
+        );
+        let mut b = [0u8];
+        assert!(encode_field(&f, &json!("NOPE"), &mut b, 0).is_err());
+    }
+
+    #[test]
+    fn bcd_text_bitmaps_bytes_and_counted_values_encode() {
+        let f = field(json!({"type": "bcd_le", "size": 4, "scale": 10}));
+        assert_eq!(enc(&f, json!(145_750_000), 4), [0x00, 0x50, 0x57, 0x14]);
+        let mut b = [0u8; 4];
+        assert!(encode_field(&f, &json!(-10), &mut b, 0).is_err());
+        assert!(encode_field(&f, &json!(10_000_000_000i64), &mut b, 0).is_err());
+
+        let a = field(json!({"type": "ascii", "size": 6, "padding": "U+0000"}));
+        assert_eq!(enc(&a, json!("AB"), 6), *b"AB\0\0\0\0");
+        assert_eq!(enc(&a, json!("\u{b0}"), 6)[0], 0xDF);
+        assert_eq!(
+            enc(&a, json!({"hex": "ff0102030405"}), 6),
+            [0xFF, 1, 2, 3, 4, 5]
+        );
+        let mut b6 = [0u8; 6];
+        assert!(encode_field(&a, &json!("TOO LONG!"), &mut b6, 0).is_err());
+        assert!(encode_field(&a, &json!("\u{e9}"), &mut b6, 0).is_err());
+        assert!(encode_field(&a, &json!({"hex": "zz"}), &mut b6, 0).is_err());
+        assert!(encode_field(&a, &json!({"hex": "ff"}), &mut b6, 0).is_err());
+        assert!(encode_field(&a, &json!(5), &mut b6, 0).is_err());
+        let dash = field(json!({"type": "ascii", "size": 4, "padding": "U+002D"}));
+        assert_eq!(enc(&dash, json!("A"), 4), *b"A---");
+        let u8t = field(json!({"type": "utf8", "size": 4}));
+        assert_eq!(enc(&u8t, json!("\u{e9}"), 4), [0xC3, 0xA9, 0, 0]);
+        assert!(encode_field(&u8t, &json!("\u{e9}\u{e9}\u{e9}"), &mut [0u8; 4], 0).is_err());
+
+        let name = field(json!({"type": "utf16be", "size": 12, "chars": 6, "padding": "U+0020"}));
+        let b = enc(&name, json!("AB\u{c4}"), 12);
+        assert_eq!(&b[..6], [0, 0x41, 0, 0x42, 0, 0xC4]);
+        assert_eq!(&b[6..], [0, 0x20, 0, 0x20, 0, 0x20]);
+        assert_eq!(val(&name, &b), json!("AB\u{c4}"));
+        assert!(encode_field(&name, &json!("SEVEN!!"), &mut [0u8; 12], 0).is_err());
+        let le = field(json!({"type": "utf16le", "size": 4, "padding": "U+0000"}));
+        assert_eq!(enc(&le, json!("A"), 4), [0x41, 0, 0, 0]);
+        let nottext = field(json!({"type": "u8"}));
+        assert!(text_field_bytes(&nottext, &json!("x"), 1).is_err());
+
+        let bm = field(json!({"type": "bitmap", "size": 3, "bit_order": "lsb0"}));
+        assert_eq!(enc(&bm, json!([0, 2, 23]), 3), [0b101, 0, 0b1000_0000]);
+        let mut b3 = [0u8; 3];
+        assert!(encode_field(&bm, &json!([24]), &mut b3, 0).is_err());
+        assert!(encode_field(&bm, &json!(["x"]), &mut b3, 0).is_err());
+        assert!(encode_field(&bm, &json!(5), &mut b3, 0).is_err());
+
+        let by = field(json!({"type": "bytes", "size": 2}));
+        assert_eq!(enc(&by, json!("beef"), 2), [0xBE, 0xEF]);
+        assert!(encode_field(&by, &json!("be"), &mut [0u8; 2], 0).is_err());
+        assert!(encode_field(&by, &json!(1), &mut [0u8; 2], 0).is_err());
+
+        let counted = field(json!({"type": "u16be", "size": 4, "count": 2}));
+        assert_eq!(enc(&counted, json!([1, 2]), 4), [0, 1, 0, 2]);
+        assert!(encode_field(&counted, &json!([1]), &mut [0u8; 4], 0).is_err());
+        assert!(encode_field(&counted, &json!(1), &mut [0u8; 4], 0).is_err());
+    }
+
+    #[test]
+    fn a_field_at_an_offset_of_a_larger_buffer_is_written_there() {
+        let f = field(json!({"type": "u8", "offset": 2}));
+        let mut b = [0u8; 8];
+        encode_field(&f, &json!(9), &mut b, 4).unwrap();
+        assert_eq!(b, [0, 0, 0, 0, 0, 0, 9, 0]);
+    }
+
+    #[test]
+    fn records_round_trip_through_the_decoder_and_the_encoder() {
+        // a channel record with every kind of field: bits, enums, flags, text, sub-records, counted values
+        let mut rec = vec![0u8; 89];
+        for (i, b) in rec.iter_mut().enumerate() {
+            *b = (i * 37 % 251) as u8;
+        }
+        // the name field holds UTF-16 text
+        for (i, c) in "TEST ".encode_utf16().enumerate() {
+            rec[59 + 2 * i..61 + 2 * i].copy_from_slice(&c.to_be_bytes());
+        }
+        for i in 5..12 {
+            rec[59 + 2 * i..61 + 2 * i].copy_from_slice(&0x20u16.to_be_bytes());
+        }
+        rec[0] = 0x8C; // tag, ipo 0, mode FM (6)
+        let mut doc = Map::new();
+        decode_record("ftx1.channel_record", &rec, At::new(0, "t"), &mut doc).unwrap();
+        let doc = Value::Object(doc);
+        let mut out = vec![0u8; 89];
+        encode_record(
+            "ftx1.channel_record",
+            &doc,
+            &mut out,
+            0,
+            EncodeOptions::STRICT,
+        )
+        .unwrap();
+        let res = residual("ftx1.channel_record", &rec).unwrap();
+        apply_residual("ftx1.channel_record", &mut out, Some(hex(&res).as_str())).unwrap();
+        assert_eq!(out, rec);
+        // encode_doc is the same for the fields of kind decoded
+        assert_eq!(
+            encode_doc("ftx1.channel_record", &doc, Some(&res)).unwrap(),
+            rec
+        );
+        // a missing key is an error in strict mode and keeps the bytes in keep mode
+        let mut cut = doc.clone();
+        cut.as_object_mut().unwrap().remove("freq_hz");
+        let mut o = vec![0u8; 89];
+        assert!(encode_record(
+            "ftx1.channel_record",
+            &cut,
+            &mut o,
+            0,
+            EncodeOptions::STRICT
+        )
+        .is_err());
+        let mut o = rec.clone();
+        encode_record("ftx1.channel_record", &cut, &mut o, 0, EncodeOptions::KEEP).unwrap();
+        assert_eq!(o[55..59], rec[55..59]);
+        let mut cut = doc.clone();
+        cut.as_object_mut().unwrap().remove("modes");
+        assert!(encode_record(
+            "ftx1.channel_record",
+            &cut,
+            &mut [0u8; 89],
+            0,
+            EncodeOptions::STRICT
+        )
+        .is_err());
+        assert!(encode_record("no.such", &doc, &mut [0u8; 1], 0, EncodeOptions::STRICT).is_err());
+        assert!(encode_doc("no.such", &doc, None).is_err());
+    }
+
+    #[test]
+    fn unnamed_bits_come_back_only_into_bits_no_field_owns() {
+        let rec_size = 89;
+        let mut buf = vec![0u8; rec_size];
+        // byte 1 bit 0x10 is unnamed, 0x80 (sdx) is a field
+        let mut ok = vec![0u8; rec_size];
+        ok[1] = 0x10;
+        apply_residual("ftx1.channel_record", &mut buf, Some(&hex(&ok))).unwrap();
+        assert_eq!(buf[1], 0x10);
+        apply_residual("ftx1.channel_record", &mut buf, None).unwrap();
+        assert_eq!(buf[1], 0, "absent unknown_hex clears the unnamed bits");
+        let mut bad = vec![0u8; rec_size];
+        bad[1] = 0x80;
+        assert!(apply_residual("ftx1.channel_record", &mut buf, Some(&hex(&bad))).is_err());
+        assert!(apply_residual("ftx1.channel_record", &mut buf, Some("00")).is_err());
+        assert!(apply_residual("no.such", &mut buf, None).is_err());
+    }
+
+    #[test]
+    fn parts_of_one_string_are_split_again() {
+        let mk = |part: usize, off: usize, ty: &str, size: usize, key: &str| -> Field {
+            field(json!({"key": key, "offset": off, "size": size, "type": ty,
+                "doc_key": "v.version", "doc_part": part, "doc_join": "."}))
+        };
+        let (a, b, c) = (
+            mk(0, 0, "u8", 1, "t.a"),
+            mk(1, 1, "u8", 1, "t.b"),
+            mk(2, 2, "u16le", 2, "t.c"),
+        );
+        let fields = [&a, &b, &c];
+        let mut buf = [0u8; 4];
+        let doc = json!({"v": {"version": "6.1.69"}});
+        encode_fields(&fields, &doc, &mut buf, 0, EncodeOptions::STRICT).unwrap();
+        assert_eq!(buf, [6, 1, 69, 0]);
+        let mut out = Map::new();
+        decode_fields(&fields, &buf, At::new(0, "t"), &mut out).unwrap();
+        assert_eq!(Value::Object(out), doc);
+        assert!(encode_fields(
+            &fields,
+            &json!({"v": {"version": "6.1"}}),
+            &mut buf,
+            0,
+            EncodeOptions::STRICT
+        )
+        .is_err());
+        assert!(encode_fields(
+            &fields,
+            &json!({"v": {"version": "6.x.1"}}),
+            &mut buf,
+            0,
+            EncodeOptions::STRICT
+        )
+        .is_err());
+        assert!(encode_fields(&fields, &json!({}), &mut buf, 0, EncodeOptions::STRICT).is_err());
+        encode_fields(&fields, &json!({}), &mut buf, 0, EncodeOptions::KEEP).unwrap();
+    }
+
+    #[test]
+    fn sub_records_counted_with_a_key_take_a_list_of_objects() {
+        // the memory-channel record has no counted sub-record; use the FTX-1 RT file header if the spec has one
+        let spec = spec().unwrap();
+        let counted = spec.fields.iter().find(|f| {
+            f.ty == "record" && f.count.is_some() && f.doc_key.is_some() && f.element.is_some()
+        });
+        let Some(f) = counted else {
+            return;
+        };
+        let el = f.element.as_deref().unwrap();
+        let size = spec.record(el).unwrap().size;
+        let n = f.count.unwrap();
+        let buf = vec![
+            0x5Au8;
+            spec.record(&f.record)
+                .unwrap()
+                .size
+                .max(f.offset + n * size)
+        ];
+        let mut doc = Map::new();
+        decode_fields(&[f], &buf, At::new(0, "t"), &mut doc).unwrap();
+        let doc = Value::Object(doc);
+        let mut out = vec![0u8; buf.len()];
+        encode_fields(&[f], &doc, &mut out, 0, EncodeOptions::KEEP).unwrap();
+        let r = f.offset..f.offset + n * size;
+        let res = plans().unwrap();
+        // the named bits of the records round-trip; the unnamed ones are not in the document
+        let mask = res.residual_mask(el).unwrap();
+        for i in 0..n {
+            for (j, m) in mask.iter().enumerate() {
+                let at = f.offset + i * size + j;
+                assert_eq!(out[at] & !m, buf[at] & !m, "{}", f.key);
+            }
+        }
+        assert!(r.end <= out.len());
+        let wrong = json!({});
+        assert!(encode_fields(&[f], &wrong, &mut out, 0, EncodeOptions::STRICT).is_err());
     }
 }

@@ -33,9 +33,31 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed> {
     format::parse(&detected, bytes)
 }
 
-/// Build the bytes of a file from a radio document (R9 import).
-pub fn import(_document: &Document, _options: ImportOptions) -> Result<Vec<u8>> {
-    Err(Error::Unsupported("import"))
+/// Build the bytes of a file from a radio document (R9 import). `options.to` names the format (default: the
+/// `source.format` of the document); `options.template` is the bytes of a template file (or a lossless document) that
+/// supplies what the document lacks. `options.country` is not used by the formats built so far: `tx_hz` is derived on
+/// export and ignored on input.
+pub fn import(document: &Document, options: ImportOptions) -> Result<Vec<u8>> {
+    let to = options
+        .to
+        .clone()
+        .or_else(|| {
+            document
+                .pointer("/source/format")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .ok_or_else(|| {
+            Error::Document(
+                "import needs the target format (to) or a document with source.format".into(),
+            )
+        })?;
+    let template = options.template.as_deref();
+    match to.as_str() {
+        "ftx1_adms" => format::ftx1_adms::import(document, template),
+        "ftx1_image" => format::ftx1_image::import(document, template),
+        _ => Err(Error::Unsupported("import to this format")),
+    }
 }
 
 /// Check a file against the rules of `spec/dictionary/check.json` (R10).
@@ -84,7 +106,10 @@ impl Parsed {
 
     /// Build the file bytes back (parse then build is byte-identical, R8).
     pub fn build(&self) -> Result<Vec<u8>> {
-        Err(Error::Unsupported("build"))
+        match self.detected().format.as_str() {
+            "ftx1_adms" => format::ftx1_adms::build(self),
+            _ => Err(Error::Unsupported("build")),
+        }
     }
 }
 
@@ -96,6 +121,16 @@ mod tests {
     fn api_stubs_report_unsupported() {
         assert!(matches!(
             import(&Document::Null, ImportOptions::default()),
+            Err(Error::Document(_))
+        ));
+        assert!(matches!(
+            import(
+                &Document::Null,
+                ImportOptions {
+                    to: Some("ft3185_wire".into()),
+                    ..ImportOptions::default()
+                }
+            ),
             Err(Error::Unsupported(_))
         ));
         assert!(matches!(check(&[]), Err(Error::UnknownFormat(_))));

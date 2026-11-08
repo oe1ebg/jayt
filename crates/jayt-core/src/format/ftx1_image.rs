@@ -290,6 +290,411 @@ pub fn decode(image: &[u8], container: &str) -> Result<ImageDecoded> {
     })
 }
 
+// ------------------------------------------------------------------------------------------------------- encode
+
+/// Import to a bare FTX-1 image (R9): [`encode`] of the document merged with the template.
+pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    let tpl = template.map(super::ftx1_adms::template_of).transpose()?;
+    let merged = super::ftx1_adms::merge_template(doc, tpl.as_ref());
+    encode(&merged, tpl.as_ref().and_then(|t| t.image.as_deref()))
+}
+
+/// Keys an entry of a channel list or HOME may carry besides the record's own `doc_key`s: the slot bookkeeping of
+/// [`decode`] and the derived values `tx_hz`/`tx_derived_by` (ignored on input, rule `tx_derivation`).
+const ENTRY_EXTRA: [&str; 10] = [
+    "slot",
+    "number",
+    "used",
+    "scan_skip",
+    "mgrp",
+    "band",
+    "index",
+    "unknown_hex",
+    "tx_hz",
+    "tx_derived_by",
+];
+/// The record of a blank slot: every byte 0xFF (the `frequency not set` placeholder of `check.json`; the unused slots of the
+/// vendor program's files). Used for a slot the document neither lists nor describes in `unused_slot_records`.
+const BLANK_BYTE: u8 = 0xFF;
+
+fn leaf_paths(m: &Map<String, Value>, prefix: &str, out: &mut BTreeSet<String>) {
+    for (k, v) in m {
+        let p = if prefix.is_empty() {
+            k.clone()
+        } else {
+            format!("{prefix}.{k}")
+        };
+        match v {
+            Value::Object(o) => leaf_paths(o, &p, out),
+            _ => {
+                out.insert(p);
+            }
+        }
+    }
+}
+
+/// The `doc_key`s a channel entry may carry, found by decoding a zero record.
+fn entry_keys() -> Result<BTreeSet<String>> {
+    let mut m = Map::new();
+    walker::decode_record(
+        CHANNEL,
+        &vec![0u8; spec()?.record(CHANNEL).map_or(89, |r| r.size)],
+        At::new(0, CHANNEL),
+        &mut m,
+    )?;
+    let mut keys = BTreeSet::new();
+    leaf_paths(&m, "", &mut keys);
+    Ok(keys)
+}
+
+/// Refuse a key of an entry that no field of the record owns (a typo must not be dropped silently).
+fn check_entry_keys(e: &Value, known: &BTreeSet<String>, prefix: &str) -> Result<()> {
+    let Value::Object(m) = e else {
+        return Err(Error::Document(format!(
+            "{prefix}: an entry must be an object"
+        )));
+    };
+    for (k, v) in m {
+        let p = if prefix.is_empty() {
+            if ENTRY_EXTRA.contains(&k.as_str()) {
+                continue;
+            }
+            k.clone()
+        } else {
+            format!("{prefix}.{k}")
+        };
+        if known.contains(&p) {
+            continue;
+        }
+        if v.is_object() && known.iter().any(|x| x.starts_with(&format!("{p}."))) {
+            check_entry_keys(v, known, &p)?;
+        } else {
+            return Err(Error::Document(format!(
+                "{p}: no field of the channel record has this key"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The slot an entry of category `cat` describes: its `slot`, else the position its `number` label names.
+fn entry_slot(cat: &Category, e: &Value) -> Result<usize> {
+    let slot = if let Some(n) = e.get("slot").and_then(Value::as_u64) {
+        n as usize
+    } else if let Some(label) = e.get("number").and_then(Value::as_str) {
+        (0..cat.count)
+            .find(|&i| slot_label(&cat.name, i) == label)
+            .map(|i| cat.first_slot + i)
+            .ok_or_else(|| {
+                Error::Document(format!("{}: no slot is labelled {label:?}", cat.name))
+            })?
+    } else {
+        return Err(Error::Document(format!(
+            "{}: an entry needs a slot or a number",
+            cat.name
+        )));
+    };
+    if slot < cat.first_slot || slot >= cat.first_slot + cat.count {
+        return Err(Error::Document(format!(
+            "{}: slot {slot} is outside {}..{}",
+            cat.name,
+            cat.first_slot,
+            cat.first_slot + cat.count
+        )));
+    }
+    Ok(slot)
+}
+
+fn bit_list(v: Option<&Value>) -> BTreeSet<usize> {
+    bits_of(v.cloned())
+}
+
+/// The layout a document is for: `layout` by name, else the size of the template image, else the image length of the
+/// container facts.
+fn layout_for(doc: &Value, base: Option<&[u8]>) -> Result<&'static Layout> {
+    let s = spec()?;
+    if let Some(name) = doc.get("layout").and_then(Value::as_str) {
+        return s
+            .format(FORMAT)
+            .and_then(|f| f.layouts.iter().find(|l| l.name == name))
+            .ok_or_else(|| {
+                Error::Document(format!("layout {name:?} is not a layout of {FORMAT}"))
+            });
+    }
+    if let Some(b) = base {
+        return layout_of_len(b.len());
+    }
+    if let Some(n) =
+        walker::get_path(doc, "vendor.adms19.container.image_length").and_then(Value::as_u64)
+    {
+        return layout_of_len(n as usize);
+    }
+    Err(Error::Document(
+        "the document names no layout and no template image gives one".into(),
+    ))
+}
+
+/// Build the radio image of a document (R9 import): the inverse of [`decode`] for the memory channels, HOME and the
+/// MEM-CH INFO block, plus the `unknown_hex` ranges. `base` is the image of the template, if one was given.
+///
+/// Rules (each is the inverse of a rule of [`decode`], or a merge rule named here):
+///
+/// * the image starts as the template image, else as zeros; the `unknown_hex` entries (`zero`, or `unknown_hex` hex)
+///   are written at their `offset` (`sha256` of a zero piece is derived and ignored); ranges the document does not list
+///   keep the template's bytes;
+/// * a listed channel (any of `channels`, `pms`, `special.*`) is encoded into its slot; keys the entry lacks keep the
+///   template's record of the slot, and without a template a missing key is a document error; an unknown key is a
+///   document error; `unknown_hex` of the entry restores the bits no field names (absent: zero); `tx_hz` and
+///   `tx_derived_by` are ignored;
+/// * a slot with no entry takes its record from `vendor.adms19.unused_slot_records`, else the blank record (0xFF);
+/// * the MEM-CH INFO bitmaps `used`, `scan_skip`, `mgrp` are rebuilt from the entries (`used` unless the entry says
+///   `used: false`) plus `vendor.adms19.mem_ch_info.extra_bits`; `memory_info` and the derived bitmaps come from the
+///   document, else from the template, else zero;
+/// * HOME entries are matched by `index` (else by position); without a template all of them must be there.
+pub fn encode(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
+    let s = spec()?;
+    if let Some(r) = doc.get("radio").and_then(Value::as_str) {
+        if r != "FTX-1" {
+            return Err(Error::Document(format!(
+                "a {FORMAT} image is for the FTX-1, the document is for {r}"
+            )));
+        }
+    }
+    let layout = layout_for(doc, base)?;
+    let lname = layout.name.as_str();
+    let rec_size = s.record(CHANNEL).map_or(89, |r| r.size);
+    let mut image = match base {
+        Some(b) if b.len() == layout.size => b.to_vec(),
+        Some(b) => {
+            return Err(Error::Document(format!(
+                "the template image has {} bytes, layout {lname} needs {}",
+                b.len(),
+                layout.size
+            )))
+        }
+        None => vec![0u8; layout.size],
+    };
+    let strict = base.is_none();
+    let region = |key: &str| {
+        s.region(&format!("{FORMAT}.{key}"))
+            .ok_or_else(|| Error::Spec(format!("{FORMAT}.{key} is not a region")))
+    };
+
+    // the undecoded listing
+    if let Some(list) = doc.get("unknown_hex") {
+        let list = list
+            .as_array()
+            .ok_or_else(|| Error::Document("unknown_hex must be a list".into()))?;
+        for (i, e) in list.iter().enumerate() {
+            let at = |what: &str| Error::Document(format!("unknown_hex[{i}]: {what}"));
+            let off = e
+                .get("offset")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| at("no offset"))? as usize;
+            let len = e
+                .get("length")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| at("no length"))? as usize;
+            let dst = image
+                .get_mut(off..off.saturating_add(len))
+                .ok_or_else(|| at("the range is outside the image"))?;
+            if e.get("zero").and_then(Value::as_bool) == Some(true) {
+                dst.fill(0);
+            } else {
+                let bytes = e
+                    .get("unknown_hex")
+                    .and_then(Value::as_str)
+                    .and_then(walker::from_hex)
+                    .filter(|b| b.len() == len)
+                    .ok_or_else(|| at("needs zero or unknown_hex of exactly length bytes"))?;
+                dst.copy_from_slice(&bytes);
+            }
+        }
+    }
+
+    // channel entries by slot
+    let known = entry_keys()?;
+    let cats = categories(lname)?;
+    let total: usize = cats.iter().map(|c| c.count).sum();
+    let mut entries: BTreeMap<usize, &Value> = BTreeMap::new();
+    for cat in &cats {
+        match walker::get_path(doc, &section_path(&cat.name)) {
+            None => {}
+            Some(Value::Array(list)) => {
+                for e in list {
+                    let slot = entry_slot(cat, e)?;
+                    if entries.insert(slot, e).is_some() {
+                        return Err(Error::Document(format!("slot {slot} is listed twice")));
+                    }
+                }
+            }
+            Some(_) => {
+                return Err(Error::Document(format!(
+                    "{} must be a list",
+                    section_path(&cat.name)
+                )))
+            }
+        }
+    }
+    let mut unused: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
+    if let Some(runs) = walker::get_path(doc, "vendor.adms19.unused_slot_records") {
+        for r in runs.as_array().map_or(&[][..], Vec::as_slice) {
+            let first = r.get("first_slot").and_then(Value::as_u64);
+            let count = r.get("count").and_then(Value::as_u64);
+            let rec = r
+                .get("record_hex")
+                .and_then(Value::as_str)
+                .and_then(walker::from_hex)
+                .filter(|b| b.len() == rec_size);
+            let (Some(first), Some(count), Some(rec)) = (first, count, rec) else {
+                return Err(Error::Document(
+                    "unused_slot_records: each run needs first_slot, count and record_hex".into(),
+                ));
+            };
+            for slot in first as usize..(first + count) as usize {
+                unused.insert(slot, rec.clone());
+            }
+        }
+    }
+
+    // MEM-CH INFO bitmaps from the entries
+    let extra = |key: &str| {
+        bit_list(walker::get_path(
+            doc,
+            &format!("vendor.adms19.mem_ch_info.extra_bits.{key}"),
+        ))
+    };
+    let (mut used, mut scan_skip, mut mgrp) = (extra("used"), extra("scan_skip"), extra("mgrp"));
+    for (&slot, e) in &entries {
+        let flag = |k: &str, default: bool| e.get(k).and_then(Value::as_bool).unwrap_or(default);
+        if flag("used", true) {
+            used.insert(slot);
+        }
+        if flag("scan_skip", false) {
+            scan_skip.insert(slot);
+        }
+        if flag("mgrp", false) {
+            mgrp.insert(slot);
+        }
+    }
+    if let Some(&bad) = used.iter().chain(&scan_skip).chain(&mgrp).max() {
+        let bits = walker::plans()?
+            .field("ftx1.mem_ch_info.used")
+            .map_or(1128, |f| f.size * 8);
+        if bad >= bits {
+            return Err(Error::Document(format!(
+                "slot bit {bad} is outside the {bits} bits of the MEM-CH INFO bitmaps"
+            )));
+        }
+    }
+    let list = |set: &BTreeSet<usize>| Value::Array(set.iter().map(|&b| Value::from(b)).collect());
+    let mut info = Map::new();
+    info.insert("used".into(), list(&used));
+    info.insert("scan_skip".into(), list(&scan_skip));
+    info.insert("mgrp".into(), list(&mgrp));
+    if let Some(m) = doc.get("memory_info") {
+        info.insert("memory_info".into(), m.clone());
+    }
+    if let Some(d) = walker::get_path(doc, "vendor.adms19.mem_ch_info.derived_bits") {
+        walker::set_path(
+            &mut info,
+            "vendor.adms19.mem_ch_info.derived_bits",
+            d.clone(),
+        );
+    }
+    let mi = region("mem_ch_info")?;
+    let mi_buf = image
+        .get_mut(mi.offset..mi.offset + mi.size)
+        .ok_or_else(|| Error::parse(mi.offset, &mi.key, "image ends before the region"))?;
+    walker::encode_record(
+        MEM_CH_INFO,
+        &Value::Object(info),
+        mi_buf,
+        0,
+        walker::EncodeOptions::KEEP,
+    )?;
+
+    // the memory channels
+    for cat in &cats {
+        for i in 0..cat.count {
+            let slot = cat.first_slot + i;
+            let off = cat.offset + i * rec_size;
+            let dst = image.get_mut(off..off + rec_size).ok_or_else(|| {
+                Error::parse(
+                    off,
+                    format!("{FORMAT}.mem_ch_{lname}.{}", cat.name),
+                    "image ends before the record",
+                )
+            })?;
+            if let Some(e) = entries.get(&slot) {
+                check_entry_keys(e, &known, "")?;
+                encode_entry(e, dst, strict)?;
+            } else if let Some(rec) = unused.get(&slot) {
+                dst.copy_from_slice(rec);
+            } else {
+                dst.fill(BLANK_BYTE);
+            }
+        }
+    }
+    debug_assert!(total <= 1128);
+
+    // HOME
+    let home = region("home")?;
+    let list = match doc.get("home") {
+        None => &[][..],
+        Some(Value::Array(a)) => a.as_slice(),
+        Some(_) => return Err(Error::Document("home must be a list".into())),
+    };
+    let mut by_index: BTreeMap<usize, &Value> = BTreeMap::new();
+    for (pos, e) in list.iter().enumerate() {
+        let idx = e
+            .get("index")
+            .and_then(Value::as_u64)
+            .map_or(pos, |n| n as usize);
+        if by_index.insert(idx, e).is_some() {
+            return Err(Error::Document(format!("HOME entry {idx} is listed twice")));
+        }
+    }
+    for i in 0..home.count.unwrap_or(1) {
+        let off = home.offset + i * rec_size;
+        let dst = image
+            .get_mut(off..off + rec_size)
+            .ok_or_else(|| Error::parse(off, &home.key, "image ends before the record"))?;
+        match by_index.get(&i) {
+            Some(e) => {
+                check_entry_keys(e, &known, "")?;
+                encode_entry(e, dst, strict)?;
+            }
+            None if strict => {
+                return Err(Error::Document(format!(
+                    "home has no entry {i} and no template supplies one"
+                )))
+            }
+            None => {}
+        }
+    }
+    Ok(image)
+}
+
+/// Encode one channel entry into the record bytes `rec` (the template's record, or zeros without a template).
+fn encode_entry(e: &Value, rec: &mut [u8], strict: bool) -> Result<()> {
+    if strict {
+        rec.fill(0);
+    }
+    walker::encode_record(
+        CHANNEL,
+        e,
+        rec,
+        0,
+        if strict {
+            walker::EncodeOptions::STRICT
+        } else {
+            walker::EncodeOptions::KEEP
+        },
+    )?;
+    walker::apply_residual(CHANNEL, rec, e.get("unknown_hex").and_then(Value::as_str))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,5 +805,163 @@ mod tests {
         let mut img = blank_image();
         img.truncate(129_011);
         assert!(decode(&img, "x").is_ok());
+    }
+
+    // ---- encode
+
+    fn doc_of(img: &[u8]) -> Value {
+        let d = decode(img, "ftx1_adms").unwrap();
+        let mut doc = d.doc;
+        doc.insert("radio".into(), "FTX-1".into());
+        doc.insert("layout".into(), "new".into());
+        walker::set_path(
+            &mut doc,
+            "vendor.adms19.unused_slot_records",
+            Value::Array(d.unused_slot_records),
+        );
+        doc.insert("unknown_hex".into(), Value::Array(d.unknown));
+        Value::Object(doc)
+    }
+
+    fn used_image() -> Vec<u8> {
+        let mut img = blank_image();
+        let mi = spec()
+            .unwrap()
+            .region("ftx1_image.mem_ch_info")
+            .unwrap()
+            .offset;
+        let cats = categories("new").unwrap();
+        for (ci, slot) in [(0usize, 3usize), (1, 999 + 1), (3, 1114)] {
+            let c = &cats[ci];
+            let off = c.offset + (slot - c.first_slot) * 89;
+            img[off..off + 89].fill(0);
+            img[off + 55..off + 59].copy_from_slice(&144_000_000u32.to_be_bytes());
+            img[off + 1] |= 0x10;
+            img[mi + 4 + slot / 8] |= 1 << (slot % 8);
+        }
+        img[mi + 145] |= 1; // scan_skip bit 0 of an unused slot: extra_bits
+        img
+    }
+
+    #[test]
+    fn a_decoded_image_encodes_to_itself() {
+        for img in [blank_image(), used_image()] {
+            let doc = doc_of(&img);
+            assert_eq!(encode(&doc, None).unwrap(), img);
+            // with the image as the template, too
+            assert_eq!(encode(&doc, Some(&img)).unwrap(), img);
+            assert_eq!(import(&doc, Some(&img)).unwrap(), img);
+        }
+    }
+
+    #[test]
+    fn entries_are_found_by_slot_or_by_label_and_unknown_keys_are_refused() {
+        let img = used_image();
+        let doc = doc_of(&img);
+        let mut by_label = doc.clone();
+        by_label["channels"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("slot");
+        assert_eq!(encode(&by_label, None).unwrap(), img);
+        let mut no_id = doc.clone();
+        let e = no_id["channels"][0].as_object_mut().unwrap();
+        e.remove("slot");
+        e.remove("number");
+        assert!(encode(&no_id, None).is_err());
+        let mut wrong_label = by_label.clone();
+        wrong_label["channels"][0]["number"] = json!("nope");
+        assert!(encode(&wrong_label, None).is_err());
+        let mut out_of_range = doc.clone();
+        out_of_range["channels"][0]["slot"] = json!(999);
+        assert!(encode(&out_of_range, None).is_err());
+        let mut typo = doc.clone();
+        typo["channels"][0]["freq_hz_"] = json!(1);
+        assert!(encode(&typo, None).is_err());
+        let mut nested = doc.clone();
+        nested["channels"][0]["modes"]["SSB"]["nope"] = json!(1);
+        assert!(encode(&nested, None).is_err());
+        let mut obj = doc.clone();
+        obj["channels"][0] = json!(5);
+        assert!(encode(&obj, None).is_err());
+        // derived keys are ignored
+        let mut derived = doc.clone();
+        derived["channels"][0]["tx_hz"] = json!(1);
+        derived["channels"][0]["tx_derived_by"] = json!("x");
+        assert_eq!(encode(&derived, None).unwrap(), img);
+        // a used:false entry is written but not marked used
+        let mut unused = doc.clone();
+        unused["channels"][0]["used"] = json!(false);
+        let out = encode(&unused, None).unwrap();
+        assert_ne!(out, img);
+        assert_eq!(decode(&out, "x").unwrap().counts["normal"], 0);
+    }
+
+    #[test]
+    fn document_errors_of_the_image_encoder() {
+        let img = used_image();
+        let doc = doc_of(&img);
+        let bad = |f: &dyn Fn(&mut Value)| {
+            let mut d = doc.clone();
+            f(&mut d);
+            assert!(encode(&d, None).is_err());
+        };
+        bad(&|d| d["radio"] = json!("FT-3185"));
+        bad(&|d| d["layout"] = json!("nope"));
+        bad(&|d| d["channels"] = json!(5));
+        bad(&|d| d["home"] = json!(5));
+        bad(&|d| d["unknown_hex"] = json!(5));
+        bad(&|d| d["unknown_hex"][0]["offset"] = json!(10_000_000));
+        bad(&|d| d["unknown_hex"][0] = json!({"length": 1}));
+        bad(&|d| d["unknown_hex"][0] = json!({"offset": 0}));
+        bad(&|d| d["unknown_hex"][0] = json!({"offset": 0, "length": 2, "unknown_hex": "00"}));
+        bad(&|d| d["vendor"]["adms19"]["unused_slot_records"][0]["record_hex"] = json!("00"));
+        bad(&|d| d["vendor"]["adms19"]["mem_ch_info"]["extra_bits"] = json!({"used": [5000]}));
+        bad(&|d| {
+            let e = d["home"][1].clone();
+            d["home"].as_array_mut().unwrap().push(e);
+            d["home"][5]["index"] = json!(1);
+        });
+        bad(&|d| {
+            let e = d["channels"][0].clone();
+            d["channels"].as_array_mut().unwrap().push(e);
+        });
+        // no layout at all
+        let mut d = doc.clone();
+        d.as_object_mut().unwrap().remove("layout");
+        assert!(encode(&d, None).is_err());
+        d["vendor"]["adms19"]["container"] = json!({"image_length": 129_011});
+        assert_eq!(encode(&d, None).unwrap(), img);
+        // home needs all entries without a template; a template fills in
+        let mut few = doc.clone();
+        few["home"] = json!([]);
+        assert!(encode(&few, None).is_err());
+        assert_eq!(encode(&few, Some(&img)).unwrap(), img);
+        // a template of the wrong size
+        assert!(encode(&doc, Some(&[0u8; 117_248])).is_err());
+        // the old layout comes from the template size
+        let mut old = doc.clone();
+        old.as_object_mut().unwrap().remove("layout");
+        assert!(encode(&old, Some(&[0u8; 5])).is_err());
+    }
+
+    #[test]
+    fn a_slot_nobody_describes_is_the_blank_record() {
+        let img = used_image();
+        let mut doc = doc_of(&img);
+        doc["channels"] = json!([]);
+        doc["vendor"]["adms19"]["unused_slot_records"] = json!([]);
+        doc["unknown_hex"] = json!([]);
+        let out = encode(&doc, None).unwrap();
+        let c = &categories("new").unwrap()[0];
+        assert!(out[c.offset..c.offset + 89].iter().all(|&b| b == 0xFF));
+        // the template's bytes for ranges the document does not list stay
+        let out = encode(&doc, Some(&img)).unwrap();
+        let mgmt = spec()
+            .unwrap()
+            .region("ftx1_image.mgmt")
+            .map(|r| r.offset)
+            .unwrap_or(0);
+        assert_eq!(out[mgmt], img[mgmt]);
     }
 }

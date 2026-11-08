@@ -237,3 +237,50 @@ fn export_with_a_named_country_matches_the_expected_documents() {
     assert_eq!(code, 2);
     assert!(err.contains("unknown RadioCountry"), "{err}");
 }
+
+#[test]
+fn import_rebuilds_every_adms19_fixture_from_both_documents() {
+    let dir = conformance().join("files");
+    let tmp = std::env::temp_dir().join(format!("jayt-cli-import-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let mut n = 0;
+    for p in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()) {
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        if !(name.starts_with("synthetic_ftx1_adms_") && name.ends_with(".FTX-1")) {
+            continue;
+        }
+        let f = p.to_str().unwrap();
+        let original = std::fs::read(&p).unwrap();
+        // (lossless document, plain document with the file as template, plain document alone)
+        for (lossless, template) in [(true, false), (false, true), (false, false)] {
+            let doc = tmp.join("doc.json");
+            let mut args = vec!["export", f, "-o", doc.to_str().unwrap()];
+            if lossless {
+                args.push("--lossless");
+            }
+            let (code, _, err) = jayt(&args);
+            assert_eq!(code, 0, "{name}: {err}");
+            let out = tmp.join("out.FTX-1");
+            let mut args = vec!["import", doc.to_str().unwrap(), "-o", out.to_str().unwrap()];
+            if template {
+                args.extend(["--template", f]);
+            }
+            // a fixture whose own check has errors (unknown bits) is written only with --force: the gate of R10
+            let has_errors = jayt(&["check", f]).0 == 1;
+            if has_errors {
+                let (code, _, err) = jayt(&args);
+                assert_eq!(code, 1, "{name}: {err}");
+                args.push("--force");
+            }
+            let (code, _, err) = jayt(&args);
+            assert_eq!(code, 0, "{name} {lossless} {template}: {err}");
+            assert_eq!(
+                std::fs::read(&out).unwrap(),
+                original,
+                "{name} {lossless} {template}"
+            );
+        }
+        n += 1;
+    }
+    assert_eq!(n, 9);
+}

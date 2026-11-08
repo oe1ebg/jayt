@@ -1,0 +1,17 @@
+{
+  "case": "ftx1_rt_five_mhz_enum_out_of_range",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the 5 MHz document record 1 (used) has the encode tone is the code 255, which ftx1.ctcss does not define",
+  "findings": [
+    {
+      "code": "value",
+      "severity": "error",
+      "rule": "enum_member",
+      "offset": 406440,
+      "region": "ftx1_rt.rs_five_mhz",
+      "message": "encode tone code 255 is not in enum ftx1.ctcss"
+    }
+  ]
+}

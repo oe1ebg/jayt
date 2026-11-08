@@ -761,6 +761,9 @@ def check_menu(docs, schemas, rep):
             if 'properties' not in (_deref(node, schemas) or {}):
                 rep.error('radio.schema.json %s' % path, 'settings leaf without a menu item')
 
+IMPORT_SOURCES = {'cat-manual', 'operating-manual', 'firmware', 'vendor-file', 'vendor-program', 'radio', 'capture'}
+
+
 def check_normalisation(docs, rep, schemas=None):
     """normalisation.json: countries are well formed and numbered once, and every key a rule names exists (enums,
     records, fields, regions, menu items)."""
@@ -850,6 +853,27 @@ def check_normalisation(docs, rep, schemas=None):
             for n in p['document_key']:
                 if n not in p['flags'] + p['ints']:
                     rep.error(where, 'document_key names %r, which is not listed' % n)
+            psr = p.get('pmg_source_row')
+            if psr and psr['field'] not in fields:
+                rep.error(where, 'pmg_source_row names the missing field %r' % psr['field'])
+        elif k == 'import_merge':
+            fmt_keys = {f_['key'] for f_ in fl.get('formats') or []}
+            ids = [i['id'] for i in p['items']]
+            if len(set(ids)) != len(ids):
+                rep.error(where, 'an item id is used twice')
+            for i in p['items']:
+                if not set(i['formats']) <= fmt_keys:
+                    rep.error(where, 'item %s names the unknown format(s) %s' % (i['id'], sorted(set(i['formats']) - fmt_keys)))
+                if i['evidence'] not in ('C', 'E', '?'):
+                    rep.error(where, 'item %s has the evidence mark %r' % (i['id'], i['evidence']))
+                if not i['source'] or not set(i['source']) <= IMPORT_SOURCES:
+                    rep.error(where, 'item %s has the source %r' % (i['id'], i['source']))
+            for fk in p['template_keys']:
+                if fk.split('_where')[0] not in fmt_keys:
+                    rep.error(where, 'template_keys names the unknown format %r' % fk)
+        elif k == 'document_shape':
+            if p['source_format'] not in {f_['key'] for f_ in fl.get('formats') or []}:
+                rep.error(where, 'source_format %r is not a format' % p['source_format'])
         elif k == 'layout_detection':
             for rk in p['marker_regions'].values():
                 if rk not in regions:
@@ -1660,8 +1684,8 @@ def _compare_ft3185_image(fx, exp, img, by_rec, enums, menu, rep, rt=False):
         wx = [_ft_fixed(w.text) for w in img.wx_names]
         if wx != [w['name'] for w in exp['special']['wx']]:
             bad.append('weather names differ')
-        if [x.unnamed_0_0xf0 for x in img.extra_info] and [dict(used=bool(x.used), show_name=bool(x.show_name), priority=bool(x.priority),
-                                                              scan_skip=bool(x.scan_skip)) for x in img.extra_info] != exp['other']['extra_info']:
+        if [dict(used=bool(x.used), show_name=bool(x.show_name), priority=bool(x.priority), scan_skip=bool(x.scan_skip),
+                 **({'unknown': x.unnamed_0_0xf0} if x.unnamed_0_0xf0 else {})) for x in img.extra_info] != exp['other']['extra_info']:
             bad.append('extra_info differs')
         if _ft_name_text(img.header.model_code) != exp['model_code'] or img.header.region != _get(exp, 'other.header.region'):
             bad.append('header differs')

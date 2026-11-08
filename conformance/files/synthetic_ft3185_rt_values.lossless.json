@@ -4,7 +4,7 @@
     "format": "ft3185_rt",
     "file": {
       "size": 74113,
-      "sha256": "f610f780facf4ea7390f73992edc0a66dcc1756c971e2f4f564793d8c6cc2b3a"
+      "sha256": "fc8d61a116e0ab5f9480875ed3d8402b77a4befe866f2d568d2bcab500eefc4a"
     },
     "image_state": "READIMAGE"
   },
@@ -1668,20 +1668,20 @@
       },
       {
         "index": 3,
-        "freq_hz": 0,
-        "offset_hz": 0,
-        "tx_hz": 0,
+        "freq_hz": 144800000,
+        "offset_hz": 600000,
+        "tx_hz": 144800000,
         "tx_derived_by": "simplex",
         "mode": "FM",
         "rpt": "SIMP",
         "split": false,
         "tone": "OFF",
-        "ctcss_hz": "67.0",
-        "ctcss_dec_hz": "67.0",
+        "ctcss_hz": "100.0",
+        "ctcss_dec_hz": "100.0",
         "dcs": "023",
         "dcs_dec": "023",
-        "step": "5k",
-        "tx_power": "LOW",
+        "step": "12.5k",
+        "tx_power": "LOW2",
         "step_change": false,
         "clock_shift": false,
         "auto_step": true,
@@ -2557,7 +2557,8 @@
         {
           "index": 0,
           "rt": {
-            "bank": 255
+            "bank": 255,
+            "pmg_source_row": 10
           },
           "radio_digest": "11ab9f8567973ce2",
           "overrides": {
@@ -2570,7 +2571,8 @@
         {
           "index": 1,
           "rt": {
-            "bank": 255
+            "bank": 255,
+            "pmg_source_row": 300
           },
           "radio_digest": "a85057a166cab8f6",
           "overrides": {
@@ -2590,9 +2592,16 @@
         },
         {
           "index": 3,
-          "radio_digest": "7b27ceee7f7d8d2c",
+          "rt": {
+            "bank": 255,
+            "rpt_freq": 305419896
+          },
+          "radio_digest": "ee1543b7defe91f5",
           "overrides": {
-            "used": false
+            "rt": {
+              "offset": null
+            },
+            "name": "P4"
           }
         },
         {

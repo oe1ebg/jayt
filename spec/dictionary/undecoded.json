@@ -1725,6 +1725,9 @@
       ],
       "offset": 535921,
       "size": 512,
+      "values_seen": [
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      ],
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -1744,6 +1747,9 @@
       ],
       "offset": 559447,
       "size": 13,
+      "values_seen": [
+        "ffffffffffffffffffffffffff"
+      ],
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -1949,14 +1955,14 @@
         "old",
         "new"
       ],
-      "kind": "zero",
-      "seen": "Zero in every channel of every file seen.",
+      "kind": "unknown",
+      "seen": "Zero in all but two files; 1 (and 3 in a few records) in channels that an import wrote.",
       "field": "ftx1_rt.document_record.tx_operating_mode",
       "evidence": "E",
       "source": [
         "vendor-file"
       ],
-      "doc": "Transmit operating mode of the shared record; zero in every file seen."
+      "doc": "Transmit operating mode of the shared record; set only in channels written by an import. Kept in the unknown_hex, so a set value gives a warning, not an error."
     },
     {
       "key": "ftx1_rt.document_record_extra",
@@ -2358,15 +2364,16 @@
       "layouts": [
         "image"
       ],
-      "kind": "zero",
-      "seen": "Never set in any file seen; the byte is e0, 20 or 24 in every channel.",
+      "kind": "unknown",
+      "seen": "Set (byte e1) in the VFO, a memory and a PMG channel of a file the radio wrote; zero in every other file seen.",
       "field": "ft3185.channel_record.unnamed_0_0x01",
       "evidence": "E",
       "source": [
         "vendor-program",
+        "vendor-file",
         "radio"
       ],
-      "doc": "Unnamed bit of channel record byte 0."
+      "doc": "Unnamed bit of channel record byte 0 (Unknown_0 of the vendor struct). Kept in the channel's unknown_hex, so a channel with the bit set gives a warning, not an error."
     },
     {
       "key": "ft3185_image.channel_record_unnamed_1_0x80",

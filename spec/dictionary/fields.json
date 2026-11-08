@@ -170,6 +170,7 @@
     {
       "key": "ftx1_sd_body",
       "name": "FTX-1 microSD file body (decoded)",
+      "file": false,
       "radio": "FTX-1",
       "ksy": "ftx1_sd_body::ftx1_sd_body",
       "embeds": "ftx1_image",
@@ -617,6 +618,7 @@
     {
       "key": "cat_block_frame",
       "name": "FTX-1 keyed block frames (A0R, A0W, A1, A2)",
+      "file": false,
       "radio": "FTX-1",
       "ksy": "cat_block_frame::cat_block_frame",
       "layouts": [
@@ -25161,7 +25163,7 @@
       "offset": 119,
       "size": 1,
       "type": "bytes",
-      "kind": "zero",
+      "kind": "unknown",
       "vendor_names": {
         "rtsystems": "TxOperatingMode"
       },
@@ -25173,7 +25175,7 @@
       "source": [
         "vendor-file"
       ],
-      "doc": "Transmit operating mode of the shared record; zero in every file seen."
+      "doc": "Transmit operating mode of the shared record; zero except in channels that an import wrote."
     },
     {
       "key": "ftx1_rt.document_record.extra",
@@ -26485,7 +26487,7 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "High nibble; never written by the vendor program and zero in every file seen. Exported as the entry key `info_unknown` when not 0.",
+      "doc": "High nibble; never written by the vendor program and zero in every file seen. Exported as the entry key `info_unknown` when not 0 (`unknown` in the entries of other.extra_info).",
       "doc_key": "info_unknown"
     },
     {
@@ -26695,7 +26697,7 @@
       "size": 1,
       "mask": "0x01",
       "type": "flag",
-      "kind": "zero",
+      "kind": "unknown",
       "radios": [
         "FT-3185"
       ],
@@ -26703,9 +26705,10 @@
       "evidence": "E",
       "source": [
         "vendor-program",
+        "vendor-file",
         "radio"
       ],
-      "doc": "Unnamed bit; zero in every file seen. Exported as the entry key `unknown_0` when not 0.",
+      "doc": "Unnamed bit (Unknown_0 of the vendor struct); set in a few channels the radio wrote. Exported as the entry key `unknown_0` when not 0.",
       "doc_key": "unknown_0"
     },
     {
@@ -29709,6 +29712,7 @@
       "radios": [
         "FT-3185"
       ],
+      "doc_key": "rt.pmg_source_row",
       "ksy": "ft3185_rt::document_record.rpt_freq",
       "evidence": "E",
       "source": [

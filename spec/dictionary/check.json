@@ -208,9 +208,14 @@
       "fatal": false,
       "params": {
         "known": [
+          "6.1.18",
+          "6.1.69",
           "6.1.70"
         ],
         "zero_allowed": [
+          "new",
+          "read_from",
+          "save",
           "send_to"
         ]
       },
@@ -227,7 +232,7 @@
         }
       ],
       "offset": "first byte of the version (its major number field)",
-      "doc": "Each of the program versions of the common data (`new`, `read_from`, `save`, `send_to`, document keys `vendor.rtsystems.common.<name>.version`, \"major.minor.build\") must be one of `known`; a `send_to` version of `0.0.0` (never sent to a radio) is also accepted. The numbers are the RT program that wrote the step, so a newer program shows up here.",
+      "doc": "Each of the program versions of the common data (`new`, `read_from`, `save`, `send_to`, document keys `vendor.rtsystems.common.<name>.version`, \"major.minor.build\") must be one of `known`; a version of `0.0.0` is also accepted for the steps in `zero_allowed`: `send_to` (never sent to a radio), and `new`, `read_from` and `save` together (documents that the program wrote without authorisation carry the times but no version in any step; 34 such documents seen, all in the new layout with the `NEWIMAGE-` marker). `known` lists the program versions seen: 6.1.18, 6.1.69 and 6.1.70. The numbers are the RT program that wrote the step, so a newer program shows up here.",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -719,6 +724,54 @@
       ],
       "input": "file",
       "fatal": false,
+      "params": {
+        "placeholder_records": [
+          {
+            "record": "ftx1.channel_record",
+            "offset": 55,
+            "hex": "ffffffff",
+            "name": "frequency not set",
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "doc": "A channel record of the radio image whose frequency word is ffffffff: the 0xFF-filled record of a blank slot (also under a set used bit: the emergency channel and the 5 MHz channels of some ADMS-19 files) and the 5 MHz default record that keeps the frequency ffffffff and defaults elsewhere."
+          },
+          {
+            "record": "ftx1.channel_record",
+            "offset": 1,
+            "hex": "1ff000f024009600960bb8000004ffff009601f40000260096009601f4000026009600960c8000002600960096e7",
+            "name": "ADMS-19 default record",
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "doc": "The record that ADMS-19 stores into a Normal or PMS slot that was 0xFF-filled before: bytes 1 to 46 are the program's default block (unnamed bits set, contour frequency 0xFFFF). Byte 0 and the name, frequencies and tones after the filter groups are the user's."
+          },
+          {
+            "record": "ftx1_rt.document_record",
+            "offset": 1,
+            "hex": "ffffffff",
+            "name": "frequency not set",
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "doc": "A document record whose receive frequency is ffffffff: the 5 MHz template record of the RT program (used bit set, the 0xFF fill elsewhere)."
+          },
+          {
+            "record": "ftx1_rt.filter_record",
+            "offset": 0,
+            "hex": "ffffffffff",
+            "name": "filter block not set",
+            "evidence": "E",
+            "source": [
+              "vendor-file"
+            ],
+            "doc": "A per-channel filter record of the RT document that starts with the fill byte 0xFF in its first five bytes: the filter record of an unset 5 MHz template record."
+          }
+        ]
+      },
       "uses": [
         {
           "file": "undecoded.json",
@@ -732,7 +785,7 @@
         }
       ],
       "offset": "the first non-zero byte of the range",
-      "doc": "A range of kind `zero` in undecoded.json (and a region of kind `zero` in fields.json, including the tail behind the last region of an RT layout, which may be of any length) must hold only zero bytes. One finding per range. Ranges that repeat in every record (a `field` without regions) are checked in every record; the finding names the region that holds the record. In an FTX-1 microSD file the ranges of ftx1_sd_body apply to the decoded body (header reserved bytes, MemList pad, TUNER copy of a Menu file); the ranges of ftx1_image apply inside every region of ftx1_sd_body that has copy_of, shifted by the offset of the region minus the offset of the region it copies. The bytes of a child region of such a copy (the length field of a Menu file) are not part of the image ranges. The same holds for the FT-3185 formats: the ranges of ft3185_image apply to the image itself, inside an RT document (shifted by the offset of the region `ft3185_rt.image`) and, in a clone stream, to the bytes the frames carry (the offset of the finding is the file offset of the byte inside its frame; the image bytes 0x10-0x2F are never sent and count as zero); the field ranges of ft3185_rt apply to every document record.",
+      "doc": "A range of kind `zero` in undecoded.json (and a region of kind `zero` in fields.json, including the tail behind the last region of an RT layout, which may be of any length) must hold only zero bytes. One finding per range. Ranges that repeat in every record (a `field` without regions) are checked in every record; the finding names the region that holds the record. In an FTX-1 microSD file the ranges of ftx1_sd_body apply to the decoded body (header reserved bytes, MemList pad, TUNER copy of a Menu file); the ranges of ftx1_image apply inside every region of ftx1_sd_body that has copy_of, shifted by the offset of the region minus the offset of the region it copies. The bytes of a child region of such a copy (the length field of a Menu file) are not part of the image ranges. The same holds for the FT-3185 formats: the ranges of ft3185_image apply to the image itself, inside an RT document (shifted by the offset of the region `ft3185_rt.image`) and, in a clone stream, to the bytes the frames carry (the offset of the finding is the file offset of the byte inside its frame; the image bytes 0x10-0x2F are never sent and count as zero); the field ranges of ft3185_rt apply to every document record. Placeholder records (`params.placeholder_records`: a record, a byte offset in it and the hex bytes found there) are the records that the vendor programs store for a slot without a channel or with their own default block; the bytes of such a record are kept verbatim and none of the record rules (zero ranges, enum members, field ranges, bytes outside the listed ranges) applies to it, whether or not its used flag is set. The rule is evaluated for every record of every region, the radio image and the RT document alike.",
       "evidence": "E",
       "source": [
         "vendor-file"
@@ -1111,7 +1164,8 @@
         "known": [
           "6.1.12",
           "6.1.13",
-          "6.1.19"
+          "6.1.19",
+          "6.1.38"
         ],
         "zero_allowed": [
           "send_to"

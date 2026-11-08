@@ -2321,6 +2321,9 @@
           "doc": "85 W."
         }
       ],
+      "raw_values": [
+        0
+      ],
       "evidence": "C",
       "source": [
         "vendor-program",

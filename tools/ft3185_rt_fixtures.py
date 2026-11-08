@@ -198,6 +198,12 @@ def legacy(rec):
     for k in RT_INT:
         if gv(k):
             rt[RT_KEY.get(k, k)] = gv(k)
+    rf = gv('rpt_freq')                       # rule ft3185_rt_vendor_only_keys.pmg_source_row
+    if rf:
+        if not rf & 0xFFFF:
+            rt['pmg_source_row'] = (rf >> 16 & 255) << 8 | rf >> 24
+        else:
+            rt['rpt_freq'] = rf
     if gv('skip') > 1:
         rt['skip_raw'] = gv('skip')
     comment = utf16(rec, 'comment')
@@ -302,10 +308,10 @@ class RtCase(F.Case):
         self.pmg_image = bytearray(83)
         self.wx = [b'\xff' * 8] * 10
         self.stale = {}                        # absolute file offset -> bytes (unused-record content, reserved ranges)
-        self.common = {'new': (234, 10, 7, 12, 30, (6, 1, 19))}
-        if state == 'READIMAGE':               # a document read from a radio and saved has the three steps; send_to stays zero
-            self.common['read_from'] = (234, 10, 7, 12, 31, (6, 1, 19))
-            self.common['save'] = (234, 10, 7, 12, 32, (6, 1, 19))
+        # every saved document, NEWIMAGE- included, carries the new, read-from and save steps; send_to stays zero
+        self.common = {'new': (234, 10, 7, 12, 30, (6, 1, 19)),
+                       'read_from': (234, 10, 7, 12, 31, (6, 1, 19)),
+                       'save': (234, 10, 7, 12, 32, (6, 1, 19))}
         self.extra = {}
 
     def rec(self, slot, **kw):
@@ -641,8 +647,9 @@ def case_rt_values():
     c.vfo = new_record(rx=145000000, tx=145000000, bank=255)
     c.vfo[160] = 0x33                                            # stale non-zero byte in an unused record
     c.home = new_record(used=True, name='H', rx=145000000, tx=145000000, tx_power=1, step=3, direction=1, offset=0)
-    c.pmg[0] = fm_rec('P1', 144500000)
-    c.pmg[1] = fm_rec('P2', 144600000, direction=5, tx=146000000, power=7, step=9)
+    c.pmg[0] = fm_rec('P1', 144500000, rpt_freq=10 << 24)                 # source row 10
+    c.pmg[1] = fm_rec('P2', 144600000, direction=5, tx=146000000, power=7, step=9, rpt_freq=0x2C010000)   # source row 300
+    c.pmg[3] = fm_rec('P4', 144800000, rpt_freq=0x12345678)               # the four bytes are not a row
     c.pmg[2] = new_record(rx=144700000, tx=144700000)
     return c
 

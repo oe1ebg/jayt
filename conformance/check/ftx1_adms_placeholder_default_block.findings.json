@@ -1,0 +1,8 @@
+{
+  "case": "ftx1_adms_placeholder_default_block",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "bytes 1 to 46 of channel 1 (slot 0) are the default block that ADMS-19 stores into a slot that was blank (unnamed bits set, contour frequency 0xffff): not checked",
+  "findings": []
+}

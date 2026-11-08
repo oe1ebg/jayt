@@ -1,0 +1,8 @@
+{
+  "case": "ftx1_rt_version_previous",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the version of the program that saved the file is 6.1.69, a known one: a valid file",
+  "findings": []
+}

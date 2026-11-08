@@ -1,0 +1,8 @@
+{
+  "case": "ftx1_adms_placeholder_frequency_unset",
+  "format": "ftx1_adms",
+  "base": "synthetic_ftx1_adms_basic",
+  "input": "file",
+  "mutation": "the frequency word of channel 1 (slot 0, used) is ffffffff and its operating mode is the code 15: a placeholder record, kept verbatim and not checked",
+  "findings": []
+}

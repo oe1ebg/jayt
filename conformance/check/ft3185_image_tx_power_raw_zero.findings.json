@@ -1,0 +1,8 @@
+{
+  "case": "ft3185_image_tx_power_raw_zero",
+  "format": "ft3185_image",
+  "base": "synthetic_ft3185_image_basic",
+  "input": "file",
+  "mutation": "the power nibble of channel 1 (slot 0) is 0, which radio-written channels carry (raw_values of ft3185.tx_power): a valid image",
+  "findings": []
+}

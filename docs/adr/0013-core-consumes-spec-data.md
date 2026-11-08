@@ -1,6 +1,6 @@
 # 13. How the Rust core consumes the spec
 
-**Status:** accepted
+**Status:** superseded by 0014
 **Date:** 2026-11-08
 
 ## Context

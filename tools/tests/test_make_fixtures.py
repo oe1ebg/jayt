@@ -36,7 +36,7 @@ def test_manifest_shape(corpus):
     assert manifest['generator'] == 'tools/make_fixtures.py'
     assert list(manifest['files']) == sorted(manifest['files'])
     fixture_files = [f for f in manifest['files'] if f.startswith('files/')]
-    assert len(fixture_files) == 4 * (len(CASE_NAMES) + len(rt_fixtures.CASES) + len(sd_fixtures.CASES) + len(ft3185_fixtures.all_cases()))
+    assert len(fixture_files) == 4 * (len(CASE_NAMES) + len(rt_fixtures.CASES) + len(sd_fixtures.CASES) + len(ft3185_fixtures.all_cases()) + len(mf.BARE_IMAGE_CASES))
     assert any(f.startswith('check/') for f in manifest['files']) and any(f.startswith('normalisation/') for f in manifest['files'])
     for rel, digest in manifest['files'].items():
         assert mf.sha256((d / rel).read_bytes()) == digest

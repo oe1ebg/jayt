@@ -728,3 +728,42 @@ def test_menu_radio_block_schema(tmp_path):
     assert has(run_menu(tmp_path, m), 'does not match')
     m = mutated(lambda m: m['items'][0].update(radio=dict(present='maybe', evidence='C', source=['firmware'])))
     assert run_menu(tmp_path, m).errors
+
+
+def _norm_docs(rules):
+    nd = {'spec_version': '0.1.0', 'countries': [], 'rules': rules}
+    return {'fields.json': {'formats': [{'key': 'f'}, {'key': 'g'}], 'fields': [{'key': 'rec.a'}], 'records': [], 'regions': []},
+            'normalisation.json': nd}
+
+
+def _import_merge(**over):
+    item = {'id': 'one', 'text': 't', 'formats': ['f'], 'evidence': 'C', 'source': ['vendor-file'], 'proof': 'p'}
+    item.update(over)
+    return [{'key': 'import_merge', 'rule': 'import_merge', 'params': {'template_keys': {'f': ['x'], 'f_where': 'y'}, 'items': [item]}, **MARK},
+            {'key': 'shape', 'rule': 'document_shape', 'params': {'source_format': 'g'}, **MARK},
+            {'key': 'vk', 'rule': 'vendor_keys',
+             'params': {'record': 'rec', 'flags': [], 'ints': ['a'], 'document_key': {}, 'pmg_source_row': {'field': 'rec.a'}}, **MARK}]
+
+
+def _norm_errors(rules):
+    rep = spec_check.Report(quiet=True)
+    spec_check.check_normalisation(_norm_docs(rules), rep)
+    return [e for e in rep.errors if 'exactly one rule' not in e]
+
+
+def test_import_merge_rule_is_consistent():
+    assert _norm_errors(_import_merge()) == []
+
+
+def test_import_merge_rule_inconsistencies():
+    assert any('unknown format' in e for e in _norm_errors(_import_merge(formats=['zz'])))
+    assert any('evidence mark' in e for e in _norm_errors(_import_merge(evidence='X')))
+    assert any('source' in e for e in _norm_errors(_import_merge(source=['a path'])))
+    rules = _import_merge()
+    rules[0]['params']['items'].append(copy.deepcopy(rules[0]['params']['items'][0]))
+    rules[0]['params']['template_keys']['nope'] = []
+    rules[1]['params']['source_format'] = 'nope'
+    rules[2]['params']['pmg_source_row']['field'] = 'rec.missing'
+    errs = _norm_errors(rules)
+    assert any('used twice' in e for e in errs) and any('template_keys' in e for e in errs)
+    assert any('not a format' in e for e in errs) and any('pmg_source_row' in e for e in errs)

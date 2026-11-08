@@ -500,7 +500,10 @@ def extra_info(img):
     out = []
     for i in range(9):
         v = flag_values(img[o + i])
-        out.append({'used': v['used'], 'show_name': v['show_name'], 'priority': v['priority'], 'scan_skip': v['scan_skip']})
+        e = {'used': v['used'], 'show_name': v['show_name'], 'priority': v['priority'], 'scan_skip': v['scan_skip']}
+        if flag_unknown(img[o + i]):
+            e['unknown'] = flag_unknown(img[o + i])
+        out.append(e)
     return out
 
 
@@ -701,8 +704,8 @@ def case_image_unknown_bits():
     c.raw(img_off('reserved_1124'), b'\x00\x01\xff\xff\xff\xff\xff')
     c.raw(img_off('reserved_1874'), b'\x00' * 9 + b'\x01' + b'\xff' * 6)
     c.raw(img_off('reserved_1884') + 79, b'\x01')
-    c.raw(img_off('extra_info') + 2, bytes([0x0F]))
-    c.raw(img_off('extra_info') + 3, bytes([0x05]))
+    c.raw(img_off('extra_info') + 2, bytes([0xAF]))
+    c.raw(img_off('extra_info') + 3, bytes([0x95]))
     return c
 
 

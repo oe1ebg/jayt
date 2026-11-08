@@ -1,0 +1,8 @@
+{
+  "case": "ftx1_rt_version_zero_all_steps",
+  "format": "ftx1_rt",
+  "base": "synthetic_ftx1_rt_basic_new",
+  "input": "file",
+  "mutation": "the versions of the steps new, read_from and save are 0.0.0, as in a document the program wrote without authorisation (zero_allowed): a valid file",
+  "findings": []
+}

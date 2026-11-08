@@ -21,6 +21,16 @@ fixtures:
 fixtures-check:
     uv run tools/make_fixtures.py --check
 
+# build the jayt command-line tool (release) into target/release/jayt
+build:
+    cargo build --release -p jayt-cli
+    @echo "built: $(pwd)/target/release/jayt"
+
+# remove build output: the Rust target/ directory and the generated docs in site/ (keeps .cache/ with the pinned downloads)
+clean:
+    cargo clean
+    rm -rf site/
+
 # fetch the pinned build-time dependencies (Mermaid) into .cache/build-deps/
 deps:
     uv run tools/fetch_build_deps.py

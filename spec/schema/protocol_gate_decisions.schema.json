@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/protocol_gate_decisions.schema.json",
+  "title": "conformance/protocol/gate_decisions.json: the differential corpus of the protocol gate",
+  "description": "A fixed-seed set of random and mutated frames with the decision of the reference gate (tools/protocol_gate.py) under several gate configurations of each radio: the id of the admitting entry, or null for a refused frame. Another implementation of the gate must decide exactly the same for every frame and configuration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "doc",
+    "seed",
+    "target_recipe",
+    "ftx1",
+    "ft3185"
+  ],
+  "properties": {
+    "doc": {
+      "type": "string"
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "target_recipe": {
+      "type": "object",
+      "description": "How to build each named target image of a configuration.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "ftx1": {
+      "$ref": "#/$defs/radio"
+    },
+    "ft3185": {
+      "$ref": "#/$defs/radio"
+    }
+  },
+  "$defs": {
+    "radio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configs",
+        "frames"
+      ],
+      "properties": {
+        "configs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "opt_ins",
+              "target"
+            ],
+            "properties": {
+              "path": {
+                "enum": [
+                  "read",
+                  "write"
+                ]
+              },
+              "opt_ins": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "target": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Name of a target_recipe image the clone_data entries must equal, or null."
+              }
+            }
+          }
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "hex",
+              "admit"
+            ],
+            "properties": {
+              "hex": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2})*$"
+              },
+              "admit": {
+                "type": "array",
+                "description": "One entry per configuration, in order: the id of the admitting entry or null.",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

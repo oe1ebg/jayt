@@ -1074,6 +1074,34 @@ def check_conformance(root, docs, schemas, registry, rep):
                 rep.error(p.name, 'target %r differs from the rule\'s target' % doc.get('target'))
 
 
+def check_gate_decisions(doc, name, schemas, registry, protos, ids, opts, rep):
+    """conformance/protocol/gate_decisions.json: the schema, and the references that need no gate: every configuration names
+    declared opt-ins, every recorded entry id is on the path of its configuration, every frame has one decision per configuration."""
+    gv = Draft202012Validator(schemas['protocol_gate_decisions.schema.json'], registry=registry)
+    for err in sorted(gv.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path))):
+        rep.error('%s %s' % (name, jpath(err)), err.message[:300])
+    if not isinstance(doc, dict):
+        return
+    for radio in protos:
+        section = doc.get(radio)
+        if not isinstance(section, dict):
+            continue
+        configs = section.get('configs') or []
+        for i, c in enumerate(configs):
+            if not set(c.get('opt_ins', [])) <= opts[radio]:
+                rep.error('%s %s configs[%d]' % (name, radio, i), 'opt_ins %r are not declared in protocol_%s.json' % (c.get('opt_ins'), radio))
+            if c.get('target') is not None and c.get('target') not in (doc.get('target_recipe') or {}):
+                rep.error('%s %s configs[%d]' % (name, radio, i), 'unknown target %r' % c.get('target'))
+        for n, f in enumerate(section.get('frames') or []):
+            admit = f.get('admit') or []
+            if len(admit) != len(configs):
+                rep.error('%s %s frames[%d]' % (name, radio, n), 'needs %d decisions, has %d' % (len(configs), len(admit)))
+                continue
+            for c, entry in zip(configs, admit):
+                if entry is not None and entry not in ids[radio].get(c.get('path'), ()):
+                    rep.error('%s %s frames[%d]' % (name, radio, n), 'entry %r is not on the %s path' % (entry, c.get('path')))
+
+
 def check_protocol(root, docs, schemas, registry, rep):
     """conformance/protocol: transcripts and frame fixtures against their schemas, and the references that do not need a parser:
     the scenario is the file name, the opt-ins and gate entries exist in protocol_<radio>.json, the image files exist and their
@@ -1095,6 +1123,9 @@ def check_protocol(root, docs, schemas, registry, rep):
         if p.name == 'frames.json':
             for err in sorted(fv.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path))):
                 rep.error('%s %s' % (p.name, jpath(err)), err.message[:300])
+            continue
+        if p.name == 'gate_decisions.json':
+            check_gate_decisions(doc, p.name, schemas, registry, protos, ids, opts, rep)
             continue
         if not p.name.endswith('.transcript.json'):
             rep.error(p.name, 'not a transcript (<scenario>.transcript.json) or frames.json')

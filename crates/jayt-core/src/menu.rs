@@ -7,7 +7,7 @@
 //! item into its [`Decoded`] value. The item carries what the write direction (document value to bytes, added with
 //! the import path) needs: cells, encoding, transform and value spec.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
 
 use serde_json::{json, Map, Value};
@@ -565,6 +565,159 @@ impl MenuItem {
     }
 }
 
+// ------------------------------------------------------------------------------------------- EX value rules
+
+/// The value rule of one EX set item as the radio takes it on the CAT line (protocol gate, rule `value_rule` of the
+/// `ex_set` match kind): the width and the value spec of the menu dictionary, nothing else. A value is admitted only
+/// in the canonical form the radio prints it in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExValueRule {
+    /// `int` and `code` items: a whole number in `min..=max`, printed with `width` digits, zero padded, with a sign
+    /// (the width counts it) when the range holds negative numbers.
+    Int { min: i64, max: i64, width: usize },
+    /// `enum` items: one of the codes, zero padded to `width` digits, no sign.
+    Enum { codes: BTreeSet<i64>, width: usize },
+    /// Printable-ASCII `text` items: at most `width` bytes, printable ASCII except `;`, then zero padding; all zero
+    /// bytes clear the item.
+    Text { width: usize },
+}
+
+impl ExValueRule {
+    /// Whether the radio takes `value` (the bytes between the item key and the `;`).
+    pub fn accepts(&self, value: &[u8]) -> bool {
+        match self {
+            ExValueRule::Int { min, max, width } => {
+                let Some(n) = signed_number(value) else {
+                    return false;
+                };
+                let canonical = if *min < 0 {
+                    format!("{n:+0width$}")
+                } else {
+                    format!("{n:0width$}")
+                };
+                (*min..=*max).contains(&n) && value == canonical.as_bytes()
+            }
+            ExValueRule::Enum { codes, width } => {
+                let Some(n) = digits_number(value) else {
+                    return false;
+                };
+                codes.contains(&n) && value == format!("{n:0width$}").as_bytes()
+            }
+            ExValueRule::Text { width } => {
+                let printable = value
+                    .iter()
+                    .take_while(|&&b| (0x20..=0x7e).contains(&b) && b != b';')
+                    .count();
+                value.len() <= *width && value[printable..].iter().all(|&b| b == 0)
+            }
+        }
+    }
+}
+
+/// `[0-9]+` as a number (`None` for any other text, and for a number beyond 64 bits, which no item holds).
+fn digits_number(value: &[u8]) -> Option<i64> {
+    if value.is_empty() || !value.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    std::str::from_utf8(value).ok()?.parse().ok()
+}
+
+/// `[+-]?[0-9]+` as a number (see [`digits_number`]).
+fn signed_number(value: &[u8]) -> Option<i64> {
+    match value.split_first() {
+        Some((b'+', rest)) => digits_number(rest),
+        Some((b'-', rest)) => digits_number(rest).and_then(i64::checked_neg),
+        _ => digits_number(value),
+    }
+}
+
+/// The key the radio knows an item by (`P1-P2-P3`): `radio.key`, else the program key of a `program_key` numbering,
+/// else the item key.
+pub fn radio_key(item: &Value) -> &str {
+    if let Some(k) = item.pointer("/radio/key").and_then(Value::as_str) {
+        return k;
+    }
+    let numbering = item.get("numbering");
+    if numbering
+        .and_then(|n| n.get("radio"))
+        .and_then(Value::as_str)
+        == Some("program_key")
+    {
+        if let Some(k) = numbering
+            .and_then(|n| n.get("program_key"))
+            .and_then(Value::as_str)
+        {
+            return k;
+        }
+    }
+    item.get("key").and_then(Value::as_str).unwrap_or_default()
+}
+
+/// The width of the item on the CAT line: `radio.cat_width`, else `digits`, else the characters of a text item.
+fn radio_width(item: &Value) -> Option<usize> {
+    let width = item
+        .pointer("/radio/cat_width")
+        .or_else(|| item.get("digits"))
+        .or_else(|| {
+            let text = item.pointer("/value/type").and_then(Value::as_str) == Some("text");
+            text.then(|| item.pointer("/value/chars")).flatten()
+        })?;
+    width.as_u64().filter(|w| *w >= 1).map(|w| w as usize)
+}
+
+/// The value rule of one item, or `None` when its values cannot be validated (no value spec, no width, an enum with a
+/// code that is not a whole number, a text item with another charset).
+pub fn ex_value_rule(item: &Value) -> Option<ExValueRule> {
+    let value = item.get("value").filter(|v| v.is_object())?;
+    let width = radio_width(item)?;
+    match value.get("type").and_then(Value::as_str) {
+        Some("int") | Some("code") => Some(ExValueRule::Int {
+            min: value.get("min")?.as_i64()?,
+            max: value.get("max")?.as_i64()?,
+            width,
+        }),
+        Some("enum") => {
+            let codes = value
+                .get("values")?
+                .as_array()?
+                .iter()
+                .map(|v| v.get("code").and_then(Value::as_i64))
+                .collect::<Option<BTreeSet<i64>>>()?;
+            Some(ExValueRule::Enum { codes, width })
+        }
+        Some("text") if value.get("charset").and_then(Value::as_str) == Some("printable-ascii") => {
+            Some(ExValueRule::Text { width })
+        }
+        _ => None,
+    }
+}
+
+/// The EX value rules of a radio menu (`items` and `vendor_items`) by radio key. A key that names more than one item
+/// has no rule (`None`): the gate then refuses every set of it.
+pub fn ex_value_rules(menu: &Value) -> HashMap<String, Option<ExValueRule>> {
+    let mut by_key: HashMap<&str, Vec<&Value>> = HashMap::new();
+    for list in ["items", "vendor_items"] {
+        for item in menu
+            .get(list)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            by_key.entry(radio_key(item)).or_default().push(item);
+        }
+    }
+    by_key
+        .into_iter()
+        .map(|(k, items)| {
+            let rule = match items.as_slice() {
+                [only] => ex_value_rule(only),
+                _ => None,
+            };
+            (k.to_owned(), rule)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1120,5 +1273,140 @@ mod tests {
         // FT-3185: a base that does not exist, and a missing list
         assert!(ft3185_list(leak(json!({"items": [{"key": "k", "kind": "value", "storage": {"image": {"encoding": "u8", "base": "nope", "cells": cell}}}], "other_items": [], "bases": {}}))).is_err());
         assert!(ft3185_list(leak(json!({"items": []}))).is_err());
+    }
+}
+
+#[cfg(test)]
+mod ex_rule_tests {
+    use super::*;
+
+    #[test]
+    fn radio_key_from_radio_program_key_or_item_key() {
+        let item =
+            json!({"key": "k", "numbering": {"radio": "program_key", "program_key": "01-02-03"}});
+        assert_eq!(radio_key(&item), "01-02-03");
+        assert_eq!(
+            radio_key(&json!({"key": "k", "numbering": {"radio": "sequential"}})),
+            "k"
+        );
+        assert_eq!(radio_key(&json!({"key": "k", "radio": {"key": "r"}})), "r");
+        assert_eq!(
+            radio_key(&json!({"key": "k", "numbering": {"radio": "program_key"}})),
+            "k"
+        );
+        assert_eq!(radio_key(&json!({})), "");
+    }
+
+    #[test]
+    fn rules_by_value_type() {
+        let int = json!({"radio": {"cat_width": 3}, "value": {"type": "int", "min": -9, "max": 9}});
+        let rule = ex_value_rule(&int).unwrap();
+        assert_eq!(
+            rule,
+            ExValueRule::Int {
+                min: -9,
+                max: 9,
+                width: 3
+            }
+        );
+        for ok in ["+00", "+05", "-09", "+09"] {
+            assert!(rule.accepts(ok.as_bytes()), "{ok}");
+        }
+        for bad in [
+            "",
+            "+",
+            "-",
+            "5",
+            "005",
+            "+10",
+            "-0",
+            "-00",
+            "+0 ",
+            "++5",
+            "+-5",
+            "+5a",
+            "99999999999999999999",
+            "-99999999999999999999",
+        ] {
+            assert!(!rule.accepts(bad.as_bytes()), "{bad}");
+        }
+        let code = json!({"digits": 2, "value": {"type": "code", "min": 0, "max": 31}});
+        let rule = ex_value_rule(&code).unwrap();
+        assert!(rule.accepts(b"00") && rule.accepts(b"31"));
+        assert!(
+            !rule.accepts(b"32")
+                && !rule.accepts(b"+1")
+                && !rule.accepts(b"1")
+                && !rule.accepts(b"-1")
+        );
+        let en = json!({"radio": {"cat_width": 2}, "value": {"type": "enum", "values": [{"code": 0}, {"code": 7}]}});
+        let rule = ex_value_rule(&en).unwrap();
+        assert!(rule.accepts(b"00") && rule.accepts(b"07"));
+        for bad in [
+            "",
+            "7",
+            "007",
+            "01",
+            "+7",
+            "-0",
+            "0x",
+            "99999999999999999999",
+        ] {
+            assert!(!rule.accepts(bad.as_bytes()), "{bad}");
+        }
+        let text = json!({"value": {"type": "text", "chars": 4, "charset": "printable-ascii"}});
+        let rule = ex_value_rule(&text).unwrap();
+        assert_eq!(rule, ExValueRule::Text { width: 4 });
+        for ok in [&b"ab"[..], b"abcd", b"\0\0\0\0", b"a\0", b"~", b""] {
+            assert!(rule.accepts(ok), "{ok:?}");
+        }
+        for bad in [
+            &b"abcde"[..],
+            b"a;b",
+            b"\0a",
+            b"a\0b",
+            b"\x7f",
+            b"\x1f",
+            b"\xe9",
+            b"\0\0\0\0\0",
+        ] {
+            assert!(!rule.accepts(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn items_that_cannot_be_validated_have_no_rule() {
+        let none = [
+            json!({"radio": {"cat_width": 2}}),
+            json!({"radio": {"cat_width": 2}, "value": "x"}),
+            json!({"value": {"type": "int", "min": 0, "max": 9}}),
+            json!({"radio": {"cat_width": 0}, "value": {"type": "int", "min": 0, "max": 9}}),
+            json!({"radio": {"cat_width": "2"}, "value": {"type": "int", "min": 0, "max": 9}}),
+            json!({"radio": {"cat_width": 2}, "value": {"type": "int", "min": 0}}),
+            json!({"radio": {"cat_width": 2}, "value": {"type": "int", "min": "0", "max": 9}}),
+            json!({"radio": {"cat_width": 2}, "value": {"type": "enum", "values": [{"code": "A"}]}}),
+            json!({"radio": {"cat_width": 2}, "value": {"type": "enum"}}),
+            json!({"radio": {"cat_width": 2}, "value": {"type": "enum", "values": 3}}),
+            json!({"radio": {"cat_width": 4}, "value": {"type": "text", "charset": "utf-8"}}),
+            json!({"radio": {"cat_width": 4}, "value": {"type": "unspecified"}}),
+            json!({"value": {"type": "text", "charset": "printable-ascii"}}),
+        ];
+        for item in &none {
+            assert_eq!(ex_value_rule(item), None, "{item}");
+        }
+    }
+
+    #[test]
+    fn rules_of_a_menu_by_radio_key() {
+        let item = |key: &str, max: i64| json!({"key": key, "radio": {"cat_width": 1}, "value": {"type": "int", "min": 0, "max": max}});
+        let menu = json!({"items": [item("a", 1), item("b", 1)], "vendor_items": [item("b", 2), item("c", 3)]});
+        let rules = ex_value_rules(&menu);
+        assert_eq!(rules.len(), 3);
+        assert!(rules["a"].is_some() && rules["c"].is_some());
+        assert_eq!(rules["b"], None, "a key that names two items has no rule");
+        assert!(ex_value_rules(&json!({})).is_empty());
+        // the shipped menu: every EX key the gate writes has a rule
+        let shipped = ex_value_rules(&spec().unwrap().menu_ftx1);
+        assert!(shipped["01-01-01"].is_some());
     }
 }

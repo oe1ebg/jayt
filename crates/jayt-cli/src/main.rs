@@ -37,6 +37,11 @@ struct Cli {
     #[cfg(any(test, feature = "integration"))]
     #[arg(long, global = true, hide = true, value_name = "FILE")]
     test_transcript: Option<PathBuf>,
+    /// Test builds only: a made-up list of ports (JSON) instead of the ports of this computer. The option does not
+    /// exist in a release build.
+    #[cfg(any(test, feature = "integration"))]
+    #[arg(long, global = true, hide = true, value_name = "FILE")]
+    test_ports: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -180,18 +185,24 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
-    /// List serial ports.
-    Ports,
-    /// Identify the FTX-1 on a port (identity reads only: ID, VE0..VE5, A2, A1).
-    Identify {
-        /// Serial port of the radio (required; a port is never picked for you).
+    /// List the serial ports that can be a radio's programming port (with the radio, the port's role and the USB
+    /// description); `--all` lists every port with its class and why it is or is not usable.
+    Ports {
+        /// List every port, with its class (candidate, interface_unknown, not_programming, other) and the reason.
         #[arg(long)]
-        port: String,
+        all: bool,
+    },
+    /// Identify the FTX-1 on a port (identity reads only: ID, VE0..VE5, A2, A1). Without --port, every FTX-1
+    /// candidate port (see `jayt ports`) is probed this way; FT-3185 ports are listed, not probed.
+    Identify {
+        /// Serial port of the radio (without it, the candidate ports are probed; no other port is ever opened).
+        #[arg(long)]
+        port: Option<String>,
         /// Serial rate: `auto` (search) or one of the rates the radio offers; default: the rate of the spec.
         #[arg(long)]
         baud: Option<String>,
-        /// Also write every frame both ways, with time stamps, to this new file.
-        #[arg(long)]
+        /// Also write every frame both ways, with time stamps, to this new file (needs --port).
+        #[arg(long, requires = "port")]
         capture: Option<PathBuf>,
     },
     /// Run the local MCP server.
@@ -219,7 +230,7 @@ impl Command {
             Command::Write { .. } => "write",
             Command::Capture { .. } => "capture decode",
             Command::Convert { .. } => "convert",
-            Command::Ports => "ports",
+            Command::Ports { .. } => "ports",
             Command::Identify { .. } => "identify",
             Command::Mcp => "mcp",
         }
@@ -239,10 +250,19 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         }
     };
     #[cfg(any(test, feature = "integration"))]
-    let backend = cli
-        .test_transcript
-        .clone()
-        .map_or(radio_cmds::Backend::Serial, radio_cmds::Backend::Script);
+    let backend = match &cli.test_ports {
+        Some(p) => match radio_cmds::Backend::fake_ports(p) {
+            Ok(b) => b,
+            Err(e) => {
+                let _ = writeln!(err, "jayt: --test-ports: {e}");
+                return FAILED;
+            }
+        },
+        None => cli
+            .test_transcript
+            .clone()
+            .map_or(radio_cmds::Backend::Serial, radio_cmds::Backend::Script),
+    };
     #[cfg(not(any(test, feature = "integration")))]
     let backend = radio_cmds::Backend::Serial;
     match cli.command {
@@ -313,9 +333,12 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             ..
         } => dump(&file, &region, decoded, cli.json, out, err),
         Command::Diff { old, new } => diff(&old, &new, cli.json, out, err),
-        Command::Ports => radio_cmds::ports(cli.json, out, err),
+        Command::Ports { all } => radio_cmds::ports(all, &backend, cli.json, out, err),
         Command::Identify {
-            port,
+            port: None, baud, ..
+        } => radio_cmds::identify_all(baud.as_deref(), &backend, cli.json, out, err),
+        Command::Identify {
+            port: Some(port),
             baud,
             capture,
         } => radio_cmds::identify(

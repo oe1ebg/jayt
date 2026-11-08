@@ -64,6 +64,21 @@ pub struct Link {
     /// USB identity of the radio's bridge (`link.transport.vid` / `pid`).
     pub vid: u16,
     pub pid: u16,
+    /// The radio's name in the dictionary (`radio`), e.g. for messages.
+    pub radio_name: String,
+    /// The ports of the USB bridge (`link.transport.ports`).
+    pub ports: Vec<LinkPort>,
+}
+
+/// One port of a radio's USB bridge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkPort {
+    pub key: String,
+    pub name: String,
+    /// The USB interface number the OS reports for this port, where the spec knows it.
+    pub usb_interface: Option<u8>,
+    /// A vendor-program/jayt programming port.
+    pub programming: bool,
 }
 
 fn bad(what: impl Into<String>) -> LinkError {
@@ -145,6 +160,42 @@ impl Link {
             .pointer("/link/serial/rts_dtr")
             .and_then(Value::as_str)
             .is_some_and(|t| t.contains("set high"));
+        let radio_name = doc
+            .pointer("/radio")
+            .and_then(Value::as_str)
+            .ok_or_else(|| bad("no radio name"))?
+            .to_owned();
+        let ports = doc
+            .pointer("/link/transport/ports")
+            .and_then(Value::as_array)
+            .ok_or_else(|| bad("no link.transport.ports"))?
+            .iter()
+            .map(|p| {
+                let text = |k: &str| {
+                    p.get(k)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                        .ok_or_else(|| bad(format!("a transport port has no {k}")))
+                };
+                let usb_interface = match p.get("usb_interface") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(
+                        v.as_u64()
+                            .and_then(|n| u8::try_from(n).ok())
+                            .ok_or_else(|| bad("usb_interface is not a small number"))?,
+                    ),
+                };
+                Ok(LinkPort {
+                    key: text("key")?,
+                    name: text("name")?,
+                    usb_interface,
+                    programming: p
+                        .get("programming")
+                        .and_then(Value::as_bool)
+                        .ok_or_else(|| bad("a transport port has no programming flag"))?,
+                })
+            })
+            .collect::<Result<Vec<_>, LinkError>>()?;
         Ok(Link {
             radio,
             default_baud,
@@ -156,6 +207,8 @@ impl Link {
             assert_dtr_rts,
             vid: hex16(doc, "/link/transport/vid")?,
             pid: hex16(doc, "/link/transport/pid")?,
+            radio_name,
+            ports,
         })
     }
 
@@ -175,8 +228,10 @@ mod tests {
     use serde_json::json;
 
     fn doc() -> Value {
-        json!({"link": {
-        "transport": {"vid": "10c4", "pid": "ea70"},
+        json!({"radio": "FTX-1", "link": {
+        "transport": {"vid": "10c4", "pid": "ea70", "ports": [
+            {"key": "cat1", "name": "CAT-1", "usb_interface": 0, "programming": true},
+            {"key": "cat3", "name": "CAT-3", "usb_interface": null, "programming": false}]},
         "serial": {
             "data_bits": 8, "parity": "none", "flow_control": "none",
             "stop_bits": {"default": 1},
@@ -191,6 +246,20 @@ mod tests {
         assert_eq!((a.vid, a.pid), (0x10c4, 0xea70));
         assert_eq!((a.default_baud, a.stop_bits, a.data_bits), (38400, 1, 8));
         assert!(!a.assert_dtr_rts);
+        assert_eq!(a.radio_name, "FTX-1");
+        let keys: Vec<_> = a
+            .ports
+            .iter()
+            .map(|p| (p.key.as_str(), p.usb_interface, p.programming))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                ("cat1", Some(0), true),
+                ("cat2", Some(1), false),
+                ("cat3", None, false)
+            ]
+        );
         assert_eq!(a.parity, Parity::None);
         assert_eq!(a.flow_control, FlowControl::None);
         let b = Link::for_radio(Radio::Ft3185).unwrap();
@@ -248,6 +317,11 @@ mod tests {
             ("/link/serial/stop_bits/default", json!(3)),
             ("/link/transport/vid", json!("xyz")),
             ("/link/transport/pid", json!(1)),
+            ("/radio", json!(1)),
+            ("/link/transport/ports", json!(1)),
+            ("/link/transport/ports/0/key", json!(1)),
+            ("/link/transport/ports/0/usb_interface", json!("0")),
+            ("/link/transport/ports/0/programming", json!("yes")),
         ];
         for (pointer, value) in cases {
             let mut d = doc();

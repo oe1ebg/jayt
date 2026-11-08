@@ -241,6 +241,37 @@
     ],
     "doc": "The FTX-1 programming link: one USB cable, CAT-1, 8N1 at 38400 bps by default."
   },
+  "identity": {
+    "variants": [
+      {
+        "key": "optima",
+        "name": "Optima",
+        "doc": "VE4 (the SPA-1 unit) answers: the Optima variant."
+      },
+      {
+        "key": "field",
+        "name": "Field",
+        "doc": "VE4 answers ?; (no SPA-1): the Field variant."
+      },
+      {
+        "key": "unknown",
+        "name": "variant unknown",
+        "doc": "VE4 gave no usable answer."
+      }
+    ],
+    "version": {
+      "unit": 0,
+      "major_digits": 2,
+      "display": "V{major}-{minor}",
+      "doc": "The VE0 answer MMmm (for example 0110) shown as V01-10, the form the vendor program and the write gate use for the main firmware."
+    },
+    "evidence": "E",
+    "source": [
+      "cat-manual",
+      "vendor-program",
+      "radio"
+    ]
+  },
   "frames": [
     {
       "key": "ascii_set",

@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use serialport::{SerialPort, SerialPortInfo, SerialPortType};
 
+use crate::classify::{classify, ClassifiedPort};
 use crate::link::{FlowControl, Link, Parity, Radio};
 use crate::transport::{Transport, TransportError};
 
@@ -127,6 +128,8 @@ pub struct PortInfo {
     pub pid: Option<u16>,
     pub manufacturer: Option<String>,
     pub product: Option<String>,
+    /// The USB interface number the OS reports (not every OS does).
+    pub interface: Option<u8>,
     /// Radios whose USB bridge has this vendor and product id (informational: a port is never chosen for the user,
     /// and a radio with two ports shows both).
     pub radios: Vec<&'static str>,
@@ -145,17 +148,18 @@ impl PortInfo {
 
 /// Describe one port; `links` are the radios' link descriptions to match the USB ids against.
 pub fn describe_port(info: &SerialPortInfo, links: &[Link]) -> PortInfo {
-    let (kind, vid, pid, manufacturer, product) = match &info.port_type {
+    let (kind, vid, pid, manufacturer, product, interface) = match &info.port_type {
         SerialPortType::UsbPort(u) => (
             "usb",
             Some(u.vid),
             Some(u.pid),
             u.manufacturer.clone(),
             u.product.clone(),
+            u.interface,
         ),
-        SerialPortType::PciPort => ("pci", None, None, None, None),
-        SerialPortType::BluetoothPort => ("bluetooth", None, None, None, None),
-        SerialPortType::Unknown => ("unknown", None, None, None, None),
+        SerialPortType::PciPort => ("pci", None, None, None, None, None),
+        SerialPortType::BluetoothPort => ("bluetooth", None, None, None, None, None),
+        SerialPortType::Unknown => ("unknown", None, None, None, None, None),
     };
     let radios = links
         .iter()
@@ -169,8 +173,19 @@ pub fn describe_port(info: &SerialPortInfo, links: &[Link]) -> PortInfo {
         pid,
         manufacturer,
         product,
+        interface,
         radios,
     }
+}
+
+/// The serial ports the operating system lists, sorted by name, each with the verdict of [`classify`]: can it be a
+/// radio's programming port? Opens nothing. On macOS only the `/dev/cu.*` device of a pair is listed.
+pub fn list_classified() -> Result<Vec<ClassifiedPort>, TransportError> {
+    let links: Vec<Link> = Radio::ALL
+        .into_iter()
+        .filter_map(|r| Link::for_radio(r).ok())
+        .collect();
+    Ok(classify(list_ports()?, &links))
 }
 
 /// The serial ports the operating system lists, sorted by name. Opens nothing.
@@ -199,6 +214,7 @@ mod tests {
                 serial_number: Some("0001".into()),
                 manufacturer: Some("Maker".into()),
                 product: Some("Bridge".into()),
+                interface: Some(1),
             }),
         }
     }
@@ -215,6 +231,7 @@ mod tests {
             ("usb", Some(0x10c4), Some(0xea70), vec!["ftx1"])
         );
         assert_eq!(p.description(), "Maker Bridge");
+        assert_eq!(p.interface, Some(1));
         let p = describe_port(&usb("b", 0x26aa, 0x002d), &links);
         assert_eq!(p.radios, vec!["ft3185"]);
         let p = describe_port(&usb("c", 1, 2), &links);
@@ -269,6 +286,17 @@ mod tests {
             "/dev/jayt-no-such-port"
         };
         assert!(SerialTransport::open(name, &link, 38400).is_err());
+    }
+
+    #[test]
+    fn list_classified_runs_and_agrees_with_the_listing() {
+        let classified = list_classified().unwrap_or_default();
+        assert!(classified
+            .windows(2)
+            .all(|w| w[0].port.name <= w[1].port.name));
+        // every classified port is one the plain listing has
+        let plain = list_ports().unwrap_or_default();
+        assert!(classified.iter().all(|c| plain.contains(&c.port)));
     }
 
     #[test]

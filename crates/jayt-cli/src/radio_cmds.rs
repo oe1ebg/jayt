@@ -15,41 +15,166 @@ use std::io::Write;
 use std::path::Path;
 
 use jayt_core::protocol::session::{BaudMode, ReadPlan};
+use jayt_serial::identity;
 use jayt_serial::live::{self, LiveError, ReadRequest, Request, Run};
 use jayt_serial::transcript::Transcript;
-use jayt_serial::{decode_document, Link, Radio, Verdict};
+use jayt_serial::{decode_document, ClassifiedPort, Link, PortClass, PortInfo, Radio, Verdict};
 use serde_json::{json, Value};
 
 use crate::{FAILED, NOT_IMPLEMENTED, OK, REFUSED};
 
 /// Where the bytes of a live command come from.
 pub enum Backend {
-    /// The serial port named by `--port`.
+    /// The serial port named by `--port`, the ports the operating system lists.
     Serial,
     /// Test builds only: the radio of a transcript, played by the scripted transport. The variant does not exist in a
     /// release build (see the `not(feature = "integration")` test in `tests/no_test_hook.rs`).
     #[cfg(any(test, feature = "integration"))]
     Script(std::path::PathBuf),
+    /// Test builds only: a made-up list of ports, each with the transcript its radio plays. A port without a
+    /// transcript must never be opened: opening it is an error the tests look for.
+    #[cfg(any(test, feature = "integration"))]
+    FakePorts(Vec<FakePort>),
+}
+
+/// A port of the test-only port list.
+#[cfg(any(test, feature = "integration"))]
+pub struct FakePort {
+    pub info: PortInfo,
+    pub transcript: Option<std::path::PathBuf>,
+}
+
+#[cfg(any(test, feature = "integration"))]
+impl Backend {
+    /// Load the test-only port list: a JSON array of `{name, vid, pid, interface, manufacturer, product, transcript}`
+    /// (`vid` and `pid` as hex text; everything but `name` is optional).
+    pub fn fake_ports(path: &Path) -> Result<Backend, String> {
+        let text = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let doc: Value = serde_json::from_slice(&text).map_err(|e| e.to_string())?;
+        let items = doc.as_array().ok_or("the port list is not an array")?;
+        let hex = |v: &Value, k: &str| {
+            v.get(k)
+                .and_then(Value::as_str)
+                .and_then(|t| u16::from_str_radix(t, 16).ok())
+        };
+        let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+        let mut fakes = Vec::new();
+        for v in items {
+            let name = text(v, "name").ok_or("a port has no name")?;
+            let (vid, pid) = (hex(v, "vid"), hex(v, "pid"));
+            fakes.push(FakePort {
+                info: PortInfo {
+                    name,
+                    kind: if vid.is_some() { "usb" } else { "unknown" },
+                    vid,
+                    pid,
+                    manufacturer: text(v, "manufacturer"),
+                    product: text(v, "product"),
+                    interface: v
+                        .get("interface")
+                        .and_then(Value::as_u64)
+                        .and_then(|n| u8::try_from(n).ok()),
+                    radios: vec![],
+                },
+                transcript: text(v, "transcript").map(std::path::PathBuf::from),
+            });
+        }
+        Ok(Backend::FakePorts(fakes))
+    }
 }
 
 fn run_request(backend: &Backend, request: &Request, port: &str) -> Result<Run, LiveError> {
     match backend {
         Backend::Serial => live::run_on_port(request, port),
         #[cfg(any(test, feature = "integration"))]
-        Backend::Script(path) => {
-            let t = Transcript::from_file(path, false)
-                .map_err(|e| LiveError::Request(e.to_string()))?;
-            let mut transport = jayt_serial::ScriptedTransport::from_transcript(&t);
-            live::run_on(request, &mut transport)
-        }
+        Backend::Script(path) => play(request, path),
+        #[cfg(any(test, feature = "integration"))]
+        Backend::FakePorts(fakes) => match fakes.iter().find(|f| f.info.name == port) {
+            Some(FakePort {
+                transcript: Some(path),
+                ..
+            }) => play(request, path),
+            _ => Err(LiveError::Request(format!(
+                "TEST-ONLY: the port {port} was opened"
+            ))),
+        },
     }
+}
+
+#[cfg(any(test, feature = "integration"))]
+fn play(request: &Request, path: &Path) -> Result<Run, LiveError> {
+    let t = Transcript::from_file(path, false).map_err(|e| LiveError::Request(e.to_string()))?;
+    let mut transport = jayt_serial::ScriptedTransport::from_transcript(&t);
+    live::run_on(request, &mut transport)
 }
 
 // ---- ports ---------------------------------------------------------------------------------------------------------
 
-/// `jayt ports`: the serial ports with USB vendor and product id and description. Opens nothing.
-pub fn ports(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let list = match jayt_serial::list_ports() {
+/// The ports of this computer with the verdict of `jayt_serial::classify`. Opens nothing.
+fn classified_ports(backend: &Backend) -> Result<Vec<ClassifiedPort>, jayt_serial::TransportError> {
+    match backend {
+        #[cfg(any(test, feature = "integration"))]
+        Backend::FakePorts(fakes) => {
+            let links: Vec<Link> = Radio::ALL
+                .into_iter()
+                .filter_map(|r| Link::for_radio(r).ok())
+                .collect();
+            Ok(jayt_serial::classify(
+                fakes.iter().map(|f| f.info.clone()).collect(),
+                &links,
+            ))
+        }
+        _ => jayt_serial::list_classified(),
+    }
+}
+
+fn usb_ids(p: &PortInfo) -> Option<String> {
+    match (p.vid, p.pid) {
+        (Some(v), Some(i)) => Some(format!("{v:04x}:{i:04x}")),
+        _ => None,
+    }
+}
+
+/// `Maker Product, 10c4:ea70` as far as known.
+fn usb_text(p: &PortInfo) -> String {
+    [Some(p.description()).filter(|d| !d.is_empty()), usb_ids(p)]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn port_json(c: &ClassifiedPort) -> Value {
+    let p = &c.port;
+    json!({
+        "name": p.name,
+        "class": c.class.key(),
+        "offered": c.class.is_offered(),
+        "reason": c.reason,
+        "radio": c.radio.map(Radio::key),
+        "radio_name": c.radio_name,
+        "role": c.role,
+        "kind": p.kind,
+        "vid": p.vid.map(|v| format!("{v:04x}")),
+        "pid": p.pid.map(|v| format!("{v:04x}")),
+        "interface": p.interface,
+        "manufacturer": p.manufacturer,
+        "product": p.product,
+        "radios": p.radios,
+    })
+}
+
+/// `jayt ports [--all]`: the ports that can be a radio's programming port (class `candidate`, and `interface_unknown`
+/// with a note), each with the radio, the port's role and the USB description; `--all` lists every port with its class
+/// and a one-line reason. `--json` carries the class of every port. Opens nothing.
+pub fn ports(
+    all: bool,
+    backend: &Backend,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let list = match classified_ports(backend) {
         Ok(l) => l,
         Err(e) => {
             let _ = writeln!(err, "jayt ports: {e}");
@@ -57,39 +182,50 @@ pub fn ports(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         }
     };
     if json {
-        let ports: Vec<Value> = list
-            .iter()
-            .map(|p| {
-                json!({
-                    "name": p.name,
-                    "kind": p.kind,
-                    "vid": p.vid.map(|v| format!("{v:04x}")),
-                    "pid": p.pid.map(|v| format!("{v:04x}")),
-                    "manufacturer": p.manufacturer,
-                    "product": p.product,
-                    "radios": p.radios,
-                })
-            })
-            .collect();
+        let ports: Vec<Value> = list.iter().map(port_json).collect();
         let _ = writeln!(out, "{}", json!({ "ports": ports }));
         return OK;
     }
-    if list.is_empty() {
-        let _ = writeln!(out, "no serial ports");
+    if all {
+        if list.is_empty() {
+            let _ = writeln!(out, "no serial ports");
+        }
+        for c in &list {
+            let _ = writeln!(
+                out,
+                "{}  [{}]  {}",
+                c.port.name,
+                c.class.key(),
+                usb_text(&c.port)
+            );
+            let _ = writeln!(out, "    {}", c.reason);
+        }
+        return OK;
     }
-    for p in &list {
-        let ids = match (p.vid, p.pid) {
-            (Some(v), Some(i)) => format!("{v:04x}:{i:04x}"),
-            _ => "-".to_owned(),
-        };
-        let mut line = format!("{}  {}  {}", p.name, p.kind, ids);
-        if !p.description().is_empty() {
-            line.push_str(&format!("  {}", p.description()));
+    let offered: Vec<&ClassifiedPort> = list.iter().filter(|c| c.class.is_offered()).collect();
+    for c in &offered {
+        let role = c.role_text().unwrap_or_default();
+        let _ = writeln!(out, "{}  {}  ({})", c.port.name, role, usb_text(&c.port));
+        if c.class == PortClass::InterfaceUnknown {
+            let _ = writeln!(
+                out,
+                "    note: the USB interface is unknown, so this may be the programming port or not"
+            );
         }
-        if !p.radios.is_empty() {
-            line.push_str(&format!("  (USB ids of the {})", p.radios.join(", ")));
-        }
-        let _ = writeln!(out, "{line}");
+    }
+    if offered.is_empty() {
+        let _ = writeln!(out, "no serial port can be a radio's programming port");
+        let _ = writeln!(
+            out,
+            "  `jayt ports --all` lists every port with the reason it is not offered; check that the radio is on and \
+             connected with a data cable, and that the USB driver of its bridge is installed"
+        );
+    } else if offered.len() < list.len() {
+        let _ = writeln!(
+            out,
+            "{} other port(s) not shown (`jayt ports --all` lists them)",
+            list.len() - offered.len()
+        );
     }
     OK
 }
@@ -167,6 +303,8 @@ struct Finish<'a> {
     command: &'a str,
     json: bool,
     capture_path: Option<&'a Path>,
+    /// The one-line display of an identified radio (`identify` only): printed first, and the `display` of the JSON.
+    display: Option<String>,
 }
 
 pub(crate) fn exit_code(run: &Run) -> u8 {
@@ -221,11 +359,17 @@ fn finish(
             "frames": run.capture.events().len(),
             "capture": capture_note,
         });
+        if f.command == "identify" {
+            v["display"] = json!(f.display);
+        }
         if let Some(i) = image {
             v["image"] = i;
         }
         let _ = writeln!(out, "{v}");
         return code;
+    }
+    if let Some(d) = &f.display {
+        let _ = writeln!(out, "{d}");
     }
     match &outcome.reason {
         None => {
@@ -269,6 +413,7 @@ pub(crate) fn report(
             command,
             json,
             capture_path: None,
+            display: None,
         },
         run,
         None,
@@ -313,6 +458,11 @@ pub fn identify(
                 command: "identify",
                 json,
                 capture_path: a.capture,
+                display: jayt_serial::identity::display_line(
+                    Radio::Ftx1,
+                    &run.outcome().details,
+                    Some(a.port),
+                ),
             },
             &run,
             None,
@@ -320,6 +470,261 @@ pub fn identify(
             err,
         ),
         Err(e) => live_failure("identify", &e, err),
+    }
+}
+
+// ---- identify without --port ---------------------------------------------------------------------------------------
+
+/// What probing one offered port found.
+#[derive(Debug)]
+pub enum ProbeResult {
+    /// The identity reads completed: the details of the run (`id`, `ve`, `variant`, `model`).
+    Identified(Value),
+    /// The port is open but the radio did not answer, or answered as another radio, or the run failed.
+    NoRadio { reason: String, details: Value },
+    /// The port could not be opened.
+    CouldNotOpen(String),
+    /// Offered but not probed: the radio starts the transfer itself (FT-3185 clone).
+    NotProbed(String),
+}
+
+#[derive(Debug)]
+pub struct Probe {
+    pub port: String,
+    pub radio: Radio,
+    pub role: String,
+    pub note: Option<String>,
+    pub result: ProbeResult,
+}
+
+/// `jayt read ...` for a port: the command that reads the radio found there.
+fn read_command(radio: Radio, port: &str) -> String {
+    let quoted = if port
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "/._-:\\".contains(c))
+    {
+        port.to_owned()
+    } else {
+        format!("\"{port}\"")
+    };
+    match radio {
+        Radio::Ftx1 => format!("jayt read --port {quoted} -o <file>"),
+        Radio::Ft3185 => format!("jayt read --radio ft3185 --port {quoted} -o <file>"),
+    }
+}
+
+/// Probe the offered ports. Only ports of class `candidate` or `interface_unknown` are ever looked at (`not_programming`
+/// and `other` ports never reach `open`), and of those only the FTX-1's: `open` runs the identify machine of the read
+/// path on the named port. FT-3185 ports are listed with the instruction to start the clone on the radio.
+pub fn probe_ports(
+    ports: &[ClassifiedPort],
+    open: &mut dyn FnMut(&str) -> Result<Run, LiveError>,
+) -> Vec<Probe> {
+    ports
+        .iter()
+        .filter(|c| c.class.is_offered())
+        .filter_map(|c| {
+            let radio = c.radio?;
+            let result = match radio {
+                Radio::Ft3185 => ProbeResult::NotProbed(format!(
+                    "put the radio in clone mode, then `{}`",
+                    read_command(radio, &c.port.name)
+                )),
+                Radio::Ftx1 => match open(&c.port.name) {
+                    Ok(run) => {
+                        let o = run.outcome();
+                        match o.reason {
+                            // the identity reads end as completed also when nothing answered: no ID, no radio
+                            None if o.details.get("id").is_none_or(Value::is_null) => {
+                                ProbeResult::NoRadio {
+                                    reason: "no_answer".to_owned(),
+                                    details: o.details,
+                                }
+                            }
+                            None => ProbeResult::Identified(o.details),
+                            Some(reason) => ProbeResult::NoRadio {
+                                reason,
+                                details: o.details,
+                            },
+                        }
+                    }
+                    Err(e) => ProbeResult::CouldNotOpen(e.to_string()),
+                },
+            };
+            Some(Probe {
+                port: c.port.name.clone(),
+                radio,
+                role: c.role_text().unwrap_or_default(),
+                note: (c.class == PortClass::InterfaceUnknown)
+                    .then(|| "the USB interface is unknown".to_owned()),
+                result,
+            })
+        })
+        .collect()
+}
+
+fn ve_text(details: &Value) -> String {
+    let mut parts = Vec::new();
+    if let Some(map) = details.get("ve").and_then(Value::as_object) {
+        for (k, v) in map {
+            if let Some(s) = v.as_str() {
+                parts.push(format!("VE{k}={s}"));
+            }
+        }
+    }
+    parts.join(" ")
+}
+
+/// The raw answers: `ID 0840, model AH084M, variant optima, VE0=0113 ...`.
+fn raw_text(details: &Value) -> String {
+    let get = |k: &str| details.get(k).and_then(Value::as_str);
+    let mut parts = Vec::new();
+    if let Some(id) = get("id") {
+        parts.push(format!("ID {id}"));
+    }
+    if let Some(m) = get("model") {
+        parts.push(format!("model {m}"));
+    }
+    if let Some(v) = get("variant") {
+        parts.push(format!("variant {v}"));
+    }
+    let ve = ve_text(details);
+    if !ve.is_empty() {
+        parts.push(ve);
+    }
+    parts.join(", ")
+}
+
+fn no_radio_text(reason: &str, details: &Value) -> String {
+    match reason {
+        "wrong_radio" => format!(
+            "not an FTX-1 (it answered ID with {})",
+            details.get("id").and_then(Value::as_str).unwrap_or("?")
+        ),
+        "no_answer" | "timeout" => "no answer".to_owned(),
+        other => format!("no radio ({other})"),
+    }
+}
+
+/// `jayt identify` without `--port`: probe each offered FTX-1 port with the identity reads of the read path (the read
+/// allowlist only), list the FT-3185 ports, and print for each identified radio the `jayt read` command.
+pub fn identify_all(
+    baud: Option<&str>,
+    backend: &Backend,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let baud = match baud_of(baud, Radio::Ftx1) {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = writeln!(err, "jayt identify: {e}");
+            return NOT_IMPLEMENTED;
+        }
+    };
+    let list = match classified_ports(backend) {
+        Ok(l) => l,
+        Err(e) => {
+            let _ = writeln!(err, "jayt identify: {e}");
+            return FAILED;
+        }
+    };
+    let request = Request::Identify { baud };
+    let probes = probe_ports(&list, &mut |port| run_request(backend, &request, port));
+    let found = probes
+        .iter()
+        .filter(|p| matches!(p.result, ProbeResult::Identified(_)))
+        .count();
+    if json {
+        let items: Vec<Value> = probes
+            .iter()
+            .map(|p| {
+                let mut v = json!({
+                    "port": p.port,
+                    "radio": p.radio.key(),
+                    "role": p.role,
+                    "note": p.note,
+                });
+                match &p.result {
+                    ProbeResult::Identified(d) => {
+                        v["status"] = json!("identified");
+                        v["display"] = json!(identity::display_line(p.radio, d, Some(&p.port)));
+                        v["details"] = d.clone();
+                        v["read_command"] = json!(read_command(p.radio, &p.port));
+                    }
+                    ProbeResult::NoRadio { reason, details } => {
+                        v["status"] = json!("no_radio");
+                        v["reason"] = json!(reason);
+                        v["details"] = details.clone();
+                    }
+                    ProbeResult::CouldNotOpen(e) => {
+                        v["status"] = json!("could_not_open");
+                        v["reason"] = json!(e);
+                    }
+                    ProbeResult::NotProbed(hint) => {
+                        v["status"] = json!("not_probed");
+                        v["hint"] = json!(hint);
+                        v["read_command"] = json!(read_command(p.radio, &p.port));
+                    }
+                }
+                v
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "{}",
+            json!({"command": "identify", "probes": items, "identified": found})
+        );
+    } else {
+        for p in &probes {
+            match &p.result {
+                ProbeResult::Identified(d) => {
+                    let line = identity::display_line(p.radio, d, Some(&p.port));
+                    let _ = writeln!(out, "{}", line.unwrap_or_else(|| p.port.clone()));
+                    let _ = writeln!(out, "    {}", p.role);
+                }
+                _ => {
+                    let _ = writeln!(out, "{}  {}", p.port, p.role);
+                }
+            }
+            if let Some(n) = &p.note {
+                let _ = writeln!(out, "    note: {n}");
+            }
+            match &p.result {
+                ProbeResult::Identified(d) => {
+                    let _ = writeln!(out, "    {}", raw_text(d));
+                    let _ = writeln!(out, "    read it with: {}", read_command(p.radio, &p.port));
+                }
+                ProbeResult::NoRadio { reason, details } => {
+                    let _ = writeln!(out, "    {}", no_radio_text(reason, details));
+                }
+                ProbeResult::CouldNotOpen(e) => {
+                    let _ = writeln!(out, "    could not open the port: {e}");
+                }
+                ProbeResult::NotProbed(hint) => {
+                    let _ = writeln!(
+                        out,
+                        "    not probed (the radio starts the transfer): {hint}"
+                    );
+                }
+            }
+        }
+        if probes.is_empty() {
+            let _ = writeln!(out, "no serial port can be a radio's programming port");
+            let _ = writeln!(
+                out,
+                "  `jayt ports --all` lists every port with the reason it is not offered; check that the radio is on \
+                 and connected with a data cable, and that the USB driver of its bridge is installed"
+            );
+        }
+    }
+    let listed_only = probes
+        .iter()
+        .any(|p| matches!(p.result, ProbeResult::NotProbed(_)));
+    if found > 0 || listed_only {
+        OK
+    } else {
+        FAILED
     }
 }
 
@@ -432,6 +837,7 @@ pub fn read(
             command: "read",
             json,
             capture_path: a.capture,
+            display: None,
         },
         &run,
         image_note,

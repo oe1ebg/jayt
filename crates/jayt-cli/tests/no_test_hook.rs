@@ -15,6 +15,8 @@ fn bin() -> &'static str {
 fn the_test_option_is_rejected() {
     for args in [
         &["--test-transcript", "x", "ports"][..],
+        &["--test-ports", "x", "ports"],
+        &["identify", "--test-ports", "x"],
         &["identify", "--port", "p", "--test-transcript", "x"],
         &["read", "--port", "p", "-o", "x", "--test-transcript", "x"],
     ] {
@@ -32,6 +34,9 @@ fn the_executable_does_not_contain_the_option_or_the_scripted_transport() {
     let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     assert!(!has(b"test-transcript"), "the option name is in the binary");
     assert!(!has(b"test_transcript"), "the field name is in the binary");
+    assert!(!has(b"test-ports"), "the option name is in the binary");
+    assert!(!has(b"test_ports"), "the field name is in the binary");
+    assert!(!has(b"TEST-ONLY"), "the test backend is in the binary");
 }
 
 #[test]
@@ -40,4 +45,9 @@ fn help_does_not_mention_the_option() {
     assert!(!String::from_utf8(o.stdout)
         .unwrap()
         .contains("test-transcript"));
+    let o = Command::new(bin())
+        .args(["ports", "--help"])
+        .output()
+        .unwrap();
+    assert!(!String::from_utf8(o.stdout).unwrap().contains("test-ports"));
 }

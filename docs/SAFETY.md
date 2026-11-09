@@ -46,6 +46,15 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 - Nothing at run time widens the gates: no environment variable or file is read, the allowlists come from the embedded dictionary, and the MCP client can give a tool only the arguments of its schema. A live read through a tool is a live session against a radio: it needs the owner's go in that session like any other (AGENTS.md); CI uses the scripted transport.
 - The scripted transport used by the tests reaches the tools only through the test-only options `--test-ports`/`--test-transcript`; they do not exist in a normal build.
 
+## The web tool's read path (`apps/web`, WebSerial)
+
+The web tool (SPEC R18, phase 2) reads from a radio over WebSerial in Chromium-based browsers. **It has no write path**: `Platform.radio` has no write member, the `jayt` package has no write machine, and the driver refuses a write-path machine on a transport that reaches a radio (WebSerial reaches one). `apps/web` also refuses to start a machine whose `path` is not `read`, before it opens the port.
+
+- The frames are the CLI's: the read machines of the core with their gates (`read_allowlist` of the embedded dictionary). Opt-ins are passed by key and the core refuses any key the read path does not know; the page has no UI for them.
+- The port is always the user's choice: `navigator.serial.requestPort` runs only from a click on "Choose port", filtered to the USB ids of the two radios. There is no auto-connect, no `getPorts` and nothing at page load (tested). One radio operation runs at a time.
+- WebSerial needs a secure context: a page opened from `file://` does not get it (the viewer still works there, without radio); serve the tool over https or from `http://localhost` (`apps/web/README.md`). The browser asks for the port again in every page session.
+- A live read through the web tool is a live session against a radio and needs the owner's go in that session like any other; CI and the tests use mock `SerialPort` objects only. R18's acceptance (a live read equal to `jayt read`) is still to be done with the owner.
+
 ## Write procedure (every implementation, no exceptions)
 
 1. Dry run is the default: the plan (frames, blocks, addresses, counts) is produced and shown; nothing is sent.

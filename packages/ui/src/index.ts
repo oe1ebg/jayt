@@ -6,6 +6,7 @@ import type { Session } from './session.js';
 import type { Platform } from './platform.js';
 
 export * from './logic.js';
+export type * from './platform.js';
 export { createBrowserPlatform } from './browserPlatform.js';
 
 export interface MountOptions {

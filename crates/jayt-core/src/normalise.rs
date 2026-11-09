@@ -273,6 +273,56 @@ pub fn apply_tx(doc: &mut Value, shifts: Option<&[i64; 4]>, country: i64) -> Res
     Ok(())
 }
 
+/// Bring the derived values of an entry of `list` (a dotted list name of `doc`) in step with the entry after an edit:
+/// `tx_hz`/`tx_derived_by` (rule `tx_derivation`, `after_edit`) and, in a document of an RT Systems FT-3185 file,
+/// `step_change` (rule `ft3185_rt_channel_fields`, row `step_change`, see `format::ft3185_rt::step_change`).
+/// FT-3185: always recomputed from the entry (`params.ft3185`).
+/// FTX-1: recomputed with the shifts and the country the document records (`vendor.rtsystems.conversion`), else the
+/// two keys are removed, since the document alone does not say which table the next export applies. A list that the
+/// rule does not name is left alone.
+pub fn refresh_derived(doc: &Value, list: &str, entry: &mut Map<String, Value>) -> Result<()> {
+    if doc.get("radio").and_then(Value::as_str) == Some("FT-3185") {
+        let named = spec()?
+            .normalisation_rule("tx_derivation")
+            .and_then(|r| r.pointer("/params/ft3185/applies_to"))
+            .and_then(Value::as_array)
+            .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(list)));
+        if !named {
+            return Ok(());
+        }
+        if doc.pointer("/source/format").and_then(Value::as_str) == Some("ft3185_rt") {
+            let freq = entry.get("freq_hz").and_then(Value::as_i64);
+            let step = entry.get("step").and_then(Value::as_str);
+            if let (Some(f), Some(st)) = (freq, step) {
+                if entry.contains_key("step_change") {
+                    let v = crate::format::ft3185_rt::step_change(f, st);
+                    entry.insert("step_change".into(), v.into());
+                }
+            }
+        }
+        return crate::format::ft3185_image::with_tx(entry);
+    }
+    if !rules()?.applies_to.iter().any(|p| p == list) {
+        return Ok(());
+    }
+    entry.remove("tx_hz");
+    entry.remove("tx_derived_by");
+    let conv = doc.pointer("/vendor/rtsystems/conversion");
+    let country = conv
+        .and_then(|c| c.get("radio_country"))
+        .and_then(Value::as_i64);
+    let shifts: Option<Vec<i64>> = conv
+        .and_then(|c| c.get("rpt_shifts_hz"))
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_i64).collect());
+    if let (Some(country), Some(s)) = (country, shifts) {
+        if let Ok(shifts) = <[i64; 4]>::try_from(s) {
+            add_tx(entry, Some(&shifts), country)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -378,6 +428,28 @@ mod tests {
         assert!(band_shifts_of_image(&[0u8; 10]).is_err());
         assert_eq!(s.normalisation["countries"].as_array().unwrap().len(), 6);
         assert_eq!(default_country().unwrap(), 4);
+    }
+
+    #[test]
+    fn refresh_derived_leaves_lists_the_rule_does_not_name_alone() {
+        for radio in ["FTX-1", "FT-3185"] {
+            let doc = json!({"radio": radio});
+            let mut e = entry(json!({"freq_hz": 145_500_000, "tx_hz": 1, "tx_derived_by": "x"}));
+            refresh_derived(&doc, "special.wx", &mut e).unwrap();
+            assert_eq!(e["tx_hz"], 1);
+        }
+        // an FT-3185 entry that lacks `step_change` or `step` gets no step_change
+        let doc = json!({"radio": "FT-3185", "source": {"format": "ft3185_rt"}});
+        let mut e = entry(json!({"freq_hz": 145_037_500, "step": "5k", "rpt": "SIMP"}));
+        refresh_derived(&doc, "vfo", &mut e).unwrap();
+        assert!(!e.contains_key("step_change"));
+        assert_eq!(e["tx_hz"], 145_037_500);
+        // an FTX-1 document whose recorded shifts are not four numbers is treated as recording none
+        let doc = json!({"radio": "FTX-1", "vendor": {"rtsystems": {"conversion":
+            {"radio_country": 4, "rpt_shifts_hz": [1, 2]}}}});
+        let mut e = entry(json!({"freq_hz": 145_500_000, "rpt": "SIMP", "tx_hz": 1}));
+        refresh_derived(&doc, "channels", &mut e).unwrap();
+        assert!(!e.contains_key("tx_hz"));
     }
 
     #[test]

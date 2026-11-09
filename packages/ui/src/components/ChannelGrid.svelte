@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { categories, cellText, changedFields, columnsFor, entryFields, entryKey, parseFieldInput } from '../channels.js';
+  import { ADDRESS_KEYS, addressOf, categories, cellText, changedFields, columnsFor, entryFields, entryKey, parseFieldInput } from '../channels.js';
   import type { EntryField } from '../channels.js';
   import { shortValue } from '../format.js';
   import type { Session, SessionState } from '../session.js';
@@ -10,7 +10,7 @@
   }
   let { st, session }: Props = $props();
 
-  const cats = $derived(st.document ? categories(st.document) : []);
+  const cats = $derived(st.document ? categories(st.document, session.lists()) : []);
   let catId = $state('channels');
   const cat = $derived(cats.find((c) => c.id === catId) ?? cats[0]);
   const columns = $derived(cat ? columnsFor(cat.entries) : []);
@@ -41,10 +41,10 @@
   }
 
   function apply(): void {
-    if (!cat || !cat.editList || !entry) return;
-    const slot = entry['slot'];
-    if (typeof slot !== 'number') {
-      formError = 'this entry has no slot number';
+    if (!cat || !cat.list || !entry || selected === null) return;
+    const slot = addressOf(cat.list, entry, selected);
+    if (slot === undefined) {
+      formError = `this entry has no ${cat.list.address}`;
       return;
     }
     const edited: Record<string, string | number | boolean> = {};
@@ -62,25 +62,25 @@
     const changes = changedFields(entry, edited);
     formError = '';
     if (Object.keys(changes).length === 0) return;
-    if (session.setChannel(cat.editList, slot, changes) && selected !== null) select(selected);
+    if (session.setChannel(cat.list.list, slot, changes) && selected !== null) select(selected);
   }
 
   function remove(): void {
-    if (!cat || !cat.editList || !entry) return;
-    const slot = entry['slot'];
-    if (typeof slot !== 'number') return;
-    if (session.deleteChannels(cat.editList, [slot])) selected = null;
+    if (!cat || !cat.list || !cat.list.delete || !entry || selected === null) return;
+    const slot = addressOf(cat.list, entry, selected);
+    if (slot === undefined) return;
+    if (session.deleteChannels(cat.list.list, [slot])) selected = null;
   }
 
   function create(): void {
-    if (!cat || !cat.editList) return;
+    if (!cat || !cat.list || !cat.list.create) return;
     const n = Number(newSlot);
     if (newSlot.trim() === '' || !Number.isInteger(n) || n < 0) {
       formError = 'enter a slot number (a whole number)';
       return;
     }
     formError = '';
-    if (session.setChannel(cat.editList, n, {})) newSlot = '';
+    if (session.setChannel(cat.list.list, n, {})) newSlot = '';
   }
 </script>
 
@@ -95,8 +95,12 @@
         {/each}
       </select>
     </label>
-    {#if cat && !cat.editList}
+    {#if cat && !cat.list}
       <span class="muted">Read only here. To change this list, export the document, edit it and import it.</span>
+    {:else if cat?.list && !cat.list.delete}
+      <span class="muted">
+        {cat.list.fixed_size !== null ? `${cat.list.fixed_size} fixed entries` : 'Fixed entries'}, addressed by {cat.list.address}: they can be changed, not removed.
+      </span>
     {/if}
   </div>
 
@@ -139,7 +143,7 @@
               </div>
             {:else if f.kind === 'boolean'}
               <label class="field check">
-                <input type="checkbox" disabled={!cat.editList} checked={Boolean(draft[f.key])} onchange={(ev) => (draft[f.key] = ev.currentTarget.checked)} />
+                <input type="checkbox" disabled={!cat.list || ADDRESS_KEYS.includes(f.key)} checked={Boolean(draft[f.key])} onchange={(ev) => (draft[f.key] = ev.currentTarget.checked)} />
                 {f.key}
               </label>
             {:else}
@@ -148,7 +152,7 @@
                 <input
                   type="text"
                   inputmode={f.kind === 'number' ? 'numeric' : 'text'}
-                  disabled={!cat.editList}
+                  disabled={!cat.list || ADDRESS_KEYS.includes(f.key)}
                   value={String(draft[f.key] ?? '')}
                   oninput={(ev) => (draft[f.key] = ev.currentTarget.value)}
                 />
@@ -156,10 +160,10 @@
             {/if}
           {/each}
           {#if formError}<p class="error-text" role="alert">{formError}</p>{/if}
-          {#if cat.editList}
+          {#if cat.list}
             <div class="row">
               <button type="submit" class="primary">Apply</button>
-              <button type="button" onclick={remove}>Delete this entry</button>
+              {#if cat.list.delete}<button type="button" onclick={remove}>Delete this entry</button>{/if}
             </div>
           {/if}
         </form>
@@ -167,7 +171,7 @@
     {/if}
   </div>
 
-  {#if cat?.editList}
+  {#if cat?.list?.create}
     <div class="row addrow">
       <label>
         New entry in slot

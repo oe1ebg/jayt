@@ -1,18 +1,18 @@
 // View model of the channel grid: every slot category of a document (memory channels, PMS, special channels, HOME, VFO,
-// PMG, quick memory banks, band stack) as a table of entries. Only `channels` and `pms` can be edited with jayt's
-// `channelsSet` / `channelsDelete` (their `list` argument); the other categories are shown read-only, and changed by
-// importing an edited document.
-import type { RadioDocument } from 'jayt';
+// PMG, quick memory banks, band stack) as a table of entries. Which lists can be edited, how an entry is addressed and
+// whether entries can be created or removed is not decided here: it comes from jayt's `channelLists(radio)` (derived from the
+// radio document schema), and the edits go through `channelsSet` / `channelsDelete` (their `list` argument).
+import type { ChannelList, RadioDocument } from 'jayt';
 import { asRec, getPath, isRecord } from './doc.js';
 import type { Rec } from './doc.js';
 import { formatHz, shortValue } from './format.js';
 
 export interface Category {
-  /** The path in the document: `channels`, `special.wx`, ... */
+  /** The path in the document: `channels`, `special.wx`, ... (the `list` of channelsSet / channelsDelete). */
   id: string;
   label: string;
-  /** Set when jayt can edit the list: the `list` argument of channelsSet / channelsDelete. */
-  editList: 'channels' | 'pms' | null;
+  /** What jayt says about the list (address, fixed size, create, delete), or `null` when jayt cannot edit it. */
+  list: ChannelList | null;
   entries: Rec[];
 }
 
@@ -42,13 +42,15 @@ export function categoryLabel(id: string): string {
   return LABELS[id] ?? id;
 }
 
-/** The categories a document has, in a fixed order; a list may be empty (an empty `channels` is still a category). */
-export function categories(doc: RadioDocument): Category[] {
+/**
+ * The categories a document has, in a fixed order; a list may be empty (an empty `channels` is still a category). `lists` is
+ * what `channelLists` answers for the document's radio: a category whose id is one of them can be edited as it says.
+ */
+export function categories(doc: RadioDocument, lists: readonly ChannelList[] = []): Category[] {
   const root = asRec(doc);
   const out: Category[] = [];
   const add = (id: string, entries: Rec[]) => {
-    const editList = id === 'channels' || id === 'pms' ? id : null;
-    out.push({ id, label: categoryLabel(id), editList, entries });
+    out.push({ id, label: categoryLabel(id), list: lists.find((l) => l.list === id) ?? null, entries });
   };
   for (const key of ORDER) {
     const value = root[key];
@@ -60,6 +62,16 @@ export function categories(doc: RadioDocument): Category[] {
   }
   return out;
 }
+
+/** The address of the entry at `position` of a category, as `channelsSet` / `channelsDelete` take it (or `undefined`). */
+export function addressOf(list: ChannelList, entry: Rec, position: number): number | undefined {
+  if (list.address === 'position') return position;
+  const v = entry[list.address];
+  return typeof v === 'number' ? v : undefined;
+}
+
+/** The keys of an entry that address it and cannot be changed (jayt refuses to set them). */
+export const ADDRESS_KEYS: readonly string[] = ['slot', 'number', 'index'];
 
 /** The entries of one category by its id, from a document. */
 export function entriesOf(doc: RadioDocument, id: string): Rec[] {

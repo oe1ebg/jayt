@@ -9,6 +9,7 @@ import type {
   BuildOptions,
   BuildResult,
   CatDescribeOptions,
+  ChannelListsResult,
   ChannelsDeleteOptions,
   ChannelsDeleteResult,
   ChannelsGetOptions,
@@ -32,6 +33,7 @@ import type {
   PortDescription,
   RadioDocument,
   RegionDump,
+  RegionInfo,
   SettingsGetOptions,
   SettingsGetResult,
   SettingsSetResult,
@@ -162,6 +164,11 @@ export function dump(bytes: Uint8Array, region: string, opts?: DumpOptions): Reg
 
 // ---- documents -------------------------------------------------------------------------------------------------------------
 
+/** The regions of a file in the spec's tiling: kind, place, parent (from the spec) and offset space of each. */
+export function regions(bytes: Uint8Array): RegionInfo[] {
+  return guard(() => wasm.regions(bytesArg(bytes, 'bytes')) as RegionInfo[]);
+}
+
 /** The YAML text of a radio document (stable layout). */
 export function documentToYaml(document: RadioDocument): string {
   return guard(() => wasm.documentToYaml(document));
@@ -172,7 +179,12 @@ export function documentFromYaml(text: string): RadioDocument {
   return guard(() => wasm.documentFromYaml(textArg(text, 'text')) as RadioDocument);
 }
 
-/** Entries of `channels` or `pms`; `slots` selects some, default all. */
+/** The lists of a radio's document that `channelsGet` / `channelsSet` / `channelsDelete` address, from the document schema. */
+export function channelLists(radio: RadioKey): ChannelListsResult {
+  return guard(() => wasm.channelLists(textArg(radio, 'radio')) as ChannelListsResult);
+}
+
+/** Entries of a list (`channels`, `pms`, `home`, `special.wx`, ...; see `channelLists`); `slots` selects some by address, default all. */
 export function channelsGet(document: RadioDocument, opts?: ChannelsGetOptions): ChannelsGetResult {
   return guard(() => {
     const o = options('channelsGet', opts);
@@ -180,7 +192,7 @@ export function channelsGet(document: RadioDocument, opts?: ChannelsGetOptions):
   });
 }
 
-/** Set fields of the entry in `slot` (a `channels` slot without an entry gets a new one). Returns the edited document. */
+/** Set fields of the entry at an address of a list (a `channels` slot without an entry gets a new one). Returns the edited document. */
 export function channelsSet(
   document: RadioDocument,
   slot: number,
@@ -190,7 +202,7 @@ export function channelsSet(
   return guard(() => wasm.channelsSet(document, slot, fields, opt(options('channelsSet', opts).list)) as ChannelsSetResult);
 }
 
-/** Remove the entries in `slots`. Returns the edited document. */
+/** Remove the entries in `slots` of a list that allows it (`channelLists`: `delete`). Returns the edited document. */
 export function channelsDelete(document: RadioDocument, slots: number[], opts?: ChannelsDeleteOptions): ChannelsDeleteResult {
   return guard(() => wasm.channelsDelete(document, slots, opt(options('channelsDelete', opts).list)) as ChannelsDeleteResult);
 }

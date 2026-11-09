@@ -146,6 +146,12 @@ pub fn dump<'py>(
     plain(py, api::dump_region(&data, region, decoded))
 }
 
+/// The regions of a file: key, name, kind, place, parent and offset space of each.
+#[pyfunction]
+pub fn regions<'py>(py: Python<'py>, data: Cow<'_, [u8]>) -> PyResult<Obj<'py>> {
+    plain(py, api::regions(&data))
+}
+
 /// The YAML text of a radio document.
 #[pyfunction]
 pub fn document_to_yaml(document: &Obj<'_>) -> PyResult<String> {
@@ -277,6 +283,12 @@ pub fn settings_set<'py>(
 #[pyfunction]
 pub fn classify_ports<'py>(py: Python<'py>, ports: &Obj<'py>) -> PyResult<Obj<'py>> {
     plain(py, api::classify_ports(&from_py(ports, "ports")?))
+}
+
+/// The lists of a radio's (`"ftx1"` or `"ft3185"`) document that `channels_*` address, from the document schema.
+#[pyfunction]
+pub fn channel_lists<'py>(py: Python<'py>, radio: &str) -> PyResult<Obj<'py>> {
+    plain(py, api::channel_lists(radio))
 }
 
 /// The serial settings of a radio (`"ftx1"` or `"ft3185"`) from the embedded spec, for a transport to open its port with.

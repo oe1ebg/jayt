@@ -7,6 +7,7 @@
 export {
   build,
   catDescribe,
+  channelLists,
   channelsDelete,
   channelsGet,
   channelsSet,
@@ -24,6 +25,7 @@ export {
   exportDocument as export,
   info,
   linkSettings,
+  regions,
   settingsGet,
   settingsSet,
   specVersion,

@@ -115,6 +115,8 @@ Without a template an import builds from the spec alone, for the formats `templa
 
 ## The API contract of the bindings
 
+`schema/radio.schema.json` marks the arrays of addressable entries with `x-entry-address` (`slot`, `index` or `position`): the lists `channels_get/set/delete` and `channel_lists` of the bindings address are exactly these, and `minItems` = `maxItems` makes a list fixed in size (no entry can be removed from it).
+
 `dictionary/binding_api.json` (schema `schema/binding_api.schema.json`) is the contract the Python package and the JavaScript package are both built and tested against (ADR 0015): every function with its arguments (name, type, optional, default, an example), the shape of its result (keys and types), the error kinds (one list, each with a call that provokes it or the place that raises it), the record shapes of the machine actions and the machine classes with their constructor options. Its inputs are named samples (`samples`) that each test suite builds from a recipe. The contract is not about files or radios, so it carries no evidence marks. `spec_check.py` validates it (every `$Shape` exists, every error a function lists is an error kind, every example names real arguments and samples). The tests of `crates/jayt-py` and `packages/jayt-js` check function presence, arguments, result keys, error kinds and machine options against it; the TypeScript result types, action records and option objects of `packages/jayt-js` are generated from it.
 
 ## Checks and generated output

@@ -185,6 +185,11 @@ pub fn dump(bytes: &[u8], region: &str, decoded: Option<bool>) -> Result<JsValue
     out(api::dump_region(bytes, region, decoded.unwrap_or(false)))
 }
 
+#[wasm_bindgen]
+pub fn regions(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    out(api::regions(bytes))
+}
+
 // ---- documents ------------------------------------------------------------------------------------------------------------------
 
 #[wasm_bindgen(js_name = documentToYaml)]
@@ -298,6 +303,11 @@ pub fn cat_describe(command: &str, radio: Option<String>) -> Result<JsValue, JsV
 #[wasm_bindgen]
 pub fn tones(radio: Option<String>) -> Result<JsValue, JsValue> {
     out(api::tones(radio.as_deref()))
+}
+
+#[wasm_bindgen(js_name = channelLists)]
+pub fn channel_lists(radio: &str) -> Result<JsValue, JsValue> {
+    out(api::channel_lists(radio))
 }
 
 #[wasm_bindgen(js_name = linkSettings)]

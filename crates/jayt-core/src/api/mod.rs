@@ -170,6 +170,11 @@ pub fn dump_region(bytes: &[u8], region: &str, decoded: bool) -> ApiResult<Value
     Ok(dump::dump_json(&dump::find_region(&p, region)?))
 }
 
+/// `regions(data)`: the regions of the file (`key`, `name`, `kind`, `format`, `offset`, `size`, `parent`, `space`, `note`).
+pub fn regions(bytes: &[u8]) -> ApiResult<Value> {
+    Ok(dump::regions_json(&parse(bytes)?)?)
+}
+
 /// `diff(old, new)`: the report of the comparison with `differs`.
 pub fn diff(old: &[u8], new: &[u8]) -> ApiResult<Value> {
     let report = core_diff::diff(&parse(old)?, &parse(new)?)?;
@@ -421,6 +426,20 @@ pub fn tones(radio: Option<&str>) -> ApiResult<Value> {
 
 fn list_name(list: Option<&str>) -> &str {
     list.unwrap_or("channels")
+}
+
+/// `channel_lists(radio)`: the lists of a radio's document whose entries `channels_*` can read and edit, from the schema.
+pub fn channel_lists(radio: &str) -> ApiResult<Value> {
+    let r = radio_of(radio)?;
+    let radio = Link::for_radio(r)?.radio_name;
+    let lists: Vec<Value> = edit::lists(&radio)?
+        .iter()
+        .map(|l| {
+            json!({"list": l.name, "address": l.address.name(), "fixed_size": l.fixed_size,
+                   "create": l.create, "delete": l.delete})
+        })
+        .collect();
+    Ok(json!({"radio": radio, "lists": lists}))
 }
 
 /// `channels_get(document, list, slots)`: `{radio, list, count, entries}`.

@@ -132,8 +132,8 @@ fn arguments_are_validated_against_the_schema() {
     assert!(e.contains("`path` must be of type string"), "{e}");
     let e = err("file_check", json!({"path": "x", "strict": "yes"}));
     assert!(e.contains("`strict` must be of type boolean"), "{e}");
-    let e = err("channels_get", json!({"path": "x", "list": "home"}));
-    assert!(e.contains("must be one of: channels, pms"), "{e}");
+    let e = err("channels_get", json!({"path": "x", "list": 3}));
+    assert!(e.contains("`list` must be of type string"), "{e}");
     let e = err("channels_get", json!({"path": "x", "slots": [1, "2"]}));
     assert!(e.contains("must be a list of integer"), "{e}");
     let e = err("channels_get", json!({"path": "x", "slots": 1}));

@@ -11,7 +11,10 @@ if (isNode) {
   // a variable specifier keeps bundlers for browsers from trying to resolve the Node module
   const fs = 'node:fs/promises';
   const { readFile } = (await import(/* @vite-ignore */ /* webpackIgnore: true */ fs)) as typeof NodeFs;
-  const bytes = await readFile(new URL('../wasm-pkg/jayt_wasm_bg.wasm', import.meta.url));
+  // the file name is built at run time so that a bundler does not take this `new URL` for an asset and embed the module a
+  // second time (the browser branch below names it literally, in the wasm-bindgen glue, which is the one a bundle needs)
+  const wasmPath = ['..', 'wasm-pkg', ['jayt_wasm_bg', 'wasm'].join('.')].join('/');
+  const bytes = await readFile(new URL(wasmPath, import.meta.url));
   await init({ module_or_path: bytes });
 } else {
   await init();

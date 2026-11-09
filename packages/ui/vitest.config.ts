@@ -1,0 +1,20 @@
+import { defineConfig } from 'vitest/config';
+
+// Two tiers (SPEC R22), like every package: `unit` is data-free and fast (`pnpm test`); `integration` drives the R15 flow
+// through the logic layer over every fixture of conformance/files (`pnpm test:integration`). No DOM library: the logic
+// modules are plain TypeScript; component tests and a browser end-to-end run are open points (tests/e2e/README.md).
+export default defineConfig({
+  test: {
+    projects: [
+      { test: { name: 'unit', include: ['tests/unit/**/*.test.ts'], environment: 'node' } },
+      {
+        test: {
+          name: 'integration',
+          include: ['tests/integration/**/*.test.ts'],
+          environment: 'node',
+          testTimeout: 120_000,
+        },
+      },
+    ],
+  },
+});

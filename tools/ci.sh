@@ -92,8 +92,9 @@ elif ! command -v pnpm >/dev/null || ! command -v wasm-pack >/dev/null; then
   skip "pnpm or wasm-pack not installed (just dev-tools; CI installs the pinned versions)"
 else
   pnpm install --frozen-lockfile
-  pnpm -r lint
+  # build first: the lint of packages/ui and apps/web type-checks the components against the built jayt package
   pnpm -r build
+  pnpm -r lint
   pnpm -r test
   if [ "$INTEGRATION" = 1 ]; then pnpm -r test:integration; fi
 fi

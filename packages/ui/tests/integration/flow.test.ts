@@ -1,0 +1,182 @@
+// Integration tier: the R15 flow driven through the logic layer for every fixture of conformance/files.
+// open -> check findings first -> the document the core gives -> edit one channel and one setting (through jayt) -> export ->
+// the core reports the expected document (re-import equals; the file built from the edit reads back as the edited document)
+// -> diff -> convert. The same session the components use, without a DOM.
+import { check, documentFromYaml, exportDocument } from 'jayt';
+import type { RadioDocument } from 'jayt';
+import { describe, expect, it } from 'vitest';
+import { categories } from '../../src/channels.js';
+import { asRec, getPath, radioOf } from '../../src/doc.js';
+import type { Rec } from '../../src/doc.js';
+import { createSession } from '../../src/session.js';
+import { buildForm, coerceInput, isRawEnum, regionsFor } from '../../src/settingsForm.js';
+import type { FieldDef } from '../../src/settingsForm.js';
+import { buildCountry, byteFixtures, exportCountry, readBytes, readJson, stem } from '../support/conformance.js';
+import { fakePlatform } from '../support/samples.js';
+
+const fixtures = byteFixtures('files');
+
+/**
+ * What an edit is expected to keep: the document without `source` (size and checksum change with an edit), `vendor`
+ * (the vendor programs' own bookkeeping, never edited here) and `unknown_hex`.
+ */
+function edited(doc: RadioDocument): Rec {
+  const copy: Rec = JSON.parse(JSON.stringify(doc));
+  for (const k of ['source', 'vendor', 'unknown_hex']) delete copy[k];
+  return copy;
+}
+
+/** The fixtures with check errors are the ones that show the findings; building them needs `force`. */
+function hasErrors(report: { findings: Array<{ severity: string }> } | null): boolean {
+  return report?.findings.some((f) => f.severity === 'error') ?? false;
+}
+
+/** A value for the first setting of the form that can be changed: another one of an enum, or a neighbour inside the range. */
+function pickSetting(doc: RadioDocument): { path: string; value: string | number } | null {
+  const form = buildForm(doc, radioOf(doc));
+  for (const g of form.groups)
+    for (const sg of g.subgroups)
+      for (const f of sg.fields) {
+        const def: FieldDef = f.def;
+        const candidates: string[] =
+          def.type === 'enum'
+            ? (def.values ?? []).map(String)
+            : def.type === 'int' || def.type === 'code'
+              ? [String((def.min ?? 0) + (def.step ?? 1)), String(def.min ?? 0)]
+              : [];
+        for (const c of candidates) {
+          if (isRawEnum(def, f.value)) continue; // kept as it is, see settingsForm.ts
+          const coerced = coerceInput(def, c);
+          if (coerced.ok && coerced.value !== f.value) return { path: def.path, value: coerced.value };
+        }
+      }
+  return null;
+}
+
+describe('R15 flow over conformance/files', () => {
+  it('has the corpus', () => {
+    expect(fixtures.length).toBe(49);
+  });
+
+  describe.each(fixtures)('%s', (name) => {
+    const bytes = readBytes('files', name);
+    const country = exportCountry(name);
+    const info = readJson<{ format: string; radio: string }>('files', `${stem(name)}.info.json`);
+    const expected = readJson<RadioDocument>('files', `${stem(name)}.lossless.json`);
+
+    it('opens by content, with the findings of check first, and shows the document the core reports', () => {
+      const s = createSession();
+      expect(s.open(name, bytes, country ? { country } : {})).toBe(true);
+      expect(s.state.source?.detected?.format).toBe(info.format);
+      expect(s.radio).toBe(info.radio);
+      expect(s.state.inputReport).toEqual(check(bytes));
+      expect(s.state.document).toEqual(expected);
+      expect(s.state.dirty).toBe(false);
+    });
+
+    it('draws a gap-free byte map with coverage', () => {
+      const s = createSession();
+      s.open(name, bytes, country ? { country } : {});
+      const map = s.byteMap();
+      expect(map.ok).toBe(true);
+      if (!map.ok) return;
+      expect(map.value[0]?.id).toBe('file');
+      expect(map.value[0]?.coverage.total).toBe(bytes.length);
+      for (const space of map.value) {
+        // every byte of every map is in a region of the tiling, and the legend adds up to the size of the map
+        expect(space.segments.filter((x) => x.gap), space.id).toEqual([]);
+        expect(space.coverage.total, space.id).toBe(space.size);
+        expect(space.coverage.understood, space.id).toBeGreaterThan(0);
+        expect(space.bytes.length).toBe(space.size);
+      }
+    });
+
+    it('edits a channel and a setting, exports, and the core reports the edited document', () => {
+      const s = createSession();
+      s.open(name, bytes, country ? { country } : {});
+      const before = asRec(s.state.document!);
+      const edits: string[] = [];
+
+      // one channel: change the name of the first memory channel, or create one when the list is empty
+      const channels = categories(s.state.document!).find((c) => c.id === 'channels');
+      if (channels) {
+        const first = channels.entries[0];
+        if (first) {
+          const slot = first['slot'] as number;
+          expect(s.setChannel('channels', slot, { name: 'EDIT' })).toBe(true);
+          const after = getPath(s.state.document, 'channels') as Rec[];
+          expect(after.find((e) => e['slot'] === slot)?.['name']).toBe('EDIT');
+        } else {
+          expect(s.setChannel('channels', 7, { name: 'NEW', freq_hz: 145500000 })).toBe(true);
+          const after = getPath(s.state.document, 'channels') as Rec[];
+          expect(after.find((e) => e['slot'] === 7)?.['name']).toBe('NEW');
+        }
+        edits.push('channel');
+      }
+
+      // one setting: through the form model, validated by the dictionary and then by the core
+      const pick = pickSetting(s.state.document!);
+      if (pick) {
+        expect(s.setSetting(pick.path, pick.value), `${pick.path} ${pick.value}: ${s.state.error}`).toBe(true);
+        expect(getPath(asRec(s.state.document!)['settings'], pick.path)).toBe(pick.value);
+        edits.push('setting');
+      }
+
+      if (edits.length === 0) {
+        expect(s.state.dirty).toBe(false); // nothing editable in this file (a document without channels or settings)
+        return;
+      }
+      expect(s.state.dirty).toBe(true);
+      expect(s.state.log).toHaveLength(edits.length);
+      expect(asRec(s.state.document!)).not.toEqual(before);
+
+      // export as JSON and YAML: reading either text gives the working document back
+      for (const format of ['json', 'yaml'] as const) {
+        const text = s.documentText(format);
+        expect(text.ok).toBe(true);
+        if (text.ok) expect(documentFromYaml(text.value)).toEqual(s.state.document);
+      }
+
+      // the checks of the edited document are those of the same document checked on its own
+      expect(s.state.report?.findings).toEqual(check(new TextEncoder().encode(JSON.stringify(s.state.document))).findings);
+
+      // build the file from the edit: the core reads the built file as the edited document
+      const country2 = buildCountry(name);
+      const built = s.build({ ...(country2 ? { country: country2 } : {}), force: hasErrors(s.state.inputReport) });
+      expect(built.ok, built.ok ? '' : built.error).toBe(true);
+      if (!built.ok) return;
+      const reread = exportDocument(built.value.data, country ? { lossless: true, country } : { lossless: true });
+      // (the core may add what it derives when it reads a file, e.g. a channel's TX frequency: the edit is a subset)
+      expect(edited(reread)).toMatchObject(edited(s.state.document!));
+
+      // the diff of the opened file against the built one names a value we changed
+      expect(s.diffWithBuilt(hasErrors(s.state.inputReport))).toBe(true);
+      expect(s.state.diff?.differs).toBe(true);
+      expect(s.state.diff!.named.length + s.state.diff!.ranges.length).toBeGreaterThan(0);
+    });
+
+    it('builds the unedited document back to the very bytes', () => {
+      const s = createSession();
+      s.open(name, bytes, country ? { country } : {});
+      const country2 = buildCountry(name);
+      const built = s.build({ ...(country2 ? { country: country2 } : {}), force: hasErrors(s.state.inputReport) });
+      expect(built.ok, built.ok ? '' : built.error).toBe(true);
+      if (built.ok) expect(Buffer.from(built.value.data).equals(Buffer.from(bytes))).toBe(true);
+    });
+
+    it('converts to the other radio with notes, and exports the converted document', async () => {
+      const s = createSession();
+      s.open(name, bytes, country ? { country } : {});
+      const target = radioOf(s.state.document!) === 'FTX-1' ? 'FT-3185' : 'FTX-1';
+      const region = regionsFor('FT-3185')[0];
+      const r = s.convert(target === 'FT-3185' && region ? { region } : {});
+      expect(r.ok, r.ok ? '' : r.error).toBe(true);
+      if (!r.ok) return;
+      expect(asRec(r.value.document)['radio']).toBe(target);
+      expect(Array.isArray(r.value.notes)).toBe(true);
+      const p = fakePlatform();
+      expect(await s.saveConverted(p, 'json')).toBe(true);
+      expect(documentFromYaml(p.saved[0]?.data as string)).toEqual(r.value.document);
+    });
+  });
+});

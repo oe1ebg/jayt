@@ -173,6 +173,45 @@ pub fn region_keys(parsed: &Parsed) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Does the view show bytes that are not bytes of the file (the de-obfuscated body of a microSD file)? Its offsets then
+/// belong to a space of their own, named by the view's format.
+fn is_derived(v: &View) -> bool {
+    matches!(v.bytes, Cow::Owned(_))
+}
+
+/// The regions of a file with their place (`regions` of the binding API): for every region of every view `key`, `name`,
+/// `kind`, `format`, `offset`, `size`, `parent`, `space` and `note`. `parent` is the region that contains it: the
+/// `parent` of the spec, else (for the regions of a radio image embedded in a container) the container region the view
+/// replaces; it is never taken from offsets. `space` is `file` when the offsets are offsets of the bytes of the file,
+/// else the format key of the derived byte string they belong to (`ftx1_sd_body`; the bytes are not in the file).
+pub fn regions_json(parsed: &Parsed) -> Result<Value> {
+    let vs = views(parsed)?;
+    let rows = resolve_all(&vs)
+        .iter()
+        .map(|r| {
+            let v = &vs[r.view];
+            let derived = is_derived(v);
+            let parent = r.region.parent.clone().or_else(|| {
+                v.replaces
+                    .clone()
+                    .filter(|container| !derived && *container != r.region.key)
+            });
+            json!({
+                "key": r.region.key,
+                "name": r.region.name,
+                "kind": r.region.kind,
+                "format": r.region.format,
+                "offset": v.base + r.start,
+                "size": r.end.saturating_sub(r.start),
+                "parent": parent,
+                "space": if derived { v.format.as_str() } else { "file" },
+                "note": v.note,
+            })
+        })
+        .collect();
+    Ok(Value::Array(rows))
+}
+
 /// Find a region by its `fields.json` key, by the key without the format prefix, or by its name (any case). The
 /// primary view wins when a name occurs in several views.
 pub fn find_region(parsed: &Parsed, name: &str) -> Result<RegionDump> {

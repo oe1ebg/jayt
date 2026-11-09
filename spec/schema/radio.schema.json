@@ -6559,6 +6559,7 @@
         },
         "channels": {
           "type": "array",
+          "x-entry-address": "slot",
           "items": {
             "$ref": "#/$defs/slot_entry"
           },
@@ -6566,6 +6567,7 @@
         },
         "pms": {
           "type": "array",
+          "x-entry-address": "slot",
           "items": {
             "$ref": "#/$defs/slot_entry"
           },
@@ -6578,18 +6580,21 @@
           "properties": {
             "five_mhz": {
               "type": "array",
+              "x-entry-address": "slot",
               "items": {
                 "$ref": "#/$defs/slot_entry"
               }
             },
             "emg": {
               "type": "array",
+              "x-entry-address": "slot",
               "items": {
                 "$ref": "#/$defs/slot_entry"
               }
             },
             "wx": {
               "type": "array",
+              "x-entry-address": "slot",
               "items": {
                 "$ref": "#/$defs/slot_entry"
               }
@@ -6598,6 +6603,7 @@
         },
         "home": {
           "type": "array",
+          "x-entry-address": "index",
           "items": {
             "$ref": "#/$defs/home_entry"
           },
@@ -6617,6 +6623,7 @@
           "properties": {
             "vfo_a": {
               "type": "array",
+              "x-entry-address": "index",
               "minItems": 45,
               "maxItems": 45,
               "items": {
@@ -6626,6 +6633,7 @@
             },
             "vfo_b": {
               "type": "array",
+              "x-entry-address": "index",
               "minItems": 45,
               "maxItems": 45,
               "items": {
@@ -6637,6 +6645,7 @@
         },
         "vfo": {
           "type": "array",
+          "x-entry-address": "index",
           "minItems": 2,
           "maxItems": 2,
           "items": {
@@ -6646,6 +6655,7 @@
         },
         "qmb": {
           "type": "array",
+          "x-entry-address": "index",
           "minItems": 10,
           "maxItems": 10,
           "items": {
@@ -6655,6 +6665,7 @@
         },
         "pmg": {
           "type": "array",
+          "x-entry-address": "index",
           "minItems": 5,
           "maxItems": 5,
           "items": {
@@ -15948,6 +15959,7 @@
         },
         "channels": {
           "type": "array",
+          "x-entry-address": "slot",
           "items": {
             "$ref": "#/$defs/ft3185_slot_entry"
           },
@@ -15955,6 +15967,7 @@
         },
         "pms": {
           "type": "array",
+          "x-entry-address": "slot",
           "items": {
             "$ref": "#/$defs/ft3185_slot_entry"
           },
@@ -15966,6 +15979,7 @@
           "properties": {
             "wx": {
               "type": "array",
+              "x-entry-address": "position",
               "minItems": 10,
               "maxItems": 10,
               "items": {
@@ -16009,6 +16023,7 @@
         },
         "home": {
           "type": "array",
+          "x-entry-address": "index",
           "minItems": 1,
           "maxItems": 1,
           "items": {
@@ -16017,6 +16032,7 @@
         },
         "vfo": {
           "type": "array",
+          "x-entry-address": "index",
           "minItems": 1,
           "maxItems": 1,
           "items": {
@@ -16055,6 +16071,7 @@
             },
             "channels": {
               "type": "array",
+              "x-entry-address": "index",
               "minItems": 5,
               "maxItems": 5,
               "items": {

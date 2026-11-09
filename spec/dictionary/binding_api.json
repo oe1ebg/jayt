@@ -71,6 +71,18 @@
       "doc": "One region of a file with its bytes as one hex string.",
       "keys": {"region": "string", "name": "string", "kind": "string", "format": "string", "offset": "int", "size": "int", "note": "string?", "hex": "string"}
     },
+    "RegionInfo": {
+      "doc": "One region of a file in the spec's tiling. `parent` is the region that contains it (nesting from the spec, never from offsets), null for a top-level region. `space` is `file` when `offset` is an offset of the bytes of the file, else the format key of the derived byte string the offset belongs to (`ftx1_sd_body`, the de-obfuscated body of a microSD file; its bytes are not in the file and `dump` of the region returns them). `note` says what the offsets are relative to when that is not the plain file.",
+      "keys": {"key": "string", "name": "string", "kind": "enum:structure|decoded|unused|zero|unknown", "format": "string", "offset": "int", "size": "int", "parent": "string?", "space": "string", "note": "string?"}
+    },
+    "ChannelList": {
+      "doc": "One list of a radio document whose entries channels_get / channels_set / channels_delete address. `address`: by `slot` (a memory slot of the radio, which may be empty), by `index` (a fixed position of the radio's structure) or by `position` (the place in the list). `fixed_size`: the list always has this many entries. `create`: a slot without an entry gets one on set. `delete`: entries can be removed (slot-addressed lists of no fixed size; the slot is empty after a build).",
+      "keys": {"list": "string", "address": "enum:slot|index|position", "fixed_size": "int?", "create": "bool", "delete": "bool"}
+    },
+    "ChannelListsResult": {
+      "doc": "The editable lists of a radio's document, from the radio document schema.",
+      "keys": {"radio": "string", "lists": "$ChannelList[]"}
+    },
     "SpecVersionResult": {
       "doc": "The version of the embedded spec.",
       "keys": {"spec_version": "string", "date": "string", "radios": "string[]"}
@@ -204,6 +216,12 @@
       "result": {"by_arg": "decoded", "false": {"type": "$RegionDump"}, "true": {"type": "any"}},
       "errors": ["unknown_format", "parse", "request"]
     },
+    "regions": {
+      "doc": "The regions of a file: the spec's gap-free tiling with each region's kind, place, parent (nesting from the spec) and offset space (the file, or a derived byte string such as the de-obfuscated microSD body). Every key is accepted by `dump`.",
+      "args": [{"name": "data", "type": "bytes", "example": {"$sample": "ftx1_image"}}],
+      "result": {"type": "$RegionInfo[]"},
+      "errors": ["unknown_format", "parse"]
+    },
     "document_to_yaml": {
       "doc": "The YAML text of a radio document (stable layout).",
       "args": [{"name": "document", "type": "document", "example": {"$sample": "channel_document"}}],
@@ -255,8 +273,14 @@
       "result": {"type": "object", "open": true},
       "errors": ["request"]
     },
+    "channel_lists": {
+      "doc": "The lists of a radio's document that channels_get / channels_set / channels_delete address (`channels`, `pms`, `special.*`, `home`, `vfo`, `pmg`, `qmb`, `band_stack.*`, ... as the radio has them) with how their entries are addressed and what can be done with them, derived from the radio document schema (nothing is hard-coded).",
+      "args": [{"name": "radio", "type": "enum:ftx1|ft3185", "example": "ftx1"}],
+      "result": {"type": "$ChannelListsResult"},
+      "errors": ["request"]
+    },
     "channels_get": {
-      "doc": "The entries of a channel list (`channels` or `pms`) of a document: all, or those in `slots`.",
+      "doc": "The entries of a list of a document (any list of channel_lists for its radio; default `channels`): all, or those whose address (slot, index or position, see channel_lists) is in `slots`.",
       "args": [
         {"name": "document", "type": "document", "example": {"$sample": "channel_document"}},
         {"name": "list", "type": "string", "optional": true, "default": "channels", "example": "channels"},
@@ -266,7 +290,7 @@
       "errors": ["request", "document"]
     },
     "channels_set": {
-      "doc": "Set fields of the entry in a slot (a `channels` slot without an entry gets a new one). The input document is not changed.",
+      "doc": "Set fields of the entry at an address of a list (any list of channel_lists; a `channels` slot without an entry gets a new one, in every other list only existing entries are changed). The keys that address the entry (`slot`, `number`, `index`) cannot be set. The input document is not changed.",
       "args": [
         {"name": "document", "type": "document", "example": {"$sample": "channel_document"}},
         {"name": "slot", "type": "int", "example": 1},
@@ -277,7 +301,7 @@
       "errors": ["request", "document"]
     },
     "channels_delete": {
-      "doc": "Remove the entries in `slots`. The input document is not changed.",
+      "doc": "Remove the entries in `slots` from a list whose channel_lists entry has `delete` (the lists of fixed structure, such as HOME, VFO, PMG, QMB, the band stack and the weather names, refuse it with a `request` error). The input document is not changed.",
       "args": [
         {"name": "document", "type": "document", "example": {"$sample": "channel_document"}},
         {"name": "slots", "type": "int[]", "example": [1]},

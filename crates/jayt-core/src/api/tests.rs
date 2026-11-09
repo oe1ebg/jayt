@@ -323,6 +323,34 @@ fn channel_edits_return_a_new_document() {
 }
 
 #[test]
+fn channel_lists_come_from_the_schema_and_regions_from_the_tiling() {
+    let l = channel_lists("ftx1").unwrap();
+    assert_eq!(l["radio"], "FTX-1");
+    let rows = l["lists"].as_array().unwrap();
+    let get = |n: &str| rows.iter().find(|r| r["list"] == n).unwrap().clone();
+    assert_eq!(get("channels")["create"], true);
+    assert_eq!(get("channels")["delete"], true);
+    assert_eq!(get("band_stack.vfo_a")["fixed_size"], 45);
+    assert_eq!(get("band_stack.vfo_a")["delete"], false);
+    assert_eq!(get("home")["address"], "index");
+    assert!(channel_lists("ft3185").unwrap()["lists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["list"] == "special.wx" && r["address"] == "position"));
+    assert_eq!(err(channel_lists("FTX-1")).kind, "request");
+
+    let r = regions(&image()).unwrap();
+    let rows = r.as_array().unwrap();
+    assert!(rows.len() > 5);
+    let home = rows.iter().find(|x| x["key"] == "ftx1_image.home").unwrap();
+    assert_eq!(home["space"], "file");
+    assert!(home["size"].as_u64().unwrap() > 0);
+    assert!(rows.iter().any(|x| x["parent"].is_string()));
+    assert_eq!(err(regions(&[0u8, 1, 2])).kind, "unknown_format");
+}
+
+#[test]
 fn setting_edits_return_a_new_document() {
     let d = doc();
     assert_eq!(settings_get(&d, Some("apo")).unwrap()["value"], 3);

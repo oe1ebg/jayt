@@ -2,10 +2,10 @@
 // open -> check findings first -> the document the core gives -> edit one channel and one setting (through jayt) -> export ->
 // the core reports the expected document (re-import equals; the file built from the edit reads back as the edited document)
 // -> diff -> convert. The same session the components use, without a DOM.
-import { check, documentFromYaml, exportDocument } from 'jayt';
+import { channelLists, check, documentFromYaml, exportDocument } from 'jayt';
 import type { RadioDocument } from 'jayt';
 import { describe, expect, it } from 'vitest';
-import { categories } from '../../src/channels.js';
+import { addressOf, categories } from '../../src/channels.js';
 import { asRec, getPath, radioOf } from '../../src/doc.js';
 import type { Rec } from '../../src/doc.js';
 import { createSession } from '../../src/session.js';
@@ -15,15 +15,28 @@ import { buildCountry, byteFixtures, exportCountry, readBytes, readJson, stem } 
 import { fakePlatform } from '../support/samples.js';
 
 const fixtures = byteFixtures('files');
+/** The categories (by radio and id) that some fixture's edit exercised: every editable list is covered by the end. */
+const edited_categories = new Set<string>();
+
+/** Informational values the core derives when it exports (rule tx_derivation): an edit of a frequency leaves them stale. */
+const DERIVED = new Set(['tx_hz', 'tx_derived_by']);
+
+function withoutDerived(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withoutDerived);
+  if (v !== null && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).filter(([k]) => !DERIVED.has(k)).map(([k, x]) => [k, withoutDerived(x)]));
+  }
+  return v;
+}
 
 /**
  * What an edit is expected to keep: the document without `source` (size and checksum change with an edit), `vendor`
- * (the vendor programs' own bookkeeping, never edited here) and `unknown_hex`.
+ * (the vendor programs' own bookkeeping, never edited here), `unknown_hex` and the derived informational values.
  */
 function edited(doc: RadioDocument): Rec {
   const copy: Rec = JSON.parse(JSON.stringify(doc));
   for (const k of ['source', 'vendor', 'unknown_hex']) delete copy[k];
-  return copy;
+  return withoutDerived(copy) as Rec;
 }
 
 /** The fixtures with check errors are the ones that show the findings; building them needs `force`. */
@@ -98,7 +111,7 @@ describe('R15 flow over conformance/files', () => {
       const edits: string[] = [];
 
       // one channel: change the name of the first memory channel, or create one when the list is empty
-      const channels = categories(s.state.document!).find((c) => c.id === 'channels');
+      const channels = categories(s.state.document!, s.lists()).find((c) => c.id === 'channels');
       if (channels) {
         const first = channels.entries[0];
         if (first) {
@@ -111,7 +124,27 @@ describe('R15 flow over conformance/files', () => {
           const after = getPath(s.state.document, 'channels') as Rec[];
           expect(after.find((e) => e['slot'] === 7)?.['name']).toBe('NEW');
         }
+        edited_categories.add('channels');
         edits.push('channel');
+      }
+
+      // one entry of every other editable category the file has (PMS, special channels, HOME, VFO, PMG, QMB, band stack):
+      // the address and what may be done come from channelLists, the change is a name (or the tuning step where an entry has no name: a changed frequency makes the RT Systems builder
+      // derive another offset, see SPEC.notes.md)
+      for (const cat of categories(s.state.document!, s.lists())) {
+        if (cat.id === 'channels' || !cat.list || cat.entries.length === 0) continue;
+        const first = cat.entries[0]!;
+        const address = addressOf(cat.list, first, 0)!;
+        const change = 'name' in first ? { name: 'ED' } : { step: first['step'] === '25k' ? '5k' : '25k' };
+        expect(s.setChannel(cat.id, address, change), `${cat.id} ${address}: ${s.state.error}`).toBe(true);
+        const after = getPath(s.state.document, cat.id) as Rec[];
+        expect(after[0]).toMatchObject(change);
+        if (!cat.list.delete) {
+          expect(s.deleteChannels(cat.id, [address]), cat.id).toBe(false); // fixed lists are never emptied
+          s.clearError();
+        }
+        edited_categories.add(cat.id);
+        edits.push(cat.id);
       }
 
       // one setting: through the form model, validated by the dictionary and then by the core
@@ -178,5 +211,11 @@ describe('R15 flow over conformance/files', () => {
       expect(await s.saveConverted(p, 'json')).toBe(true);
       expect(documentFromYaml(p.saved[0]?.data as string)).toEqual(r.value.document);
     });
+  });
+
+  it('(after the fixtures) has edited, rebuilt and re-read an entry of every list jayt names for either radio', () => {
+    // the fixtures above ran first (tests run in the order they are written); the lists are the ones the core names
+    const all = new Set([...channelLists('ftx1').lists, ...channelLists('ft3185').lists].map((l) => l.list));
+    expect([...all].filter((l) => !edited_categories.has(l)).sort()).toEqual([]);
   });
 });

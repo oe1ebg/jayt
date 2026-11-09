@@ -41,6 +41,31 @@ def test_channels_get_all_or_some(doc):
     assert e.value.kind == "request"
 
 
+def test_channel_lists_and_edits_of_every_kind_of_list(doc):
+    lists = {l["list"]: l for l in jayt.channel_lists("ft3185")["lists"]}
+    assert set(lists) == {"channels", "pms", "special.wx", "home", "vfo", "pmg.channels"}
+    assert lists["channels"]["create"] is True and lists["channels"]["delete"] is True
+    assert lists["special.wx"] == {"list": "special.wx", "address": "position", "fixed_size": 10, "create": False, "delete": False}
+    assert lists["home"]["address"] == "index" and lists["home"]["delete"] is False
+    ftx1 = {l["list"]: l for l in jayt.channel_lists("ftx1")["lists"]}
+    assert ftx1["band_stack.vfo_b"]["fixed_size"] == 45 and ftx1["special.emg"]["delete"] is True
+    with pytest.raises(jayt.JaytError) as e:
+        jayt.channel_lists("FT-3185")
+    assert e.value.kind == "request"
+    # a fixed list: entries are changed in place, by their index or position, and never removed
+    out = jayt.channels_set(doc, 0, {"step": "25k"}, "home")
+    assert out["list"] == "home" and out["created"] is False and out["changed"] == ["step"]
+    assert jayt.channels_get(out["document"], "home", [0])["entries"][0]["step"] == "25k"
+    wx = jayt.channels_set(doc, 2, {"name": "WXTWO"}, "special.wx")["document"]
+    assert wx["special"]["wx"][2]["name"] == "WXTWO"
+    assert jayt.channels_get(wx, "special.wx", [2])["entries"][0]["number"] == "WX-3"
+    with pytest.raises(jayt.JaytError) as e:
+        jayt.channels_delete(doc, [0], "home")
+    assert e.value.kind == "request" and "cannot be removed" in str(e.value)
+    with pytest.raises(jayt.JaytError):
+        jayt.channels_set(doc, 0, {"index": 1}, "vfo")
+
+
 def test_channels_delete(doc):
     edited = jayt.channels_set(doc, 3, {"freq_hz": 145500000, "mode": "FM"})["document"]
     out = jayt.channels_delete(edited, [3])

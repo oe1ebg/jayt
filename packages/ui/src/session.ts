@@ -3,6 +3,7 @@
 // results, the undo history and the findings, and nothing here talks to a radio.
 import {
   build,
+  channelLists,
   channelsDelete,
   channelsSet,
   check,
@@ -14,7 +15,7 @@ import {
   exportDocument,
   settingsSet,
 } from 'jayt';
-import type { BuildOptions, BuildResult, CheckReport, ConvertOptions, ConvertResult, Detected, DiffReport, RadioDocument } from 'jayt';
+import type { BuildOptions, BuildResult, ChannelList, CheckReport, ConvertOptions, ConvertResult, Detected, DiffReport, RadioDocument } from 'jayt';
 import { hasUnknownHex, otherRadio, radioOf, sourceFormat, withoutUnknownHex } from './doc.js';
 import type { RadioName } from './doc.js';
 import { attempt } from './errors.js';
@@ -226,7 +227,19 @@ export class Session implements Readable<SessionState> {
     });
   }
 
-  setChannel(list: 'channels' | 'pms', slot: number, fields: Record<string, unknown>): boolean {
+  /**
+   * The lists of the working document that can be edited (jayt's `channelLists` for its radio: how an entry is addressed, whether
+   * it can be created or removed). Empty when nothing is open.
+   */
+  lists(): ChannelList[] {
+    const radio = this.radio;
+    if (!radio) return [];
+    const r = attempt(() => channelLists(radio === 'FTX-1' ? 'ftx1' : 'ft3185'));
+    return r.ok ? r.value.lists : [];
+  }
+
+  /** Set fields of the entry at `address` (the slot, index or position, as `lists()` says) of one of the editable lists. */
+  setChannel(list: string, slot: number, fields: Record<string, unknown>): boolean {
     const r = attempt(() => channelsSet(this.doc(), slot, fields, { list }));
     if (!r.ok) return this.fail(r.error);
     const what = r.value.created ? `created ${list} slot ${slot}` : `${list} slot ${slot}: ${r.value.changed.join(', ') || 'nothing changed'}`;
@@ -238,7 +251,7 @@ export class Session implements Readable<SessionState> {
     return true;
   }
 
-  deleteChannels(list: 'channels' | 'pms', slots: number[]): boolean {
+  deleteChannels(list: string, slots: number[]): boolean {
     const r = attempt(() => channelsDelete(this.doc(), slots, { list }));
     if (!r.ok) return this.fail(r.error);
     if (r.value.removed === 0) return this.fail(`no entry in ${list} slot ${slots.join(', ')}`);

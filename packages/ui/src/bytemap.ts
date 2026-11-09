@@ -1,9 +1,8 @@
 // The byte map: the regions of a file as a gap-free tiling coloured by kind, with the coverage legend, and the hex rows of a
 // region. Coloured like the byte maps of the format documentation (tools/spec_docs.py): the same five kinds, the same
 // colours, `unknown` hatched.
-import { dump } from 'jayt';
-import type { RegionDump } from 'jayt';
-import { JaytError } from 'jayt';
+import { dump, regions } from 'jayt';
+import type { RegionInfo as CoreRegionInfo } from 'jayt';
 import { hexByte } from './format.js';
 
 export const KINDS = ['structure', 'decoded', 'unused', 'zero', 'unknown'] as const;
@@ -44,71 +43,28 @@ export interface RegionInfo {
   note?: string;
   /** The coordinate space of `offset`: `file` (the bytes of the file) or the format key of a derived byte string (a de-obfuscated body). */
   space: string;
-  /** The bytes of the region as hex, as `dump` returns them (for a derived space these are the only bytes there are). */
-  hex: string;
-  /** The key of the region that contains this one, when it is a sub-region (`ftx1_image.mem_ch_new.normal`). */
+  /** The bytes of the region as hex; only for the regions of a derived space, whose bytes are not in the file (the other regions are read from the file). */
+  hex?: string;
+  /** The key of the region that contains this one, as the spec nests them (`ftx1_image.mem_ch_new.normal`). */
   parent?: string;
-}
-
-const KEY_LIST = /the regions of this file are: (.+)$/s;
-
-/**
- * The region keys of a file. The API has no function that lists them: `dump` of an unknown region answers with the list of
- * the file's regions, which is read here. (Open point: a `regions` function in the binding contract would replace this.)
- */
-export function regionKeys(bytes: Uint8Array): string[] {
-  try {
-    dump(bytes, '');
-  } catch (e) {
-    if (e instanceof JaytError) {
-      const m = KEY_LIST.exec(e.message);
-      if (m?.[1]) return m[1].split(',').map((s) => s.trim()).filter(Boolean);
-    }
-    throw e;
-  }
-  return [];
 }
 
 function asKind(k: string): Kind {
   return (KINDS as readonly string[]).includes(k) ? (k as Kind) : 'unknown';
 }
 
-/** All regions of a file with their offsets, sizes and kinds, in the order the file lists them. */
+/**
+ * All regions of a file in the order the core lists them: `regions` gives key, kind, place, the parent (nesting from the spec)
+ * and the space of the offsets. Only the regions of a derived space (the de-obfuscated body of a microSD file, which is not in
+ * the file) are dumped, for their bytes.
+ */
 export function loadRegions(bytes: Uint8Array): RegionInfo[] {
-  const regions = regionKeys(bytes).map((key) => {
-    const d: RegionDump = dump(bytes, key);
-    const info: RegionInfo = { key, name: d.name, kind: asKind(d.kind), format: d.format, offset: d.offset, size: d.size, space: spaceOf(d), hex: d.hex };
-    if (d.note) info.note = d.note;
+  return regions(bytes).map((r: CoreRegionInfo) => {
+    const info: RegionInfo = { key: r.key, name: r.name, kind: asKind(r.kind), format: r.format, offset: r.offset, size: r.size, space: r.space };
+    if (r.note) info.note = r.note;
+    if (r.parent) info.parent = r.parent;
+    if (r.space !== 'file') info.hex = dump(bytes, r.key).hex;
     return info;
-  });
-  return assignParents(regions);
-}
-
-/**
- * Which coordinate space a region's offset is in. Almost every region is in the file. The regions of a derived byte string
- * (the de-obfuscated body of a microSD file) say in their note that their offsets are "within the body, not the file"; they
- * are laid out as a map of their own. (Open point: a `space` field in the dump result would make this a fact, not a phrase.)
- */
-function spaceOf(d: RegionDump): string {
-  return d.note && /not the file/i.test(d.note) ? d.format : 'file';
-}
-
-/** Does `outer` contain `inner`? Equal ranges count only when the key says `inner` is a sub-region (`outer.key.`). */
-function contains(outer: RegionInfo, inner: RegionInfo): boolean {
-  if (inner.size === 0 || outer.space !== inner.space || outer.key === inner.key || inner.offset < outer.offset || inner.offset + inner.size > outer.offset + outer.size) return false;
-  return outer.size > inner.size || inner.key.startsWith(`${outer.key}.`);
-}
-
-/**
- * Set `parent` on every region that lies inside another: by the offsets and sizes the core reports (a record's header
- * region is inside the region of the whole structure although their keys are siblings), the smallest container wins.
- */
-export function assignParents(regions: RegionInfo[]): RegionInfo[] {
-  return regions.map((r) => {
-    let parent: RegionInfo | undefined;
-    for (const c of regions) if (contains(c, r) && (!parent || c.size < parent.size)) parent = c;
-    if (!parent) return r;
-    return { ...r, parent: parent.key };
   });
 }
 
@@ -205,7 +161,7 @@ export function mapSpaces(bytes: Uint8Array, regions: RegionInfo[]): MapSpace[] 
     let data = bytes;
     if (id !== 'file') {
       data = new Uint8Array(size);
-      for (const r of [...mine].sort((a, b) => b.size - a.size)) fromHex(r.hex, data, r.offset);
+      for (const r of [...mine].sort((a, b) => b.size - a.size)) fromHex(r.hex ?? '', data, r.offset);
     }
     const segs = segments(mine, size);
     const note = mine.find((r) => r.note)?.note;

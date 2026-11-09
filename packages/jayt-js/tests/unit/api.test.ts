@@ -71,6 +71,18 @@ describe('files', () => {
     expect(thrown(() => jayt.dump(image(), 'no.such.region', { decoded: true }))).toBeInstanceOf(JaytError);
   });
 
+  it('regions lists the tiling with parents and spaces', () => {
+    const r = jayt.regions(image());
+    expect(r.length).toBeGreaterThan(5);
+    const home = r.find((x) => x.key === 'ftx1_image.home');
+    expect(home).toMatchObject({ space: 'file', parent: null, kind: expect.any(String) });
+    expect(home?.size).toBeGreaterThan(0);
+    const normal = r.find((x) => x.key === 'ftx1_image.mem_ch_new.normal');
+    expect(normal?.parent).toBe('ftx1_image.mem_ch_new');
+    expect(thrown(() => jayt.regions(new Uint8Array([0, 1, 2]))).kind).toBe('unknown_format');
+    expect(thrown(() => jayt.regions('x' as unknown as Uint8Array)).kind).toBe('request');
+  });
+
   it('convert gives the other radio and can build its file', () => {
     const fragment = { radio: 'FTX-1', channels: [] } as unknown as RadioDocument;
     const c = jayt.convert(fragment, 'FT-3185');
@@ -142,6 +154,32 @@ describe('documents', () => {
     expect(gone.removed).toBe(1);
     expect((gone.document as unknown as { channels: unknown[] }).channels).toEqual([]);
     expect(thrown(() => jayt.channelsDelete(d, [5])).kind).toBe('request');
+  });
+
+  it('channelLists names the lists of a radio from the schema, channels_* edit all of them', () => {
+    const ftx1 = jayt.channelLists('ftx1');
+    expect(ftx1.radio).toBe('FTX-1');
+    const get = (n: string) => ftx1.lists.find((l) => l.list === n);
+    expect(get('channels')).toMatchObject({ address: 'slot', create: true, delete: true, fixed_size: null });
+    expect(get('pms')).toMatchObject({ address: 'slot', create: false, delete: true });
+    expect(get('home')).toMatchObject({ address: 'index', delete: false });
+    expect(get('band_stack.vfo_a')).toMatchObject({ address: 'index', fixed_size: 45, delete: false });
+    expect(get('qmb')?.fixed_size).toBe(10);
+    const wx = jayt.channelLists('ft3185').lists.find((l) => l.list === 'special.wx');
+    expect(wx).toMatchObject({ address: 'position', fixed_size: 10, delete: false });
+    expect(thrown(() => jayt.channelLists('FTX-1' as never)).kind).toBe('request');
+
+    const d = { radio: 'FTX-1', vfo: [{ index: 0, name: 'A' }, { index: 1, name: 'B' }] } as unknown as RadioDocument;
+    const vfo = jayt.channelsGet(d, { list: 'vfo' });
+    expect(vfo.count).toBe(2);
+    const set = jayt.channelsSet(d, 1, { name: 'VFOB' }, { list: 'vfo' });
+    expect(set).toMatchObject({ list: 'vfo', slot: 1, created: false, changed: ['name'] });
+    expect(jayt.channelsGet(set.document, { list: 'vfo', slots: [1] }).entries[0]).toMatchObject({ name: 'VFOB' });
+    const refused = thrown(() => jayt.channelsDelete(d, [0], { list: 'vfo' }));
+    expect(refused.kind).toBe('request');
+    expect(refused.message).toContain('cannot be removed');
+    expect(thrown(() => jayt.channelsSet(d, 0, { index: 3 }, { list: 'vfo' })).kind).toBe('request');
+    expect(thrown(() => jayt.channelsGet(d, { list: 'bogus' })).message).toContain('band_stack.vfo_a');
   });
 
   it('setting edits return a new document', () => {

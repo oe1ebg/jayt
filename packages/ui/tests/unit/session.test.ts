@@ -133,6 +133,26 @@ describe('edits go through the radio document', () => {
     expect(s.state.dirty).toBe(false);
   });
 
+  it('edits the lists of fixed structure in place and refuses to remove from them', () => {
+    const s = opened(ft3185Image());
+    const lists = s.lists();
+    expect(lists.map((l) => l.list).sort()).toEqual(['channels', 'home', 'pmg.channels', 'pms', 'special.wx', 'vfo']);
+    expect(lists.find((l) => l.list === 'home')).toMatchObject({ address: 'index', delete: false, create: false });
+    expect(s.setChannel('special.wx', 4, { name: 'WXFIVE' })).toBe(true);
+    expect(s.state.log.at(-1)).toMatch(/special\.wx slot 4: name/);
+    expect((getPath(s.state.document, 'special.wx') as Array<Record<string, unknown>>)[4]?.['name']).toBe('WXFIVE');
+    expect(s.setChannel('pmg.channels', 2, { freq_hz: 145500000 })).toBe(true);
+    expect(s.setChannel('home', 0, { freq_hz: 145500000 })).toBe(true);
+    const before = s.state.log.length;
+    expect(s.deleteChannels('home', [0])).toBe(false);
+    expect(s.state.error).toMatch(/cannot be removed/);
+    expect(s.setChannel('home', 3, { freq_hz: 1 })).toBe(false); // an index that does not exist is not created
+    expect(s.state.log).toHaveLength(before);
+    expect(s.undo()).toBe(true);
+    expect(opened().lists().map((l) => l.list)).toContain('band_stack.vfo_a');
+    expect(createSession().lists()).toEqual([]);
+  });
+
   it('refuses every edit when nothing is open', () => {
     const s = createSession();
     expect(s.setChannel('channels', 1, {})).toBe(false);

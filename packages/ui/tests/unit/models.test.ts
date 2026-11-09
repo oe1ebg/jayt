@@ -2,12 +2,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exportDocument } from 'jayt';
+import { channelLists, exportDocument, regions as coreRegions } from 'jayt';
 import type { RadioDocument } from 'jayt';
 import { describe, expect, it } from 'vitest';
-import { BYTES_PER_ROW, KINDS, KIND_COLOURS, assignParents, coverage, hexRows, kindCss, loadRegions, mapSpaces, pageCount, regionKeys, segmentAt, segments, strip } from '../../src/bytemap.js';
+import { BYTES_PER_ROW, KINDS, KIND_COLOURS, coverage, hexRows, kindCss, loadRegions, mapSpaces, pageCount, segmentAt, segments, strip } from '../../src/bytemap.js';
 import type { RegionInfo } from '../../src/bytemap.js';
-import { categories, cellText, changedFields, columnsFor, entriesOf, entryFields, entryKey, parseFieldInput } from '../../src/channels.js';
+import { ADDRESS_KEYS, addressOf, categories, cellText, changedFields, columnsFor, entriesOf, entryFields, entryKey, parseFieldInput } from '../../src/channels.js';
 import { buildForm, codeMeaning, coerceInput, fieldsFor, isRawEnum, rangeHint, regionsFor, settingsOf, specVersionOfModel } from '../../src/settingsForm.js';
 import type { FieldDef } from '../../src/settingsForm.js';
 import { ft3185Image, ftx1Image } from '../support/samples.js';
@@ -26,13 +26,30 @@ describe('channel grid model', () => {
     settings: {},
   });
 
-  it('lists the categories in a fixed order and only the lists jayt edits as editable', () => {
-    const cats = categories(d);
+  it('lists the categories in a fixed order and as editable the lists jayt names for the radio', () => {
+    const lists = channelLists('ftx1').lists;
+    const cats = categories(d, lists);
     expect(cats.map((c) => c.id)).toEqual(['channels', 'pms', 'special.emg', 'home', 'pmg.channels', 'band_stack.vfo_a']);
-    expect(cats.filter((c) => c.editList).map((c) => c.id)).toEqual(['channels', 'pms']);
+    // the lists of the schema: the memory lists, the special channels, HOME and the band stack; `pmg.channels` is an FT-3185 list
+    expect(cats.filter((c) => c.list).map((c) => c.id)).toEqual(['channels', 'pms', 'special.emg', 'home', 'band_stack.vfo_a']);
+    expect(categories(d).every((c) => c.list === null)).toBe(true);
     expect(cats[2]?.label).toBe('Emergency channel');
+    expect(cats[0]?.list).toMatchObject({ create: true, delete: true });
+    expect(cats[3]?.list).toMatchObject({ address: 'index', create: false, delete: false });
     expect(entriesOf(d, 'home')).toHaveLength(1);
     expect(entriesOf(d, 'nothing')).toEqual([]);
+  });
+
+  it('addresses an entry by slot, index or position as the list says', () => {
+    const cats = categories(d, channelLists('ftx1').lists);
+    const home = cats.find((c) => c.id === 'home');
+    const emg = cats.find((c) => c.id === 'special.emg');
+    expect(home?.list && addressOf(home.list, home.entries[0] ?? {}, 4)).toBe(0);
+    expect(emg?.list && addressOf(emg.list, emg.entries[0] ?? {}, 0)).toBe(999);
+    const wx = channelLists('ft3185').lists.find((l) => l.list === 'special.wx');
+    expect(wx && addressOf(wx, { number: 'WX-3' }, 2)).toBe(2);
+    expect(wx && addressOf({ ...wx, address: 'slot' }, { number: 'WX-3' }, 2)).toBeUndefined();
+    expect(ADDRESS_KEYS).toEqual(['slot', 'number', 'index']);
   });
 
   it('chooses the columns that the entries have and formats cells', () => {
@@ -193,12 +210,12 @@ describe('byte map model', () => {
     expect(pageCount(4097)).toBe(2);
   });
 
-  it('nests regions by their offsets, not their names, and ignores empty ones', () => {
-    const flat = assignParents([r('s', 0, 100, 'decoded'), r('s_head', 0, 10, 'structure'), r('s_tail', 10, 90, 'unknown'), r('end', 100, 0, 'zero'), r('t', 100, 5, 'zero')]);
-    expect(flat.map((x) => x.parent)).toEqual([undefined, 's', 's', undefined, undefined]);
-    // equal ranges nest only when the key says so
-    const same = assignParents([r('a', 0, 4, 'decoded'), r('a.b', 0, 4, 'decoded'), r('c', 0, 4, 'decoded')]);
-    expect(same.map((x) => x.parent)).toEqual([undefined, 'a', undefined]);
+  it('takes the nesting from the spec (parent), not from offsets, and ignores empty regions', () => {
+    // a record header is inside the whole structure by its offsets, but a region without `parent` is top-level
+    const flat = [r('s', 0, 100, 'decoded'), r('s_head', 0, 10, 'structure', 's'), r('s_tail', 10, 90, 'unknown', 's'), r('end', 100, 0, 'zero'), r('t', 100, 5, 'zero')];
+    expect(segments(flat, 105).map((x) => [x.key, x.offset, x.size])).toEqual([['s_head', 0, 10], ['s_tail', 10, 90], ['t', 100, 5]]);
+    const siblings = [r('a', 0, 4, 'decoded'), r('a.b', 0, 4, 'decoded'), r('c', 0, 4, 'decoded')];
+    expect(siblings.map((x) => x.parent)).toEqual([undefined, undefined, undefined]);
   });
 
   it('keeps a derived byte string apart from the file in its own map', () => {
@@ -206,7 +223,7 @@ describe('byte map model', () => {
     const body = (key: string, offset: number, size: number, hexText: string): RegionInfo => ({
       key, name: key, kind: 'decoded', format: 'x_body', offset, size, space: 'x_body', hex: hexText, note: 'de-obfuscated body; offsets within the body, not the file',
     });
-    const regs = assignParents([r('x.banner', 0, 10, 'structure'), r('x.body', 10, 20, 'decoded'), body('x_body.a', 0, 2, '0a0b'), body('x_body.b', 2, 2, 'ff00')]);
+    const regs = [r('x.banner', 0, 10, 'structure'), r('x.body', 10, 20, 'decoded'), body('x_body.a', 0, 2, '0a0b'), body('x_body.b', 2, 2, 'ff00')];
     const spaces = mapSpaces(file, regs);
     expect(spaces.map((s) => [s.id, s.label, s.size])).toEqual([['file', 'The file', 30], ['x_body', 'de-obfuscated body', 4]]);
     expect(spaces[0]?.segments.map((x) => x.key)).toEqual(['x.banner', 'x.body']);
@@ -214,13 +231,14 @@ describe('byte map model', () => {
     expect(spaces[1]?.segments.filter((x) => x.gap)).toEqual([]);
   });
 
-  it('lists the regions of a file and tiles it without a gap', () => {
+  it('lists the regions of a file with regions() and tiles it without a gap', () => {
     const bytes = ftx1Image();
-    const keys = regionKeys(bytes);
-    expect(keys).toContain('ftx1_image.home');
+    const core = coreRegions(bytes);
+    expect(core.map((x) => x.key)).toContain('ftx1_image.home');
     const regs = loadRegions(bytes);
-    expect(regs.length).toBe(keys.length);
+    expect(regs.length).toBe(core.length);
     expect(regs.find((x) => x.key === 'ftx1_image.mem_ch_new.normal')?.parent).toBe('ftx1_image.mem_ch_new');
+    expect(regs.every((x) => x.space === 'file' && x.hex === undefined)).toBe(true);
     const segs = segments(regs, bytes.length);
     expect(segs.filter((s) => s.gap)).toEqual([]);
     expect(coverage(segs).total).toBe(bytes.length);

@@ -165,6 +165,22 @@ def test_dump_hex_and_decoded():
     assert "regions" in str(e.value)
 
 
+def test_regions_lists_the_tiling():
+    rows = jayt.regions(ftx1_image())
+    assert len(rows) > 5
+    keys = {r["key"] for r in rows}
+    assert set(rows[0]) == {"key", "name", "kind", "format", "offset", "size", "parent", "space", "note"}
+    assert all(r["space"] == "file" for r in rows)
+    assert all(r["parent"] is None or r["parent"] in keys for r in rows)
+    by_key = {r["key"]: r for r in rows}
+    assert by_key["ftx1_image.mem_ch_new.normal"]["parent"] == "ftx1_image.mem_ch_new"
+    h = jayt.dump(ftx1_image(), "ftx1_image.home")
+    assert (h["offset"], h["size"]) == (by_key["ftx1_image.home"]["offset"], by_key["ftx1_image.home"]["size"])
+    with pytest.raises(jayt.JaytError) as e:
+        jayt.regions(b"\x00\x01\x02")
+    assert e.value.kind == "unknown_format"
+
+
 def test_yaml_round_trip_and_json_is_yaml():
     doc = jayt.export(ft3185_wire(), lossless=True)
     text = jayt.document_to_yaml(doc)

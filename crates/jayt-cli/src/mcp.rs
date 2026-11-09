@@ -92,7 +92,7 @@ fn output_arg() -> Value {
     st("Path of the NEW file to write.")
 }
 fn list_arg() -> Value {
-    en("The list of the document.", &["channels", "pms"])
+    st("The list of the document (default `channels`): `pms`, `special.wx`, `home`, `vfo`, `pmg`, `qmb`, `band_stack.vfo_a`, ... as the radio's document schema has them; an unknown name is refused with the lists of the radio.")
 }
 
 fn tools() -> Vec<ToolDef> {

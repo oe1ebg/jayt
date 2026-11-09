@@ -51,7 +51,7 @@ bytes of a file (or a lossless document) that supplies what the document lacks, 
 template-free build, `country` the RadioCountry of an RT Systems file. It returns `{data, bytes, errors, warnings, notes,
 findings}`. `convert(document, to_radio, template=None, region=None, to=None, force=False)` also builds the converted
 document as a file (`result["file"]`, like `build`) when `to` is given. The other functions: `info`, `export`, `dump`,
-`spec_version`, `dict_lookup`, `dict_search`, `cat_describe`, `tones`, `channels_get`, `channels_set`, `channels_delete`,
+`regions`, `spec_version`, `dict_lookup`, `dict_search`, `cat_describe`, `tones`, `channel_lists`, `channels_get`, `channels_set`, `channels_delete`,
 `settings_get`, `settings_set`, `document_to_yaml`, `document_from_yaml`, `classify_ports`, `link_settings`. The functions,
 their arguments, results and error kinds are those of the contract `spec/dictionary/binding_api.json`, which the JavaScript
 package follows as well (the same names in camelCase).

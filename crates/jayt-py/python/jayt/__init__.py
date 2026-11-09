@@ -33,6 +33,7 @@ __all__ = [
     "convert",
     "diff",
     "dump",
+    "regions",
     "document_to_yaml",
     "document_from_yaml",
     "spec_version",
@@ -42,6 +43,7 @@ __all__ = [
     "tones",
     "channels_get",
     "channels_set",
+    "channel_lists",
     "channels_delete",
     "settings_get",
     "settings_set",
@@ -139,6 +141,12 @@ def diff(old: Data, new: Data) -> Dict[str, Any]:
     return _jayt.diff(old, new)
 
 
+def regions(data: Data) -> List[Dict[str, Any]]:
+    """The regions of a file in the spec's tiling: ``key``, ``name``, ``kind``, ``format``, ``offset``, ``size``, ``parent``
+    (nesting from the spec), ``space`` (``"file"`` or the derived byte string the offset belongs to) and ``note``."""
+    return _jayt.regions(data)
+
+
 def dump(data: Data, region: str, decoded: bool = False) -> Dict[str, Any]:
     """One region of a file: its bytes as ``hex`` with offset and size, or with ``decoded`` its decoded fields."""
     return _jayt.dump(data, region, decoded)
@@ -182,14 +190,14 @@ def tones(radio: Optional[str] = None) -> Dict[str, Any]:
 def channels_get(
     document: Document, list: str = "channels", slots: Optional[Iterable[int]] = None
 ) -> Dict[str, Any]:
-    """The entries of ``list`` (``"channels"`` or ``"pms"``) of a document, all or those in ``slots``."""
+    """The entries of ``list`` (any of ``channel_lists(radio)``, default ``"channels"``) of a document, all or those whose address (slot, index or position) is in ``slots``."""
     return _jayt.channels_get(document, list, slots)
 
 
 def channels_set(
     document: Document, slot: int, fields: Dict[str, Any], list: str = "channels"
 ) -> Dict[str, Any]:
-    """Set ``fields`` of the entry in ``slot`` (a new channel entry is made for an empty slot).
+    """Set ``fields`` of the entry at address ``slot`` of ``list`` (a new channel entry is made for an empty ``channels`` slot; other lists change existing entries only).
 
     The input document is not changed. Returns ``list``, ``slot``, ``created``, ``changed`` and the edited ``document``.
     """
@@ -199,7 +207,7 @@ def channels_set(
 def channels_delete(
     document: Document, slots: Iterable[int], list: str = "channels"
 ) -> Dict[str, Any]:
-    """Remove the entries in ``slots``. The input document is not changed. Returns ``removed``, ``slots``, ``document``."""
+    """Remove the entries in ``slots`` from a ``list`` that allows it (``channel_lists``: ``delete``). The input document is not changed. Returns ``removed``, ``slots``, ``document``."""
     return _jayt.channels_delete(document, slots, list)
 
 
@@ -222,6 +230,13 @@ def classify_ports(ports: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     ``reason``.
     """
     return _jayt.classify_ports(ports)
+
+
+def channel_lists(radio: str) -> Dict[str, Any]:
+    """The lists of a radio's (``"ftx1"`` or ``"ft3185"``) document that ``channels_*`` address (``channels``, ``pms``,
+    ``special.*``, ``home``, ``vfo``, ``pmg``, ``qmb``, ``band_stack.*``, ... as the radio has them), with ``address``,
+    ``fixed_size``, ``create`` and ``delete`` of each, from the document schema."""
+    return _jayt.channel_lists(radio)
 
 
 def link_settings(radio: str) -> Dict[str, Any]:

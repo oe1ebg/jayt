@@ -35,7 +35,7 @@ const built = jayt.build(edited.document, { template: bytes }); // { data, bytes
 finds errors (or cannot run) `build` throws a `JaytError` of kind `refused`, unless `{ force: true }`.
 
 The functions: `detect`, `check`, `info`, `exportDocument` (`export`), `build`, `convert`, `diff`, `dump`,
-`documentToYaml`, `documentFromYaml`, `channelsGet`, `channelsSet`, `channelsDelete`, `settingsGet`, `settingsSet`,
+`regions`, `documentToYaml`, `documentFromYaml`, `channelLists`, `channelsGet`, `channelsSet`, `channelsDelete`, `settingsGet`, `settingsSet`,
 `specVersion`, `dictLookup`, `dictSearch`, `catDescribe`, `tones`, `linkSettings`, `classifyPorts`. Required arguments are
 positional, optional ones are one trailing options object (an unknown option is a `request` error). The data keeps the keys
 of the command-line tool's `--json` output (`image_state`, `check_failed`, ...); `build` returns the file as `data` and its

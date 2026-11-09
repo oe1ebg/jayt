@@ -18,25 +18,14 @@ const fixtures = byteFixtures('files');
 /** The categories (by radio and id) that some fixture's edit exercised: every editable list is covered by the end. */
 const edited_categories = new Set<string>();
 
-/** Informational values the core derives when it exports (rule tx_derivation): an edit of a frequency leaves them stale. */
-const DERIVED = new Set(['tx_hz', 'tx_derived_by']);
-
-function withoutDerived(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(withoutDerived);
-  if (v !== null && typeof v === 'object') {
-    return Object.fromEntries(Object.entries(v).filter(([k]) => !DERIVED.has(k)).map(([k, x]) => [k, withoutDerived(x)]));
-  }
-  return v;
-}
-
 /**
  * What an edit is expected to keep: the document without `source` (size and checksum change with an edit), `vendor`
- * (the vendor programs' own bookkeeping, never edited here), `unknown_hex` and the derived informational values.
+ * (the vendor programs' own bookkeeping, never edited here) and `unknown_hex`.
  */
 function edited(doc: RadioDocument): Rec {
   const copy: Rec = JSON.parse(JSON.stringify(doc));
   for (const k of ['source', 'vendor', 'unknown_hex']) delete copy[k];
-  return withoutDerived(copy) as Rec;
+  return copy;
 }
 
 /** The fixtures with check errors are the ones that show the findings; building them needs `force`. */
@@ -129,13 +118,19 @@ describe('R15 flow over conformance/files', () => {
       }
 
       // one entry of every other editable category the file has (PMS, special channels, HOME, VFO, PMG, QMB, band stack):
-      // the address and what may be done come from channelLists, the change is a name (or the tuning step where an entry has no name: a changed frequency makes the RT Systems builder
-      // derive another offset, see SPEC.notes.md)
+      // the address and what may be done come from channelLists, the change is a name, or a frequency where an entry has no
+      // name (with the standard offset of 2 m next to it where the entry has an offset: an RT Systems FT-3185 file stores no
+      // offset of 0, see SPEC.notes.md)
       for (const cat of categories(s.state.document!, s.lists())) {
         if (cat.id === 'channels' || !cat.list || cat.entries.length === 0) continue;
         const first = cat.entries[0]!;
         const address = addressOf(cat.list, first, 0)!;
-        const change = 'name' in first ? { name: 'ED' } : { step: first['step'] === '25k' ? '5k' : '25k' };
+        const change: Rec =
+          'name' in first
+            ? { name: 'ED' }
+            : 'freq_hz' in first
+              ? { freq_hz: 145500000, ...('offset_hz' in first ? { offset_hz: 600000 } : {}) }
+              : { step: first['step'] === '25k' ? '5k' : '25k' };
         expect(s.setChannel(cat.id, address, change), `${cat.id} ${address}: ${s.state.error}`).toBe(true);
         const after = getPath(s.state.document, cat.id) as Rec[];
         expect(after[0]).toMatchObject(change);

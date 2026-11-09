@@ -197,3 +197,134 @@ fn the_regions_of_every_fixture_are_consistent() {
         ["file", "ftx1_sd_body"]
     );
 }
+
+fn entry_at<'a>(doc: &'a Value, l: &edit::ListInfo, a: i64) -> &'a Value {
+    at(doc, &l.name)
+        .unwrap()
+        .iter()
+        .enumerate()
+        .find(|(i, x)| address(l, *i, x) == a)
+        .unwrap_or_else(|| panic!("{}: entry {a} lost", l.name))
+        .1
+}
+
+/// Every entry of every list with a frequency: edit `freq_hz`, build with the original as template, read back. The
+/// edited entry (derived `tx_hz`/`tx_derived_by` included) is what the file gives back, with these documented
+/// exceptions (SPEC.notes.md, 2026-11-09, fix-RT):
+/// - an RT Systems FT-3185 file stores no offset of 0: rule `ft3185_rt_direction_offset` substitutes the standard offset
+///   of the band (600 kHz on 2 m) for a record with a receive frequency, so a document offset of 0 reads back as 600000;
+/// - an FTX-1 document that does not record its shifts and country has no `tx_hz` after an edit (rule `tx_derivation`,
+///   `after_edit`: dropped, not left stale); the file read back has it.
+#[test]
+fn an_edit_of_a_frequency_reads_back_as_edited() {
+    let mut checked = BTreeSet::new();
+    for p in files() {
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        let bytes = fs::read(&p).unwrap();
+        let fmt = jayt_core::parse(&bytes).unwrap().detected().format.clone();
+        let doc = export(&bytes);
+        let radio = doc["radio"].as_str().unwrap().to_owned();
+        for l in edit::lists(&radio).unwrap() {
+            let Some(entries) = at(&doc, &l.name) else {
+                continue;
+            };
+            // the first entry with a frequency of each list (an import per entry would take minutes)
+            for (pos, e) in entries
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.get("freq_hz").is_some())
+                .take(1)
+            {
+                let a = address(&l, pos, e);
+                let mut d = doc.clone();
+                let f: Map<String, Value> = [("freq_hz".to_owned(), json!(145_500_000))]
+                    .into_iter()
+                    .collect();
+                edit::channels_set(&mut d, &l.name, a, &f).unwrap();
+                let want = entry_at(&d, &l, a);
+                if radio == "FT-3185" && want["tx_derived_by"] == json!("simplex") {
+                    assert_eq!(want["tx_hz"], json!(145_500_000), "{name} {} {a}", l.name);
+                }
+                let back_doc = export(&import(&d, &fmt, &bytes));
+                let got = entry_at(&back_doc, &l, a);
+                for (k, v) in want.as_object().unwrap() {
+                    if k == "offset_hz" && fmt == "ft3185_rt" && *v == json!(0) {
+                        assert_eq!(got[k], json!(600_000), "{name} {} {a} {k}", l.name);
+                        continue;
+                    }
+                    assert_eq!(&got[k], v, "{name} {} {a}: {k}", l.name);
+                }
+                if radio == "FT-3185" {
+                    assert!(want.get("tx_hz").is_some(), "{name} {} {a}", l.name);
+                }
+                checked.insert(format!("{radio} {}", l.name));
+            }
+        }
+    }
+    assert!(checked.contains("FT-3185 vfo") && checked.contains("FT-3185 pmg.channels"));
+}
+
+/// RT Systems FT-3185 records have no place for `auto_step` (always set, cleared on HOME) and `bell`: rule
+/// `ft3185_rt_channel_fields`. The image stores both. Pins what the spec says today.
+#[test]
+fn auto_step_and_bell_are_stored_by_the_image_and_fixed_by_the_rt_file() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/files");
+    for (n, rt) in [
+        ("synthetic_ft3185_rt_basic.FT3185", true),
+        ("synthetic_ft3185_image_basic.bin", false),
+    ] {
+        let bytes = fs::read(dir.join(n)).unwrap();
+        let fmt = jayt_core::parse(&bytes).unwrap().detected().format.clone();
+        let doc = export(&bytes);
+        for list in ["pmg.channels", "vfo", "channels"] {
+            let mut d = doc.clone();
+            let f: Map<String, Value> = [
+                ("auto_step".to_owned(), json!(false)),
+                ("bell".to_owned(), json!(2)),
+            ]
+            .into_iter()
+            .collect();
+            let first = at(&doc, list).unwrap()[0].clone();
+            let a = first
+                .get("index")
+                .or(first.get("slot"))
+                .unwrap()
+                .as_i64()
+                .unwrap();
+            edit::channels_set(&mut d, list, a, &f).unwrap();
+            let back = export(&import(&d, &fmt, &bytes));
+            let e = &at(&back, list).unwrap()[0];
+            if rt {
+                assert_eq!(e["auto_step"], json!(true), "{n} {list}");
+                assert_eq!(e["bell"], json!(0), "{n} {list}");
+            } else {
+                assert_eq!(e["auto_step"], json!(false), "{n} {list}");
+                assert_eq!(e["bell"], json!(2), "{n} {list}");
+            }
+        }
+    }
+}
+
+/// OWNER DECISION pending: what should an edit of `auto_step`/`bell` of an RT FT-3185 record do, given that the RT file
+/// cannot store them? Options: (A) leave it (the build drops it silently; today); (B) the build reports a note per
+/// dropped value; (C) `channels_set` refuses a key the document's source format cannot store. This test states B.
+#[test]
+#[ignore = "owner decision: auto_step/bell of an RT FT-3185 record cannot be stored; silent drop (A), build note (B) or refusal (C)"]
+fn a_value_the_rt_file_cannot_store_is_reported_by_the_build() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/files");
+    let bytes = fs::read(dir.join("synthetic_ft3185_rt_basic.FT3185")).unwrap();
+    let mut d = export(&bytes);
+    let f: Map<String, Value> = [("bell".to_owned(), json!(2))].into_iter().collect();
+    edit::channels_set(&mut d, "pmg.channels", 0, &f).unwrap();
+    let (_, notes) = jayt_core::import_with_notes(
+        &d,
+        ImportOptions {
+            to: Some("ft3185_rt".into()),
+            template: Some(bytes),
+            country: Some(1),
+            region: None,
+        },
+    )
+    .unwrap();
+    assert!(notes.iter().any(|n| n.contains("bell")), "{notes:?}");
+}

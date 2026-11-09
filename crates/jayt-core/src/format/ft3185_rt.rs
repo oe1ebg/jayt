@@ -42,6 +42,19 @@ const CATEGORY: [&str; 2] = ["Normal", "PMS"];
 /// step counts as 5 kHz.
 const STEP_MULTIPLES: [&str; 8] = ["5k", "10k", "12.5k", "15k", "20k", "25k", "50k", "100k"];
 
+/// The step-change flag of a record (rule `ft3185_rt_channel_fields`, row `step_change`): set when the receive frequency
+/// is not a multiple of the step size. `step` is the name the radio document shows (the image step names); the sizes
+/// known are those of [`STEP_MULTIPLES`], any other step (6.25k, 9k) counts as 5 kHz (rule `ft3185_rt_step`: those read
+/// as the RT steps 6.25k and 5k, both unknown to the test).
+pub(crate) fn step_change(rx: i64, step: &str) -> bool {
+    let size = if STEP_MULTIPLES.contains(&step) {
+        (step.trim_end_matches('k').parse::<f64>().unwrap_or(5.0) * 1000.0).round() as i64
+    } else {
+        5000
+    };
+    rx % size != 0
+}
+
 fn region(key: &str) -> Result<&'static Region> {
     spec()?
         .region(&format!("{FORMAT}.{key}"))
@@ -258,13 +271,7 @@ impl Conv {
         };
         let step = g("step")?;
         let step_name = img::enum_name("ft3185_rt.step", step);
-        let size = match step_name {
-            Some(n) if STEP_MULTIPLES.contains(&n) => {
-                (n.trim_end_matches('k').parse::<f64>().unwrap_or(5.0) * 1000.0).round() as i64
-            }
-            _ => 5000,
-        };
-        let step_change = i64::from(rx % size != 0);
+        let step_change = i64::from(step_change(rx, step_name.unwrap_or("")));
         let narrow = lk(
             &self.mode["to_image"],
             g("mode")?,

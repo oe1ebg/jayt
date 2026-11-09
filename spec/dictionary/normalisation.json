@@ -765,6 +765,14 @@
             "by": "tx_derived_by"
           },
           "placement": "directly after offset_hz"
+        },
+        "after_edit": {
+          "applies_to": "a change of an entry of a list of `applies_to` (the edit functions of the core, `channels_set`): any field may change the transmit frequency (freq_hz, rpt, offset_hz, split, tx_freq_hz), so the derived keys are brought in step in the same call",
+          "ft3185": "recomputed from the edited entry by params.ft3185 (always present)",
+          "ftx1": "recomputed by the steps above with the shifts and the country the document records (vendor.rtsystems.conversion.rpt_shifts_hz and radio_country, an RT document); a document that records neither (ADMS-19 image, microSD) does not say which table the next export applies, so both keys are removed from the edited entry and the next export derives them",
+          "other_entries": "entries that were not edited keep their keys; a change of a setting that the derivation reads (the RPT SHIFT items) is not followed up",
+          "evidence": "?",
+          "doc": "A design decision of this repository, not a vendor fact: the keys are informational and ignored on import, so a stale value would only mislead."
         }
       },
       "evidence": "E",
@@ -1276,7 +1284,8 @@
         "exercised": "only 600 kHz on 2 m (receive 137 to 180 MHz)",
         "no_country": "the FT-3185 stores the offset itself: there is no RadioCountry table and no band-shift menu item",
         "substitution_applies_to": "every document record (channels, HOME, VFO, programmable memory group) with a receive frequency other than 0; a record with receive frequency 0 keeps its offset",
-        "export_note": "the exported document shows the offset word of the converted record, so a document offset of 0 appears as the standard offset of the band"
+        "export_note": "the exported document shows the offset word of the converted record, so a document offset of 0 appears as the standard offset of the band",
+          "edit_note": "an edit of the receive frequency of a record whose offset is 0 (a VFO or PMG record of a new file has frequency 0 and offset 0) therefore reads back from the built file with the standard offset of the band (600000 on 2 m); this is this rule, not a loss, and the FT-3185 image formats keep the offset as it is"
       },
       "evidence": "C",
       "source": [
@@ -1361,8 +1370,14 @@
           {
             "image": "byte 0 bit 5 auto_step",
             "document": null,
-            "read": "not read",
-            "write": "always set; cleared on HOME"
+            "read": "not read (the document shows true, false on HOME)",
+            "write": "always set; cleared on HOME; a document value is not stored (the radio image formats store it)"
+          },
+          {
+            "image": "bell (the radio entry's bell; the FT-3185 image formats store it)",
+            "document": null,
+            "read": "always 0: the RT record has no place for it",
+            "write": "not written; a document value other than 0 is dropped (the radio image formats store it)"
           },
           {
             "image": "byte 0 bits 0, 4, 6, 7",

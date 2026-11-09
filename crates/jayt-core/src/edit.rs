@@ -262,6 +262,24 @@ fn merge_fields(
     Ok(())
 }
 
+/// The parts of a document the derivation of `tx_hz` reads, without the lists (which `channels_set` borrows mutably).
+fn derivation_context(doc: &Value) -> Value {
+    let mut shell = serde_json::Map::new();
+    if let Some(r) = doc.get("radio") {
+        shell.insert("radio".into(), r.clone());
+    }
+    if let Some(f) = doc.pointer("/source/format") {
+        shell.insert("source".into(), serde_json::json!({ "format": f }));
+    }
+    if let Some(c) = doc.pointer("/vendor/rtsystems/conversion") {
+        shell.insert(
+            "vendor".into(),
+            serde_json::json!({"rtsystems": {"conversion": c}}),
+        );
+    }
+    Value::Object(shell)
+}
+
 /// What [`channels_set`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetOutcome {
@@ -290,13 +308,18 @@ pub fn channels_set(
     }
     let info = list_of(doc, list)?;
     let radio = radio_of(doc)?.to_owned();
+    // the derived keys of an entry follow its edit (rule `tx_derivation`, `after_edit`); they need the whole document
+    let shell = derivation_context(doc);
     let entries = list_mut(doc, &info)?;
     let mut changed = Vec::new();
     if let Some(at) = find(&info, entries, slot) {
         // all or nothing: the fields go into a copy that replaces the entry when every one was accepted
         let mut copy = entries[at].clone();
         match &mut copy {
-            Value::Object(map) => merge_fields(map, fields, "", &mut changed)?,
+            Value::Object(map) => {
+                merge_fields(map, fields, "", &mut changed)?;
+                crate::normalise::refresh_derived(&shell, &info.name, map)?;
+            }
             _ => {
                 return Err(Error::Document(format!(
                     "an entry of `{list}` is not an object"
@@ -320,6 +343,7 @@ pub fn channels_set(
         return Err(Error::Spec("the entry defaults are not an object".into()));
     };
     merge_fields(map, fields, "", &mut changed)?;
+    crate::normalise::refresh_derived(&shell, &info.name, map)?;
     let at = entries
         .iter()
         .position(|e| {
@@ -560,6 +584,120 @@ mod tests {
         assert!(channels_set(&mut none, "channels", 0, &fields(json!({}))).is_err());
         // a failed set leaves the document as it was
         assert_eq!(d, ftx1());
+    }
+
+    fn ft3185(source: &str) -> Value {
+        json!({"radio": "FT-3185", "source": {"format": source},
+          "channels": [{"slot": 0, "number": "0", "name": "A", "freq_hz": 145500000, "offset_hz": 600000,
+            "tx_hz": 145500000, "tx_derived_by": "simplex", "rpt": "SIMP", "split": false,
+            "step": "12.5k", "step_change": false}],
+          "vfo": [{"index": 0, "freq_hz": 0, "offset_hz": 0, "tx_hz": 0, "tx_derived_by": "simplex",
+            "rpt": "SIMP", "split": false, "step": "5k", "step_change": false}]})
+    }
+
+    #[test]
+    fn set_brings_the_ft3185_derived_values_in_step() {
+        let mut d = ft3185("ft3185_image");
+        channels_set(&mut d, "channels", 0, &fields(json!({"rpt": "+"}))).unwrap();
+        assert_eq!(d["channels"][0]["tx_hz"], 146100000);
+        assert_eq!(d["channels"][0]["tx_derived_by"], "offset");
+        channels_set(
+            &mut d,
+            "channels",
+            0,
+            &fields(json!({"rpt": "-", "freq_hz": 145000000})),
+        )
+        .unwrap();
+        assert_eq!(d["channels"][0]["tx_hz"], 144400000);
+        channels_set(&mut d, "channels", 0, &fields(json!({"split": true}))).unwrap();
+        assert_eq!(d["channels"][0]["tx_derived_by"], "split");
+        // a VFO of a new file has frequency 0; tuning it makes tx follow (simplex)
+        channels_set(&mut d, "vfo", 0, &fields(json!({"freq_hz": 433500000}))).unwrap();
+        assert_eq!(d["vfo"][0]["tx_hz"], 433500000);
+        // the image formats store step_change as it is
+        assert_eq!(d["vfo"][0]["step_change"], false);
+    }
+
+    #[test]
+    fn set_recomputes_step_change_of_an_rt_ft3185_document() {
+        let mut d = ft3185("ft3185_rt");
+        channels_set(
+            &mut d,
+            "channels",
+            0,
+            &fields(json!({"freq_hz": 145031250})),
+        )
+        .unwrap();
+        assert_eq!(d["channels"][0]["step_change"], true);
+        channels_set(
+            &mut d,
+            "channels",
+            0,
+            &fields(json!({"step": "6.25k", "freq_hz": 145025000})),
+        )
+        .unwrap();
+        assert_eq!(d["channels"][0]["step_change"], false);
+        channels_set(
+            &mut d,
+            "channels",
+            0,
+            &fields(json!({"step": "25k", "freq_hz": 145012500})),
+        )
+        .unwrap();
+        assert_eq!(d["channels"][0]["step_change"], true);
+    }
+
+    #[test]
+    fn set_drops_or_recomputes_the_ftx1_derived_values() {
+        let mut d = ftx1();
+        d["channels"][0]["rpt"] = json!("SIMP");
+        d["channels"][0]["tx_hz"] = json!(145500000);
+        d["channels"][0]["tx_derived_by"] = json!("simplex");
+        // the document records neither shifts nor country: the stale keys are removed
+        channels_set(
+            &mut d,
+            "channels",
+            0,
+            &fields(json!({"freq_hz": 145600000})),
+        )
+        .unwrap();
+        assert!(d["channels"][0].get("tx_hz").is_none());
+        assert!(d["channels"][0].get("tx_derived_by").is_none());
+        // an RT document records them: recomputed (band shift 600 kHz on 2 m, tag band-shift)
+        let mut rt = ftx1();
+        rt["channels"][0]["rpt"] = json!("SIMP");
+        rt["pms"][0]["freq_hz"] = json!(144000000);
+        rt["vendor"] = json!({"rtsystems": {"conversion": {"radio_country": 4,
+            "rpt_shifts_hz": [29000000, 600000, 600000, 5000000]}}});
+        channels_set(
+            &mut rt,
+            "channels",
+            0,
+            &fields(json!({"rpt": "SIMP", "freq_hz": 145600000})),
+        )
+        .unwrap();
+        assert_eq!(rt["channels"][0]["tx_hz"], 145600000);
+        assert_eq!(rt["channels"][0]["tx_derived_by"], "simplex");
+        channels_set(&mut rt, "channels", 0, &fields(json!({"rpt": "-"}))).unwrap();
+        assert_eq!(rt["channels"][0]["tx_hz"], 145000000);
+        assert_eq!(rt["channels"][0]["tx_derived_by"], "band-shift");
+        // frequency 0: neither key
+        channels_set(&mut rt, "channels", 0, &fields(json!({"freq_hz": 0}))).unwrap();
+        assert!(rt["channels"][0].get("tx_hz").is_none());
+        // a created entry gets them too
+        let o = channels_set(
+            &mut rt,
+            "channels",
+            5,
+            &fields(json!({"freq_hz": 433500000, "rpt": "SIMP"})),
+        )
+        .unwrap();
+        assert!(o.created);
+        assert_eq!(rt["channels"][1]["tx_hz"], 433500000);
+        // an entry without rpt is treated as ARS by the rule (no range for 144.1 MHz in the EU table: ambiguous)
+        channels_set(&mut rt, "pms", 999, &fields(json!({"freq_hz": 144100000}))).unwrap();
+        assert_eq!(rt["pms"][0]["tx_hz"], 144100000);
+        assert_eq!(rt["pms"][0]["tx_derived_by"], "ambiguous");
     }
 
     #[test]

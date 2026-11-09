@@ -4,7 +4,7 @@ import { documentFromYaml } from 'jayt';
 import type { ClassifiedPort } from 'jayt';
 import { describe, expect, it } from 'vitest';
 import { asRec, getPath } from '../../src/doc.js';
-import { offeredPorts, progressText, readFromRadio } from '../../src/radio.js';
+import { chosenPort, offeredPorts, progressText, readFromRadio } from '../../src/radio.js';
 import { createSession, loadSource } from '../../src/session.js';
 import type { Platform } from '../../src/platform.js';
 import { fakePlatform, ft3185Image, ftx1Image } from '../support/samples.js';
@@ -387,6 +387,41 @@ describe('radio side', () => {
     const bad = await readFromRadio(p, 'bad', 'ftx1');
     expect(bad).toEqual({ ok: false, error: 'port went away' });
     expect(progressText({ type: 'progress', phase: 'x', unit: 'u', done: 0, total: 0 })).toBe('x: 0 of 0 u');
+  });
+
+  it('lets the user choose a port in a host dialog, passes the read options on and refuses a read without an image', async () => {
+    const requests: unknown[] = [];
+    let image: Uint8Array | null = ftx1Image();
+    const dialog: Platform = {
+      ...fakePlatform(),
+      radio: {
+        async choosePort() {
+          return { name: 'web-serial-1', kind: 'usb', vid: 0x10c4, pid: 0xea70 };
+        },
+        async listPorts() {
+          return [];
+        },
+        async identify() {
+          return {};
+        },
+        async read(request) {
+          requests.push(request);
+          return { image, details: {} };
+        },
+      },
+    };
+    const chosen = await chosenPort(dialog);
+    expect(chosen.ok && chosen.value?.radio).toBe('ftx1');
+    expect((await readFromRadio(dialog, 'web-serial-1', 'ftx1', undefined, { baud: 'auto' })).ok).toBe(true);
+    expect(requests).toEqual([{ port: 'web-serial-1', radio: 'ftx1', baud: 'auto' }]);
+    image = null;
+    expect(await readFromRadio(dialog, 'web-serial-1', 'ftx1')).toEqual({ ok: false, error: 'this read produced no image' });
+    // cancel, no dialog, a failing dialog
+    const cancelled: Platform = { ...dialog, radio: { ...dialog.radio!, async choosePort() { return null; } } };
+    expect(await chosenPort(cancelled)).toEqual({ ok: true, value: null });
+    expect((await chosenPort(fakePlatform())).ok).toBe(false);
+    const failing: Platform = { ...dialog, radio: { ...dialog.radio!, async choosePort() { throw new Error('denied'); } } };
+    expect(await chosenPort(failing)).toEqual({ ok: false, error: 'denied' });
   });
 
   it('reports a failing port listing', async () => {

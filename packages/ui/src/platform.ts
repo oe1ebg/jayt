@@ -25,11 +25,20 @@ export interface ReadRequest {
   radio: RadioKey;
   /** FTX-1 read plan: `rt` (whole image, default), `adms` or `none`. */
   plan?: 'rt' | 'adms' | 'none';
+  /** FTX-1 only: EX keys (`PP-QQ-RR`) to read after the image. */
+  exKeys?: string[];
+  /** FTX-1 only: do the CAT settings / P1 05 reads (they need their opt-in, otherwise the gate refuses them). */
+  cat?: boolean;
+  p105?: boolean;
+  /** FTX-1 only: `auto` searches the baud rate; a number opens at that rate; absent: the link's default. */
+  baud?: 'auto' | number;
+  /** Opt-ins of the read path by key (the core refuses any key the read path does not know). */
+  optIns?: string[];
 }
 
 export interface ReadResult {
-  /** The image the read machine produced. */
-  image: Uint8Array;
+  /** The image the read machine produced; `null` for a plan that reads none. */
+  image: Uint8Array | null;
   /** The machine's `details` record. */
   details: Record<string, unknown>;
 }
@@ -39,6 +48,16 @@ export interface ReadResult {
  * machines (or Tauri commands). Read only: the hosts' implementations use the read machines and nothing else.
  */
 export interface RadioPlatform {
+  /**
+   * Set when the host cannot offer a radio right now (for example a browser without WebSerial, or a page that is not in a
+   * secure context): the text says why and what to do. The other members then throw.
+   */
+  readonly unavailable?: string | undefined;
+  /**
+   * Hosts whose ports are chosen by the user in a browser dialog (WebSerial) provide this: it must be called from a user
+   * gesture and returns the port the user chose, or `null` when they cancel. The port is listed by `listPorts` afterwards.
+   */
+  choosePort?(): Promise<PortDescription | null>;
   listPorts(): Promise<PortDescription[]>;
   identify(port: string, radio: RadioKey): Promise<Record<string, unknown>>;
   read(request: ReadRequest, onProgress: (p: ProgressAction) => void): Promise<ReadResult>;

@@ -44,6 +44,10 @@ and `jayt-serial` offers. The command layer is tested with the scripted transpor
 
 ## Develop, build
 
+`just desktop` runs the app from source, `just build-desktop` builds the bundles (both build the WebAssembly core and the
+shared UI first). Do not start `target/debug/jayt-desktop` directly: a debug build has no front end inside, it loads the
+dev server (`http://localhost:5174`) and shows an empty white window when that is not running.
+
 ```bash
 pnpm install
 pnpm -F desktop... build              # the WebAssembly core (wasm-pack), the shared UI, then this front end

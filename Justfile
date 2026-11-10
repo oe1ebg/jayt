@@ -26,6 +26,19 @@ build:
     cargo build --release -p jayt-cli
     @echo "built: $(pwd)/target/release/jayt"
 
+# run the desktop app from source (dev server, live reload, web inspector); builds the WebAssembly core and the shared UI first
+desktop:
+    pnpm install --frozen-lockfile
+    pnpm --filter "desktop^..." build
+    pnpm -F desktop tauri dev
+
+# build the desktop app bundles (unsigned) into target/release/bundle/; extra arguments go to `tauri build`, e.g. `--bundles app`
+build-desktop *args:
+    pnpm install --frozen-lockfile
+    pnpm --filter "desktop^..." build
+    CI=true pnpm -F desktop tauri build {{args}}
+    @echo "built: $(pwd)/target/release/bundle/"
+
 # remove build output: the Rust target/ directory and the generated docs in site/ (keeps .cache/ with the pinned downloads)
 clean:
     cargo clean

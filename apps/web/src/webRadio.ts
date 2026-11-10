@@ -7,11 +7,11 @@
 // also refuses to start anything whose `path` is not `read`.
 //
 // The USB ids the dialog is filtered by are read from the protocol dictionaries (the spec), not copied.
-import { Ft3185Read, Ftx1Identify, Ftx1Read, JaytError, linkSettings, runMachine } from 'jayt';
-import type { Action, End, Machine, PortDescription, RadioKey } from 'jayt';
+import { Ft3185Read, Ftx1Identify, Ftx1Read, JaytError, Recorder, linkSettings, runMachine } from 'jayt';
+import type { Action, CaptureMeta, End, Machine, PortDescription, RadioKey } from 'jayt';
 import { WebSerialTransport } from 'jayt/webserial';
 import type { WebSerialPortLike } from 'jayt/webserial';
-import type { RadioPlatform, ReadRequest, ReadResult } from '@jayt/ui';
+import type { RadioPlatform, ReadCapture, ReadRequest, ReadResult } from '@jayt/ui';
 import ft3185Protocol from '../../../spec/dictionary/protocol_ft3185.json';
 import ftx1Protocol from '../../../spec/dictionary/protocol_ftx1.json';
 
@@ -109,8 +109,18 @@ export function createWebRadio(env: () => WebEnvironment = defaultEnvironment): 
     return s.serial;
   };
 
-  /** Run `machine` on the chosen port; the transport is closed by the driver. */
-  async function run(port: string, radio: RadioKey, machine: Machine, onProgress?: (p: ProgressAction) => void): Promise<End> {
+  /**
+   * Run `machine` on the chosen port; the transport is closed by the driver. With `capture` the exchange is recorded through
+   * the driver's hooks and handed to `capture.deliver` when the run has ended or failed (a recording of a read that stopped
+   * is the useful one); the recorder listens only, it sends nothing.
+   */
+  async function run(
+    port: string,
+    radio: RadioKey,
+    machine: Machine,
+    onProgress?: (p: ProgressAction) => void,
+    capture?: { meta: CaptureMeta; deliver: (c: ReadCapture) => void },
+  ): Promise<End> {
     try {
       // read path only, whatever the machine's constructor was
       if (machine.path !== 'read') throw new JaytError('refused', 'the web tool runs read-path machines only');
@@ -121,7 +131,21 @@ export function createWebRadio(env: () => WebEnvironment = defaultEnvironment): 
       busy = true;
       try {
         const transport = await WebSerialTransport.open(handle, linkSettings(radio), machine.openBaud);
-        return await runMachine(machine, transport, onProgress ? { onProgress } : {});
+        const recorder = capture ? new Recorder(() => transport.now()) : null;
+        let end: End | null = null;
+        let failure: unknown;
+        try {
+          end = await runMachine(machine, transport, { ...(onProgress ? { onProgress } : {}), ...(recorder ? recorder.hooks : {}) });
+          return end;
+        } catch (e) {
+          failure = e;
+          throw e;
+        } finally {
+          if (recorder && capture) {
+            const document = await recorder.document(capture.meta, end, failure === undefined ? undefined : errorText(failure));
+            capture.deliver({ kind: 'document', name: `${radio}-read-capture.json`, text: JSON.stringify(document, null, 2) + '\n' });
+          }
+        }
       } finally {
         busy = false;
       }
@@ -169,7 +193,7 @@ export function createWebRadio(env: () => WebEnvironment = defaultEnvironment): 
       return end.details;
     },
 
-    async read(request: ReadRequest, onProgress: (p: ProgressAction) => void): Promise<ReadResult> {
+    async read(request: ReadRequest, onProgress: (p: ProgressAction) => void, onCapture?: (c: ReadCapture) => void): Promise<ReadResult> {
       const plan = request.plan ?? 'rt';
       const machine =
         request.radio === 'ftx1'
@@ -182,12 +206,33 @@ export function createWebRadio(env: () => WebEnvironment = defaultEnvironment): 
               ...(request.p105 !== undefined ? { p105: request.p105 } : {}),
             })
           : new Ft3185Read();
-      const end = await run(request.port, request.radio, machine, onProgress);
+      const capture =
+        request.capture && onCapture ? { meta: captureMeta(request), deliver: onCapture } : undefined;
+      const end = await run(request.port, request.radio, machine, onProgress, capture);
       if (end.type === 'failed') throw new RadioEndError(end);
       return { image: end.image, details: end.details };
     },
   };
   return radioPlatform;
+}
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** What a capture of this read says it is a capture of: the arguments as the command-line tool records them. */
+function captureMeta(request: ReadRequest): CaptureMeta {
+  if (request.radio === 'ft3185') return { radio: 'ft3185', optIns: [], args: {} };
+  const optIns = [...new Set(request.optIns ?? [])].sort();
+  return {
+    radio: 'ftx1',
+    optIns,
+    args: {
+      baud: request.baud ?? 'default',
+      plan: request.plan ?? 'rt',
+      ex_keys: request.exKeys ?? [],
+      cat: request.cat ?? optIns.includes('cat_settings'),
+      p105: request.p105 ?? optIns.includes('p105'),
+    },
+  };
 }
 
 type FailedEnd = Extract<End, { type: 'failed' }>;

@@ -9,7 +9,8 @@ import { conformanceDir, sha256 } from '../../../../packages/jayt-js/tests/suppo
 import { eventBytes, readTranscript } from '../../../../packages/jayt-js/tests/support/replay.ts';
 import type { Transcript } from '../../../../packages/jayt-js/tests/support/replay.ts';
 import { createWebRadio, RadioEndError } from '../../src/webRadio.ts';
-import type { ReadRequest } from '@jayt/ui';
+import type { ReadCapture, ReadRequest } from '@jayt/ui';
+import type { ProtocolTranscript } from 'jayt';
 import { MockSerial, MockSerialPort } from '../support/mockSerial.ts';
 
 const names = readdirSync(path.join(conformanceDir, 'protocol'))
@@ -126,6 +127,35 @@ describe('the web Platform over a mock WebSerial port', () => {
       expect(port.opens.length).toBe(port.closes);
       expect(port.opens[0]?.dataBits).toBe(8);
       if (r.ok && t.outcome.details['image_blocks'] !== undefined) expect(progress.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe.each(reads)('%s, recorded', (_name, t) => {
+    it('hands over a capture whose host frames, digests and outcome are the transcript\'s', async () => {
+      const port = transcriptPort(t);
+      const { radio, name } = await chooseOn(port);
+      const captures: ReadCapture[] = [];
+      const r = await settle(radio.read({ ...requestOf(t, name), capture: true }, () => undefined, (c) => captures.push(c)));
+      expect(captures).toHaveLength(1);
+      const c = captures[0];
+      if (c?.kind !== 'document') throw new Error('a document was expected');
+      const doc = JSON.parse(c.text) as ProtocolTranscript;
+      const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+      const bytes = eventBytes(t);
+      expect(doc.events.filter((e) => e.dir === 'h2r').map((e) => ('hex' in e ? e.hex : null))).toEqual(
+        bytes.filter((_, i) => t.events[i]?.dir === 'h2r').map(hex),
+      );
+      expect(doc.events.filter((e) => e.dir === 'h2r').map((e) => e.entry)).toEqual(t.events.flatMap((e) => (e.dir === 'h2r' ? [e.entry] : [])));
+      expect(doc.frames_sha256.h2r).toBe(t.frames_sha256.h2r);
+      if (r.ok) expect(doc.frames_sha256.r2h).toBe(t.frames_sha256.r2h);
+      expect(doc.outcome.status).toBe(t.outcome.status);
+      expect(doc.outcome.reason).toBe(t.outcome.reason);
+      expect(doc.outcome.image_sha256).toBe(t.outcome.image_sha256);
+      expect(doc.opt_ins).toEqual([...t.opt_ins].sort());
+      // the same format as the transcripts: every key of the schema's required list is there
+      for (const key of ['scenario', 'radio', 'sequence', 'path', 'opt_ins', 'doc', 'images', 'host', 'radio_config', 'events', 'outcome', 'frames_sha256']) {
+        expect(doc).toHaveProperty(key);
+      }
     });
   });
 

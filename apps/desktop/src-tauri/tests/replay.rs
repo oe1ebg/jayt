@@ -1,8 +1,10 @@
 //! Integration tier (SPEC R22) of the command layer: every read transcript of `conformance/protocol/` that the desktop
 //! application can express runs through `Service::read` and `Service::identify` over the scripted radio.
 //!
-//! The application offers no opt-ins, so the transcripts that need them are skipped (and
-//! counted: the numbers below change when the corpus does). For the others the outcome (status, reason, details, image
+//! The application offers the read opt-ins by key (`cat_settings`, `p105`), so a transcript is expressible when its opt-ins
+//! are named in `opt_ins` and its host arguments ask for exactly what those opt-ins open. The one that asks for a read
+//! its opt-in does not open (the gated transcript) is skipped: the command cannot say it, which is the point (the skipped
+//! and run numbers below change when the corpus does). For the others the outcome (status, reason, details, image
 //! hash), the image bytes (base64 in the answer), the capture's host-frame hash and the progress events must be what the
 //! transcript and the machines say.
 //!
@@ -73,12 +75,25 @@ fn service_for(radio: Radio, transcript: &Path) -> Service {
     )))
 }
 
-/// Can the desktop application express this transcript? (No opt-ins.)
+/// The opt-ins of the transcript, by key, as the command takes them.
+fn opt_ins(doc: &Value) -> Vec<String> {
+    doc["opt_ins"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|k| k.as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Can the desktop application express this transcript? The opt-ins are named by key and the CAT and P1 05 reads are what
+/// they open: a transcript that asks for a read without its opt-in (to see the gate refuse it) cannot be said.
 fn expressible(doc: &Value) -> bool {
+    let keys = opt_ins(doc);
+    let has = |k: &str| keys.iter().any(|x| x == k);
     doc["path"] == "read"
-        && doc["opt_ins"].as_array().is_some_and(Vec::is_empty)
-        && doc["host"]["args"]["p105"] != true
-        && doc["host"]["args"]["cat"] != true
+        && keys.iter().all(|k| k == "cat_settings" || k == "p105")
+        && (doc["host"]["args"]["cat"] == true) == has("cat_settings")
+        && (doc["host"]["args"]["p105"] == true) == has("p105")
 }
 
 fn ex_keys(doc: &Value) -> Vec<String> {
@@ -127,7 +142,7 @@ fn machine_progress(
             baud: baud_mode(doc),
             plan,
             ex_keys: ex_keys(doc),
-            opt_ins: Default::default(),
+            opt_ins: opt_ins(doc).into_iter().collect(),
         }),
         &mut transport,
         &mut |p| seen.push(ProgressEvent::from(p)),
@@ -141,9 +156,17 @@ fn the_read_transcripts_replay_through_the_read_command() {
     use jayt_core::protocol::session::ReadPlan;
     let mut ran = 0;
     let mut with_image = 0;
+    let mut with_opt_ins = Vec::new();
+    let mut skipped = Vec::new();
     for (name, path, doc) in transcripts() {
         if !expressible(&doc) {
+            if doc["path"] == "read" {
+                skipped.push(name);
+            }
             continue;
+        }
+        if !opt_ins(&doc).is_empty() {
+            with_opt_ins.push(name.clone());
         }
         let radio = radio_of(&doc);
         let plan_name = doc["host"]["args"]["plan"].as_str().unwrap_or("rt");
@@ -158,6 +181,7 @@ fn the_read_transcripts_replay_through_the_read_command() {
             plan: (radio == Radio::Ftx1).then(|| plan_name.to_owned()),
             ex_keys: ex_keys(&doc),
             baud: baud_of(&doc),
+            opt_ins: opt_ins(&doc),
             capture: true,
         };
         let mut seen = Vec::new();
@@ -189,8 +213,9 @@ fn the_read_transcripts_replay_through_the_read_command() {
                 "{name}: no image on a failed or imageless read"
             ),
         }
-        // the capture carries every frame and the same host bytes as the transcript
+        // the capture carries every frame and the same host bytes as the transcript, and the opt-ins in force
         let cap = out.capture.as_ref().expect("capture was asked for");
+        assert_eq!(cap["opt_ins"], doc["opt_ins"], "{name}");
         assert_eq!(
             cap["frames_sha256"]["h2r"], doc["frames_sha256"]["h2r"],
             "{name}"
@@ -218,7 +243,17 @@ fn the_read_transcripts_replay_through_the_read_command() {
         }
         ran += 1;
     }
-    assert_eq!(ran, 12, "the read corpus the application can express");
+    // before the opt-ins were offered the application expressed 12 of the 15 read transcripts; the two with an opt-in were added
+    assert_eq!(ran, 14, "the read corpus the application can express");
+    assert_eq!(
+        with_opt_ins,
+        [
+            "ftx1_read_cat_settings.transcript.json",
+            "ftx1_read_p105.transcript.json"
+        ]
+    );
+    // the one it cannot say asks for the P1 05 reads without their opt-in, to see the gate refuse them
+    assert_eq!(skipped, ["ftx1_read_p105_gated.transcript.json"]);
     assert_eq!(with_image, 3, "reads that end with an image");
 }
 
@@ -235,6 +270,7 @@ fn the_progress_of_an_ftx1_read_is_monotone_within_each_phase() {
         plan: None,
         ex_keys: vec![],
         baud: None,
+        opt_ins: vec![],
         capture: false,
     };
     service_for(Radio::Ftx1, &path)
@@ -301,10 +337,38 @@ fn a_port_the_list_does_not_offer_is_never_opened_while_replaying() {
                 plan: None,
                 ex_keys: vec![],
                 baud: None,
+                opt_ins: vec![],
                 capture: false,
             },
             &mut |_| {},
         )
         .unwrap_err();
     assert!(matches!(e, CommandError::PortNotOffered(_)), "{e}");
+}
+
+#[test]
+fn an_opt_in_that_is_not_one_of_the_read_path_is_refused_on_a_replayed_radio() {
+    use jayt_serial::live::LiveError;
+    let (_, path, _) = transcripts()
+        .into_iter()
+        .find(|(n, _, _)| n == "ftx1_read_p105.transcript.json")
+        .unwrap();
+    for key in ["link_change", "rt_extra", "not_an_opt_in"] {
+        let args = ReadArgs {
+            port: PORT.into(),
+            radio: "ftx1".into(),
+            plan: Some("none".into()),
+            ex_keys: vec![],
+            baud: None,
+            opt_ins: vec!["p105".into(), key.into()],
+            capture: true,
+        };
+        let e = service_for(Radio::Ftx1, &path)
+            .read(&args, &mut |_| {})
+            .unwrap_err();
+        assert!(
+            matches!(e, CommandError::Live(LiveError::Request(_))),
+            "{key}: {e}"
+        );
+    }
 }

@@ -45,15 +45,20 @@ What the web view may ask for, and what the Rust side checks (`src-tauri/src/com
   `interface_unknown`); a made-up name, a CAT-2 port or a non-USB port is refused before it is opened (`port_not_offered`).
 - The request is validated by `jayt_serial::live` before the port is opened (unknown radio, unknown plan, an FT-3185 read with
   FTX-1 options). The machines are built on **read-path** gates of the embedded dictionary: a frame outside `read_allowlist`
-  and every set form is refused inside the machine, before the transport. No opt-in is offered (the CAT-settings and P105
-  reads stay off); `read` accepts optional EX menu keys like `jayt read --ex`, which the machine and the gate check, and the
-  front end sends none.
+  and every set form is refused inside the machine, before the transport. The two read opt-ins (`cat_settings`, `p105`) are
+  offered as unticked checkboxes in the Radio tab and travel **by key** in `opt_ins` of `read`; the command hands the keys
+  unchanged to `ReadRequest.opt_ins`, and `Request::validate` refuses any key the read path does not have (a write-path key
+  such as `link_change` or `rt_extra`, an unknown word, any key for the FT-3185) before the port is opened. The TypeScript
+  side refuses a `cat`/`p105` flag that disagrees with the keys, so no opt-in is ever made up from a flag, and no UI or
+  platform code builds a frame. The text next to each checkbox is the `label` and `doc` of the `read_allowlist` entry it opens,
+  generated from the dictionary. `read` accepts optional EX menu keys like `jayt read --ex`, which the machine and the gate
+  check; the front end sends none. `identify` has a button too (FTX-1 only; the identity reads of the read allowlist).
 - One radio operation at a time: a second `identify` or `read` while one runs is refused (`busy`).
 - The application does nothing at start-up: no port is listed, opened or probed until the user presses a button of the Radio
   tab. No environment variable and no configuration file is read, and nothing can widen a list.
 - Files: the web view never supplies a path. `open_file` and `save_file` show the operating system's own dialogs from Rust and
-  read or write only the file the user picks there; the capture of a read (optional: the desktop Platform asks for it only when the caller
-  sets `capture`) is saved the same way, to a place the user chooses. Treat a capture like an image: do not commit it.
+  read or write only the file the user picks there; the capture of a read (optional: the Radio tab's "Record the exchange"
+  checkbox, off by default, sets `capture`) is saved the same way, to a place the user chooses, also for a read that failed. Treat a capture like an image: do not commit it.
 - The scripted radio the tests use (`ScriptedRadios`) exists only under `cfg(test)` or the `integration` feature; the unit tier
   checks on the built executable that it is not in it, and that no write command, permission or write machine name is.
 - Window hardening: a Content-Security-Policy (`default-src 'self'`, scripts from `'self'` plus `'wasm-unsafe-eval'` for the
@@ -82,7 +87,7 @@ What the web view may ask for, and what the Rust side checks (`src-tauri/src/com
 
 The web tool (SPEC R18, phase 2) reads from a radio over WebSerial in Chromium-based browsers. **It has no write path**: `Platform.radio` has no write member, the `jayt` package has no write machine, and the driver refuses a write-path machine on a transport that reaches a radio (WebSerial reaches one). `apps/web` also refuses to start a machine whose `path` is not `read`, before it opens the port.
 
-- The frames are the CLI's: the read machines of the core with their gates (`read_allowlist` of the embedded dictionary). Opt-ins are passed by key and the core refuses any key the read path does not know; the page has no UI for them.
+- The frames are the CLI's: the read machines of the core with their gates (`read_allowlist` of the embedded dictionary). Opt-ins are passed by key and the core refuses any key the read path does not know (a write-path key included; tested before the port is opened). The Radio tab offers the two read opt-ins (`cat_settings`, `p105`) as unticked checkboxes with the spec's own text, an Identify button (FTX-1), and a "Record the exchange" checkbox: the recording is made by the `Recorder` of the `jayt` package from the driver's `onSent`/`onReceived` hooks (it listens, it sends nothing), offered for download as a transcript file in the format of `jayt read --capture`, also after a read that failed. A recording holds the radio's identity answers: treat it like an image and do not commit it.
 - The port is always the user's choice: `navigator.serial.requestPort` runs only from a click on "Choose port", filtered to the USB ids of the two radios. There is no auto-connect, no `getPorts` and nothing at page load (tested). One radio operation runs at a time.
 - WebSerial needs a secure context: a page opened from `file://` does not get it (the viewer still works there, without radio); serve the tool over https or from `http://localhost` (`apps/web/README.md`). The browser asks for the port again in every page session.
 - A live read through the web tool is a live session against a radio and needs the owner's go in that session like any other; CI and the tests use mock `SerialPort` objects only. R18's acceptance (a live read equal to `jayt read`) is still to be done with the owner.

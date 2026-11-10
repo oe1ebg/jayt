@@ -40,7 +40,7 @@ describe('the functions of the contract', () => {
       ...Object.keys(contract.machines.classes),
     ]);
     // `export` is the alias of `exportDocument`
-    const extra = new Set(['export', 'JaytError', 'ERROR_KINDS', 'Machine', 'runMachine', 'MAX_STEPS']);
+    const extra = new Set(['export', 'JaytError', 'ERROR_KINDS', 'Machine', 'runMachine', 'MAX_STEPS', 'Recorder', 'sha256Hex']);
     expect(new Set(Object.keys(exported))).toEqual(new Set([...declared, ...extra]));
     expect(exported['export']).toBe(exported['exportDocument']);
   });

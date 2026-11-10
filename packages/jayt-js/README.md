@@ -82,6 +82,17 @@ for (const action of machine.start()) {
 `runMachine(machine, transport, { onProgress })` is the loop that drives a machine over a transport and returns the
 `done` or `failed` action. It refuses a machine whose `path` is not `read` on a transport that reaches a radio.
 
+To record the exchange (every frame both ways, with time stamps, in the transcript format of `jayt read --capture`), give
+the driver the hooks of a `Recorder`; it only listens:
+
+```ts
+const recorder = new jayt.Recorder(() => transport.now());
+const end = await jayt.runMachine(machine, transport, { ...recorder.hooks });
+const transcript = await recorder.document({ radio: 'ftx1', optIns: [], args: { plan: 'rt' } }, end);
+```
+
+A host write that failed (the radio had gone) reaches no hook, so that frame is not listed; the `disconnect` event is.
+
 ## Transports
 
 Transports are separate entry points; they carry bytes and nothing else, and a driver writes only the frames of `send`

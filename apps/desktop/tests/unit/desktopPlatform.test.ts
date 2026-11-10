@@ -139,7 +139,6 @@ describe('the radio side', () => {
     );
     expect(result.image).toEqual(new Uint8Array([1, 2, 3, 250, 255]));
     expect(result.details).toEqual({ id: '0840', usage: 4 });
-    expect(result.capturePath).toBeNull();
     expect(seen).toEqual([
       { type: 'progress', phase: 'read', unit: 'blocks', done: 1, total: 2 },
       { type: 'progress', phase: 'read', unit: 'blocks', done: 2, total: 2 },
@@ -148,14 +147,20 @@ describe('the radio side', () => {
     expect((f.calls[0]?.args as { request: unknown }).request).toEqual({ port: '/dev/cu.x', radio: 'ftx1', plan: 'adms' });
   });
 
-  it('asks for a capture only when told to, and reports where it was saved', async () => {
+  it('asks for a capture only when told to, and reports where Rust saved it, for a failed read too', async () => {
     const f = fakeBridge({ read: completed({ capture_path: '/tmp/c.json' }) });
     const radio = createDesktopPlatform(f.bridge).radio;
-    const plain = await radio.read({ port: 'p', radio: 'ft3185' }, () => undefined);
-    expect(plain.capturePath).toBe('/tmp/c.json');
+    const seen: unknown[] = [];
+    await radio.read({ port: 'p', radio: 'ft3185' }, () => undefined, (c) => seen.push(c));
     expect((f.calls[0]?.args as { request: unknown }).request).toEqual({ port: 'p', radio: 'ft3185' });
-    await radio.read({ port: 'p', radio: 'ft3185', capture: true }, () => undefined);
+    expect(seen).toEqual([]);
+    await radio.read({ port: 'p', radio: 'ft3185', capture: true }, () => undefined, (c) => seen.push(c));
     expect((f.calls[1]?.args as { request: unknown }).request).toEqual({ port: 'p', radio: 'ft3185', capture: true });
+    expect(seen).toEqual([{ kind: 'saved', path: '/tmp/c.json' }]);
+    // a read that ended aborted was recorded too: the place is reported before the read rejects; a cancelled dialog is null
+    const failed = createDesktopPlatform(fakeBridge({ read: completed({ status: 'aborted', reason: 'timeout', image_base64: null }) }).bridge).radio;
+    await expect(failed.read({ port: 'p', radio: 'ftx1', capture: true }, () => undefined, (c) => seen.push(c))).rejects.toThrow('read aborted');
+    expect(seen.at(-1)).toEqual({ kind: 'saved', path: null });
   });
 
   it('turns a read that did not complete into an error, and a plan "none" into no image', async () => {
@@ -168,18 +173,43 @@ describe('the radio side', () => {
     expect(r.image).toBeNull();
   });
 
-  it('passes the baud search and EX keys on, and refuses the read opt-ins it does not offer', async () => {
+  it('passes the baud search and EX keys on', async () => {
     const f = fakeBridge({ read: completed({}) });
     const radio = createDesktopPlatform(f.bridge).radio;
     await radio.read({ port: 'p', radio: 'ftx1', baud: 'auto', exKeys: ['01-01-01'] }, () => undefined);
     expect(f.calls.at(-1)?.args?.['request']).toEqual({ port: 'p', radio: 'ftx1', baud: 'auto', ex_keys: ['01-01-01'] });
     await radio.read({ port: 'p', radio: 'ftx1', baud: 38400 }, () => undefined);
     expect(f.calls.at(-1)?.args?.['request']).toEqual({ port: 'p', radio: 'ftx1', baud: 38400 });
-    const before = f.calls.length;
-    for (const extra of [{ cat: true }, { p105: true }, { optIns: ['cat_settings'] }]) {
-      await expect(radio.read({ port: 'p', radio: 'ftx1', ...extra }, () => undefined)).rejects.toThrow(/opt-ins/);
+  });
+
+  it('passes the read opt-ins on by key, unchanged, and nothing when none is named', async () => {
+    const f = fakeBridge({ read: completed({}) });
+    const radio = createDesktopPlatform(f.bridge).radio;
+    await radio.read({ port: 'p', radio: 'ftx1', plan: 'none', optIns: ['cat_settings', 'p105'] }, () => undefined);
+    expect(f.calls.at(-1)?.args?.['request']).toEqual({ port: 'p', radio: 'ftx1', plan: 'none', opt_ins: ['cat_settings', 'p105'] });
+    // the flags may be given when they agree with the keys
+    await radio.read({ port: 'p', radio: 'ftx1', optIns: ['p105'], cat: false, p105: true }, () => undefined);
+    expect(f.calls.at(-1)?.args?.['request']).toEqual({ port: 'p', radio: 'ftx1', opt_ins: ['p105'] });
+    await radio.read({ port: 'p', radio: 'ftx1', optIns: [] }, () => undefined);
+    expect(f.calls.at(-1)?.args?.['request']).toEqual({ port: 'p', radio: 'ftx1' });
+    // a key the read path does not have is not judged here: it goes to Rust, whose core refuses it (src-tauri tests)
+    await radio.read({ port: 'p', radio: 'ftx1', optIns: ['link_change'] }, () => undefined);
+    expect(f.calls.at(-1)?.args?.['request']).toEqual({ port: 'p', radio: 'ftx1', opt_ins: ['link_change'] });
+  });
+
+  it('refuses a flag that disagrees with the opt-in keys, before calling Rust (no opt-in is made up from a flag)', async () => {
+    const f = fakeBridge({ read: completed({}) });
+    const radio = createDesktopPlatform(f.bridge).radio;
+    for (const extra of [
+      { cat: true },
+      { p105: true },
+      { cat: true, optIns: ['p105'] },
+      { p105: false, optIns: ['p105'] },
+      { cat: false, optIns: ['cat_settings'] },
+    ]) {
+      await expect(radio.read({ port: 'p', radio: 'ftx1', ...extra }, () => undefined)).rejects.toThrow(/opt-in/);
     }
-    expect(f.calls.length).toBe(before);
+    expect(f.calls).toEqual([]);
   });
 
   it('passes a Rust-side refusal on as the rejection', async () => {

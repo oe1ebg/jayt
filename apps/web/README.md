@@ -52,6 +52,7 @@ The Radio tab reads an image from an FTX-1 or FT-3185 over USB and opens it in t
   | macOS | CP210x VCP driver from Silicon Labs | built-in |
   | Linux | built-in (`cp210x`); your user needs access to `/dev/ttyUSB*` (group `dialout`/`uucp`) | built-in (`cdc_acm`); group `dialout`/`uucp` |
 
+- **Identify, opt-ins, recording.** "Identify" (FTX-1) asks the radio who it is and shows `FTX-1 (Optima) - firmware V01-10 - PORT` with the ID, model code, variant and firmware units. Two unticked checkboxes add the optional reads the spec defines for the read path, "CAT settings read" and "EX read P1 05" (the text next to them is the spec's); they go to the core by key, which checks them. "Record the exchange" keeps every frame sent and received, with time stamps, and offers it as a download after the read (also when the read failed), in the transcript format of `jayt read --capture`. A recording holds the radio's identity answers: do not commit it.
 - A read is a live session against a radio: do it only with the radio you mean, switched on, with nothing else holding the port (close the vendor programs).
 
 ## Reproducible

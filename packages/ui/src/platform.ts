@@ -32,9 +32,22 @@ export interface ReadRequest {
   p105?: boolean;
   /** FTX-1 only: `auto` searches the baud rate; a number opens at that rate; absent: the link's default. */
   baud?: 'auto' | number;
-  /** Opt-ins of the read path by key (the core refuses any key the read path does not know). */
+  /**
+   * Opt-ins of the read path by key (`cat_settings`, `p105`: the keys of `opt_ins` in the protocol dictionary). The host hands
+   * the keys to the core unchanged and the core refuses any key the read path does not know (a write-path key included); no
+   * host or UI code builds a frame for one.
+   */
   optIns?: string[];
+  /** Also record the exchange (every frame both ways, with time stamps) and hand it over through `onCapture`. */
+  capture?: boolean;
 }
+
+/**
+ * The recording of one read, in the transcript format the `jayt` command-line tool writes (spec/schema/protocol_transcript.schema.json).
+ * `document`: the host made the text, the UI offers it for saving. `saved`: the host already asked the user where to put it
+ * (`path` is that place, `null` when they cancelled).
+ */
+export type ReadCapture = { kind: 'document'; name: string; text: string } | { kind: 'saved'; path: string | null };
 
 export interface ReadResult {
   /** The image the read machine produced; `null` for a plan that reads none. */
@@ -60,7 +73,11 @@ export interface RadioPlatform {
   choosePort?(): Promise<PortDescription | null>;
   listPorts(): Promise<PortDescription[]>;
   identify(port: string, radio: RadioKey): Promise<Record<string, unknown>>;
-  read(request: ReadRequest, onProgress: (p: ProgressAction) => void): Promise<ReadResult>;
+  /**
+   * Run a read. With `request.capture` the host calls `onCapture` once when the exchange has ended, for a read that failed or
+   * was refused as well as for one that completed (and before this call rejects): that is when a recording is most useful.
+   */
+  read(request: ReadRequest, onProgress: (p: ProgressAction) => void, onCapture?: (capture: ReadCapture) => void): Promise<ReadResult>;
 }
 
 export interface Platform {

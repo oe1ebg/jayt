@@ -13,7 +13,10 @@
 //! 4. The machines are built on **read-path** gates only (`jayt_serial::live`): a frame outside `read_allowlist`, and
 //!    every set form, is refused inside the machine, before the transport. This module has no write machine and no
 //!    way to ask for one: the commands `write_plan` and `write` of R17 do not exist in this build (M5).
-//! 5. No opt-in is offered (no `--opt-in` equivalent): the optional CAT-settings read and the P105 read stay off.
+//! 5. The opt-ins of the read path (`cat_settings`, `p105`) arrive **by key** in `opt_ins` and stay off by default. They go
+//!    unchanged into `ReadRequest::opt_ins`; `Request::validate` refuses a key the read path does not have (a write-path
+//!    key such as `link_change`, an unknown word, any key for the FT-3185) before the port is opened. This module never
+//!    maps a key to a frame or to a flag of its own: the machine and the gate do, from the spec.
 //!
 //! The radio itself sits behind the [`Radios`] trait. The only implementation in a release build is [`SerialRadios`];
 //! [`ScriptedRadios`] exists in test builds only (`cfg(test)` or the `integration` feature), which
@@ -119,6 +122,10 @@ pub struct ReadArgs {
     /// FTX-1 only: `"auto"` searches the baud rate, a number opens at that rate; absent: the link's default rate.
     #[serde(default)]
     pub baud: Option<BaudArg>,
+    /// FTX-1 only: the read opt-ins by key (`cat_settings`, `p105`), as `jayt read --opt-in`. Off unless named. A key the
+    /// read path does not have is refused by `Request::validate` before anything is opened.
+    #[serde(default)]
+    pub opt_ins: Vec<String>,
     /// Also return the capture of the exchange (the transcript format) for the glue to offer for saving.
     #[serde(default)]
     pub capture: bool,
@@ -303,7 +310,7 @@ impl Service {
             baud,
             plan,
             ex_keys: args.ex_keys.clone(),
-            opt_ins: BTreeSet::new(),
+            opt_ins: args.opt_ins.iter().cloned().collect::<BTreeSet<_>>(),
         });
         // before anything is opened, and before the busy flag is taken
         request.validate()?;
@@ -454,6 +461,7 @@ mod tests {
             plan: None,
             ex_keys: vec![],
             baud: None,
+            opt_ins: vec![],
             capture: false,
         }
     }
@@ -592,6 +600,80 @@ mod tests {
             assert!(out.image_base64.is_none() && out.image_sha256.is_none());
             assert!(out.capture.is_none());
         }
+    }
+
+    #[test]
+    fn the_read_opt_ins_arrive_by_key_and_are_off_by_default() {
+        // nothing named: nothing opened (the capture records the opt-ins in force)
+        let mut a = read_args("ftx1");
+        a.capture = true;
+        let out = service(silent_radio).read(&a, &mut |_| {}).unwrap();
+        let doc = out.capture.unwrap();
+        assert_eq!(doc["opt_ins"], json!([]));
+        assert_eq!(doc["host"]["args"]["cat"], false);
+        assert_eq!(doc["host"]["args"]["p105"], false);
+        // each key reaches the read request unchanged (and only that key)
+        for (keys, cat, p105) in [
+            (vec!["cat_settings"], true, false),
+            (vec!["p105"], false, true),
+            (vec!["p105", "cat_settings", "p105"], true, true),
+        ] {
+            let mut a = read_args("ftx1");
+            a.capture = true;
+            a.opt_ins = keys.iter().map(|k| (*k).to_owned()).collect();
+            let out = service(silent_radio).read(&a, &mut |_| {}).unwrap();
+            let doc = out.capture.unwrap();
+            let mut want: Vec<&str> = keys.clone();
+            want.sort_unstable();
+            want.dedup();
+            assert_eq!(doc["opt_ins"], json!(want), "{keys:?}");
+            assert_eq!(doc["host"]["args"]["cat"], cat, "{keys:?}");
+            assert_eq!(doc["host"]["args"]["p105"], p105, "{keys:?}");
+        }
+    }
+
+    #[test]
+    fn an_opt_in_the_read_path_does_not_have_is_refused_before_anything_is_opened() {
+        // write-path keys of the protocol dictionary, an unknown word, an empty key
+        for key in ["link_change", "rt_extra", "write_everything", ""] {
+            let s = service(|_| panic!("nothing may be opened"));
+            let mut a = read_args("ftx1");
+            a.opt_ins = vec![key.into()];
+            let e = s.read(&a, &mut |_| {}).unwrap_err();
+            assert!(
+                matches!(e, CommandError::Live(LiveError::Request(_))),
+                "{key:?}: {e}"
+            );
+            // a good key next to a bad one does not save the request
+            a.opt_ins = vec!["cat_settings".into(), key.into()];
+            assert!(s.read(&a, &mut |_| {}).is_err(), "{key:?}");
+            // refused before the busy flag was taken
+            assert!(s.begin().is_ok());
+        }
+        // the FT-3185 clone receive takes none
+        let mut a = read_args("ft3185");
+        a.opt_ins = vec!["p105".into()];
+        let e = service(silent_radio).read(&a, &mut |_| {}).unwrap_err();
+        assert!(
+            matches!(e, CommandError::Live(LiveError::Request(_))),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn opt_ins_are_read_from_the_json_of_the_invoke_call() {
+        let args: ReadArgs = serde_json::from_value(
+            json!({"port": "p", "radio": "ftx1", "opt_ins": ["cat_settings", "p105"]}),
+        )
+        .unwrap();
+        assert_eq!(args.opt_ins, ["cat_settings", "p105"]);
+        let none: ReadArgs = serde_json::from_value(json!({"port": "p", "radio": "ftx1"})).unwrap();
+        assert!(none.opt_ins.is_empty());
+        // the opt-ins are a list of words, not one word
+        assert!(serde_json::from_value::<ReadArgs>(
+            json!({"port": "p", "radio": "ftx1", "opt_ins": "p105"})
+        )
+        .is_err());
     }
 
     #[test]

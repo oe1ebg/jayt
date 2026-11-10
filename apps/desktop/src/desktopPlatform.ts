@@ -8,7 +8,7 @@
 // The bridge to Tauri is a small interface so that the whole module is tested with a fake (tests/unit); `tauriBridge.ts`
 // is the one file that imports @tauri-apps/api.
 import type { PortDescription, RadioKey } from 'jayt';
-import type { OpenedFile, OpenOptions, Platform, ProgressAction, RadioPlatform, ReadRequest, ReadResult } from '@jayt/ui/logic';
+import type { OpenedFile, OpenOptions, Platform, ProgressAction, RadioPlatform, ReadCapture } from '@jayt/ui/logic';
 
 /** What the module needs from Tauri. */
 export interface Bridge {
@@ -42,12 +42,7 @@ export interface ReadOutcome {
   capture_path: string | null;
 }
 
-/** A read request with the desktop's one extra: also record the exchange and ask where to save it. */
-export type DesktopReadRequest = ReadRequest & { capture?: boolean };
-
-export interface DesktopRadio extends RadioPlatform {
-  read(request: DesktopReadRequest, onProgress: (p: ProgressAction) => void): Promise<ReadResult & { capturePath: string | null }>;
-}
+export type DesktopRadio = RadioPlatform;
 
 interface RawOpened {
   name: string;
@@ -87,24 +82,35 @@ export function createDesktopRadio(bridge: Bridge): DesktopRadio {
       if (outcome.status !== 'completed') throw failure('identify', outcome);
       return { ...outcome.details, display: outcome.display };
     },
-    async read(request, onProgress) {
-      // the read opt-ins (CAT settings, P1 05) are not offered by this build: refused here, never dropped silently
-      if (request.cat === true || request.p105 === true || (request.optIns?.length ?? 0) > 0) {
-        throw new Error('the desktop app does not offer the read opt-ins (CAT settings, P1 05) yet');
+    async read(request, onProgress, onCapture?: (capture: ReadCapture) => void) {
+      // The read opt-ins travel by key and nothing else: Rust hands them to the core, which refuses a key the read path does
+      // not have. `cat` and `p105` are not separate switches there, they are what the opt-ins `cat_settings` and `p105` open,
+      // so a request that disagrees with its keys cannot be said and is refused here, never turned into an opt-in.
+      const optIns = request.optIns ?? [];
+      for (const [flag, key] of [
+        [request.cat, 'cat_settings'],
+        [request.p105, 'p105'],
+      ] as const) {
+        if (flag !== undefined && flag !== optIns.includes(key)) {
+          throw new Error(`the read of ${key} is opened by the opt-in ${key} and by nothing else: name the opt-in, not a flag`);
+        }
       }
       const args: Record<string, unknown> = { port: request.port, radio: request.radio };
       if (request.plan !== undefined) args['plan'] = request.plan;
       if (request.baud !== undefined) args['baud'] = request.baud;
       if (request.exKeys !== undefined && request.exKeys.length > 0) args['ex_keys'] = request.exKeys;
+      if (optIns.length > 0) args['opt_ins'] = [...optIns];
       if (request.capture) args['capture'] = true;
       const outcome = await bridge.invoke<ReadOutcome>('read', {
         request: args,
         onProgress: bridge.channel<ProgressAction>(onProgress),
       });
+      // Rust asked the user where to save the recording, also for a read that failed: say where (or that they cancelled)
+      if (request.capture) onCapture?.({ kind: 'saved', path: outcome.capture_path });
       if (outcome.status !== 'completed') throw failure('read', outcome);
       // plan "none" reads no image: the machine's details are the result
       const image = outcome.image_base64 === null ? null : fromBase64(outcome.image_base64);
-      return { image, details: outcome.details, capturePath: outcome.capture_path };
+      return { image, details: outcome.details };
     },
   };
 }

@@ -6,6 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { JaytError, linkSettings } from 'jayt';
+import type { ProtocolTranscript } from 'jayt';
+import type { ReadCapture } from '@jayt/ui';
 import { createWebRadio, detectWebSerial, radioUsbFilters, RadioEndError } from '../../src/webRadio.ts';
 import type { WebEnvironment } from '../../src/webRadio.ts';
 import { MockSerial, MockSerialPort } from '../support/mockSerial.ts';
@@ -118,6 +120,21 @@ describe('read only', () => {
     );
     expect(port.opens).toEqual([]);
   });
+
+  it.each(['link_change', 'rt_extra', 'cat_settings,p105', ''])(
+    'refuses the opt-in %j of the write path or of no path, by key, before the port is opened (also when a capture is asked for)',
+    async (key) => {
+      const port = ftx1Port();
+      const radio = createWebRadio(envOf(new MockSerial([port])));
+      const chosen = (await radio.choosePort!())!;
+      const captures: unknown[] = [];
+      await expect(
+        radio.read({ port: chosen.name, radio: 'ftx1', optIns: [key], capture: true }, () => undefined, (c) => captures.push(c)),
+      ).rejects.toBeInstanceOf(JaytError);
+      expect(port.opens).toEqual([]);
+      expect(captures).toEqual([]);
+    },
+  );
 });
 
 describe('a read on a scripted port', () => {
@@ -156,5 +173,59 @@ describe('a read on a scripted port', () => {
     await vi.waitFor(() => expect(port.opens.length).toBe(1));
     port.lose();
     expect(await again).toBeInstanceOf(RadioEndError);
+  });
+});
+
+describe('the recording of a read', () => {
+  const ft3185Port = (): MockSerialPort => new MockSerialPort({ usbVendorId: 0x26aa, usbProductId: 0x002d });
+
+  async function endedByLoss(radioKey: 'ft3185' | 'ftx1', extra: object) {
+    const port = radioKey === 'ft3185' ? ft3185Port() : ftx1Port();
+    const radio = createWebRadio(envOf(new MockSerial([port])));
+    const chosen = (await radio.choosePort!())!;
+    const captures: ReadCapture[] = [];
+    const result = radio.read({ port: chosen.name, radio: radioKey, ...extra }, () => undefined, (c) => captures.push(c)).catch((e: unknown) => e);
+    await vi.waitFor(() => expect(port.opens.length).toBe(1));
+    port.lose();
+    return { error: await result, captures, port };
+  }
+
+  it('is handed over as a transcript document when the read ended without an image, before the read rejects', async () => {
+    const { error, captures, port } = await endedByLoss('ft3185', { capture: true });
+    expect(error).toBeInstanceOf(RadioEndError);
+    expect(captures).toHaveLength(1);
+    const c = captures[0]!;
+    expect(c.kind).toBe('document');
+    if (c.kind !== 'document') return;
+    expect(c.name).toBe('ft3185-read-capture.json');
+    const doc = JSON.parse(c.text) as ProtocolTranscript;
+    expect(doc).toMatchObject({ scenario: 'capture', radio: 'ft3185', path: 'read', opt_ins: [] });
+    expect(doc.outcome).toMatchObject({ status: 'aborted', reason: 'disconnect', image_sha256: null });
+    expect(doc.events.at(-1)).toMatchObject({ dir: 'r2h', event: 'disconnect' });
+    expect(doc.events.every((e) => typeof e.t_ms === 'number')).toBe(true);
+    expect(port.isOpen).toBe(false);
+  });
+
+  it('names the opt-ins and the read arguments the way the command-line tool records them', async () => {
+    const { captures } = await endedByLoss('ftx1', { capture: true, optIns: ['p105', 'cat_settings'], exKeys: ['01-01-01'], baud: 38400 });
+    const c = captures[0];
+    expect(c?.kind).toBe('document');
+    if (c?.kind !== 'document') return;
+    const doc = JSON.parse(c.text) as ProtocolTranscript;
+    expect(doc.opt_ins).toEqual(['cat_settings', 'p105']);
+    expect(doc.host.args).toEqual({ baud: 38400, plan: 'rt', ex_keys: ['01-01-01'], cat: true, p105: true });
+  });
+
+  it('records nothing unless asked, and nothing is recorded without someone to hand it to', async () => {
+    const off = await endedByLoss('ft3185', {});
+    expect(off.captures).toEqual([]);
+    // capture asked for but no callback: the read behaves as without
+    const port = ft3185Port();
+    const radio = createWebRadio(envOf(new MockSerial([port])));
+    const chosen = (await radio.choosePort!())!;
+    const result = radio.read({ port: chosen.name, radio: 'ft3185', capture: true }, () => undefined).catch((e: unknown) => e);
+    await vi.waitFor(() => expect(port.opens.length).toBe(1));
+    port.lose();
+    expect(await result).toBeInstanceOf(RadioEndError);
   });
 });

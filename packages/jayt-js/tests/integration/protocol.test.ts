@@ -97,3 +97,24 @@ describe('the driver on a fake radio built from a transcript', () => {
     expect(radio.hostFramesWritten).toBe(t.events.filter((e) => e.dir === 'h2r').length);
   });
 });
+
+describe('the recorder on a fake radio built from a transcript', () => {
+  it.each(reads)('%s: the capture has the digests, the host frames and the outcome of the transcript', async (_name, t) => {
+    const radio = new TranscriptRadio(t);
+    const recorder = new jayt.Recorder(() => radio.now());
+    const end = await runMachine(machineFor(t), radio, { ...recorder.hooks });
+    const doc = await recorder.document({ radio: t.radio, optIns: t.opt_ins, args: t.host.args }, end);
+    // the host frames in order, with the gate entry; the digests of both directions equal the transcript's
+    const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    const recorded = doc.events.filter((e) => e.dir === 'h2r').map((e) => [e.entry, 'hex' in e ? e.hex : null]);
+    const bytes = eventBytes(t);
+    const expected = t.events.flatMap((e, i) => (e.dir === 'h2r' ? [[e.entry, hex(bytes[i] as Uint8Array)]] : []));
+    expect(recorded).toEqual(expected);
+    expect(doc.frames_sha256.h2r).toBe(t.frames_sha256.h2r);
+    if (end.type === 'done') expect(doc.frames_sha256.r2h).toBe(t.frames_sha256.r2h);
+    expect(doc.outcome.status).toBe(t.outcome.status);
+    expect(doc.outcome.reason).toBe(t.outcome.reason);
+    expect(doc.outcome.image_sha256).toBe(t.outcome.image_sha256);
+    expect(doc.events.every((e) => typeof e.t_ms === 'number')).toBe(true);
+  });
+});

@@ -34,7 +34,7 @@ apps/desktop/
 |---|---|
 | `list_ports` | the serial ports with their classification (`candidate`, `interface_unknown`, `not_programming`, `other`); opens nothing |
 | `identify` | FTX-1 identity reads (`ID;`, `VE0;`..`VE5;`, ...) on an offered port; progress on a channel |
-| `read` | an FTX-1 image (plan `rt`, `adms`, `none`) or the FT-3185 clone receive, read-path gates only; progress on a channel; optional capture saved to a place the user picks |
+| `read` | an FTX-1 image (plan `rt`, `adms`, `none`) or the FT-3185 clone receive, read-path gates only; read opt-ins by key (`opt_ins`: `cat_settings`, `p105`; the core refuses any other key); progress on a channel; optional capture saved to a place the user picks |
 | `open_file` | the native open dialog; returns the name and bytes of the chosen file |
 | `save_file` | the native save dialog for bytes the front end hands over |
 
@@ -76,5 +76,5 @@ Tests: `pnpm -F desktop test` and `cargo test -p jayt-desktop` (unit); `pnpm -F 
   WebDriver client for the tests (for example `webdriverio`, devDependencies of this package). The test would start the app with
   the scripted radio of an `integration` build (not a bundle), open every fixture, edit a channel and a setting, export, and read
   the `check` findings, as `packages/ui/tests/integration/flow.test.ts` does through the logic layer.
-- Opt-ins of the read path (CAT settings, P105), a baud search and a choice of EX keys are not offered in the UI.
+- A choice of EX keys is not offered in the UI (the `read` command takes them). The read opt-ins (CAT settings, P1 05, by key), the Identify button and the "Record the exchange" checkbox are in the Radio tab.
 - Signing, notarisation, an updater and an installer for the USB driver of the radio's bridge chip.

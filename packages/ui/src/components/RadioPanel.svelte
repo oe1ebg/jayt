@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { ClassifiedPort, RadioKey } from 'jayt';
-  import type { OpenedFile, Platform } from '../platform.js';
-  import { chosenPort, offeredPorts, readFromRadio } from '../radio.js';
+  import type { OpenedFile, Platform, ReadCapture } from '../platform.js';
+  import { chosenPort, identifyRadio, offeredPorts, readFromRadio, readOptIns, saveCapture } from '../radio.js';
+  import type { Identity } from '../radio.js';
   import type { Session } from '../session.js';
 
   interface Props {
@@ -24,6 +25,23 @@
   let note = $state('');
   let busy = $state(false);
   let image: OpenedFile | null = $state(null);
+  let identity: Identity | null = $state(null);
+  // the opt-ins of the read path the spec defines for the radio shown; all off until the user ticks one
+  const optInChoices = $derived(readOptIns(radio));
+  let optIns: string[] = $state([]);
+  let record = $state(false);
+  let capture: ReadCapture | null = $state(null);
+  let captureNote = $state('');
+
+  $effect(() => {
+    // a choice that does not exist for the radio shown (the FT-3185 has none) is not kept
+    const keys = new Set(optInChoices.map((o) => o.key));
+    if (optIns.some((k) => !keys.has(k))) optIns = optIns.filter((k) => keys.has(k));
+  });
+
+  function toggle(key: string, on: boolean): void {
+    optIns = on ? [...optIns.filter((k) => k !== key), key] : optIns.filter((k) => k !== key);
+  }
 
   async function refresh(): Promise<void> {
     const r = await offeredPorts(platform);
@@ -48,11 +66,32 @@
     if (r.value.radio === 'ftx1' || r.value.radio === 'ft3185') radio = r.value.radio;
   }
 
+  async function identify(): Promise<void> {
+    busy = true;
+    progress = '';
+    identity = null;
+    message = '';
+    const r = await identifyRadio(platform, port, radio);
+    busy = false;
+    if (r.ok) identity = r.value;
+    else message = r.error;
+  }
+
   async function read(): Promise<void> {
     busy = true;
     progress = '';
     image = null;
-    const r = await readFromRadio(platform, port, radio, (t) => (progress = t), search && radio === 'ftx1' ? { baud: 'auto' } : {});
+    capture = null;
+    captureNote = '';
+    const r = await readFromRadio(platform, port, radio, (t) => (progress = t), {
+      ...(search && radio === 'ftx1' ? { baud: 'auto' as const } : {}),
+      optIns,
+      capture: record,
+      onCapture: (c) => {
+        capture = c;
+        if (c.kind === 'saved') captureNote = c.path ? `The recording was saved to ${c.path}.` : 'The recording was not saved.';
+      },
+    });
     busy = false;
     if (!r.ok) {
       message = r.error;
@@ -65,6 +104,11 @@
 
   async function save(): Promise<void> {
     if (image) await platform.saveBytes(image.name, image.bytes);
+  }
+
+  async function saveRecording(): Promise<void> {
+    if (!capture) return;
+    captureNote = (await saveCapture(platform, capture)) ? 'The recording was saved.' : 'The recording was not saved.';
   }
 </script>
 
@@ -99,12 +143,42 @@
       </label>
       {#if radio === 'ftx1'}
         <label><input type="checkbox" bind:checked={search} /> Search the baud rate</label>
+        <button type="button" onclick={identify} disabled={busy || !port}>Identify</button>
       {/if}
       <button type="button" class="primary" onclick={read} disabled={busy || !port}>Read</button>
       {#if image}<button type="button" onclick={save}>Save image</button>{/if}
     </div>
+    <div class="row wrap">
+      {#each optInChoices as o (o.key)}
+        <label title={o.doc}>
+          <input type="checkbox" checked={optIns.includes(o.key)} onchange={(e) => toggle(o.key, e.currentTarget.checked)} disabled={busy} />
+          Also read: {o.label}
+        </label>
+      {/each}
+      <label title="Keep every frame sent and received, with time stamps, as a transcript file (the format of the jayt command-line tool).">
+        <input type="checkbox" bind:checked={record} disabled={busy} /> Record the exchange
+      </label>
+    </div>
+    {#each optInChoices as o (o.key)}
+      {#if optIns.includes(o.key)}<p class="muted">{o.label}: {o.doc}</p>{/if}
+    {/each}
     {#if note}<p class="muted">{note}</p>{/if}
+    {#if identity}
+      <p>{identity.line}</p>
+      <dl class="facts">
+        {#each identity.rows as [label, value] (label)}<dt>{label}</dt><dd>{value}</dd>{/each}
+      </dl>
+    {/if}
   {/if}
   {#if progress}<p class="muted">{progress}</p>{/if}
+  {#if capture}
+    <p class="muted">
+      {#if capture.kind === 'document'}
+        The exchange was recorded.
+        <button type="button" onclick={saveRecording}>Save recording</button>
+      {/if}
+      {captureNote}
+    </p>
+  {/if}
   {#if message}<p class="error-text" role="alert">{message}</p>{/if}
 </section>

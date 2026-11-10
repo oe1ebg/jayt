@@ -95,7 +95,7 @@ fn key_seed() -> u64 {
 }
 
 /// The backup directory must exist and accept a new file (tried with a probe file that is removed again).
-fn backup_dir_usable(dir: &Path) -> Result<(), String> {
+pub fn backup_dir_usable(dir: &Path) -> Result<(), String> {
     match std::fs::metadata(dir) {
         Ok(m) if m.is_dir() => {}
         Ok(_) => return Err(format!("{} is not a directory", dir.display())),

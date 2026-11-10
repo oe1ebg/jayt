@@ -1,10 +1,11 @@
 //! `jayt mcp`: the local MCP server over stdio (SPEC R12, ADR 0005, docs/SAFETY.md "The MCP server").
 //!
-//! This build has one tier: **read-only**. The tool table below holds file tools (on files by path; the ones that
+//! The default tier is **read-only**. The tool table below holds file tools (on files by path; the ones that
 //! change a document write a NEW output file and refuse to overwrite one unless `force`), lookup tools (the embedded
-//! spec) and radio read tools (identify, read; the read-path gate of the dictionary only). There is no radio write
-//! tool, no flag, no environment variable and no tool argument that adds one: `--allow-write`, `--backup-dir` and
-//! `--allow-operate` are refused by the command line parser of `main.rs` before this module is entered.
+//! spec) and radio read tools (identify, read; the read-path gate of the dictionary only). The write tier
+//! (`--allow-write --backup-dir DIR`, checked by `main.rs` before this module is entered) adds exactly three tools,
+//! defined in `mcp_write.rs`: `radio_write_plan`, `radio_write` and `radio_set_setting`. No environment variable and no
+//! tool argument adds a tool or widens a list; `--allow-operate` is refused.
 //!
 //! Most tools run the command-line tool in process (`crate::run` with `--json`), so a tool and its command give the
 //! same answer, the same error text and pass the same gates; the radio tools therefore use exactly the read path of
@@ -28,6 +29,9 @@ use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, ServiceExt};
 use serde_json::{json, Map, Value};
 
 use crate::{FAILED, OK};
+
+#[path = "mcp_write.rs"]
+mod write_tier;
 
 type Args = Map<String, Value>;
 type Handler = fn(&Ctx, &Args) -> Result<Value, String>;
@@ -367,9 +371,18 @@ fn tools() -> Vec<ToolDef> {
     ]
 }
 
+/// The tools a server registers: the read-only table, and with the write tier the three write tools.
+fn table(write: bool) -> Vec<ToolDef> {
+    let mut all = tools();
+    if write {
+        all.extend(write_tier::tools());
+    }
+    all
+}
+
 /// The name, the tier-prefixed description and the input schema of every tool, as MCP lists them.
-fn listed() -> Vec<Tool> {
-    tools()
+fn listed(write: bool) -> Vec<Tool> {
+    table(write)
         .into_iter()
         .map(|t| {
             let schema = match (t.schema)() {
@@ -491,6 +504,8 @@ struct Ran {
 #[derive(Clone, Default)]
 struct Ctx {
     test_args: Vec<String>,
+    /// The write tier: present only when the server was started with `--allow-write --backup-dir`.
+    write: Option<Arc<write_tier::WriteTier>>,
 }
 
 impl Ctx {
@@ -567,15 +582,25 @@ fn new_output(path: &str, force: bool) -> Result<PathBuf, String> {
 struct Scratch(PathBuf);
 
 impl Scratch {
+    /// A new, empty directory that only this user can enter (a name that exists already is never reused).
     fn new() -> Result<Scratch, String> {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "jayt-mcp-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        Ok(Scratch(dir))
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        for _ in 0..100 {
+            let dir = std::env::temp_dir().join(format!(
+                "jayt-mcp-{}-{}",
+                std::process::id(),
+                N.fetch_add(1, Ordering::Relaxed)
+            ));
+            match builder.create(&dir) {
+                Ok(()) => return Ok(Scratch(dir)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(format!("{}: {e}", dir.display())),
+            }
+        }
+        Err("no free scratch directory name".to_owned())
     }
     fn file(&self, name: &str) -> String {
         self.0.join(name).display().to_string()
@@ -1068,13 +1093,20 @@ struct Server {
 
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
+        let text = if self.ctx.write.is_some() {
+            "jayt: Yaesu FTX-1 and FT-3185 codeplug files and radios. This server has the write tier: radio_write_plan \
+             (a dry run that returns a single-use plan token), radio_write (needs that token) and radio_set_setting \
+             (an EX item, plan then token). A live write to a real serial port is not enabled in this build. Tools \
+             that change a document write a new file and refuse to overwrite one unless force is true. Every \
+             description starts with its tier."
+        } else {
+            "jayt: Yaesu FTX-1 and FT-3185 codeplug files and radios. This server is read-only: it has file, lookup \
+             and radio-read tools and no tool that writes to a radio. Tools that change a document write a new file \
+             and refuse to overwrite one unless force is true. Every description starts with its tier."
+        };
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("jayt", env!("CARGO_PKG_VERSION")))
-            .with_instructions(
-                "jayt: Yaesu FTX-1 and FT-3185 codeplug files and radios. This server is read-only: it has file, lookup \
-                 and radio-read tools and no tool that writes to a radio. Tools that change a document write a new file \
-                 and refuse to overwrite one unless force is true. Every description starts with its tier.",
-            )
+            .with_instructions(text)
     }
 
     async fn list_tools(
@@ -1082,7 +1114,9 @@ impl ServerHandler for Server {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        Ok(ListToolsResult::with_all_items(listed()))
+        Ok(ListToolsResult::with_all_items(listed(
+            self.ctx.write.is_some(),
+        )))
     }
 
     async fn call_tool(
@@ -1090,7 +1124,10 @@ impl ServerHandler for Server {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
-        let Some(tool) = tools().into_iter().find(|t| t.name == request.name) else {
+        let Some(tool) = table(self.ctx.write.is_some())
+            .into_iter()
+            .find(|t| t.name == request.name)
+        else {
             return Err(McpError::invalid_params(
                 format!("unknown tool {:?}", request.name),
                 None,
@@ -1112,8 +1149,9 @@ impl ServerHandler for Server {
 }
 
 /// Serve MCP on stdin and stdout until the client closes them. `test_args` are the test-only global options of the
-/// command line (empty in a release build) that every nested command gets.
-pub fn serve(test_args: Vec<String>) -> u8 {
+/// command line (empty in a release build) that every nested command gets. `write_backup_dir` is the backup directory
+/// of the write tier (`--allow-write --backup-dir`, already checked); `None` serves the read-only tier.
+pub fn serve(test_args: Vec<String>, write_backup_dir: Option<PathBuf>) -> u8 {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -1125,7 +1163,10 @@ pub fn serve(test_args: Vec<String>) -> u8 {
         }
     };
     let server = Server {
-        ctx: Arc::new(Ctx { test_args }),
+        ctx: Arc::new(Ctx {
+            test_args,
+            write: write_backup_dir.map(|d| Arc::new(write_tier::WriteTier::new(d))),
+        }),
     };
     runtime.block_on(async {
         match server.serve(stdio()).await {

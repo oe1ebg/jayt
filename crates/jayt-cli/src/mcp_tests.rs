@@ -86,7 +86,7 @@ fn the_tools_are_exactly_the_read_only_tools_of_r12() {
 
 #[test]
 fn every_description_starts_with_its_tier_and_every_schema_is_closed() {
-    let listed = listed();
+    let listed = listed(false);
     assert_eq!(listed.len(), tools().len());
     for t in &listed {
         let d = t.description.as_deref().unwrap();
@@ -520,6 +520,7 @@ fn fake_ports(dir: &Path) -> Ctx {
     std::fs::write(&file, list.to_string()).unwrap();
     Ctx {
         test_args: vec!["--test-ports".into(), file.display().to_string()],
+        ..Ctx::default()
     }
 }
 
@@ -620,6 +621,7 @@ fn a_radio_that_goes_away_is_a_tool_error() {
     .unwrap();
     let ctx = Ctx {
         test_args: vec!["--test-transcript".into(), script.display().to_string()],
+        ..Ctx::default()
     };
     let e = call(&ctx, "radio_identify", json!({"port": "P"})).unwrap_err();
     assert!(!e.is_empty());

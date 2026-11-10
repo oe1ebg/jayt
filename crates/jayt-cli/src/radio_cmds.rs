@@ -14,7 +14,7 @@
 //!    never opened for a write in this build. Only the test-only scripted transport runs the live flow.
 
 mod write;
-pub use write::{write, WriteArgs};
+pub use write::{backup_dir_usable, model_name, write, WriteArgs};
 
 use std::collections::BTreeSet;
 use std::io::Write;

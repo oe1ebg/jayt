@@ -1,8 +1,8 @@
 //! `jayt`: the command-line tool (R11). The file commands (`detect`, `check`, `info`, `dump`, `diff`, `export`, `import`,
-//! `convert`), the radio commands `ports`, `identify`, `read` and `capture decode`, and the read-only MCP server `mcp` (R12)
-//! work. `write` plans and gates a write (dry run by default); a live write to a real radio is refused in this build, and
+//! `convert`), the radio commands `ports`, `identify`, `read` and `capture decode`, and the MCP server `mcp` (R12; read-only by default,
+//! with `--allow-write --backup-dir` also the plan-token write tools) work. `write` plans and gates a write (dry run by default); a live write to a real radio is refused in this build, and
 //! the live flow runs on the simulated transport of the test builds only. Exit codes: 0 ok, 1 errors or findings, 2 usage
-//! or not enabled (the write and operate tiers of `mcp`), 3 written but the read-back differs, 4 refused by a safety gate
+//! or a tier flag refused (`mcp`), 3 written but the read-back differs, 4 refused by a safety gate
 //! or an identity check (nothing was written).
 
 mod backup;
@@ -297,16 +297,19 @@ enum Command {
         #[arg(long, requires = "capture")]
         force: bool,
     },
-    /// Run the local MCP server on standard input and output. This build has the read-only tier only: file, lookup and
-    /// radio read tools; there is no tool that writes to a radio.
+    /// Run the local MCP server on standard input and output. By default only the read-only tier: file, lookup and
+    /// radio read tools. With `--allow-write --backup-dir DIR` also radio_write_plan, radio_write and
+    /// radio_set_setting (a write needs the plan token of a dry run; a live write to a real serial port is not
+    /// enabled in this build).
     Mcp {
-        /// The read-only tier (the default and the only one in this build).
+        /// The read-only tier (the default).
         #[arg(long, conflicts_with_all = ["allow_write", "backup_dir", "allow_operate"])]
         read_only: bool,
-        /// The write tier. Refused: it is not enabled in this build.
+        /// The write tier: registers radio_write_plan, radio_write and radio_set_setting. Needs `--backup-dir`.
         #[arg(long)]
         allow_write: bool,
-        /// Backup directory of the write tier. Refused with `--allow-write`: the write tier is not enabled in this build.
+        /// Backup directory of the write tier: an existing writable directory (any location you choose). Needs
+        /// `--allow-write`.
         #[arg(long, value_name = "DIR")]
         backup_dir: Option<PathBuf>,
         /// The operate tier (live CAT set commands; reserved, off, no allowlist). Refused.
@@ -386,6 +389,11 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         .iter()
         .map(|p| ("--test-ports", p))
         .chain(cli.test_transcript.iter().map(|p| ("--test-transcript", p)))
+        .chain(
+            cli.test_backup_transcript
+                .iter()
+                .map(|p| ("--test-backup-transcript", p)),
+        )
         .flat_map(|(o, p)| [o.to_owned(), p.display().to_string()])
         .collect();
     #[cfg(not(any(test, feature = "integration")))]
@@ -528,7 +536,15 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             capture,
             force_capture,
         } => {
+            // stdin is locked only when the typed confirmation will be read from it (a live write, no --confirm, on a
+            // terminal): the MCP server reads its protocol from stdin, and a lock taken here would never be released
             let stdin = std::io::stdin();
+            let mut input: Box<dyn std::io::BufRead> =
+                if live && confirm.is_none() && stdin_is_terminal {
+                    Box::new(stdin.lock())
+                } else {
+                    Box::new(std::io::empty())
+                };
             radio_cmds::write(
                 &radio_cmds::WriteArgs {
                     file: &file,
@@ -548,7 +564,7 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 },
                 &backend,
                 cli.json,
-                &mut stdin.lock(),
+                &mut input,
                 out,
                 err,
             )
@@ -562,14 +578,6 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             allow_operate,
             ..
         } => {
-            if allow_write || backup_dir.is_some() {
-                let _ = writeln!(
-                    err,
-                    "jayt mcp: the write tier is not enabled in this build: --allow-write and --backup-dir are refused. \
-                     The server runs read-only (file, lookup and radio read tools); nothing can write to a radio through it."
-                );
-                return NOT_IMPLEMENTED;
-            }
             if allow_operate {
                 let _ = writeln!(
                     err,
@@ -577,7 +585,31 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 );
                 return NOT_IMPLEMENTED;
             }
-            mcp::serve(mcp_test_args)
+            let write_dir = match (allow_write, backup_dir) {
+                (false, None) => None,
+                (true, None) => {
+                    let _ = writeln!(
+                        err,
+                        "jayt mcp: --allow-write needs --backup-dir DIR, the directory for the backup read immediately before every write (any location you choose)."
+                    );
+                    return NOT_IMPLEMENTED;
+                }
+                (false, Some(_)) => {
+                    let _ = writeln!(
+                        err,
+                        "jayt mcp: --backup-dir belongs to the write tier: give --allow-write as well, or neither."
+                    );
+                    return NOT_IMPLEMENTED;
+                }
+                (true, Some(dir)) => {
+                    if let Err(why) = radio_cmds::backup_dir_usable(&dir) {
+                        let _ = writeln!(err, "jayt mcp: --backup-dir: {why}");
+                        return NOT_IMPLEMENTED;
+                    }
+                    Some(dir.canonicalize().unwrap_or(dir))
+                }
+            };
+            mcp::serve(mcp_test_args, write_dir)
         }
     }
 }
@@ -1249,25 +1281,49 @@ mod tests {
     }
 
     #[test]
-    fn the_mcp_server_refuses_the_write_and_operate_tiers_before_it_starts() {
-        for args in [
-            &["mcp", "--allow-write"][..],
-            &["mcp", "--allow-write", "--backup-dir", "/somewhere"],
-            &["mcp", "--backup-dir", "/somewhere"],
+    fn the_mcp_server_checks_its_tier_flags_before_it_starts() {
+        // the write tier needs both flags, and the directory must be usable; none of these starts a server
+        let missing = std::env::temp_dir().join(format!("jayt-no-such-dir-{}", std::process::id()));
+        let missing = missing.display().to_string();
+        let file = temp("not-a-dir", b"x").display().to_string();
+        for (args, want) in [
+            (
+                &["mcp", "--allow-write"][..],
+                "--allow-write needs --backup-dir",
+            ),
+            (
+                &["mcp", "--backup-dir", "/somewhere"],
+                "--backup-dir belongs to the write tier",
+            ),
+            (
+                &["mcp", "--allow-write", "--backup-dir", &missing],
+                "--backup-dir",
+            ),
+            (
+                &["mcp", "--allow-write", "--backup-dir", &file],
+                "is not a directory",
+            ),
         ] {
             let (code, out, err) = run_args(args);
             assert_eq!(code, 2, "{args:?}");
             assert!(out.is_empty());
-            assert!(
-                err.contains("the write tier is not enabled in this build"),
-                "{err}"
-            );
+            assert!(err.contains(want), "{args:?}: {err}");
         }
         let (code, out, err) = run_args(&["mcp", "--allow-operate"]);
         assert_eq!(code, 2);
         assert!(out.is_empty());
         assert!(err.contains("operate tier is reserved"), "{err}");
-        // --read-only names the one tier there is, and excludes the others
+        let (code, out, err) = run_args(&[
+            "mcp",
+            "--allow-write",
+            "--allow-operate",
+            "--backup-dir",
+            "/tmp",
+        ]);
+        assert_eq!(code, 2);
+        assert!(out.is_empty());
+        assert!(err.contains("operate tier is reserved"), "{err}");
+        // --read-only names the default tier, and excludes the others
         let (code, _, err) = run_args(&["mcp", "--read-only", "--allow-write"]);
         assert_eq!(code, 2);
         assert!(err.contains("cannot be used with"), "{err}");

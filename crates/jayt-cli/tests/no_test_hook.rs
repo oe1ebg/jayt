@@ -245,3 +245,101 @@ fn a_live_write_on_a_normal_build_opens_no_port() {
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("dry_run"), "{out}");
 }
+
+/// The write tier of a normal build: the three tools are listed, a plan works (it opens no port), and `radio_write` with
+/// a valid token stops at the one switch for real ports: the not-enabled message, not a port error, nothing stored.
+#[test]
+fn the_write_tier_of_a_normal_build_stops_at_the_switch_for_real_ports() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    let dir = scratch("mcp-write");
+    let image = dir.join("ftx1.bin");
+    std::fs::write(&image, vec![0u8; 129_011]).unwrap();
+    let backups = dir.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let port = if cfg!(windows) {
+        "COM9999"
+    } else {
+        "/dev/jayt-no-such-port"
+    };
+    let mut child = Command::new(bin())
+        .args(["mcp", "--allow-write", "--backup-dir"])
+        .arg(&backups)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut ask = |line: &str| -> serde_json::Value {
+        writeln!(stdin, "{line}").unwrap();
+        stdin.flush().unwrap();
+        let mut answer = String::new();
+        out.read_line(&mut answer).unwrap();
+        serde_json::from_str(&answer).unwrap()
+    };
+    let init = ask(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}"#,
+    );
+    assert!(init["result"]["serverInfo"].is_object(), "{init}");
+    let listed = ask(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
+    let names: Vec<String> = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(names.len(), 26, "{names:?}");
+    for t in ["radio_write_plan", "radio_write", "radio_set_setting"] {
+        assert!(names.iter().any(|n| n == t), "{t}");
+    }
+    assert!(!names.iter().any(|n| n == "radio_set_channels"));
+    let call = |id: u32, name: &str, args: serde_json::Value| {
+        serde_json::json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
+                           "params": {"name": name, "arguments": args}})
+        .to_string()
+    };
+    let plan = ask(&call(
+        3,
+        "radio_write_plan",
+        serde_json::json!({"port": port, "file": image.to_str().unwrap()}),
+    ));
+    assert_ne!(plan["result"]["isError"], true, "{plan}");
+    let text = plan["result"]["content"][0]["text"].as_str().unwrap();
+    let plan: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(plan["status"], "dry_run", "{plan}");
+    let token = plan["plan_token"].as_str().unwrap().to_owned();
+    let write = ask(&call(
+        4,
+        "radio_write",
+        serde_json::json!({ "token": token }),
+    ));
+    let again = ask(&call(
+        5,
+        "radio_write",
+        serde_json::json!({ "token": token }),
+    ));
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(write["result"]["isError"], true, "{write}");
+    let text = write["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("live writes to a radio are not enabled in this build"),
+        "{text}"
+    );
+    assert!(
+        !text.contains(port) && !text.contains("serial I/O"),
+        "{text}"
+    );
+    // the token was used by that call
+    assert_eq!(again["result"]["isError"], true, "{again}");
+    assert!(
+        again["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("unknown plan token"),
+        "{again}"
+    );
+    assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 0);
+}

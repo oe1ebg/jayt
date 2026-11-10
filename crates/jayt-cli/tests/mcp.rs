@@ -57,9 +57,15 @@ impl Drop for Mcp {
 impl Mcp {
     /// Start `jayt <global> mcp` and do the initialize handshake.
     fn start(global: &[&str]) -> Mcp {
+        Mcp::start_with(global, &[])
+    }
+
+    /// Start `jayt <global> mcp <mcp_args>` and do the initialize handshake.
+    fn start_with(global: &[&str], mcp_args: &[&str]) -> Mcp {
         let mut child = Command::new(env!("CARGO_BIN_EXE_jayt"))
             .args(global)
             .arg("mcp")
+            .args(mcp_args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -210,24 +216,44 @@ fn the_handshake_lists_exactly_the_read_only_tools_with_their_tiers() {
 }
 
 #[test]
-fn the_write_and_operate_tiers_are_refused_at_the_command_line() {
-    for args in [
-        &["mcp", "--allow-write", "--backup-dir", "/tmp/x"][..],
-        &["mcp", "--allow-write"],
-        &["mcp", "--backup-dir", "/tmp/x"],
+fn the_tier_flags_are_checked_at_the_command_line() {
+    let dir = scratch("flags");
+    let d = dir.display().to_string();
+    let file = p(&dir, "a-file");
+    std::fs::write(&file, b"x").unwrap();
+    for (args, want) in [
+        (
+            vec!["mcp", "--allow-write"],
+            "--allow-write needs --backup-dir",
+        ),
+        (vec!["mcp", "--backup-dir", &d], "belongs to the write tier"),
+        (
+            vec!["mcp", "--allow-write", "--backup-dir", &p(&dir, "missing")],
+            "--backup-dir",
+        ),
+        (
+            vec!["mcp", "--allow-write", "--backup-dir", &file],
+            "is not a directory",
+        ),
+        (vec!["mcp", "--allow-operate"], "operate tier is reserved"),
+        (
+            vec![
+                "mcp",
+                "--allow-write",
+                "--allow-operate",
+                "--backup-dir",
+                &d,
+            ],
+            "operate tier is reserved",
+        ),
     ] {
-        let (code, out, err) = jayt(args);
+        let (code, out, err) = jayt(&args);
         assert_eq!(code, 2, "{args:?}");
         assert!(out.is_empty());
-        assert!(
-            err.contains("the write tier is not enabled in this build"),
-            "{err}"
-        );
+        assert!(err.contains(want), "{args:?}: {err}");
     }
-    let (code, out, err) = jayt(&["mcp", "--allow-operate"]);
-    assert_eq!(code, 2);
-    assert!(out.is_empty());
-    assert!(err.contains("operate tier is reserved"), "{err}");
+    // the probe file of the directory check is removed again
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
 }
 
 #[test]
@@ -707,4 +733,380 @@ fn channels_delete_of_the_first_and_the_last_channel_leaves_no_trace_in_any_fixt
         }
     }
     assert!(done >= 50, "{done}");
+}
+
+// ---- the write tier (SPEC R12: radio_write_plan, radio_write, radio_set_setting) -------------------------------------------
+
+const WRITE_TOOLS: [&str; 3] = ["radio_write_plan", "radio_write", "radio_set_setting"];
+
+fn tool_names(m: &mut Mcp) -> (BTreeSet<String>, Vec<Value>) {
+    let r = m.request("tools/list", json!({}));
+    let tools = r["result"]["tools"].as_array().unwrap().clone();
+    let names = tools
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_owned())
+        .collect();
+    (names, tools)
+}
+
+#[test]
+fn the_tools_are_listed_per_flag_set() {
+    let dir = scratch("write-list");
+    let backups = p(&dir, "backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let read_only: BTreeSet<String> = TOOLS.iter().map(|s| (*s).to_owned()).collect();
+    // no flag, and --read-only: none of the write tools; calling one is an error of the protocol
+    for mcp_args in [&[][..], &["--read-only"]] {
+        let mut m = Mcp::start_with(&[], mcp_args);
+        let (names, _) = tool_names(&mut m);
+        assert_eq!(names, read_only, "{mcp_args:?}");
+        for name in WRITE_TOOLS.iter().chain(&["radio_set_channels"]) {
+            let r = m.request("tools/call", json!({"name": name, "arguments": {}}));
+            assert!(r.get("error").is_some(), "{name}: {r}");
+        }
+    }
+    // --allow-write --backup-dir: exactly the three more, each with the write tier text; radio_set_channels stays absent
+    let mut m = Mcp::start_with(&[], &["--allow-write", "--backup-dir", &backups]);
+    let (names, tools) = tool_names(&mut m);
+    let mut want = read_only.clone();
+    want.extend(WRITE_TOOLS.iter().map(|s| (*s).to_owned()));
+    assert_eq!(names, want);
+    assert!(!names.contains("radio_set_channels"));
+    for t in &tools {
+        let name = t["name"].as_str().unwrap();
+        let d = t["description"].as_str().unwrap();
+        if WRITE_TOOLS.contains(&name) {
+            assert!(d.starts_with("[write, radio] "), "{name}: {d}");
+            assert!(
+                d.contains("not enabled in this build"),
+                "{name} must say live writes are off: {d}"
+            );
+            assert_eq!(t["inputSchema"]["additionalProperties"], false, "{name}");
+            // no argument names the backup directory, a confirmation or a tier
+            for forbidden in ["backup_dir", "confirm", "allow_write", "live"] {
+                assert!(
+                    t["inputSchema"]["properties"].get(forbidden).is_none(),
+                    "{name} has {forbidden}"
+                );
+            }
+        } else {
+            assert!(d.starts_with("[read-only, "), "{name}: {d}");
+        }
+    }
+    let r = m.request(
+        "tools/call",
+        json!({"name": "radio_set_channels", "arguments": {}}),
+    );
+    assert!(r.get("error").is_some(), "{r}");
+}
+
+/// A port list with one port that has no radio behind it: opening it is an error with the words `TEST-ONLY`.
+fn silent_ports(dir: &Path) -> PathBuf {
+    let f = dir.join("silent-ports.json");
+    std::fs::write(&f, json!([{"name": "SILENT"}]).to_string()).unwrap();
+    f
+}
+
+fn zero_ftx1(dir: &Path, name: &str) -> String {
+    let f = p(dir, name);
+    std::fs::write(&f, vec![0u8; 129_011]).unwrap();
+    f
+}
+
+fn no_transport_use(text: &str) {
+    assert!(
+        !text.contains("TEST-ONLY"),
+        "the transport was used: {text}"
+    );
+}
+
+fn backups_empty(dir: &Path) {
+    assert_eq!(std::fs::read_dir(dir).unwrap().count(), 0, "{dir:?}");
+}
+
+#[test]
+fn every_write_tool_is_refused_before_any_frame_reaches_the_transport() {
+    use jayt_serial::transcript::Transcript;
+    let dir = scratch("write-refused");
+    let backups = dir.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let ports = silent_ports(&dir);
+    let mut m = Mcp::start_with(
+        &["--test-ports", ports.to_str().unwrap()],
+        &["--allow-write", "--backup-dir", backups.to_str().unwrap()],
+    );
+    let good = zero_ftx1(&dir, "good.bin");
+
+    // no token, a made-up token, an argument no tool declares
+    let e = m.fail("radio_write", json!({}));
+    assert!(e.contains("missing argument `token`"), "{e}");
+    let e = m.fail("radio_write", json!({"token": "jayt-plan-0000"}));
+    assert!(e.contains("unknown plan token"), "{e}");
+    no_transport_use(&e);
+    for extra in ["backup_dir", "confirm", "live", "allow_write"] {
+        let e = m.fail("radio_write", json!({"token": "x", extra: "x"}));
+        assert!(e.contains("unknown argument"), "{e}");
+        let e = m.fail(
+            "radio_write_plan",
+            json!({"port": "SILENT", "file": good, extra: "x"}),
+        );
+        assert!(e.contains("unknown argument"), "{e}");
+    }
+    let e = m.fail("radio_write_plan", json!({"port": "SILENT"}));
+    assert!(e.contains("missing argument `file`"), "{e}");
+    let e = m.fail(
+        "radio_set_setting",
+        json!({"port": "SILENT", "file": good, "key": "01-01-01"}),
+    );
+    assert!(e.contains("missing argument `value`"), "{e}");
+
+    // a file that is not the radio image
+    let e = m.fail(
+        "radio_write_plan",
+        json!({"port": "SILENT", "file": file("synthetic_ftx1_adms_basic.FTX-1")}),
+    );
+    assert!(e.contains("format_not_accepted"), "{e}");
+    no_transport_use(&e);
+    let e = m.fail(
+        "radio_write_plan",
+        json!({"port": "SILENT", "file": p(&dir, "missing.bin")}),
+    );
+    assert!(e.contains("missing.bin"), "{e}");
+
+    // an image with check errors; an image with another model code
+    let broken = p(&dir, "broken.bin");
+    std::fs::write(&broken, vec![0xFFu8; 129_011]).unwrap();
+    let e = m.fail(
+        "radio_write_plan",
+        json!({"port": "SILENT", "file": broken}),
+    );
+    assert!(e.contains("check_failed"), "{e}");
+    no_transport_use(&e);
+    let proto = conformance().join("protocol");
+    let wrong_model = Transcript::from_file(
+        &proto.join("ft3185_write_refused_model.transcript.json"),
+        false,
+    )
+    .unwrap();
+    let wrong = p(&dir, "wrong-model.bin");
+    std::fs::write(&wrong, wrong_model.image_arg("target").unwrap()).unwrap();
+    let e = m.fail("radio_write_plan", json!({"port": "SILENT", "file": wrong}));
+    assert!(
+        e.contains("check_failed") && e.contains("ft3185_image_model_code"),
+        "{e}"
+    );
+    no_transport_use(&e);
+
+    // frames outside the write set: an EX item of the link change without its opt-in (the recorded refusal), an EX item
+    // the write set does not have, a CAT frame the write set does not admit, an opt-in of the read path
+    let link = Transcript::from_file(
+        &proto.join("ftx1_write_refused_link_change.transcript.json"),
+        false,
+    )
+    .unwrap();
+    let link_img = p(&dir, "link.bin");
+    std::fs::write(&link_img, link.image_arg("target").unwrap()).unwrap();
+    let ex = link.doc["host"]["args"]["ex_target"].clone();
+    let e = m.fail(
+        "radio_write_plan",
+        json!({"port": "SILENT", "file": link_img, "ex": ex}),
+    );
+    assert!(e.contains("link_change"), "{e}");
+    no_transport_use(&e);
+    for (args, want) in [
+        (json!({"ex": {"99-99-99": "1"}}), "not_admitted"),
+        (
+            json!({"cat": ["TX1;"], "opt_ins": ["cat_settings"]}),
+            "not_admitted",
+        ),
+        (json!({"cat": ["KS030;"]}), "cat_settings"),
+        (json!({"opt_ins": ["p105"]}), "p105"),
+    ] {
+        let mut a = args.clone();
+        a["port"] = json!("SILENT");
+        a["file"] = json!(good);
+        let e = m.fail("radio_write_plan", a);
+        assert!(e.contains(want), "{args}: {e}");
+        no_transport_use(&e);
+        assert!(!e.contains("plan_token"), "{e}");
+    }
+    // radio_set_setting plans the same way: an item outside the write set
+    let e = m.fail(
+        "radio_set_setting",
+        json!({"port": "SILENT", "file": good, "key": "99-99-99", "value": "1"}),
+    );
+    assert!(e.contains("not_admitted"), "{e}");
+    no_transport_use(&e);
+
+    // a plan that passes: the token is bound to the file; changing the file voids it, and it is single use
+    let plan = m.ok("radio_write_plan", json!({"port": "SILENT", "file": good}));
+    assert_eq!(plan["status"], "dry_run", "{plan}");
+    assert_eq!(plan["file_sha256"], sha256(&std::fs::read(&good).unwrap()));
+    assert_eq!(plan["bound_to"]["port"], "SILENT");
+    assert_eq!(plan["bound_to"]["radio"], "ftx1");
+    let token = plan["plan_token"].as_str().unwrap().to_owned();
+    assert!(token.len() >= 40, "{token}");
+    let other = m.ok("radio_write_plan", json!({"port": "SILENT", "file": good}));
+    assert_ne!(other["plan_token"], plan["plan_token"]);
+    let mut changed = std::fs::read(&good).unwrap();
+    changed[0x3000] ^= 1;
+    std::fs::write(&good, changed).unwrap();
+    let e = m.fail("radio_write", json!({"token": token}));
+    assert!(e.contains("has changed since the plan"), "{e}");
+    no_transport_use(&e);
+    let e = m.fail("radio_write", json!({"token": token}));
+    assert!(e.contains("unknown plan token"), "{e}");
+    // the other token (same file, now changed) is refused as well, and is gone after that
+    let e = m.fail("radio_write", json!({"token": other["plan_token"]}));
+    assert!(e.contains("has changed since the plan"), "{e}");
+    backups_empty(&backups);
+    // radio_set_setting returns a token the same way
+    let set = m.ok(
+        "radio_set_setting",
+        json!({"port": "SILENT", "file": zero_ftx1(&dir, "set.bin"), "key": "01-01-01", "value": "+05"}),
+    );
+    assert_eq!(set["setting"]["ex_key"], "01-01-01");
+    assert_eq!(set["bound_to"]["ex"]["01-01-01"], "+05");
+    assert!(set["plan_token"].is_string());
+}
+
+/// The arguments of `radio_write_plan` for the recorded run of a write transcript.
+fn plan_args(doc: &Value, target: &Path, port: &str) -> Value {
+    let args = &doc["host"]["args"];
+    let mut a = json!({"port": port, "file": target.to_str().unwrap()});
+    if args["force"] == true {
+        a["all_blocks"] = json!(true);
+    }
+    if let Some(ex) = args.get("ex_target").filter(|v| v.is_object()) {
+        a["ex"] = ex.clone();
+    }
+    if let Some(cat) = args.get("cat_target").filter(|v| v.is_array()) {
+        a["cat"] = cat.clone();
+    }
+    if !doc["opt_ins"].as_array().unwrap().is_empty() {
+        a["opt_ins"] = doc["opt_ins"].clone();
+    }
+    a
+}
+
+fn backup_files(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "bin"))
+        .collect();
+    v.sort();
+    v
+}
+
+/// Plan and write one recorded transcript through the tools; returns the plan, the answer of `radio_write` (Err: a tool
+/// error with its text), the backup directory and the transcript document.
+fn plan_and_write(name: &str) -> (Value, Result<Value, String>, PathBuf, Value) {
+    use jayt_serial::transcript::Transcript;
+    let proto = conformance().join("protocol");
+    let path = proto.join(format!("{name}.transcript.json"));
+    let t = Transcript::from_file(&path, false).unwrap();
+    let doc = t.doc.clone();
+    let dir = scratch(&format!("write-{name}"));
+    let target = dir.join("target.bin");
+    std::fs::write(&target, t.image_arg("target").unwrap()).unwrap();
+    let backups = dir.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let mut global = vec!["--test-transcript", path.to_str().unwrap()];
+    let read_ok = proto.join("ft3185_read_ok.transcript.json");
+    if doc["radio"] == "ft3185" {
+        global.extend(["--test-backup-transcript", read_ok.to_str().unwrap()]);
+    }
+    let mut m = Mcp::start_with(
+        &global,
+        &["--allow-write", "--backup-dir", backups.to_str().unwrap()],
+    );
+    let plan = m.ok("radio_write_plan", plan_args(&doc, &target, "FAKE"));
+    assert_eq!(plan["status"], "dry_run", "{name}: {plan}");
+    assert_eq!(
+        plan["file_sha256"],
+        sha256(&std::fs::read(&target).unwrap())
+    );
+    let token = plan["plan_token"].as_str().unwrap().to_owned();
+    let (is_error, text) = m.call("radio_write", json!({"token": token}));
+    let result = if is_error {
+        Err(text)
+    } else {
+        Ok(serde_json::from_str(&text).unwrap())
+    };
+    // the token is spent, whatever the write did
+    let again = m.fail("radio_write", json!({"token": token}));
+    assert!(again.contains("unknown plan token"), "{name}: {again}");
+    (plan, result, backups, doc)
+}
+
+#[test]
+fn a_planned_ftx1_write_runs_the_live_flow_over_the_scripted_transport() {
+    let (plan, result, backups, doc) = plan_and_write("ftx1_write_ok");
+    assert_eq!(plan["bound_to"]["ex"], doc["host"]["args"]["ex_target"]);
+    let v = result.unwrap();
+    assert_eq!(v["status"], "completed", "{v}");
+    assert_eq!(v["command"], "write");
+    assert_eq!(v["token"], "used");
+    // the full backup read before the write is stored in the server's backup directory
+    let files = backup_files(&backups);
+    assert_eq!(files.len(), 1, "{files:?}");
+    let stored = std::fs::canonicalize(&files[0]).unwrap();
+    assert_eq!(v["backup"], stored.to_str().unwrap());
+    assert!(files[0]
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with("jayt-backup-ftx1-"));
+}
+
+#[test]
+fn a_planned_ft3185_write_runs_the_clone_flow_over_the_scripted_transport() {
+    let (_, result, backups, _) = plan_and_write("ft3185_write_ok");
+    let v = result.unwrap();
+    assert_eq!(v["status"], "completed", "{v}");
+    let files = backup_files(&backups);
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert!(files[0]
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with("jayt-backup-ft3185-"));
+    // the backup is the clone receive that precedes the write
+    let read: Value = serde_json::from_slice(
+        &std::fs::read(conformance().join("protocol/ft3185_read_ok.transcript.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        sha256(&std::fs::read(&files[0]).unwrap()),
+        read["outcome"]["image_sha256"].as_str().unwrap()
+    );
+}
+
+#[test]
+fn the_cat_settings_write_and_the_other_recorded_endings_come_back_as_the_cli_gives_them() {
+    // CAT settings with the cat_settings opt-in: planned and written
+    let (plan, result, _, _) = plan_and_write("ftx1_write_cat_settings");
+    assert_eq!(plan["bound_to"]["opt_ins"], json!(["cat_settings"]));
+    assert_eq!(result.unwrap()["status"], "completed");
+    // the radio is another model than the file: the machine refuses after the identity and stores no backup
+    let (_, result, backups, _) = plan_and_write("ftx1_write_refused_model");
+    let e = result.unwrap_err();
+    assert!(e.contains("model_mismatch"), "{e}");
+    backups_empty(&backups);
+    // a firmware too old for the write
+    let (_, result, backups, _) = plan_and_write("ftx1_write_refused_firmware");
+    assert!(result.unwrap_err().contains("firmware_too_old"));
+    backups_empty(&backups);
+    // the read-back differs: a tool error that carries the result and names the backup
+    let (_, result, backups, _) = plan_and_write("ftx1_write_readback_differs");
+    let e = result.unwrap_err();
+    assert!(e.contains("exit code 3"), "{e}");
+    assert_eq!(backup_files(&backups).len(), 1);
+    // the radio stops answering mid-write: aborted, a tool error
+    let (_, result, _, _) = plan_and_write("ftx1_write_disconnect");
+    let e = result.unwrap_err();
+    assert!(e.contains("exit code 1"), "{e}");
 }

@@ -59,6 +59,8 @@ jobs:
             rust-${{ runner.os }}-
       - name: JavaScript build tools (wasm-pack, pnpm, the rustup target), pinned in tools/build_deps.json
         run: uv run tools/install_dev_tools.py --exact --only wasm_pack pnpm
+      - name: system packages the Tauri crate compiles against (WebKitGTK, GTK; the unit tier builds and tests apps/desktop/src-tauri, it does not bundle)
+        run: bash tools/install_linux_desktop_deps.sh
       - name: install kaitai-struct-compiler (pinned in tools/build_deps.json)
         run: |
           deb="$(uv run -q tools/fetch_build_deps.py --path kaitai_struct_compiler_deb)"

@@ -82,9 +82,19 @@ def _lock_blocks(text, names):
     return out
 
 
+def workspace_members(root):
+    """The member directories of the workspace, from `members` in the root Cargo.toml."""
+    m = re.search(r'^members\s*=\s*\[([^\]]*)\]', (root / 'Cargo.toml').read_text(encoding='utf-8'), re.M)
+    if not m:
+        raise ReleaseError('Cargo.toml: no members in [workspace]')
+    return re.findall(r'"([^"]+)"', m.group(1))
+
+
 def workspace_crates(root):
     names = set()
-    for p in sorted((root / 'crates').glob('*/Cargo.toml')):
+    for p in (root / member / 'Cargo.toml' for member in workspace_members(root)):
+        if not p.exists():
+            raise ReleaseError('%s: workspace member without a manifest' % p.relative_to(root))
         m = re.search(r'^name\s*=\s*"([^"]+)"', p.read_text(encoding='utf-8'), re.M)
         if m:
             names.add(m.group(1))

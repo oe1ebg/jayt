@@ -91,7 +91,7 @@ jobs:
           uv run tools/check_python_wheel.py --out release
       # TODO(sdist): `maturin sdist` builds, but the archive cannot compile alone: jayt-core include_str!s spec/ from
       # outside the crate. Add the sdist once the spec is vendored into the sdist (open point, docs/RELEASING.md).
-      # TODO(desktop): the Tauri bundles (.dmg/.msi/.AppImage/.deb) join this matrix when apps/desktop is merged.
+      # TODO(desktop): the Tauri bundles (.dmg/.msi/.AppImage/.deb, built by the desktop job of integration.yml) join this matrix.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: matrix.os == 'ubuntu-latest'
         with:

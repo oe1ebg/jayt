@@ -117,6 +117,14 @@
         "min": 85
       },
       {
+        "name": "jayt-desktop command layer",
+        "include": [
+          "apps/desktop/src-tauri/src/commands.rs"
+        ],
+        "exclude": [],
+        "min": 90
+      },
+      {
         "name": "jayt-core api, link, ports",
         "include": [
           "crates/jayt-core/src/api/*.rs",

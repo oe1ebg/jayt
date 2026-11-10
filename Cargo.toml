@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/jayt-core", "crates/jayt-serial", "crates/jayt-cli", "crates/jayt-py", "crates/jayt-wasm"]
+members = ["crates/jayt-core", "crates/jayt-serial", "crates/jayt-cli", "crates/jayt-py", "crates/jayt-wasm", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -32,6 +32,12 @@ clap = { version = "4.6.7", features = ["derive"] }
 wasm-bindgen = "=0.2.129"
 js-sys = "=0.3.106"
 serde-wasm-bindgen = "0.6.5"
+
+# Desktop app (SPEC R17, ADR 0007): Tauri 2. tauri-plugin-dialog only for the native open/save dialogs, called from Rust (the
+# web view never names a path); no tauri-plugin-fs. Versions are at least two weeks old (2026-11-09).
+tauri = { version = "2.12.4", features = ["wry", "compression", "common-controls-v6"] }
+tauri-build = { version = "2.7.3", features = [] }
+tauri-plugin-dialog = { version = "2.8.3", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

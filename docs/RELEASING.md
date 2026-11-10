@@ -7,7 +7,8 @@ workflow never makes a release public, and `tools/release.py` never commits, tag
 
 Versioning: one version for the whole workspace, in the Cargo workspace (`Cargo.toml`, `Cargo.lock`), the Python package
 (`crates/jayt-py/pyproject.toml`, `uv.lock`) and every `package.json` (root, `packages/jayt-js`, `packages/ui`,
-`apps/web`). `spec_version` is independent and bumps when a parse result changes.
+`apps/web`, `apps/desktop`). The desktop bundles take their version from the `jayt-desktop` crate (`tauri.conf.json`
+has none). `spec_version` is independent and bumps when a parse result changes.
 
 ## Procedure
 
@@ -72,8 +73,8 @@ actions stays as it is.
 
 ## Not in the release yet
 
-- **Desktop bundles** (Tauri): the desktop app is not merged. `TODO(desktop)` in the build job; the bundles join the
-  matrix when `apps/desktop` lands.
+- **Desktop bundles** (Tauri): the `desktop` job of `integration.yml` builds them (unsigned, workflow artifacts only);
+  the release build job does not yet (`TODO(desktop)`).
 - **Python sdist**: `maturin sdist` works, but the archive cannot be built on its own because `jayt-core` embeds
   `spec/` with `include_str!` from outside the crate. Once the spec is vendored into the sdist (a maturin `include`
   plus a path the code can use) the step is added (`TODO(sdist)`). Wheels are complete.

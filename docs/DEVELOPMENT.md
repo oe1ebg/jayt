@@ -16,6 +16,10 @@ version with the same major, or the same minor for 0.x, is accepted, e.g. a newe
 | Node.js | the JavaScript workspace (`packages/`, `apps/`) | `brew install node` | `apt install nodejs` or nodesource |
 | git, pre-commit | commits and the local hooks | `brew install git`; pre-commit runs via `uvx` (`just hooks`) | `apt install git` |
 
+On Debian/Ubuntu the Tauri crate of `apps/desktop` also needs the WebKitGTK and GTK development packages to compile (the unit
+tier builds it): `bash tools/install_linux_desktop_deps.sh` installs them (CI uses the same script). macOS and Windows need
+nothing extra.
+
 ## Pinned dev tools (`tools/build_deps.json`, `just dev-tools`)
 
 | Tool | Pinned | Why | Installed by |

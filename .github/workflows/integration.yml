@@ -86,6 +86,9 @@ jobs:
       - name: Rust coverage tooling and the JavaScript build tools, pinned in tools/build_deps.json (rust-toolchain.toml pins the compiler)
         shell: bash
         run: uv run tools/install_dev_tools.py --exact
+      - name: system packages the Tauri crate compiles against (Linux only)
+        if: runner.os == 'Linux'
+        run: bash tools/install_linux_desktop_deps.sh
       - run: bash tools/ci.sh --integration --coverage
       - name: Python wheel (abi3) imports in fresh virtual environments, Python 3.9 and 3.12, and the test suite runs against it (SPEC R13); nothing is published
         shell: bash
@@ -96,3 +99,61 @@ jobs:
           name: coverage-${{ matrix.os }}
           path: coverage/
           if-no-files-found: ignore
+  desktop:
+    # The desktop app bundles (SPEC R17): AppImage and deb on Linux, dmg on macOS, msi and nsis on Windows. Built, not signed
+    # and not published: the bundles are uploaded as workflow artifacts only. Never run against a radio.
+    # Not scheduled (minutes): on demand and on PRs labelled `full-ci` only.
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bundles: appimage,deb
+          - os: macos-latest
+            bundles: dmg
+          - os: windows-latest
+            bundles: msi,nsis
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      # linuxdeploy (AppImage) stops at the .relr.dyn sections of current distributions when it strips them
+      NO_STRIP: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/bin
+          key: cargo-bin-${{ runner.os }}-${{ hashFiles('tools/build_deps.json', 'rust-toolchain.toml') }}
+      - name: wasm-pack, pnpm and the rustup target, pinned in tools/build_deps.json
+        shell: bash
+        run: uv run tools/install_dev_tools.py --exact --only wasm_pack pnpm
+      - name: system packages (Linux only)
+        if: runner.os == 'Linux'
+        run: bash tools/install_linux_desktop_deps.sh
+      - name: the front end and what it depends on (WebAssembly core, shared UI)
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "desktop..." build
+      - name: bundle
+        shell: bash
+        run: pnpm -F desktop tauri build --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/deb/*.deb
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe
+          if-no-files-found: error

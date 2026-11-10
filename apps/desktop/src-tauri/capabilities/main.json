@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The main window may call the application's own commands and nothing else: no core defaults, no plugin permissions. There is no write command in this build.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-list-ports",
+    "allow-identify",
+    "allow-read",
+    "allow-open-file",
+    "allow-save-file"
+  ]
+}

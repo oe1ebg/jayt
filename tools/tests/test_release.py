@@ -15,7 +15,7 @@ rel = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rel)
 
 COPIED = ['Cargo.toml', 'Cargo.lock', 'package.json', 'crates/jayt-py/pyproject.toml', 'crates/jayt-py/uv.lock',
-          'packages/jayt-js/package.json', 'packages/ui/package.json', 'apps/web/package.json']
+          'packages/jayt-js/package.json', 'packages/ui/package.json', 'apps/web/package.json', 'apps/desktop/package.json']
 IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false']
 
 
@@ -36,7 +36,7 @@ def tree(tmp_path):
         dst = tmp_path / rel_path
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel_path, dst)
-    for p in (ROOT / 'crates').glob('*/Cargo.toml'):
+    for p in (ROOT / m / 'Cargo.toml' for m in rel.workspace_members(ROOT)):
         dst = tmp_path / p.relative_to(ROOT)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(p, dst)
@@ -54,18 +54,23 @@ def test_the_real_tree_agrees_on_one_version():
     assert rel.disagreement(versions) == []
     assert 'package.json' in versions and 'packages/jayt-js/package.json' in versions
     assert any(k.startswith('Cargo.lock:jayt-core') for k in versions)
+    # every workspace member, also the ones outside crates/ (the desktop app)
+    assert 'Cargo.lock:jayt-desktop' in versions and 'apps/desktop/package.json' in versions
     assert 'crates/jayt-py/uv.lock:jayt' in versions
 
 
 def test_bump_sets_every_version_and_nothing_else(tree):
     before = {p: (tree / p).read_text(encoding='utf-8') for p in COPIED}
-    assert run(tree, 'bump', '0.2.0', '--date', '2030-01-02') == 0
-    assert set(rel.read_versions(tree).values()) == {'0.2.0'}
+    # a version no dependency in the lock files has, so that undoing the replacement touches only our versions
+    new = '97.98.99'
+    assert all(new not in text for text in before.values())
+    assert run(tree, 'bump', new, '--date', '2030-01-02') == 0
+    assert set(rel.read_versions(tree).values()) == {new}
     for p in COPIED:
         after = (tree / p).read_text(encoding='utf-8')
         # only the version strings differ: same line count, and undoing the replacement gives the original
         assert after.count('\n') == before[p].count('\n')
-        assert after.replace('0.2.0', '0.1.0') == before[p], p
+        assert after.replace(new, '0.1.0') == before[p], p
         if p.endswith('.json'):
             json.loads(after)
 

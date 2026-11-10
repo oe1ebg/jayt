@@ -30,6 +30,38 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 
 - The serial driver refuses any write-path machine on a transport that reaches a radio; live writes are not enabled in this build (only the simulated transport of the tests runs a write).
 
+## The desktop application in this build (`apps/desktop`)
+
+The Tauri application (SPEC R17, ADR 0007) reads from a radio and nothing else. **There is no write command in this
+build**: `write_plan` and `write` of R17 belong to M5 and are not registered with Tauri, not declared in the permission
+manifest (`src-tauri/build.rs`) and not granted by any capability (`src-tauri/capabilities/main.json`). Nothing in the crate
+builds a write machine (the machines come from `jayt_serial::live`, which has none, and the serial driver refuses one on
+a real port anyway). The write path stays off real ports until the conditions in AGENTS.md ("Radio safety") are met.
+
+What the web view may ask for, and what the Rust side checks (`src-tauri/src/commands.rs`):
+
+- `list_ports` lists and classifies the ports; it opens nothing. `identify` and `read` take a port **name** that must be in
+  the list the operating system gives at that moment and be one that `jayt_serial::classify` offers (class `candidate` or
+  `interface_unknown`); a made-up name, a CAT-2 port or a non-USB port is refused before it is opened (`port_not_offered`).
+- The request is validated by `jayt_serial::live` before the port is opened (unknown radio, unknown plan, an FT-3185 read with
+  FTX-1 options). The machines are built on **read-path** gates of the embedded dictionary: a frame outside `read_allowlist`
+  and every set form is refused inside the machine, before the transport. No opt-in is offered (the CAT-settings and P105
+  reads stay off); `read` accepts optional EX menu keys like `jayt read --ex`, which the machine and the gate check, and the
+  front end sends none.
+- One radio operation at a time: a second `identify` or `read` while one runs is refused (`busy`).
+- The application does nothing at start-up: no port is listed, opened or probed until the user presses a button of the Radio
+  tab. No environment variable and no configuration file is read, and nothing can widen a list.
+- Files: the web view never supplies a path. `open_file` and `save_file` show the operating system's own dialogs from Rust and
+  read or write only the file the user picks there; the capture of a read (optional: the desktop Platform asks for it only when the caller
+  sets `capture`) is saved the same way, to a place the user chooses. Treat a capture like an image: do not commit it.
+- The scripted radio the tests use (`ScriptedRadios`) exists only under `cfg(test)` or the `integration` feature; the unit tier
+  checks on the built executable that it is not in it, and that no write command, permission or write machine name is.
+- Window hardening: a Content-Security-Policy (`default-src 'self'`, scripts from `'self'` plus `'wasm-unsafe-eval'` for the
+  core, no `unsafe-eval`, no remote origin), no global Tauri object, a frozen prototype, no asset protocol, one capability for
+  the one window that grants the five commands and no plugin or core permission. `tests/config.rs` proves that the commands
+  registered, declared and permitted are the same five and none writes.
+- Every live session with a real radio (a read included) needs the owner's go in that session. The tests never open a port.
+
 ## The MCP server in this build (`jayt mcp`)
 
 `jayt mcp` serves MCP on stdio (SPEC R12). **This build has the read-only tier only.** Its 23 tools are: files (`file_detect`, `file_check`, `file_info`, `file_export`, `file_import`, `file_diff`, `file_dump`, `channels_get`, `channels_set`, `channels_delete`, `settings_get`, `settings_set`, `convert`), lookup (`dict_lookup`, `dict_search`, `cat_describe`, `tones`, `spec_version`) and radio read (`radio_list_ports`, `radio_identify`, `radio_read`, `radio_get_setting`, `radio_get_channel`). Each tool description starts with its tier:

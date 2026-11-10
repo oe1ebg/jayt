@@ -224,6 +224,27 @@ def test_archive_tar_and_zip_with_checksum(tmp_path):
         rel.cmd_archive('x', [], out)
 
 
+def test_archive_extra_files_travel_in_the_archive(tmp_path):
+    f = tmp_path / 'jayt'
+    f.write_bytes(b'binary')
+    n = tmp_path / 'THIRD-PARTY-NOTICES.txt'
+    n.write_text('notices\n', encoding='utf-8')
+    k = tmp_path / 'EXTRA2.txt'
+    k.write_text('x', encoding='utf-8')
+    out = tmp_path / 'out'
+    assert rel.main(['archive', 'jayt-v1-linux', str(f), '--extra', str(n), '--extra', str(k), '--out', str(out)]) == 0
+    with tarfile.open(out / 'jayt-v1-linux.tar.gz') as t:
+        assert t.getnames() == ['jayt-v1-linux/jayt', 'jayt-v1-linux/THIRD-PARTY-NOTICES.txt', 'jayt-v1-linux/EXTRA2.txt']
+        assert t.extractfile('jayt-v1-linux/THIRD-PARTY-NOTICES.txt').read() == b'notices\n'
+    assert rel.main(['archive', 'jayt-v1-win', str(f), '--extra', str(n), '--out', str(out), '--zip']) == 0
+    with zipfile.ZipFile(out / 'jayt-v1-win.zip') as z:
+        assert 'jayt-v1-win/THIRD-PARTY-NOTICES.txt' in z.namelist()
+    # a missing extra file, or two files of one name, is an error and no archive is written
+    assert rel.main(['archive', 'bad', str(f), '--extra', str(tmp_path / 'nope.txt'), '--out', str(out)]) == 1
+    assert rel.main(['archive', 'bad', str(f), '--extra', str(f), '--out', str(out)]) == 1
+    assert not (out / 'bad.tar.gz').exists()
+
+
 def test_checksums_cover_every_file_and_are_idempotent(tmp_path):
     (tmp_path / 'a.bin').write_bytes(b'a')
     (tmp_path / 'b.bin').write_bytes(b'b')

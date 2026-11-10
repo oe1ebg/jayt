@@ -99,6 +99,10 @@ else
   if [ "$INTEGRATION" = 1 ]; then pnpm -r test:integration; fi
 fi
 
+step "third-party licences (tools/third_party.py --check; the policy is deny.toml)"
+# after the javascript step, so that node_modules exists; without cargo the step cannot run, without node_modules only the npm part is skipped (with a note)
+if [ -f deny.toml ] && command -v cargo >/dev/null 2>&1; then uv run tools/third_party.py --check; else skip "cargo or deny.toml missing"; fi
+
 step "deny list"
 if [ -n "${JAYT_DENY_LIST:-}" ]; then uv run tools/check_deny_list.py; else skip "JAYT_DENY_LIST not set (CI secret / .local brief)"; fi
 

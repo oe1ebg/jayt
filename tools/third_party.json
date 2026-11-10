@@ -1,0 +1,7 @@
+{
+  "npm_bundled": {
+    "apps/web": ["svelte"]
+  },
+  "npm_exclude": [],
+  "cargo_exclude": []
+}

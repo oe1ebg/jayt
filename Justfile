@@ -55,6 +55,10 @@ docs out="site/":
 test-tools:
     uv run --group dev pytest tools/tests -q
 
+# THIRD-PARTY-NOTICES.txt of a release (licence texts of every shipped Rust crate and npm package; needs `cargo fetch` and `pnpm install`); `just notices --check` only checks the licences
+notices *ARGS="--out release/THIRD-PARTY-NOTICES.txt":
+    uv run tools/third_party.py {{ARGS}}
+
 # deny-list grep over all tracked files (needs JAYT_DENY_LIST from the local brief)
 deny:
     uv run tools/check_deny_list.py

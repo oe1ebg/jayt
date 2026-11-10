@@ -27,8 +27,39 @@ jobs:
       - name: every version file and CHANGELOG.md agree with the tag (a branch name fails here)
         run: uv run tools/release.py check "${GITHUB_REF_NAME}"
 
-  build:
+  # THIRD-PARTY-NOTICES.txt: the licence texts of every Rust crate and npm package that ships (tools/third_party.py, SPEC R19).
+  # It refuses a licence that deny.toml does not allow. Generated once; every build leg puts it into its artifacts.
+  notices:
     needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/bin
+          key: cargo-bin-${{ runner.os }}-${{ hashFiles('tools/build_deps.json', 'rust-toolchain.toml') }}
+      - name: pnpm, pinned in tools/build_deps.json
+        run: uv run tools/install_dev_tools.py --exact --only pnpm
+      - name: licence texts of the Rust crates and the npm packages
+        run: |
+          pnpm install --frozen-lockfile
+          cargo fetch --locked
+          uv run tools/third_party.py --out notices/THIRD-PARTY-NOTICES.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-notices
+          path: notices/
+          if-no-files-found: error
+
+  build:
+    needs: [check, notices]
     strategy:
       fail-fast: false
       matrix:
@@ -44,14 +75,20 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
-      - name: jayt command-line binary (archive + sha256 per OS)
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-notices
+          path: notices/
+      - name: jayt command-line binary (archive with the third-party notices + sha256 per OS)
         shell: bash
         run: |
           cargo build --release --locked -p jayt-cli
-          uv run tools/release.py archive "jayt-${GITHUB_REF_NAME}-${{ matrix.label }}" "target/release/${{ matrix.exe }}" --out release ${{ matrix.zip }}
-      - name: Python wheel (abi3, built and imported in fresh venvs on Python 3.9 and 3.12; not published)
+          uv run tools/release.py archive "jayt-${GITHUB_REF_NAME}-${{ matrix.label }}" "target/release/${{ matrix.exe }}" --extra notices/THIRD-PARTY-NOTICES.txt --out release ${{ matrix.zip }}
+      - name: Python wheel (abi3, with the third-party notices inside the package; built and imported in fresh venvs on Python 3.9 and 3.12; not published)
         shell: bash
-        run: uv run tools/check_python_wheel.py --out release
+        run: |
+          cp notices/THIRD-PARTY-NOTICES.txt crates/jayt-py/python/jayt/
+          uv run tools/check_python_wheel.py --out release
       # TODO(sdist): `maturin sdist` builds, but the archive cannot compile alone: jayt-core include_str!s spec/ from
       # outside the crate. Add the sdist once the spec is vendored into the sdist (open point, docs/RELEASING.md).
       # TODO(desktop): the Tauri bundles (.dmg/.msi/.AppImage/.deb) join this matrix when apps/desktop is merged.
@@ -67,13 +104,15 @@ jobs:
       - name: JavaScript build tools (wasm-pack, pnpm, the rustup target), pinned in tools/build_deps.json
         if: matrix.os == 'ubuntu-latest'
         run: uv run tools/install_dev_tools.py --exact --only wasm_pack pnpm
-      - name: npm tarball of packages/jayt-js and the static web viewer (single index.html)
+      - name: npm tarball of packages/jayt-js and the static web viewer (single index.html), both with the third-party notices
         if: matrix.os == 'ubuntu-latest'
         run: |
           pnpm install --frozen-lockfile
           pnpm -r build
+          cp notices/THIRD-PARTY-NOTICES.txt packages/jayt-js/
           pnpm -F jayt pack --pack-destination "${GITHUB_WORKSPACE}/release"
           cp apps/web/dist/index.html "release/jayt-web-${GITHUB_REF_NAME}.html"
+          uv run tools/third_party.py --embed-html "release/jayt-web-${GITHUB_REF_NAME}.html" --notices notices/THIRD-PARTY-NOTICES.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-${{ matrix.label }}
@@ -82,7 +121,7 @@ jobs:
 
   # The draft GitHub Release: the only job with write access to contents. It never publishes: the owner does.
   release:
-    needs: build
+    needs: [build, notices]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10

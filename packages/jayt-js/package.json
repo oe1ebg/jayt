@@ -27,7 +27,8 @@
     "wasm-pkg/jayt_wasm.js",
     "wasm-pkg/jayt_wasm.d.ts",
     "wasm-pkg/jayt_wasm_bg.wasm",
-    "wasm-pkg/jayt_wasm_bg.wasm.d.ts"
+    "wasm-pkg/jayt_wasm_bg.wasm.d.ts",
+    "THIRD-PARTY-NOTICES.txt"
   ],
   "engines": {
     "node": ">=22.12.0"

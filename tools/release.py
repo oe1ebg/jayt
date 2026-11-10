@@ -7,7 +7,9 @@
   release.py check vX.Y.Z                                 every version agrees with the tag and CHANGELOG.md has its
                                                           section (the release workflow runs this first)
   release.py notes vX.Y.Z                                 print the CHANGELOG.md section of that version
-  release.py archive NAME FILE... --out DIR [--zip]       NAME.tar.gz (or .zip) holding the files, plus NAME.<ext>.sha256
+  release.py archive NAME FILE... --out DIR [--zip] [--extra FILE]...
+                                                          NAME.tar.gz (or .zip) holding the files (and the --extra
+                                                          files, e.g. THIRD-PARTY-NOTICES.txt), plus NAME.<ext>.sha256
   release.py checksums DIR                                SHA256SUMS for every file of DIR
   release.py npm-retarget TGZ --repo OWNER/REPO --out DIR the `pnpm pack` tarball renamed to @OWNER/<name>, not private,
                                                           with the GitHub Packages registry (manual npm publish job only)
@@ -304,9 +306,17 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def cmd_archive(name, files, outdir, as_zip=False, out=print):
+def cmd_archive(name, files, outdir, as_zip=False, out=print, extra=()):
+    """NAME.tar.gz (or .zip) with the files and the --extra files (licence notices) side by side in one folder."""
     if not files:
         raise ReleaseError('archive: no files given')
+    files = list(files) + list(extra)
+    missing = [str(f) for f in files if not Path(f).is_file()]
+    if missing:
+        raise ReleaseError('archive: not a file: ' + ', '.join(missing))
+    names = [Path(f).name for f in files]
+    if len(set(names)) != len(names):
+        raise ReleaseError('archive: two files named alike: ' + ', '.join(sorted(n for n in names if names.count(n) > 1)))
     outdir.mkdir(parents=True, exist_ok=True)
     target = outdir / (name + ('.zip' if as_zip else '.tar.gz'))
     if as_zip:
@@ -376,6 +386,8 @@ def main(argv=None):
     a.add_argument('files', nargs='+', type=Path)
     a.add_argument('--out', type=Path, required=True)
     a.add_argument('--zip', action='store_true')
+    a.add_argument('--extra', type=Path, action='append', default=[], metavar='FILE',
+                   help='one more file for the archive, e.g. THIRD-PARTY-NOTICES.txt (repeatable)')
     sub.add_parser('checksums').add_argument('dir', type=Path)
     n = sub.add_parser('npm-retarget')
     n.add_argument('tgz', type=Path)
@@ -390,7 +402,7 @@ def main(argv=None):
         elif args.cmd == 'notes':
             cmd_notes(args.root, args.tag)
         elif args.cmd == 'archive':
-            cmd_archive(args.name, args.files, args.out, args.zip)
+            cmd_archive(args.name, args.files, args.out, args.zip, extra=args.extra)
         elif args.cmd == 'npm-retarget':
             cmd_npm_retarget(args.tgz, args.repo, args.out)
         else:

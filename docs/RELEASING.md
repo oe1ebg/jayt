@@ -27,10 +27,36 @@ Versioning: one version for the whole workspace, in the Cargo workspace (`Cargo.
    - `build` on the three OSes: the `jayt` binary (`jayt-vX.Y.Z-<os>-<arch>.tar.gz`, `.zip` on Windows, each with a `.sha256`);
      the abi3 wheel (built, then imported in fresh venvs on Python 3.9 and 3.12); on Linux also the npm tarball of
      `packages/jayt-js` (`pnpm pack`) and the static web viewer (`jayt-web-vX.Y.Z.html`, one file);
+   - `notices` (once): `THIRD-PARTY-NOTICES.txt`, put into every artifact (see below);
    - `release`: `SHA256SUMS` over all files, and a **draft** release `vX.Y.Z` with the CHANGELOG section as notes
      (`gh release create --draft --verify-tag`). It is the only job with `contents: write`.
 6. **Owner checks the draft** (artifacts, checksums, notes; downloads one binary and runs `jayt --version`), then
    **publishes** it in the GitHub UI. Deleting the draft and the tag undoes a bad release.
+
+## Third-party licence notices
+
+MIT, Apache and BSD licences require their notices to travel with every binary, and MPL-2.0 (the `serialport` crate, used
+unchanged) requires telling recipients where its source is. `tools/third_party.py` writes `THIRD-PARTY-NOTICES.txt`: for
+every third-party Rust crate (normal dependencies of every workspace crate, from `cargo metadata --locked`, all targets) and
+npm package (runtime dependencies of every workspace package, read from the installed `node_modules`, plus the packages
+named in `tools/third_party.json` that a bundler copies into the web page, today `svelte`) it gives the name, version,
+SPDX expression, source URL (crates.io, npmjs.com) and the full text of every `LICENSE*`, `LICENCE*`, `COPYING*`,
+`NOTICE*` and `COPYRIGHT*` file of the package. MPL-2.0 entries add `Source Code Form: <url> (used unchanged)`. A
+package without such a file says so and is listed at the end; no text is invented. The file is deterministic (sorted,
+no time stamps, no absolute paths). It lists the packages of all platforms, so it can be longer than one artifact needs.
+
+The tool reads the allowed licences from `deny.toml` (never a second copy) and refuses, with the package name, when an
+expression has no allowed option. `tools/ci.sh` runs `third_party.py --check` (licences only, no files; the npm part is
+skipped with a note when `node_modules` is missing), so a new dependency with a new licence fails the PR, not the release.
+`just notices` writes the file locally (`cargo fetch --locked` and `pnpm install` first).
+
+In the workflow the `notices` job (Ubuntu, after `check`) writes it once and uploads it as `release-notices`. Then:
+every CLI archive holds it next to the binary (`release.py archive --extra`); the wheel holds it as
+`jayt/THIRD-PARTY-NOTICES.txt` (copied into the package before the build); the npm tarball holds it (listed in `files`);
+the web viewer carries it as a comment at the end of `jayt-web-vX.Y.Z.html`; and it is a release asset of its own, so
+`SHA256SUMS` covers it. Desktop bundles will take it the same way when they join the matrix. A new workspace crate,
+npm package or `apps/*` directory is picked up without a change to the tool; a package that is a devDependency but is
+bundled into a shipped file has to be named in `tools/third_party.json` (`npm_bundled`).
 
 ## GitHub Packages (npm), only on the owner's go
 
@@ -56,6 +82,6 @@ actions stays as it is.
 
 ## Checks that guard the release
 
-`tools/check_action_pins.py` (every action SHA-pinned; allowlist: `actions/*`, `astral-sh/setup-uv`), the unit tests of
+`tools/third_party.py --check` (every third-party licence is allowed by `deny.toml`), `tools/check_action_pins.py` (every action SHA-pinned; allowlist: `actions/*`, `astral-sh/setup-uv`), the unit tests of
 `tools/release.py` (`tools/tests/test_release.py`, including a test that the workflow calls only existing commands and
 holds a single `contents: write` and a single `packages: write`), and `tools/release.py check` on every tag.

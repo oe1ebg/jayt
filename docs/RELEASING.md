@@ -18,7 +18,7 @@ Versioning: one version for the whole workspace, in the Cargo workspace (`Cargo.
    (Features, Fixes, Spec, ..., Other; `!` and `BREAKING CHANGE` are marked; merge and `chore(release)` commits are
    left out). It commits nothing.
 2. **Owner reviews** the diff and edits the changelog text if wanted, runs `bash tools/ci.sh --integration`
-   (the full tier on all three OSes: nightly or a PR labelled `full-ci`), and checks the ADR index.
+   (the full tier on all three OSes: the weekly run, a manual run of `integration`, or a PR labelled `full-ci`), and checks the ADR index.
 3. **Owner commits and signs**: `git commit -S -m "chore(release): vX.Y.Z"` (agents commit unsigned, the owner re-signs).
 4. **Owner tags (signed) and pushes**: `git tag -s vX.Y.Z -m "vX.Y.Z"`, then `git push origin main vX.Y.Z`.
 5. **The workflow runs** (nothing to do):

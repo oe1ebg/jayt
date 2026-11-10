@@ -2,7 +2,8 @@
 # - every PR: the full unit tier on Ubuntu, and the same script on Windows in parallel (catches encoding/path bugs); the
 #   JavaScript package (wasm-pack, pnpm, vitest unit project) is part of that script, so both legs build and test it;
 # - push to main: Ubuntu only (the PR already ran on its merge ref; the nightly integration run covers all OSes);
-# - macOS and the integration tier: integration.yml (nightly, on demand, or a PR labelled `full-ci`).
+# - macOS and the integration tier: integration.yml (scheduled, on demand, or a PR labelled `full-ci`).
+# Rust builds are cached (actions/cache, keyed on Cargo.lock and the toolchain); every job has a timeout.
 # Third-party actions must be SHA-pinned; tools/check_action_pins.py enforces it.
 name: ci
 on:
@@ -15,9 +16,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
+env:
+  # smaller target/ (cache) and faster links; backtraces keep function names
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
@@ -37,6 +44,19 @@ jobs:
           # the cargo-installed dev tools (wasm-pack, ...) at the versions of tools/build_deps.json: built once, restored after
           path: ~/.cargo/bin
           key: cargo-bin-${{ runner.os }}-${{ hashFiles('tools/build_deps.json', 'rust-toolchain.toml') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          # Rust dependencies and build output. Saved once per key and scope: a PR's first run seeds its later pushes,
+          # a push to main seeds every PR; the nightly integration entries of the same OS are the fallback.
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: rust-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ github.job }}-
+            rust-${{ runner.os }}-
       - name: JavaScript build tools (wasm-pack, pnpm, the rustup target), pinned in tools/build_deps.json
         run: uv run tools/install_dev_tools.py --exact --only wasm_pack pnpm
       - name: install kaitai-struct-compiler (pinned in tools/build_deps.json)
@@ -54,6 +74,7 @@ jobs:
     # Runs next to `checks`, not after it. The Kaitai steps skip themselves (no compiler on this runner).
     if: github.event_name != 'push'
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
@@ -73,6 +94,19 @@ jobs:
           # the cargo-installed dev tools (wasm-pack, ...) at the versions of tools/build_deps.json: built once, restored after
           path: ~/.cargo/bin
           key: cargo-bin-${{ runner.os }}-${{ hashFiles('tools/build_deps.json', 'rust-toolchain.toml') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          # Rust dependencies and build output. Saved once per key and scope: a PR's first run seeds its later pushes,
+          # a push to main seeds every PR; the nightly integration entries of the same OS are the fallback.
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: rust-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ github.job }}-
+            rust-${{ runner.os }}-
       - name: JavaScript build tools (wasm-pack, pnpm, the rustup target), pinned in tools/build_deps.json
         run: uv run tools/install_dev_tools.py --exact --only wasm_pack pnpm
       - run: bash tools/ci.sh

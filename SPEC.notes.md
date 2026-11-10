@@ -324,6 +324,14 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 - Tests need no new dependency: mock `SerialPort`s made of streams; all 15 read transcripts replayed through the Platform on a virtual clock. Open points: a browser end-to-end test (automation dependency pending); the live read with the owner (R18 acceptance: equals `jayt read`); a capture download; a UI to open the read opt-ins (`cat_settings`, `p105`) and an identify button in the panel (the Platform has `identify`).
 - No dependency was added; no safety list changed.
 
+## 2026-11-10 — CI minutes: scheduled runs only on new commits, Rust cache, timeouts, grouped Dependabot (R19)
+
+- The private account's Actions quota ran out (about 1,980 billed minutes since 6 Nov; the nightly of 9 and 10 Nov was refused for the spending limit). At the M3/M4 code size one integration run on three OSes bills about 140-200 minutes, so a daily run alone would exceed the Free quota several times. Owner's go to the first four fixes of the CI review.
+- `integration.yml`: a `plan` job (`tools/ci_plan.py`, tested) picks the OSes. Schedule: Ubuntu and Windows Mon-Sat, all three on Sunday; an OS that already ran its job to the end (success or failure) on the same commit in a scheduled or manual run is skipped, so an unchanged `main` costs one short Ubuntu job. Jobs GitHub never started do not count. `workflow_dispatch` and `full-ci` PRs: all three OSes, always. R22's three-OS requirement is met by the weekly run and by `full-ci` before a merge.
+- Rust builds are cached with `actions/cache` (registry, git db, `target/`; key: OS, job, toolchain and `Cargo.lock`; older entries of the same OS seed a new key). `CARGO_INCREMENTAL=0` and no debug info in dev/test builds keep `target/` small. Every job of every workflow has `timeout-minutes` (a hung test ran to GitHub's 360-minute default before: 3,600 billed minutes on macOS).
+- Dependabot: one grouped PR per ecosystem, monthly, at most one open per ecosystem (security updates unaffected).
+- When the repository goes public: nightly on all OSes, weekly Dependabot, and the Ubuntu integration leg on PRs to main.
+
 ## 2026-11-10 — rmcp 3.7.0 -> 3.9.0 (RUSTSEC-2026-0462)
 
 - `cargo deny check` fails on RUSTSEC-2026-0462 (rmcp before 3.9.0: the Streamable HTTP clients buffer a response body without limit). jayt is not affected (features `server` and `transport-io` only, no HTTP client), but the owner chose the bump over an ignore entry. Pinned `=3.9.0` in the workspace `Cargo.toml` (released 2026-11-05, five days old: the first and only version with the fix, so younger than the two weeks earlier dependency choices waited for); the only new transitive crate is `sha2` (RustCrypto, permissive licence). No code change was needed.

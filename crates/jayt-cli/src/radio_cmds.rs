@@ -1,5 +1,6 @@
-//! The subcommands that talk to a radio or read a capture: `ports`, `identify`, `read`, `write` (refused), and
-//! `capture decode` (R11, R12; docs/SAFETY.md "The read path of the command-line tool").
+//! The subcommands that talk to a radio or read a capture: `ports`, `identify`, `read`, `write` (dry run; the live
+//! flow runs on the simulated transport only, see `write.rs`), and `capture decode` (R11, R12; docs/SAFETY.md
+//! "The read path of the command-line tool").
 //!
 //! Gating, in the order the code checks it:
 //!
@@ -8,13 +9,18 @@
 //!    change a list: the machines are built on read-path gates of the embedded dictionary (`jayt-serial::live`).
 //! 3. Everything that can be refused is refused before the port is opened: unknown flags, an output that already
 //!    exists (unless `--force`), the image to a terminal, `--json` mixed with an image on stdout.
-//! 4. `write` is declared and refuses; no write machine is built anywhere in this crate.
+//! 4. `write` plans and gates a write without a port (the dry run, the default). A live write needs `--live`, the
+//!    backup directory and the typed confirmation, and then stops at [`live_writes_enabled`]: a real serial port is
+//!    never opened for a write in this build. Only the test-only scripted transport runs the live flow.
+
+mod write;
+pub use write::{write, WriteArgs};
 
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
-use jayt_core::protocol::session::{BaudMode, Progress, ReadPlan};
+use jayt_core::protocol::session::{Backup, BaudMode, Progress, ReadPlan};
 use jayt_serial::identity;
 use jayt_serial::live::{self, LiveError, ReadRequest, Request, Run};
 use jayt_serial::transcript::Transcript;
@@ -22,7 +28,7 @@ use jayt_serial::{decode_document, ClassifiedPort, Link, PortClass, PortInfo, Ra
 use serde_json::{json, Value};
 
 use crate::progress::ProgressLine;
-use crate::{FAILED, NOT_IMPLEMENTED, OK, REFUSED};
+use crate::{FAILED, NOT_IMPLEMENTED, OK, REFUSED, WRITTEN_DIFFERENT};
 
 /// Where the bytes of a live command come from.
 pub enum Backend {
@@ -32,6 +38,16 @@ pub enum Backend {
     /// release build (see the `not(feature = "integration")` test in `tests/no_test_hook.rs`).
     #[cfg(any(test, feature = "integration"))]
     Script(std::path::PathBuf),
+    /// Test builds only: as `Script`, with a second transcript for the clone receive that precedes an FT-3185 write
+    /// (every request but a write plays `backup`).
+    #[cfg(any(test, feature = "integration"))]
+    ScriptPair {
+        write: std::path::PathBuf,
+        backup: std::path::PathBuf,
+    },
+    /// Unit tests only: a radio that must never be reached. Using it panics, which proves a refusal came first.
+    #[cfg(test)]
+    Forbidden,
     /// Test builds only: a made-up list of ports, each with the transcript its radio plays. A port without a
     /// transcript must never be opened: opening it is an error the tests look for.
     #[cfg(any(test, feature = "integration"))]
@@ -94,16 +110,44 @@ fn run_request_with(
     port: &str,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<Run, LiveError> {
+    let mut no_backup = |_: &Backup| Err("this operation stores no backup".to_owned());
+    run_with_sink(backend, request, port, &mut no_backup, progress)
+}
+
+/// Run `request` on the backend. `save_backup` stores the backup of a write. A write on the serial backend is refused
+/// by `jayt-serial` before the port is opened (and `write` stops earlier, at [`live_writes_enabled`]).
+fn run_with_sink(
+    backend: &Backend,
+    request: &Request,
+    port: &str,
+    save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Run, LiveError> {
     match backend {
-        Backend::Serial => live::run_on_port_with_progress(request, port, progress),
+        Backend::Serial => {
+            // (no backup can be stored here: a write never reaches a real port)
+            let _ = save_backup;
+            live::run_on_port_with_progress(request, port, progress)
+        }
         #[cfg(any(test, feature = "integration"))]
-        Backend::Script(path) => play(request, path, progress),
+        Backend::Script(path) => play(request, path, save_backup, progress),
+        #[cfg(any(test, feature = "integration"))]
+        Backend::ScriptPair { write, backup } => {
+            let path = if matches!(request, Request::Write(_)) {
+                write
+            } else {
+                backup
+            };
+            play(request, path, save_backup, progress)
+        }
+        #[cfg(test)]
+        Backend::Forbidden => panic!("TEST-ONLY: the radio was reached"),
         #[cfg(any(test, feature = "integration"))]
         Backend::FakePorts(fakes) => match fakes.iter().find(|f| f.info.name == port) {
             Some(FakePort {
                 transcript: Some(path),
                 ..
-            }) => play(request, path, progress),
+            }) => play(request, path, save_backup, progress),
             _ => Err(LiveError::Request(format!(
                 "TEST-ONLY: the port {port} was opened"
             ))),
@@ -111,15 +155,51 @@ fn run_request_with(
     }
 }
 
+/// Whether a live write may reach this backend. **The one place** where live writes to a real radio stay off in this
+/// build (AGENTS.md "Radio safety", docs/SAFETY.md "Before the first live write"): the serial backend says no. The
+/// owner turns writes on later by changing this function in one small reviewed change, after the conditions of that
+/// section are met; `jayt-serial` (the driver and the entry that opens a port) refuses a write on a real port as well
+/// and has to change with it. The simulated backends of the test builds say yes.
+fn live_writes_enabled(backend: &Backend) -> bool {
+    match backend {
+        Backend::Serial => false,
+        #[cfg(any(test, feature = "integration"))]
+        Backend::Script(_) | Backend::ScriptPair { .. } | Backend::FakePorts(_) => true,
+        #[cfg(test)]
+        Backend::Forbidden => true,
+    }
+}
+
 #[cfg(any(test, feature = "integration"))]
 fn play(
     request: &Request,
     path: &Path,
+    save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<Run, LiveError> {
+    use std::time::Duration;
     let t = Transcript::from_file(path, false).map_err(|e| LiveError::Request(e.to_string()))?;
+    let mut request = request.clone();
+    if let Request::Write(w) = &mut request {
+        // a replay sends the frames of the recording: the block keys and the two machine settings it was made with
+        w.keys = live::KeyPlan::Fixed(t.recorded_write_keys());
+        if let Some(v) = t
+            .doc
+            .pointer("/host/args/backup_ve0")
+            .and_then(Value::as_str)
+        {
+            w.backup_ve0 = Some(v.to_owned());
+        }
+        if let Some(s) = t
+            .doc
+            .pointer("/host/args/restart_limit")
+            .and_then(Value::as_f64)
+        {
+            w.restart_limit = Some(Duration::from_secs_f64(s));
+        }
+    }
     let mut transport = jayt_serial::ScriptedTransport::from_transcript(&t);
-    live::run_on_with_progress(request, &mut transport, progress)
+    live::run_on_with_sink(&request, &mut transport, save_backup, progress)
 }
 
 // ---- ports ---------------------------------------------------------------------------------------------------------
@@ -307,12 +387,17 @@ struct Finish<'a> {
     force: bool,
     /// The one-line display of an identified radio (`identify` only): printed first, and the `display` of the JSON.
     display: Option<String>,
+    /// More facts of the command (`write`: the plan, the backup file), after the details.
+    extra: Vec<(&'static str, Value)>,
 }
 
 pub(crate) fn exit_code(run: &Run) -> u8 {
     use jayt_core::protocol::session::Failure;
     use jayt_serial::driver::End;
     match &run.end {
+        End::Done(d) if d.status == jayt_core::protocol::session::Status::WrittenDifferent => {
+            WRITTEN_DIFFERENT
+        }
         End::Done(_) => OK,
         End::Failed(f) => match f.failure {
             Failure::Refused { .. } => REFUSED,
@@ -326,6 +411,7 @@ fn live_failure(command: &str, e: &LiveError, err: &mut dyn Write) -> u8 {
     let _ = writeln!(err, "jayt {command}: {e}");
     match e {
         LiveError::Request(_) | LiveError::Gate(_) => NOT_IMPLEMENTED,
+        LiveError::WritesNotEnabled => REFUSED,
         _ => FAILED,
     }
 }
@@ -364,6 +450,9 @@ fn finish(
         if f.command == "identify" {
             v["display"] = json!(f.display);
         }
+        for (k, value) in &f.extra {
+            v[*k] = value.clone();
+        }
         if let Some(i) = image {
             v["image"] = i;
         }
@@ -385,6 +474,26 @@ fn finish(
         }
     }
     print_details(run, out);
+    for (k, value) in &f.extra {
+        let _ = match value {
+            Value::String(s) => writeln!(out, "  {k}: {s}"),
+            Value::Array(items) if items.iter().all(Value::is_string) => {
+                let words: Vec<&str> = items.iter().filter_map(Value::as_str).collect();
+                if words.len() > 16 {
+                    writeln!(
+                        out,
+                        "  {k}: {}, ... ({} more; --json lists all)",
+                        words[..16].join(", "),
+                        words.len() - 16
+                    )
+                } else {
+                    writeln!(out, "  {k}: {}", words.join(", "))
+                }
+            }
+            Value::Null => Ok(()),
+            other => writeln!(out, "  {k}: {other}"),
+        };
+    }
     if let Some(i) = image {
         let _ = writeln!(
             out,
@@ -417,6 +526,7 @@ pub(crate) fn report(
             capture_path: None,
             force: false,
             display: None,
+            extra: Vec::new(),
         },
         run,
         None,
@@ -468,6 +578,7 @@ pub fn identify(
                     &run.outcome().details,
                     Some(a.port),
                 ),
+                extra: Vec::new(),
             },
             &run,
             None,
@@ -886,6 +997,7 @@ pub fn read(
         capture_path: a.capture,
         force: a.force,
         display: None,
+        extra: Vec::new(),
     };
     let mut code = if to_stdout {
         // the image owns stdout: every human message goes to stderr
@@ -911,27 +1023,6 @@ pub fn read(
 
 fn sha256_hex(bytes: &[u8]) -> String {
     jayt_serial::capture::sha256_hex(bytes)
-}
-
-// ---- write ---------------------------------------------------------------------------------------------------------
-
-/// `jayt write ...`: declared, and refused. Live writes are not enabled in this build (AGENTS.md, "Radio safety": the
-/// Rust write path stays off real ports until its frames equal the reference for the same input and a live write of an
-/// unchanged backup has read back byte-identical with the owner present). Nothing is opened, nothing is sent.
-pub fn write(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let message = "live writes are not enabled in this build: the Rust write path is not allowed near a real radio \
-until it has been shown to produce the reference frames and a live write of an unchanged backup has read back \
-byte-identical with the owner present (AGENTS.md, Radio safety). Nothing was opened or sent; use your existing tools.";
-    if json {
-        let _ = writeln!(
-            out,
-            "{}",
-            json!({"command": "write", "status": "refused", "reason": "writes_not_enabled", "message": message})
-        );
-    } else {
-        let _ = writeln!(err, "jayt write: {message}");
-    }
-    REFUSED
 }
 
 // ---- capture decode ------------------------------------------------------------------------------------------------

@@ -273,6 +273,24 @@ impl Transcript {
             .as_str()?;
         self.images.get(name)
     }
+
+    /// The one-byte keys the host used in the block frames of a recorded FTX-1 write, in order: the keys of the block
+    /// writes (`A0W`) and, after `PS9`, those of the read-back reads (`A0R`). A replay that is to send the recorded
+    /// frames must use these keys.
+    pub fn recorded_write_keys(&self) -> Vec<u8> {
+        let mut keys = Vec::new();
+        let mut powered = false;
+        for e in self.events.iter().filter(|e| e.host) {
+            if e.data.starts_with(b"A0W") {
+                keys.extend(e.data.get(3));
+            } else if e.label == "PS9" {
+                powered = true;
+            } else if powered && e.data.starts_with(b"A0R") {
+                keys.extend(e.data.get(3));
+            }
+        }
+        keys
+    }
 }
 
 #[cfg(test)]
@@ -403,5 +421,21 @@ mod tests {
         let t = Transcript::from_file(&dir.join("y.json"), false).unwrap();
         assert_eq!(t.radio(), "ft3185");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_keys_of_a_recorded_write_are_the_block_keys_in_order() {
+        // A0W frames carry their key at offset 3; A0R reads count only after PS9 (the read-back)
+        let doc = json!({"radio": "ftx1", "path": "write", "opt_ins": [], "events": [
+            {"dir": "h2r", "label": "backup read", "hex": "41 30 52 11 00 00 00 00"},
+            {"dir": "h2r", "label": "block", "hex": "41 30 57 21 00 00 00 00"},
+            {"dir": "h2r", "label": "block", "hex": "41 30 57 22 00 00 00 00"},
+            {"dir": "r2h", "label": "ack", "hex": "41 30 57 99"},
+            {"dir": "h2r", "label": "PS9", "hex": "50 53 39 3b"},
+            {"dir": "h2r", "label": "read-back", "hex": "41 30 52 31 00 00 00 00"},
+            {"dir": "h2r", "label": "ID request", "hex": "49 44 3b"}
+        ]});
+        let t = Transcript::from_value(doc, None, false).unwrap();
+        assert_eq!(t.recorded_write_keys(), [0x21, 0x22, 0x31]);
     }
 }

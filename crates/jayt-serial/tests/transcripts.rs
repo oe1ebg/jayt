@@ -6,7 +6,8 @@
 //! `frames_sha256.h2r`. The capture is then turned into a document, read back and decoded: the gate admits every host
 //! frame under the entry the capture names.
 //!
-//! The write machines appear here (and only here, over the scripted transport): the library's live API has none.
+//! The write machines are built here by hand, over the scripted transport. The library's live API builds them too (the
+//! `jayt write` command), likewise never on a real port.
 //!
 //! Run with `cargo test -p jayt-serial --features integration`.
 #![cfg(feature = "integration")]

@@ -362,9 +362,6 @@ fn progress_goes_to_stderr_plain_or_as_one_line_and_never_into_json() {
     let v: Value = serde_json::from_str(out.trim()).unwrap();
     assert_eq!(v["status"], "aborted");
     assert!(err.contains("identify: 0/1 steps"), "{err}");
-    // write accepts the flag and stays refused
-    let (code, _, _) = run_args(&["write", "--progress"]);
-    assert_eq!(code, REFUSED);
 }
 
 #[test]
@@ -444,34 +441,6 @@ fn plan_none_needs_no_output_file() {
     ]);
     assert_eq!(code, FAILED, "{err}");
     assert!(err.contains("disconnect"));
-}
-
-#[test]
-fn write_is_declared_and_refuses() {
-    for args in [
-        &["write"][..],
-        &[
-            "write",
-            "--port",
-            "p",
-            "--live",
-            "--backup-dir",
-            "/tmp/x",
-            "file.img",
-        ],
-    ] {
-        let (code, out, err) = run_args(args);
-        assert_eq!(code, REFUSED, "{args:?}");
-        assert!(out.is_empty());
-        assert!(err.contains("live writes are not enabled"), "{err}");
-    }
-    let (code, out, _) = run_args(&["--json", "write", "--live"]);
-    assert_eq!(code, REFUSED);
-    let v: Value = serde_json::from_str(out.trim()).unwrap();
-    assert_eq!(
-        (v["status"].as_str(), v["reason"].as_str()),
-        (Some("refused"), Some("writes_not_enabled"))
-    );
 }
 
 #[test]

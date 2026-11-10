@@ -2465,3 +2465,21 @@ fn the_clone_machines_report_bytes() {
     assert_eq!((first.done, last.done, last.unit), (16, 84, "bytes"));
     assert_eq!(rig.progress.len(), 4);
 }
+
+#[test]
+fn the_plan_can_be_asked_for_before_anything_is_sent() {
+    // FTX-1: every block of the plan lies inside the memory usage
+    let w = Ftx1Write::new(gate(GatePath::Write, &[]), write_cfg(vec![0; 129_011])).unwrap();
+    let blocks = w.planned_blocks();
+    assert!(!blocks.is_empty());
+    assert!(blocks
+        .iter()
+        .all(|&(a, n)| n > 0 && a as usize + usize::from(n) <= 129_011));
+    // FT-3185: the transferable ranges are ordered, non-empty and inside the image
+    let image = ft_image();
+    let w = Ft3185Write::new(ft_gate(GatePath::Write, Some(&image)), ft_write_cfg(false)).unwrap();
+    let ranges = w.planned_ranges();
+    assert!(!ranges.is_empty());
+    assert!(ranges.iter().all(|&(a, b)| a < b && b <= image.len()));
+    assert!(ranges.windows(2).all(|w| w[0].1 <= w[1].0));
+}

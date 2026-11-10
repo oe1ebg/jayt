@@ -21,6 +21,16 @@ fn the_test_option_is_rejected() {
         &["read", "--port", "p", "-o", "x", "--test-transcript", "x"],
         &["--test-stdout-terminal", "ports"],
         &["--test-stderr-terminal", "ports"],
+        &[
+            "--test-backup-transcript",
+            "x",
+            "--test-transcript",
+            "y",
+            "ports",
+        ],
+        &["write", "f", "--test-transcript", "x"],
+        &["write", "f", "--test-backup-transcript", "x"],
+        &["write", "f", "--live", "--port", "p", "--test-ports", "x"],
         &["read", "--port", "p", "--test-stdout-terminal"],
         // `jayt mcp` passes these on to the commands behind its tools; in a release build it cannot be given them
         &["mcp", "--test-ports", "x"],
@@ -58,6 +68,14 @@ fn the_executable_does_not_contain_the_option_or_the_scripted_transport() {
     );
     assert!(
         !has(b"test_stderr_terminal"),
+        "the field name is in the binary"
+    );
+    assert!(
+        !has(b"test-backup-transcript"),
+        "the option name is in the binary"
+    );
+    assert!(
+        !has(b"test_backup_transcript"),
         "the field name is in the binary"
     );
     assert!(!has(b"TEST-ONLY"), "the test backend is in the binary");
@@ -120,4 +138,110 @@ fn help_does_not_mention_the_option() {
         .output()
         .unwrap();
     assert!(!String::from_utf8(o.stdout).unwrap().contains("test-ports"));
+}
+
+fn scratch(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("jayt-cli-nohook-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// A live write on a normal build stops after the confirmation with exit 4 and the not-enabled message. The port does
+/// not exist: had the program tried to open it, the message would be a port error. Nothing is stored either.
+#[test]
+fn a_live_write_on_a_normal_build_opens_no_port() {
+    let dir = scratch("live");
+    let ftx1 = dir.join("ftx1.bin");
+    std::fs::write(&ftx1, vec![0u8; 129_011]).unwrap();
+    let backups = dir.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let port = if cfg!(windows) {
+        "COM9999"
+    } else {
+        "/dev/jayt-no-such-port"
+    };
+    let run = |args: &[&str]| {
+        let o = Command::new(bin()).args(args).output().unwrap();
+        (
+            o.status.code().unwrap(),
+            String::from_utf8(o.stdout).unwrap(),
+            String::from_utf8(o.stderr).unwrap(),
+        )
+    };
+    let file = ftx1.to_str().unwrap();
+    let b = backups.to_str().unwrap();
+    let (code, out, err) = run(&[
+        "write",
+        file,
+        "--live",
+        "--port",
+        port,
+        "--backup-dir",
+        b,
+        "--confirm",
+        "FTX-1",
+    ]);
+    assert_eq!(code, 4, "{err}");
+    assert!(
+        err.contains("live writes to a radio are not enabled in this build"),
+        "{err}"
+    );
+    assert!(err.contains("Before the first live write"), "{err}");
+    assert!(!err.contains(port) && !err.contains("serial I/O"), "{err}");
+    assert!(out.contains("Plan of the live write"), "{out}");
+    assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 0);
+    // --json: one value, the same refusal
+    let (code, out, _) = run(&[
+        "--json",
+        "write",
+        file,
+        "--live",
+        "--port",
+        port,
+        "--backup-dir",
+        b,
+        "--confirm",
+        "FTX-1",
+    ]);
+    assert_eq!(code, 4);
+    assert!(out.contains("\"writes_not_enabled\""), "{out}");
+    // a wrong confirmation is refused earlier, a missing port or directory earlier still
+    let (code, _, err) = run(&[
+        "write",
+        file,
+        "--live",
+        "--port",
+        port,
+        "--backup-dir",
+        b,
+        "--confirm",
+        "yes",
+    ]);
+    assert_eq!(code, 4);
+    assert!(err.contains("does not match"), "{err}");
+    let (code, _, _) = run(&[
+        "write",
+        file,
+        "--live",
+        "--backup-dir",
+        b,
+        "--confirm",
+        "FTX-1",
+    ]);
+    assert_eq!(code, 2);
+    let (code, _, _) = run(&[
+        "write",
+        file,
+        "--live",
+        "--port",
+        port,
+        "--confirm",
+        "FTX-1",
+    ]);
+    assert_eq!(code, 4);
+    // the dry run is the default and works on a normal build
+    let (code, out, err) = run(&["write", file, "--port", port]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("dry_run"), "{out}");
 }

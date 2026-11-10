@@ -1,8 +1,11 @@
 //! `jayt`: the command-line tool (R11). The file commands (`detect`, `check`, `info`, `dump`, `diff`, `export`, `import`,
 //! `convert`), the radio commands `ports`, `identify`, `read` and `capture decode`, and the read-only MCP server `mcp` (R12)
-//! work; `write` is declared and refuses. Exit codes: 0 ok, 1 errors or findings, 2 usage or not enabled (the write and
-//! operate tiers of `mcp`), 3 written but the read-back differs, 4 refused by a safety gate (nothing was sent).
+//! work. `write` plans and gates a write (dry run by default); a live write to a real radio is refused in this build, and
+//! the live flow runs on the simulated transport of the test builds only. Exit codes: 0 ok, 1 errors or findings, 2 usage
+//! or not enabled (the write and operate tiers of `mcp`), 3 written but the read-back differs, 4 refused by a safety gate
+//! or an identity check (nothing was written).
 
+mod backup;
 mod mcp;
 mod progress;
 mod radio_cmds;
@@ -20,6 +23,8 @@ const OK: u8 = 0;
 const FAILED: u8 = 1;
 /// Exit code for usage errors and subcommands that do not exist yet.
 const NOT_IMPLEMENTED: u8 = 2;
+/// Exit code of `write` when the radio was written but the read-back differs from the target.
+const WRITTEN_DIFFERENT: u8 = 3;
 /// Exit code when a safety gate or an identity check refused the operation; nothing outside the read allowlist was sent.
 const REFUSED: u8 = 4;
 
@@ -43,6 +48,17 @@ struct Cli {
     #[cfg(any(test, feature = "integration"))]
     #[arg(long, global = true, hide = true, value_name = "FILE")]
     test_ports: Option<PathBuf>,
+    /// Test builds only: with --test-transcript, the transcript the clone receive before an FT-3185 write plays. The
+    /// option does not exist in a release build.
+    #[cfg(any(test, feature = "integration"))]
+    #[arg(
+        long,
+        global = true,
+        hide = true,
+        value_name = "FILE",
+        requires = "test_transcript"
+    )]
+    test_backup_transcript: Option<PathBuf>,
     /// Test builds only: behave as if stdout were a terminal. The option does not exist in a release build.
     #[cfg(any(test, feature = "integration"))]
     #[arg(long, global = true, hide = true)]
@@ -171,13 +187,58 @@ enum Command {
         #[arg(long)]
         progress: bool,
     },
-    /// Write a radio. Declared, and refused: live writes are not enabled in this build.
+    /// Write a radio image to a radio: a dry run unless `--live`, and a live write is refused in this build.
+    ///
+    /// FILE is the radio image itself (what `jayt read` writes; found by content): `ftx1_image` or `ft3185_image`.
+    /// `jayt check` runs on it first and any error refuses the write, and no option overrides that. Without `--live` the
+    /// command plans every frame (blocks, EX sets, CAT sets), runs each through the write gate, opens no port (also
+    /// when --port is given) and sends nothing. With `--live` it needs `--port`, an existing writable `--backup-dir`
+    /// and the typed confirmation (the model name, FTX-1 or FT-3185: typed on a terminal, else `--confirm`). The
+    /// complete flow reads a backup first, stores it, checks identity and firmware, writes, restarts (FTX-1), reads
+    /// back and compares. In this build live writes to a real radio are not enabled: the command stops after the
+    /// confirmation with exit 4 and opens nothing. Exit codes: 0 done (or dry run), 1 failure (timeout, disconnect:
+    /// the radio may be half written), 2 usage, 3 written but the read-back differs, 4 refused before anything
+    /// was written.
     Write {
-        /// Show progress on stderr (accepted for when writes are enabled; the command is refused today).
+        /// The radio image to write.
+        file: PathBuf,
+        /// Serial port of the radio (needed with --live; never picked for you, `jayt ports` lists them).
+        #[arg(long)]
+        port: Option<String>,
+        /// Really write. Without it: a dry run.
+        #[arg(long)]
+        live: bool,
+        /// Directory for the backup read immediately before the write (any location you choose, a git repository
+        /// included). It must exist and be writable; the backup is a new file (radio, UTC time stamp, short sha256).
+        #[arg(long, value_name = "DIR")]
+        backup_dir: Option<PathBuf>,
+        /// The confirmation text (the radio's model name, FTX-1 or FT-3185) when stdin is not a terminal.
+        #[arg(long, value_name = "TEXT")]
+        confirm: Option<String>,
+        /// FTX-1: also set this EX item (`PP-QQ-RR=VALUE`) and read it back. Repeatable.
+        #[arg(long = "ex", value_name = "PP-QQ-RR=VALUE")]
+        ex: Vec<String>,
+        /// FTX-1: also send this CAT set frame (for example `KS030;`); needs `--opt-in cat_settings`. Repeatable.
+        #[arg(long = "cat", value_name = "FRAME")]
+        cat: Vec<String>,
+        /// Open an optional part of the write path (FTX-1): `cat_settings`, `link_change` or `rt_extra`. The gate says
+        /// what each admits; the read-only opt-in `p105` never opens on a write. Repeatable.
+        #[arg(long = "opt-in", value_name = "KEY")]
+        opt_in: Vec<String>,
+        /// FTX-1: write every planned block, also those the backup says the radio already holds.
+        #[arg(long)]
+        all_blocks: bool,
+        /// Show how far the write is on stderr: one updating line on a terminal, else a line per phase and per 10 %.
         #[arg(long)]
         progress: bool,
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true, num_args = 0..)]
-        args: Vec<String>,
+        /// Also write every frame both ways, with time stamps, to this new file (the transcript format of
+        /// `conformance/protocol/`; `jayt capture decode` reads it).
+        #[arg(long, value_name = "FILE")]
+        capture: Option<PathBuf>,
+        /// Overwrite an existing capture file (without it an existing file is refused). It is no way around a
+        /// refusal of the write itself.
+        #[arg(long)]
+        force_capture: bool,
     },
     /// Decode captured traffic.
     Capture {
@@ -271,6 +332,11 @@ fn real_stdout_is_terminal() -> bool {
     std::io::stdout().is_terminal()
 }
 
+fn real_stdin_is_terminal() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdin().is_terminal()
+}
+
 /// Run the CLI on `args` (first element is the program name); text goes to `out`, diagnostics to `err`.
 fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let cli = match Cli::try_parse_from(args) {
@@ -292,10 +358,14 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 return FAILED;
             }
         },
-        None => cli
-            .test_transcript
-            .clone()
-            .map_or(radio_cmds::Backend::Serial, radio_cmds::Backend::Script),
+        None => match (
+            cli.test_transcript.clone(),
+            cli.test_backup_transcript.clone(),
+        ) {
+            (Some(write), Some(backup)) => radio_cmds::Backend::ScriptPair { write, backup },
+            (Some(path), None) => radio_cmds::Backend::Script(path),
+            (None, _) => radio_cmds::Backend::Serial,
+        },
     };
     #[cfg(not(any(test, feature = "integration")))]
     let backend = radio_cmds::Backend::Serial;
@@ -303,6 +373,8 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let stdout_is_terminal = cli.test_stdout_terminal || (!cfg!(test) && real_stdout_is_terminal());
     #[cfg(not(any(test, feature = "integration")))]
     let stdout_is_terminal = real_stdout_is_terminal();
+    // (a unit test never asks the real stdin: the typed confirmation is tested through `radio_cmds::write` directly)
+    let stdin_is_terminal = !cfg!(test) && real_stdin_is_terminal();
     #[cfg(any(test, feature = "integration"))]
     let stderr_is_terminal = cli.test_stderr_terminal || (!cfg!(test) && real_stderr_is_terminal());
     #[cfg(not(any(test, feature = "integration")))]
@@ -442,7 +514,45 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             out,
             err,
         ),
-        Command::Write { .. } => radio_cmds::write(cli.json, out, err),
+        Command::Write {
+            file,
+            port,
+            live,
+            backup_dir,
+            confirm,
+            ex,
+            cat,
+            opt_in,
+            all_blocks,
+            progress,
+            capture,
+            force_capture,
+        } => {
+            let stdin = std::io::stdin();
+            radio_cmds::write(
+                &radio_cmds::WriteArgs {
+                    file: &file,
+                    port: port.as_deref(),
+                    live,
+                    backup_dir: backup_dir.as_deref(),
+                    confirm: confirm.as_deref(),
+                    ex: &ex,
+                    cat: &cat,
+                    opt_ins: &opt_in,
+                    all_blocks,
+                    progress,
+                    capture: capture.as_deref(),
+                    force_capture,
+                    stdin_is_terminal,
+                    stderr_is_terminal,
+                },
+                &backend,
+                cli.json,
+                &mut stdin.lock(),
+                out,
+                err,
+            )
+        }
         Command::Capture {
             action: CaptureAction::Decode { file },
         } => radio_cmds::capture_decode(&file, cli.json, out, err),
@@ -1896,6 +2006,8 @@ mod tests {
 
 #[cfg(test)]
 mod radio_tests;
+#[cfg(test)]
+mod write_tests;
 
 #[cfg(test)]
 mod yaml_tests;

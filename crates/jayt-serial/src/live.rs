@@ -1,18 +1,28 @@
-//! The read-only operations of the command-line tool: identify and read (R11).
+//! The operations of the command-line tool: identify, read and write (R11).
 //!
-//! Every machine here is built from a **read-path** gate ([`Path::Read`]) of the embedded dictionary, so a frame outside
-//! `read_allowlist` (and every set form) is refused inside the machine before it can reach the transport. This module
-//! has no write machine and no way to ask for one: a write is not an operation of this crate's live API (AGENTS.md,
-//! "Radio safety": the Rust write path stays off real ports until conformance and an owner-present live test).
+//! The identify and read machines are built from a **read-path** gate ([`Path::Read`]) of the embedded dictionary, so a
+//! frame outside `read_allowlist` (and every set form) is refused inside the machine before it can reach the transport.
+//!
+//! A write ([`Request::Write`]) is built from a **write-path** gate ([`Path::Write`]) of the embedded dictionary
+//! (`write_set`), through the same gate constructors, and run by the same driver. It can only run on a transport the
+//! caller passes in ([`run_on_with_sink`]) and that does not reach a radio: the driver refuses a write-path machine on
+//! a transport that does ([`DriverError::WritesNotEnabled`]), and the entry that opens a real serial port
+//! ([`run_on_port`]) refuses a write request before it opens anything ([`LiveError::WritesNotEnabled`]). These are two
+//! independent refusals (AGENTS.md, "Radio safety": the Rust write path stays off real ports until conformance and an
+//! owner-present live test; docs/SAFETY.md, "Before the first live write"). A dry run ([`dry_run`]) plans and gates
+//! every frame on an offline transport that cannot send.
 //!
 //! The opt-ins come from the request alone (the caller's explicit flags); nothing here reads an environment variable
 //! or a file.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::time::Duration;
 
-use jayt_core::protocol::gate::{Gate, GateError, Path};
+use jayt_core::protocol::gate::{Gate, GateError, Path, NEVER_ON_WRITE};
 use jayt_core::protocol::session::{
-    BaudMode, Ft3185Read, Ftx1Identify, Ftx1Read, Ftx1ReadConfig, Machine, Progress, ReadPlan,
+    keys_from_seed, Backup, BackupDir, BaudMode, Ft3185Read, Ft3185Write, Ft3185WriteConfig,
+    Ftx1Identify, Ftx1Read, Ftx1ReadConfig, Ftx1Write, Ftx1WriteConfig, KeySource, Machine,
+    Progress, ReadPlan,
 };
 use serde_json::{json, Value};
 
@@ -30,6 +40,72 @@ pub enum Request {
     Identify { baud: BaudMode },
     /// A read. For the FT-3185 (clone receive) `baud`, `plan`, `ex_keys` and `opt_ins` must be at their defaults.
     Read(ReadRequest),
+    /// A write (dry run, or live on a simulated transport only; see the module documentation).
+    Write(WriteRequest),
+}
+
+/// Where the keys of the FTX-1 block frames come from. The key obscures the payload and is no secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyPlan {
+    /// A deterministic generator from this seed.
+    Seeded(u64),
+    /// These keys in this order (a replay of a recorded session); after the last one the key is 1.
+    Fixed(Vec<u8>),
+}
+
+impl KeyPlan {
+    fn source(&self) -> KeySource {
+        match self {
+            KeyPlan::Seeded(seed) => keys_from_seed(*seed),
+            KeyPlan::Fixed(keys) => {
+                let mut keys: VecDeque<u8> = keys.iter().copied().collect();
+                Box::new(move || keys.pop_front().unwrap_or(1))
+            }
+        }
+    }
+}
+
+/// A write. The target is the radio's own image (FTX-1 `memory_usage` bytes, FT-3185 `image_size` bytes with its model
+/// code); the machine refuses any other size or model before it sends anything.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteRequest {
+    pub radio: Radio,
+    pub target: Vec<u8>,
+    /// Without it the write plans and gates every frame and sends nothing.
+    pub live: bool,
+    /// Whether the caller has named a directory for the backup (the caller stores it; the machine only asks for it).
+    pub backup_dir: BackupDir,
+    /// FTX-1: write every planned block, also those the backup says the radio already holds.
+    pub all_blocks: bool,
+    /// Explicit opt-ins of the write path ([`write_opt_ins`]).
+    pub opt_ins: BTreeSet<String>,
+    /// FTX-1: EX items to set (`PP-QQ-RR` -> value).
+    pub ex_target: BTreeMap<String, String>,
+    /// FTX-1: CAT settings set frames (`KS030;`), with the `cat_settings` opt-in.
+    pub cat_target: Vec<Vec<u8>>,
+    /// FT-3185: the image read from the same radio immediately before (the caller reads it with a [`Request::Read`]).
+    pub backup: Option<Vec<u8>>,
+    pub keys: KeyPlan,
+    /// FTX-1: the `VE0` version of a backup made in an earlier session; the radio must still report it.
+    pub backup_ve0: Option<String>,
+    /// FTX-1: override of the restart probe limit (the sequence's value by default).
+    pub restart_limit: Option<Duration>,
+}
+
+/// The opt-ins of the write path of `radio`: the keys `opt_ins` of its protocol dictionary declares, but those that
+/// never open on the write path ([`NEVER_ON_WRITE`]). Derived from the spec, so no list of keys is carried in code.
+pub fn write_opt_ins(radio: Radio) -> Result<BTreeSet<String>, LiveError> {
+    let name = format!("protocol_{}.json", radio.key());
+    let doc = jayt_core::spec::dictionary(&name)?;
+    Ok(doc
+        .get("opt_ins")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|o| o.get("key").and_then(Value::as_str))
+        .filter(|k| !NEVER_ON_WRITE.contains(k))
+        .map(str::to_owned)
+        .collect())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +134,12 @@ pub enum LiveError {
     /// A flag the radio or the operation does not take.
     #[error("{0}")]
     Request(String),
+    /// A write on a real serial port: refused before anything is opened (docs/SAFETY.md, "Before the first live write").
+    #[error(
+        "live writes to a radio are not enabled in this build (docs/SAFETY.md, \"Before the first live write\"); \
+         nothing was opened or sent"
+    )]
+    WritesNotEnabled,
 }
 
 /// A finished operation: how it ended and everything that crossed the wire.
@@ -155,6 +237,7 @@ impl Request {
         match self {
             Request::Identify { .. } => Radio::Ftx1,
             Request::Read(r) => r.radio,
+            Request::Write(w) => w.radio,
         }
     }
 
@@ -162,6 +245,7 @@ impl Request {
         match self {
             Request::Identify { baud } => *baud,
             Request::Read(r) => r.baud,
+            Request::Write(_) => BaudMode::Default,
         }
     }
 
@@ -189,6 +273,9 @@ impl Request {
                 ));
             }
         }
+        if let Request::Write(w) = self {
+            w.validate()?;
+        }
         Ok(())
     }
 
@@ -198,6 +285,26 @@ impl Request {
                 BTreeSet::new(),
                 json!({"identify_only": true, "baud": baud_json(*baud), "plan": "none"}),
             ),
+            Request::Write(w) => {
+                return Meta {
+                    radio: w.radio.key().to_owned(),
+                    sequence: "jayt_write".to_owned(),
+                    path: "write".to_owned(),
+                    opt_ins: w.opt_ins.iter().cloned().collect(),
+                    args: json!({
+                        "live": w.live,
+                        "target_sha256": hex::sha256(&w.target),
+                        "backup_dir": w.backup_dir == BackupDir::Given,
+                        "all_blocks": w.all_blocks,
+                        "ex_target": w.ex_target,
+                        "cat_target": w
+                            .cat_target
+                            .iter()
+                            .map(|f| String::from_utf8_lossy(f).into_owned())
+                            .collect::<Vec<_>>(),
+                    }),
+                };
+            }
             Request::Read(r) if r.radio == Radio::Ft3185 => (BTreeSet::new(), json!({})),
             Request::Read(r) => (
                 r.opt_ins.clone(),
@@ -224,6 +331,7 @@ impl Request {
         self.validate()?;
         let radio = self.radio().key();
         Ok(match self {
+            Request::Write(w) => w.machine()?,
             Request::Identify { baud } => {
                 let gate = Gate::load(radio, Path::Read, &BTreeSet::new(), None)?;
                 Box::new(Ftx1Identify::new(gate, *baud)?)
@@ -249,6 +357,121 @@ impl Request {
     }
 }
 
+impl WriteRequest {
+    /// Refuse a write the radio cannot serve, before anything is built or opened.
+    pub fn validate(&self) -> Result<(), LiveError> {
+        let allowed = write_opt_ins(self.radio)?;
+        if let Some(k) = self.opt_ins.iter().find(|k| !allowed.contains(*k)) {
+            return Err(LiveError::Request(format!(
+                "opt-in {k:?} does not belong to the write path ({})",
+                if allowed.is_empty() {
+                    "none".to_owned()
+                } else {
+                    allowed.iter().cloned().collect::<Vec<_>>().join(", ")
+                }
+            )));
+        }
+        match self.radio {
+            Radio::Ft3185 => {
+                if !self.opt_ins.is_empty()
+                    || !self.ex_target.is_empty()
+                    || !self.cat_target.is_empty()
+                    || self.all_blocks
+                    || self.backup_ve0.is_some()
+                    || self.restart_limit.is_some()
+                {
+                    return Err(LiveError::Request(
+                        "the FT-3185 clone write takes no --opt-in, --ex, --cat or --all-blocks"
+                            .to_owned(),
+                    ));
+                }
+            }
+            Radio::Ftx1 => {
+                if self.backup.is_some() {
+                    return Err(LiveError::Request(
+                        "the FTX-1 write reads its own backup; none can be passed in".to_owned(),
+                    ));
+                }
+                if !self.cat_target.is_empty() && !self.opt_ins.contains("cat_settings") {
+                    return Err(LiveError::Request(
+                        "CAT settings need the cat_settings opt-in".to_owned(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn ftx1_machine(&self) -> Result<Ftx1Write, LiveError> {
+        let gate = Gate::load("ftx1", Path::Write, &self.opt_ins, None)?;
+        Ok(Ftx1Write::new(
+            gate,
+            Ftx1WriteConfig {
+                target: self.target.clone(),
+                live: self.live,
+                backup_dir: self.backup_dir,
+                force: self.all_blocks,
+                pmg: false,
+                opt_ins: self.opt_ins.clone(),
+                ex_target: self.ex_target.clone(),
+                cat_target: self.cat_target.clone(),
+                backup_ve0: self.backup_ve0.clone(),
+                restart_wait: None,
+                restart_limit: self.restart_limit,
+                keys: self.keys.source(),
+            },
+        )?)
+    }
+
+    fn ft3185_machine(&self) -> Result<Ft3185Write, LiveError> {
+        let gate = Gate::load("ft3185", Path::Write, &BTreeSet::new(), Some(&self.target))?;
+        Ok(Ft3185Write::new(
+            gate,
+            Ft3185WriteConfig {
+                target: self.target.clone(),
+                live: self.live,
+                backup: self.backup.clone(),
+            },
+        )?)
+    }
+
+    fn machine(&self) -> Result<Box<dyn Machine>, LiveError> {
+        Ok(match self.radio {
+            Radio::Ftx1 => Box::new(self.ftx1_machine()?),
+            Radio::Ft3185 => Box::new(self.ft3185_machine()?),
+        })
+    }
+
+    /// The byte ranges `(start, end)` the plan covers, adjacent ones merged: for the FTX-1 the blocks of the planned
+    /// regions (which of them a live write sends depends on the backup), for the FT-3185 the clone transfer.
+    pub fn planned_ranges(&self) -> Result<Vec<(u32, u32)>, LiveError> {
+        self.validate()?;
+        let mut raw: Vec<(u32, u32)> = match self.radio {
+            Radio::Ftx1 => self
+                .ftx1_machine()?
+                .planned_blocks()
+                .iter()
+                .map(|&(a, n)| (a, a + u32::from(n)))
+                .collect(),
+            Radio::Ft3185 => self
+                .ft3185_machine()?
+                .planned_ranges()
+                .into_iter()
+                .filter_map(|(a, b)| Some((u32::try_from(a).ok()?, u32::try_from(b).ok()?)))
+                .collect(),
+        };
+        raw.sort_unstable();
+        let mut out: Vec<(u32, u32)> = Vec::new();
+        for (a, b) in raw {
+            match out.last_mut() {
+                Some(last) if a <= last.1 => last.1 = last.1.max(b),
+                _ => out.push((a, b)),
+            }
+        }
+        Ok(out)
+    }
+}
+
 /// Run `request` over `transport` (already open). The capture is kept in the result also when the machine failed.
 pub fn run_on<T: Transport + ?Sized>(
     request: &Request,
@@ -263,15 +486,26 @@ pub fn run_on_with_progress<T: Transport + ?Sized>(
     transport: &mut T,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<Run, LiveError> {
+    // a read path never asks for a backup; a sink that refuses makes sure nothing is stored by accident
+    let mut no_backup = |_: &Backup| Err("this operation stores no backup".to_owned());
+    run_on_with_sink(request, transport, &mut no_backup, progress)
+}
+
+/// As [`run_on_with_progress`], with the caller's sink for the backup a write asks for (`Action::SaveBackup`). The sink
+/// must store the backup durably before it returns: the machine sends its first write frame afterwards. A write
+/// request runs only on a transport that does not reach a radio (the driver refuses the others).
+pub fn run_on_with_sink<T: Transport + ?Sized>(
+    request: &Request,
+    transport: &mut T,
+    save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Run, LiveError> {
     let mut machine = request.machine()?;
     let mut capture = Capture::new();
-    // a read path never asks for a backup; a sink that refuses makes sure nothing is stored by accident
-    let mut no_backup =
-        |_: &jayt_core::protocol::session::Backup| Err("the read path stores no backup".to_owned());
     let end = drive_with_progress(
         machine.as_mut(),
         transport,
-        &mut no_backup,
+        save_backup,
         &mut capture,
         progress,
     )?;
@@ -283,8 +517,49 @@ pub fn run_on_with_progress<T: Transport + ?Sized>(
     })
 }
 
+/// A transport with nothing behind it, for the dry run: every write fails, nothing ever arrives, and the clock only
+/// moves when a read waits. A machine that only planned never touches it.
+struct Offline {
+    now: Duration,
+}
+
+impl Transport for Offline {
+    fn write_all(&mut self, _: &[u8]) -> Result<(), TransportError> {
+        Err(TransportError::Gone("offline (dry run)".to_owned()))
+    }
+    fn read(&mut self, _: &mut [u8], timeout: Duration) -> Result<usize, TransportError> {
+        self.now += timeout;
+        Ok(0)
+    }
+    fn set_baud(&mut self, _: u32) -> Result<(), TransportError> {
+        Err(TransportError::Gone("offline (dry run)".to_owned()))
+    }
+    fn now(&self) -> Duration {
+        self.now
+    }
+    fn close(&mut self) {}
+    fn reaches_radio(&self) -> bool {
+        false
+    }
+}
+
+/// The dry run of a write: plan every frame, run each through the write-path gate, send nothing and open nothing.
+/// `request.live` is ignored (the plan is always a dry run). An FT-3185 write without a backup plans against the target
+/// itself in its place (the dry run never talks to the radio; the real backup is read in the live flow).
+pub fn dry_run(request: &WriteRequest) -> Result<Run, LiveError> {
+    let mut w = request.clone();
+    w.live = false;
+    if w.radio == Radio::Ft3185 && w.backup.is_none() {
+        w.backup = Some(w.target.clone());
+    }
+    let mut offline = Offline {
+        now: Duration::ZERO,
+    };
+    run_on(&Request::Write(w), &mut offline)
+}
+
 /// Open the port the caller named, with the settings of the radio's link description, and run `request` on it.
-/// Nothing is picked: `port` is the explicit `--port`.
+/// Nothing is picked: `port` is the explicit `--port`. A write request is refused before the port is opened.
 pub fn run_on_port(request: &Request, port: &str) -> Result<Run, LiveError> {
     run_on_port_with_progress(request, port, &mut |_| {})
 }
@@ -295,6 +570,10 @@ pub fn run_on_port_with_progress(
     port: &str,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<Run, LiveError> {
+    // the second refusal, independent of the driver's: no write request reaches a real port in this build
+    if matches!(request, Request::Write(_)) {
+        return Err(LiveError::WritesNotEnabled);
+    }
     request.validate()?;
     let link = Link::for_radio(request.radio())?;
     let mut transport = SerialTransport::open(port, &link, open_baud(&link, request.baud()))?;
@@ -485,5 +764,281 @@ mod tests {
             matches!(e, LiveError::Request(_)),
             "validated before opening: {e}"
         );
+    }
+
+    // ---- the write request ------------------------------------------------------------------------------------
+
+    use jayt_core::protocol::frames::Ft3185Frames;
+
+    fn ftx1_write() -> WriteRequest {
+        WriteRequest {
+            radio: Radio::Ftx1,
+            target: vec![0; 129_011],
+            live: false,
+            backup_dir: BackupDir::Missing,
+            all_blocks: false,
+            opt_ins: BTreeSet::new(),
+            ex_target: BTreeMap::new(),
+            cat_target: vec![],
+            backup: None,
+            keys: KeyPlan::Seeded(7),
+            backup_ve0: None,
+            restart_limit: None,
+        }
+    }
+
+    fn ft3185_image() -> Vec<u8> {
+        let f = Ft3185Frames::load().unwrap();
+        let mut image = vec![0u8; f.image_size];
+        image[..f.model_code.len()].copy_from_slice(f.model_code.as_bytes());
+        image
+    }
+
+    fn ft3185_write() -> WriteRequest {
+        WriteRequest {
+            radio: Radio::Ft3185,
+            target: ft3185_image(),
+            ..ftx1_write()
+        }
+    }
+
+    /// A transport that must never be touched: any call but `reaches_radio` and `close` panics. It stands for a real
+    /// port.
+    struct RealPort;
+
+    impl Transport for RealPort {
+        fn write_all(&mut self, _: &[u8]) -> Result<(), TransportError> {
+            panic!("a write reached the port")
+        }
+        fn read(&mut self, _: &mut [u8], _: Duration) -> Result<usize, TransportError> {
+            panic!("the port was read")
+        }
+        fn set_baud(&mut self, _: u32) -> Result<(), TransportError> {
+            panic!("the rate of the port was changed")
+        }
+        fn now(&self) -> Duration {
+            panic!("the clock of the port was read")
+        }
+        fn close(&mut self) {}
+        fn reaches_radio(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn the_write_opt_ins_come_from_the_spec() {
+        let keys: Vec<String> = write_opt_ins(Radio::Ftx1).unwrap().into_iter().collect();
+        assert_eq!(keys, ["cat_settings", "link_change", "rt_extra"]);
+        assert!(write_opt_ins(Radio::Ft3185).unwrap().is_empty());
+    }
+
+    #[test]
+    fn write_requests_are_validated_before_anything_is_built() {
+        assert!(Request::Write(ftx1_write()).validate().is_ok());
+        assert!(Request::Write(ft3185_write()).validate().is_ok());
+        for bad in ["p105", "nonsense"] {
+            let mut w = ftx1_write();
+            w.opt_ins.insert(bad.into());
+            let e = Request::Write(w).validate().unwrap_err();
+            assert!(e.to_string().contains("write path"), "{bad}: {e}");
+        }
+        for key in ["cat_settings", "link_change", "rt_extra"] {
+            let mut w = ftx1_write();
+            w.opt_ins.insert(key.into());
+            assert!(w.validate().is_ok(), "{key}");
+        }
+        // CAT settings need their opt-in
+        let mut w = ftx1_write();
+        w.cat_target.push(b"KS030;".to_vec());
+        assert!(w
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("cat_settings"));
+        w.opt_ins.insert("cat_settings".into());
+        assert!(w.validate().is_ok());
+        // the FTX-1 reads its own backup
+        let mut w = ftx1_write();
+        w.backup = Some(vec![0]);
+        assert!(w.validate().is_err());
+        // the FT-3185 clone write takes none of the FTX-1 options
+        let tweaks: [fn(&mut WriteRequest); 6] = [
+            |w| {
+                w.opt_ins.insert("rt_extra".into());
+            },
+            |w| {
+                w.ex_target.insert("01-01-01".into(), "+05".into());
+            },
+            |w| w.cat_target.push(b"KS030;".to_vec()),
+            |w| w.all_blocks = true,
+            |w| w.backup_ve0 = Some("0110".into()),
+            |w| w.restart_limit = Some(Duration::from_secs(1)),
+        ];
+        for tweak in tweaks {
+            let mut w = ft3185_write();
+            tweak(&mut w);
+            assert!(w.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn a_dry_run_plans_every_frame_and_sends_nothing() {
+        let mut w = ftx1_write();
+        w.live = true; // ignored: a dry run is always dry
+        w.ex_target.insert("01-01-01".into(), "+05".into());
+        let run = dry_run(&w).unwrap();
+        assert!(run.completed());
+        let o = run.outcome();
+        assert_eq!(o.status, "dry_run");
+        assert!(o.details["planned_blocks"].as_u64().unwrap() > 0);
+        assert_eq!(o.details["planned_ex"], 1);
+        assert_eq!(o.details["planned_cat"], 0);
+        assert!(run.capture.events().is_empty(), "nothing was sent");
+        assert_eq!(
+            (run.meta.sequence.as_str(), run.meta.path.as_str()),
+            ("jayt_write", "write")
+        );
+        assert_eq!(
+            run.meta.args["live"], false,
+            "the plan is a dry run whatever was asked"
+        );
+
+        // the FT-3185 plans against the target when it has no backup yet
+        let run = dry_run(&ft3185_write()).unwrap();
+        let o = run.outcome();
+        assert_eq!(o.status, "dry_run");
+        assert!(o.details["planned_frames"].as_u64().unwrap() > 0);
+        assert!(run.capture.events().is_empty());
+    }
+
+    #[test]
+    fn a_dry_run_shows_what_the_machine_refuses() {
+        // a CAT link item without its opt-in
+        let mut w = ftx1_write();
+        w.ex_target.insert("03-01-05".into(), "1".into());
+        let o = dry_run(&w).unwrap().outcome();
+        assert_eq!(
+            (o.status.as_str(), o.reason.as_deref()),
+            ("refused", Some("link_change"))
+        );
+        w.opt_ins.insert("link_change".into());
+        assert_eq!(dry_run(&w).unwrap().outcome().status, "dry_run");
+        // a target of the wrong size, and an image of another model
+        let mut w = ftx1_write();
+        w.target.pop();
+        let o = dry_run(&w).unwrap().outcome();
+        assert_eq!(o.reason.as_deref(), Some("target_size"));
+        let mut w = ft3185_write();
+        w.target[0] ^= 0xFF;
+        let o = dry_run(&w).unwrap().outcome();
+        assert_eq!(o.reason.as_deref(), Some("wrong_model"));
+        // a bad request never reaches the machine
+        let mut w = ftx1_write();
+        w.opt_ins.insert("p105".into());
+        assert!(matches!(dry_run(&w), Err(LiveError::Request(_))));
+    }
+
+    #[test]
+    fn no_write_request_reaches_a_real_port() {
+        // the entry that opens a port refuses before it opens anything: the port below does not exist, and the error is
+        // not a transport error
+        let name = if cfg!(windows) {
+            "COM9999"
+        } else {
+            "/dev/jayt-no-such-port"
+        };
+        for live in [false, true] {
+            let mut w = ftx1_write();
+            w.live = live;
+            w.backup_dir = BackupDir::Given;
+            let e = run_on_port(&Request::Write(w), name).unwrap_err();
+            assert!(matches!(e, LiveError::WritesNotEnabled), "{e}");
+            assert!(e.to_string().contains("Before the first live write"), "{e}");
+        }
+        let e = run_on_port(&Request::Write(ft3185_write()), name).unwrap_err();
+        assert!(matches!(e, LiveError::WritesNotEnabled), "{e}");
+
+        // the driver refuses on its own: a write machine on a transport that reaches a radio, live or not
+        for live in [false, true] {
+            let mut w = ftx1_write();
+            w.live = live;
+            w.backup_dir = BackupDir::Given;
+            let mut sink = |_: &Backup| Ok(());
+            let e = run_on_with_sink(&Request::Write(w), &mut RealPort, &mut sink, &mut |_| {})
+                .unwrap_err();
+            assert!(
+                matches!(e, LiveError::Driver(DriverError::WritesNotEnabled)),
+                "{e}"
+            );
+        }
+        let mut w = ft3185_write();
+        w.live = true;
+        w.backup = Some(ft3185_image());
+        let e = run_on(&Request::Write(w), &mut RealPort).unwrap_err();
+        assert!(
+            matches!(e, LiveError::Driver(DriverError::WritesNotEnabled)),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn a_live_write_on_a_silent_simulated_radio_aborts_and_keeps_the_capture() {
+        let mut w = ftx1_write();
+        w.live = true;
+        w.backup_dir = BackupDir::Given;
+        let mut t = ScriptedTransport::new(vec![]);
+        let mut stored = 0;
+        let mut sink = |_: &Backup| {
+            stored += 1;
+            Ok(())
+        };
+        let run = run_on_with_sink(&Request::Write(w), &mut t, &mut sink, &mut |_| {}).unwrap();
+        // the script holds no frame, so the first one the machine sends is a violation and counts as a lost write
+        assert!(!run.completed());
+        assert_eq!(run.outcome().status, "aborted");
+        assert!(!t.violations().is_empty());
+        assert_eq!(stored, 0, "no backup was asked for before the identity");
+    }
+
+    #[test]
+    fn the_key_plans_are_deterministic() {
+        let mut fixed = KeyPlan::Fixed(vec![5, 9]).source();
+        assert_eq!((fixed(), fixed(), fixed(), fixed()), (5, 9, 1, 1));
+        let (mut a, mut b) = (KeyPlan::Seeded(3).source(), KeyPlan::Seeded(3).source());
+        let run: Vec<u8> = (0..64).map(|_| a()).collect();
+        assert!(run.iter().all(|k| *k != 0));
+        assert_eq!(run, (0..64).map(|_| b()).collect::<Vec<u8>>());
+        let mut c = KeyPlan::Seeded(4).source();
+        assert_ne!(run, (0..64).map(|_| c()).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn the_plan_ranges_are_merged_ordered_and_inside_the_image() {
+        let w = ftx1_write();
+        let ranges = w.planned_ranges().unwrap();
+        assert!(!ranges.is_empty());
+        assert!(ranges.iter().all(|&(a, b)| a < b && b <= 129_011));
+        assert!(ranges.windows(2).all(|p| p[0].1 < p[1].0), "{ranges:?}");
+        let ft = ft3185_write().planned_ranges().unwrap();
+        assert!(!ft.is_empty());
+        assert!(ft.windows(2).all(|p| p[0].1 < p[1].0), "{ft:?}");
+        let mut bad = ftx1_write();
+        bad.opt_ins.insert("p105".into());
+        assert!(bad.planned_ranges().is_err());
+    }
+
+    #[test]
+    fn a_write_request_describes_itself_in_the_capture() {
+        let mut w = ftx1_write();
+        w.opt_ins.insert("cat_settings".into());
+        w.cat_target.push(b"KS030;".to_vec());
+        w.backup_dir = BackupDir::Given;
+        let m = Request::Write(w).meta();
+        assert_eq!(m.opt_ins, ["cat_settings"]);
+        assert_eq!(m.args["backup_dir"], true);
+        assert_eq!(m.args["cat_target"], json!(["KS030;"]));
+        assert_eq!(m.args["target_sha256"].as_str().unwrap().len(), 64);
+        assert_eq!(Request::Write(ft3185_write()).meta().radio, "ft3185");
+        assert_eq!(Request::Write(ftx1_write()).baud(), BaudMode::Default);
     }
 }

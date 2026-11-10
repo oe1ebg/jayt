@@ -1027,6 +1027,12 @@ impl Ftx1Write {
 }
 
 impl Ftx1Write {
+    /// Every block `(address, length)` of the plan, the blocks the gate was asked about before anything is sent. Which of
+    /// them a live write sends depends on the backup it reads (those that differ, unless `force`).
+    pub fn planned_blocks(&self) -> &[(u32, u16)] {
+        &self.blocks
+    }
+
     fn restart_wait(&self) -> Duration {
         self.cfg.restart_wait.unwrap_or(self.p.write.restart_wait)
     }

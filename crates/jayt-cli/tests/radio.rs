@@ -456,25 +456,6 @@ fn capture_decode_lists_every_transcript_with_the_gate_verdicts() {
 }
 
 #[test]
-fn write_refuses_whatever_it_is_given() {
-    let t = conformance().join("protocol/ftx1_write_ok.transcript.json");
-    let dir = scratch("write");
-    let (code, out, err) = jayt(&[
-        "write",
-        "--port",
-        "FAKE",
-        "--live",
-        "--backup-dir",
-        dir.to_str().unwrap(),
-        "--test-transcript",
-        t.to_str().unwrap(),
-    ]);
-    assert_eq!(code, 4);
-    assert!(out.is_empty());
-    assert!(err.contains("live writes are not enabled"), "{err}");
-}
-
-#[test]
 fn ports_runs_in_the_built_binary() {
     let (code, out, err) = jayt(&["--json", "ports"]);
     assert_eq!(code, 0, "{err}");

@@ -297,6 +297,11 @@ impl Ft3185Write {
         image.starts_with(self.f.model_code.as_bytes())
     }
 
+    /// The byte ranges `(start, end)` of the image the clone transfer carries (the image but for the gaps of the spec).
+    pub fn planned_ranges(&self) -> Vec<(usize, usize)> {
+        transferable(&self.f)
+    }
+
     /// The checks before anything is sent, and the dry run.
     fn plan(&mut self) -> Option<()> {
         if self.cfg.target.len() != self.f.image_size {

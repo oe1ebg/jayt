@@ -11,8 +11,10 @@
 //!   lists the frames of a capture or transcript with the gate's verdict on every host frame.
 //! * [`fake`] and [`transcript`]: a scripted transport that replays a transcript, so the driver and everything above it
 //!   are tested without a radio.
-//! * [`live`]: the read-only operations (identify, read) the command-line tool offers. They build their machines from
-//!   a **read-path** gate only; this crate has no entry point that turns a write machine loose on a real port.
+//! * [`live`]: the operations the command-line tool offers (identify, read, write). Identify and read build their
+//!   machines from a **read-path** gate only. A write builds its machine from a **write-path** gate and runs only on a
+//!   transport the caller passes in that does not reach a radio; this crate has no entry point that runs a write machine
+//!   on a real port (the driver and the port-opening entry each refuse it).
 //!
 //! The crate never picks a port by itself, reads no environment variable and no configuration file.
 

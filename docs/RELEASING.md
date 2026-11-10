@@ -35,8 +35,8 @@ Versioning: one version for the whole workspace, in the Cargo workspace (`Cargo.
 
 ## Third-party licence notices
 
-MIT, Apache and BSD licences require their notices to travel with every binary, and MPL-2.0 (the `serialport` crate, used
-unchanged) requires telling recipients where its source is. `tools/third_party.py` writes `THIRD-PARTY-NOTICES.txt`: for
+MIT, Apache and BSD licences require their notices to travel with every binary, and MPL-2.0 (allowed for every crate; all
+used unchanged) requires telling recipients where its source is. `tools/third_party.py` writes `THIRD-PARTY-NOTICES.txt`: for
 every third-party Rust crate (normal dependencies of every workspace crate, from `cargo metadata --locked`, all targets) and
 npm package (runtime dependencies of every workspace package, read from the installed `node_modules`, plus the packages
 named in `tools/third_party.json` that a bundler copies into the web page, today `svelte`) it gives the name, version,

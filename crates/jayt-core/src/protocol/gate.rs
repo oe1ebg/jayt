@@ -639,6 +639,23 @@ pub fn read_opt_ins(radio: &str) -> Result<BTreeSet<String>, GateError> {
     Ok(found)
 }
 
+/// The opt-ins of the write path of `radio`: the keys the entries of its `write_set` name, less those that stay closed
+/// on the write path ([`NEVER_ON_WRITE`]). Derived from the spec, so no list of keys is carried in code.
+pub fn write_opt_ins(radio: &str) -> Result<BTreeSet<String>, GateError> {
+    let s = spec().map_err(|e| spec_err(e.to_string()))?;
+    let protocol = match radio {
+        "ftx1" => &s.protocol_ftx1,
+        "ft3185" => &s.protocol_ft3185,
+        other => return Err(GateError::UnknownRadio(other.to_owned())),
+    };
+    let mut found = BTreeSet::new();
+    for e in req_arr(protocol, "write_set")? {
+        found.extend(used_opt_ins(e)?);
+    }
+    found.retain(|k| !NEVER_ON_WRITE.contains(&k.as_str()));
+    Ok(found)
+}
+
 /// The gate of one radio and one path; build it with [`Gate::load`].
 pub struct Gate {
     path: Path,

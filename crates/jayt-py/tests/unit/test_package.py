@@ -1,4 +1,4 @@
-"""The package as a whole: it imports, its version follows the workspace, its API is the ADR's and has no write path."""
+"""The package as a whole: it imports, its version follows the workspace, its API is the ADR's and its write machines are the only write names."""
 import pathlib
 import pickle
 import re
@@ -31,10 +31,14 @@ def test_the_package_version_is_the_workspace_version():
     assert re.search(r'^version = "%s"' % re.escape(workspace), pyproject, re.M)
 
 
-def test_no_write_machine_is_exposed():
+def test_the_only_write_names_are_the_two_gated_write_machines():
     names = [n for n in dir(jayt) + dir(_jayt) if not n.startswith("__")]
-    assert not [n for n in names if "write" in n.lower()], names
-    assert {"Ftx1Identify", "Ftx1Read", "Ft3185Read"} <= set(names)
+    # no send function, no raw write, no way to widen a list: the write path is two classes that the core builds
+    assert sorted({n for n in names if "write" in n.lower()}) == ["Ft3185Write", "Ftx1Write"]
+    assert not [n for n in names if n.lower().startswith(("send", "sent", "raw", "unsafe", "allow"))], names
+    assert {"Ftx1Identify", "Ftx1Read", "Ft3185Read", "Ftx1Write", "Ft3185Write"} <= set(names)
+    for n in ("Ftx1Write", "Ft3185Write"):
+        assert n in jayt.__all__
 
 
 def test_typed_package_marker_and_stub_ship_with_the_package():

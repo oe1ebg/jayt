@@ -348,26 +348,26 @@
       "send": {"doc": "Write these bytes; `entry` is the dictionary entry that admitted the frame.", "keys": {"frame": "bytes", "entry": "string"}},
       "wait": {"doc": "From now on wait up to `seconds` for input; if nothing completes the wait, call tick with that time.", "keys": {"seconds": "number"}},
       "set_baud": {"doc": "Change the serial rate before anything else is sent.", "keys": {"baud": "int"}},
-      "save_backup": {"doc": "Store this backup, then call backup_saved (write machines only; none exists in this build).", "keys": {"image": "bytes", "ex": "object", "cat": "object", "identity": "object"}},
+      "save_backup": {"doc": "Store this backup, then call backup_saved (only `Ftx1Write` asks for one; a driver that cannot store it ends the run). The machine sends nothing more until backup_saved.", "keys": {"image": "bytes", "ex": "object", "cat": "object", "identity": "object"}},
       "progress": {"doc": "How far the sequence is; it changes nothing that is sent.", "keys": {"phase": "string", "unit": "string", "done": "int", "total": "int"}},
       "done": {"doc": "The sequence ran to its end.", "keys": {"status": "string", "image": "bytes?", "details": "object"}},
       "failed": {"doc": "The sequence stopped: `aborted` (by the radio or the link) or `refused` (it would not start or continue); `gate` says why the gate refused a frame.", "keys": {"status": "enum:aborted|refused", "reason": "string", "gate": "string?", "message": "string", "details": "object"}}
     }
   },
   "machines": {
-    "doc": "The sans-IO protocol machines of the read path (ADR 0004, 0005). Every constructor loads a read-path gate from the embedded spec; no constructor makes a write machine, and an option that names an opt-in the read path does not know is refused. `Ftx1Read`: `cat` and `p105` default to what the opt-ins `cat_settings` and `p105` open; a caller may ask for a read its opt-ins do not open, and the gate then ends the sequence `refused` (as the conformance transcript `ftx1_read_p105_gated` does).",
+    "doc": "The sans-IO protocol machines (ADR 0004, 0005, 0015). Every constructor loads a gate from the embedded spec: the read machines (`path` `read`) the read-path gate, the write machines `Ftx1Write` and `Ft3185Write` (`path` `write`) the write-path gate with the opt-ins the caller names. An option that names an opt-in the path does not know is refused by the core: for the write path that includes `p105`, which stays closed on it. A write machine is a dry run unless `live` is true: it plans and gates every frame and sends nothing. No binding offers a way to make a `send` record or to widen a gate. A transport of a binding that reaches a radio refuses every write machine (live writes are not enabled). The required option `target` of a write machine is positional in Python and its other options are keyword-only; in JavaScript the options object of a write machine is required. `Ftx1Read`: `cat` and `p105` default to what the opt-ins `cat_settings` and `p105` open; a caller may ask for a read its opt-ins do not open, and the gate then ends the sequence `refused` (as the conformance transcript `ftx1_read_p105_gated` does).",
     "members": {
       "properties": [
         {"name": "radio", "type": "enum:ftx1|ft3185", "doc": "The radio the machine speaks to."},
         {"name": "open_baud", "type": "int", "doc": "The serial rate to open the port at (the machine may change it later with a set_baud action)."},
-        {"name": "path", "type": "string", "doc": "The gate path of the machine: `read` for every machine of this build."}
+        {"name": "path", "type": "enum:read|write", "doc": "The gate path of the machine: `read` or `write` (the `path` of its class)."}
       ],
       "methods": [
         {"name": "start", "args": [], "doc": "Begin the sequence."},
         {"name": "feed", "args": [{"name": "data", "type": "bytes"}], "doc": "Bytes arrived from the radio."},
         {"name": "tick", "args": [{"name": "seconds", "type": "number"}], "doc": "That many seconds have passed since the previous call into the machine (the wait in force ran out)."},
         {"name": "disconnected", "args": [], "doc": "The radio has gone."},
-        {"name": "backup_saved", "args": [], "doc": "The caller stored the backup of a save_backup action (read machines never ask for one)."}
+        {"name": "backup_saved", "args": [], "doc": "The caller stored the backup of a save_backup action (only `Ftx1Write` asks for one); the machine goes on."}
       ],
       "returns": "action[]"
     },
@@ -375,6 +375,7 @@
       "Ftx1Identify": {
         "doc": "FTX-1 identification: the optional baud search, `ID;`, `VE0;`..`VE5;` and the identity reads.",
         "radio": "ftx1",
+        "path": "read",
         "options": [
           {"name": "baud", "type": "baud", "optional": true, "default": null, "example": 9600, "doc": "`default` (or none), `auto` (the baud search) or one rate the radio offers."}
         ]
@@ -382,6 +383,7 @@
       "Ftx1Read": {
         "doc": "FTX-1 read: identity, the image (plan `rt`, `adms` or `none`) and the optional EX / CAT / P1 05 reads.",
         "radio": "ftx1",
+        "path": "read",
         "options": [
           {"name": "baud", "type": "baud", "optional": true, "default": null, "example": "auto", "doc": "As for Ftx1Identify."},
           {"name": "plan", "type": "enum:rt|adms|none", "optional": true, "default": "rt", "example": "adms", "doc": "Which blocks to read: the whole image (`rt`), the regions the ADMS-19 reads (`adms`), or none."},
@@ -394,7 +396,38 @@
       "Ft3185Read": {
         "doc": "FT-3185 read: the clone receive. It takes no options.",
         "radio": "ft3185",
+        "path": "read",
         "options": []
+      },
+      "Ftx1Write": {
+        "doc": "FTX-1 write: a dry run unless `live`; a live write identifies the radio, checks model and firmware, hands over a full backup (`save_backup`), writes the blocks that differ, `PS9;`, waits for the restart, reads the blocks back and compares, then sets and reads back the EX and CAT items that differ. The sequence is gated by the `write_set` of the protocol dictionary.",
+        "radio": "ftx1",
+        "path": "write",
+        "options": [
+          {"name": "target", "type": "bytes", "example": {"$sample": "ftx1_image"}, "doc": "The image to write (`memory_usage` bytes); the machine ends `refused` (`target_size`) for another size."},
+          {"name": "live", "type": "bool", "optional": true, "default": false, "example": true, "doc": "Without it the write plans and gates every frame and sends nothing (dry run)."},
+          {"name": "backup_dir_given", "type": "bool", "optional": true, "default": false, "example": true, "doc": "The caller has a place for the backup the machine hands over (`save_backup`); a live write is refused (`backup_dir_missing`) without it."},
+          {"name": "all_blocks", "type": "bool", "optional": true, "default": false, "example": true, "doc": "Write every planned block, also those the backup says the radio already holds."},
+          {"name": "pmg", "type": "bool", "optional": true, "default": false, "example": true, "doc": "Include the PMG region."},
+          {"name": "opt_ins", "type": "string[]", "optional": true, "default": null, "example": ["rt_extra"], "doc": "Opt-ins of the write path by key; the keys are the ones the write_set of the protocol dictionary names (`cat_settings`, `link_change`, `rt_extra`). A key that is unknown, or only the read path has (`p105`), is refused."},
+          {"name": "ex_target", "type": "object", "optional": true, "default": null, "example": {"01-01-01": "+05"}, "doc": "EX items to set: key (`PP-QQ-RR`) to value text; a key the gate holds back needs its opt-in."},
+          {"name": "cat_target", "type": "string[]", "optional": true, "default": null, "example": ["KS030;"], "doc": "CAT settings set frames (ASCII), with the opt-in `cat_settings`."},
+          {"name": "backup_ve0", "type": "string?", "optional": true, "default": null, "example": "0113", "doc": "The `VE0` firmware version of a backup made in an earlier session; the radio must still report it."},
+          {"name": "restart_wait", "type": "number?", "optional": true, "default": null, "example": 1.5, "doc": "Seconds to wait after `PS9;` before the restart probe (default: the sequence's value)."},
+          {"name": "restart_limit", "type": "number?", "optional": true, "default": null, "example": 6.0, "doc": "The longest the restart probe may last, in seconds (default: the sequence's value)."},
+          {"name": "keys", "type": "int[]", "optional": true, "default": null, "example": [217, 206], "doc": "The keys (1 to 255) of the first block frames, in order; the key only obscures the payload, it is no secret. The frames after them take theirs from `key_seed`."},
+          {"name": "key_seed", "type": "int?", "optional": true, "default": null, "example": 7, "doc": "The seed of the generator that makes the block keys not listed in `keys` (default 1)."}
+        ]
+      },
+      "Ft3185Write": {
+        "doc": "FT-3185 clone write: a dry run unless `live`; refuses a target or backup of the wrong size or model, then answers the radio's requests with slices of the target. The gate is built with the target.",
+        "radio": "ft3185",
+        "path": "write",
+        "options": [
+          {"name": "target", "type": "bytes", "example": {"$sample": "ft3185_image"}, "doc": "The clone image to write (`image_size` bytes with the model code of the radio)."},
+          {"name": "live", "type": "bool", "optional": true, "default": false, "example": true, "doc": "Without it the write plans and gates the host data frames and sends nothing (dry run)."},
+          {"name": "backup", "type": "bytes?", "optional": true, "default": null, "example": {"$sample": "ft3185_image"}, "doc": "The image read from the same radio immediately before; a write without one is refused (`no_backup`)."}
+        ]
       }
     }
   }

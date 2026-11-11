@@ -161,28 +161,50 @@ def test_the_kinds_of_the_transports_and_the_driver_are_raised_there():
 # ---- machines ------------------------------------------------------------------------------------------------------------
 
 
+def required_options(spec):
+    """The example values of the required options of a class (the write machines' `target`)."""
+    return {o["name"]: SAMPLES.resolve(o["example"]) for o in spec["options"] if not o.get("optional")}
+
+
 @pytest.mark.parametrize("name", sorted(CLASSES))
 def test_a_machine_class_takes_the_options_of_the_contract(name):
     cls = getattr(jayt, name)
     spec = CLASSES[name]
-    m = cls()
-    assert m.radio == spec["radio"] and m.path == "read"
+    base = required_options(spec)
+    m = cls(**base)
+    assert m.radio == spec["radio"] and m.path == spec["path"]
+    if base:
+        with pytest.raises(TypeError):
+            cls()  # a required option cannot be left out
     every = {}
     for o in spec["options"]:
-        value = SAMPLES.resolve(o["example"])
-        every[o["name"]] = value
-        assert cls(**{o["name"]: value}).radio == spec["radio"], o["name"]
-    assert cls(**every).radio == spec["radio"]
+        if o.get("optional"):
+            value = SAMPLES.resolve(o["example"])
+            every[o["name"]] = value
+            assert cls(**base, **{o["name"]: value}).radio == spec["radio"], o["name"]
+    assert cls(**base, **every).radio == spec["radio"]
     for o in spec["options"]:
-        assert cls(**{o["name"]: o["default"]}).radio == spec["radio"], "the default of %s" % o["name"]
+        if o.get("optional"):
+            assert cls(**base, **{o["name"]: o["default"]}).radio == spec["radio"], "the default of %s" % o["name"]
     with pytest.raises(TypeError):
-        cls(no_such_option=1)
+        cls(**base, no_such_option=1)
+
+
+def test_the_options_of_a_write_machine_after_the_target_are_keywords_only():
+    for name, spec in CLASSES.items():
+        if spec["path"] == "write":
+            with pytest.raises(TypeError):
+                getattr(jayt, name)(SAMPLES.resolve(spec["options"][0]["example"]), True)
+
+
+def test_the_paths_of_the_classes_are_the_contracts():
+    assert {n for n, c in CLASSES.items() if c["path"] == "write"} == {"Ftx1Write", "Ft3185Write"}
 
 
 @pytest.mark.parametrize("name", sorted(CLASSES))
 def test_a_machine_has_the_members_of_the_contract(name):
     members = CONTRACT["machines"]["members"]
-    m = getattr(jayt, name)()
+    m = getattr(jayt, name)(**required_options(CLASSES[name]))
     for p in members["properties"]:
         check_type(getattr(m, p["name"]), p["type"], CONTRACT, p["name"])
     for method in members["methods"]:

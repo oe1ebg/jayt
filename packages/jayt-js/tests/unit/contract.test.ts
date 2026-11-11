@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import * as jayt from '../../src/index.js';
 import { ERROR_KINDS, JaytError, runMachine } from '../../src/index.js';
+import { MACHINE_OPTIONS, MACHINE_PATHS } from '../../src/generated/contract.js';
 import {
   callFunction,
   camel,
@@ -127,26 +128,51 @@ describe('the error kinds of the contract', () => {
 describe('the machines of the contract', () => {
   const classes = Object.entries(contract.machines.classes);
 
+  /** The example values of the required options of a class (the write machines' `target`). */
+  const requiredOptions = (spec: (typeof classes)[number][1]): Record<string, unknown> =>
+    Object.fromEntries(spec.options.filter((o) => !o.optional).map((o) => [camel(o.name), resolve(o.example)]));
+
   it.each(classes)('%s takes the options of the contract', (name, spec) => {
     const Cls = exported[name] as new (o?: Record<string, unknown>) => { radio: string; path: string };
-    const m = new Cls();
-    expect([m.radio, m.path]).toEqual([spec.radio, 'read']);
+    const base = requiredOptions(spec);
+    const required = Object.keys(base).length > 0;
+    const m = new Cls(required ? base : undefined);
+    expect([m.radio, m.path]).toEqual([spec.radio, spec.path]);
+    if (required) {
+      // the options object and its required option cannot be left out
+      expect(thrown(() => new Cls()).kind).toBe('request');
+      expect(thrown(() => new Cls({})).kind).toBe('request');
+    }
     const every: Record<string, unknown> = {};
-    for (const o of spec.options) {
+    for (const o of spec.options.filter((x) => x.optional)) {
       const value = resolve(o.example);
       every[camel(o.name)] = value;
-      expect(new Cls({ [camel(o.name)]: value }).radio).toBe(spec.radio);
-      expect(new Cls({ [camel(o.name)]: o.default ?? undefined }).radio).toBe(spec.radio);
+      expect(new Cls({ ...base, [camel(o.name)]: value }).radio).toBe(spec.radio);
+      expect(new Cls({ ...base, [camel(o.name)]: o.default ?? undefined }).radio).toBe(spec.radio);
     }
     if (spec.options.length > 0) {
-      expect(new Cls(every).radio).toBe(spec.radio);
-      expect(thrown(() => new Cls({ noSuchOption: 1 })).kind).toBe('request');
+      expect(new Cls({ ...base, ...every }).radio).toBe(spec.radio);
+      expect(thrown(() => new Cls({ ...base, noSuchOption: 1 })).kind).toBe('request');
     }
   });
 
-  it.each(classes)('%s has the members of the contract', (name) => {
-    const Cls = exported[name] as new () => Record<string, unknown>;
-    const m = new Cls();
+  it("the paths of the classes are the contract's, and the generated tables say the same", () => {
+    expect(
+      classes
+        .filter(([, spec]) => spec.path === 'write')
+        .map(([n]) => n)
+        .sort(),
+    ).toEqual(['Ft3185Write', 'Ftx1Write']);
+    expect(MACHINE_PATHS).toEqual(Object.fromEntries(classes.map(([n, spec]) => [n, spec.path])));
+    expect(MACHINE_OPTIONS['Ftx1Write']).toEqual(
+      contract.machines.classes['Ftx1Write']?.options.map((o) => camel(o.name)),
+    );
+  });
+
+  it.each(classes)('%s has the members of the contract', (name, spec) => {
+    const Cls = exported[name] as new (o?: Record<string, unknown>) => Record<string, unknown>;
+    const base = requiredOptions(spec);
+    const m = new Cls(Object.keys(base).length > 0 ? base : undefined);
     const { members } = contract.machines;
     for (const p of members.properties) expect(checkType(m[camel(p.name)], p.type, p.name)).toEqual([]);
     for (const method of members.methods) {

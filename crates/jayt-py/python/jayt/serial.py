@@ -1,10 +1,11 @@
 """The serial transport of the package (optional extra ``jayt[serial]``, on pyserial).
 
-It only drives a protocol machine (:class:`jayt.Ftx1Identify`, :class:`jayt.Ftx1Read`, :class:`jayt.Ft3185Read`): it
-writes the frames of the machine's ``send`` actions and nothing else, feeds what arrives back to the machine and keeps
-the time. The decisions (which frame may be sent, what a reply means, when to give up) are the machine's, from the
-spec. A machine of the write path is refused before anything is sent: this build has none, and live writes are not
-enabled (AGENTS.md "Radio safety").
+It only drives a read-path protocol machine (:class:`jayt.Ftx1Identify`, :class:`jayt.Ftx1Read`,
+:class:`jayt.Ft3185Read`): it writes the frames of the machine's ``send`` actions and nothing else, feeds what arrives
+back to the machine and keeps the time. The decisions (which frame may be sent, what a reply means, when to give up) are
+the machine's, from the spec. A write machine (:class:`jayt.Ftx1Write`, :class:`jayt.Ft3185Write`) exists in the
+package, but this module refuses it, before a port is opened and before anything is sent: live writes to a radio are not
+enabled (AGENTS.md "Radio safety"). There is no flag, option or environment variable that lifts the refusal.
 
 Importing this module needs no pyserial; opening a port does.
 
@@ -22,6 +23,18 @@ from . import _jayt
 from .errors import JaytError
 
 __all__ = ["list_ports", "enumerate_ports", "open_port", "run", "run_on_port"]
+
+def _refuse_write(machine: Any) -> None:
+    """Refuse a machine that is not on the read path. Two separate checks: the ``path`` the machine reports (anything
+    but ``read``, also a missing one) and the write classes of the package, so that an object that lies about its path
+    is refused as well."""
+    path = getattr(machine, "path", None)
+    if path != "read" or isinstance(machine, (_jayt.Ftx1Write, _jayt.Ft3185Write)):
+        raise JaytError(
+            "refused",
+            "live writes are not enabled: a machine of the %r path cannot run on a real port" % (path,),
+        )
+
 
 #: The most calls into the machine one run may make (a full image read needs a few hundred).
 MAX_STEPS = 1_000_000
@@ -138,16 +151,15 @@ def run(
     time source (injectable for tests). An error of the port is "the radio has gone": the machine is told
     (``disconnected``) and ends the sequence.
 
-    Raises :class:`JaytError` (``refused``) for a machine that is not on the read path (nothing is started or sent) and
-    (``driver``) for a machine that asks to store a backup (only write machines do), for one that stalls or does not end.
+    Raises :class:`JaytError` (``refused``) for a machine that is not on the read path, a write machine included
+    (nothing is started or sent; the port is closed) and (``driver``) for a machine that asks to store a backup (only
+    write machines do), for one that stalls or does not end.
     """
-    path = getattr(machine, "path", None)
-    if path != "read":
+    try:
+        _refuse_write(machine)
+    except JaytError:
         _close(port)
-        raise JaytError(
-            "refused",
-            "live writes are not enabled: a machine of the %r path cannot run on a real port" % (path,),
-        )
+        raise
     try:
         return _drive(machine, port, clock, on_progress, max_steps)
     finally:
@@ -236,8 +248,5 @@ def run_on_port(
 
     The machine is checked before the port is opened: a write-path machine never reaches a real port.
     """
-    if getattr(machine, "path", None) != "read":
-        raise JaytError(
-            "refused", "live writes are not enabled: only machines of the read path run on a real port"
-        )
+    _refuse_write(machine)
     return run(machine, open_port(radio, name, baud), on_progress=on_progress)

@@ -11,4 +11,4 @@ pub mod frames;
 pub mod gate;
 pub mod session;
 
-pub use gate::{read_opt_ins, EntryId, Gate, GateError, Path, Refused};
+pub use gate::{read_opt_ins, write_opt_ins, EntryId, Gate, GateError, Path, Refused};

@@ -58,10 +58,14 @@ package follows as well (the same names in camelCase).
 
 ## Protocol machines and the serial transport
 
-`Ftx1Identify`, `Ftx1Read` and `Ft3185Read` do no I/O. You tell them what happened (`start()`, `feed(bytes)`,
+`Ftx1Identify`, `Ftx1Read`, `Ft3185Read` and the write machines `Ftx1Write` and `Ft3185Write` do no I/O. You tell them what happened (`start()`, `feed(bytes)`,
 `tick(seconds)`, `disconnected()`) and they answer with a list of actions: `send` (a frame, already admitted by the gate of
-the read path, with the gate entry), `wait`, `set_baud`, `progress`, `done`, `failed`. They can only read; **this build has
-no machine that writes to a radio**.
+the path of the machine, with the gate entry), `wait`, `set_baud`, `progress`, `done`, `failed` and, from `Ftx1Write`,
+`save_backup`. The read machines can only read. The write machines (`jayt.Ftx1Write(target, live=..., backup_dir_given=...)`,
+`jayt.Ft3185Write(target, live=..., backup=...)`) are a **dry run unless `live=True`**, are built on the write-path gate of
+the spec (the core refuses an opt-in the write path does not know, and `p105`), and are for tests and tools that drive them
+themselves. **`jayt.serial` refuses them on a real port, before the port is opened: live writes to a radio are not
+enabled.**
 
 ```python
 import jayt, jayt.serial          # needs the [serial] extra

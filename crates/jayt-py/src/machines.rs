@@ -1,11 +1,17 @@
-//! The read-path protocol machines of `jayt_core::api::machine` as opaque Python objects (ADR 0004, 0005, 0015).
+//! The protocol machines of `jayt_core::api::machine` as opaque Python objects (ADR 0004, 0005, 0015).
 //!
-//! A machine is made only by `jayt_core::api::machine`, from a gate loaded for the READ path out of the embedded spec;
-//! no write machine is exposed in this build (the write path arrives with M5 and the owner's go). The methods return
-//! lists of plain action dicts; nothing in this module builds a `send` action: they all come out of the core's machine,
-//! which has run the frame through its gate.
+//! A machine is made only by `jayt_core::api::machine`, from a gate loaded out of the embedded spec: the read machines
+//! with a READ-path gate, the write machines (`Ftx1Write`, `Ft3185Write`) with a WRITE-path gate and the opt-ins the
+//! caller names (the core refuses a key the write path does not know). A write machine is a dry run unless `live` is
+//! set. The methods return lists of plain action dicts; nothing in this module builds a `send` action: they all come
+//! out of the core's machine, which has run the frame through its gate. These objects do no I/O; `jayt.serial` refuses
+//! to run a write-path machine on a real port.
 
-use jayt_core::api::machine::{BaudArg, Machine, ReadOptions, Record};
+use std::collections::BTreeMap;
+
+use jayt_core::api::machine::{
+    BaudArg, Ft3185WriteOptions, Ftx1WriteOptions, Machine, ReadOptions, Record,
+};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyDict, PyList};
 
@@ -35,7 +41,7 @@ fn record<'py>(py: Python<'py>, r: &Record) -> PyResult<Bound<'py, PyDict>> {
             cat,
             identity,
         } => {
-            // (only a write machine asks for one; no machine of this build does)
+            // (only the FTX-1 write machine asks for one)
             d.set_item("type", "save_backup")?;
             d.set_item("image", PyBytes::new(py, image))?;
             d.set_item("ex", to_py(py, ex)?)?;
@@ -143,7 +149,7 @@ macro_rules! machine_class {
             fn disconnected<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
                 records(py, &self.m.disconnected())
             }
-            /// The caller stored a backup it was handed (read machines never ask for one).
+            /// The caller stored the backup of a `save_backup` action (only `Ftx1Write` asks for one).
             fn backup_saved<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
                 records(py, &self.m.backup_saved())
             }
@@ -157,7 +163,7 @@ macro_rules! machine_class {
             fn open_baud(&self) -> u32 {
                 self.m.open_baud()
             }
-            /// `"read"` for every machine of this build.
+            /// The gate path of the machine: `"read"` or `"write"`.
             #[getter]
             fn path(&self) -> String {
                 self.m.path().to_owned()
@@ -218,6 +224,75 @@ machine_class!(
         #[new]
         fn new(py: Python<'_>) -> PyResult<Self> {
             let m = run(py, Machine::ft3185_read())?;
+            Ok(Self { m })
+        }
+    }
+);
+
+machine_class!(
+    PyFtx1Write,
+    "Ftx1Write",
+    "FTX-1 write: a dry run unless `live`; a live write identifies the radio, hands over a full backup (`save_backup`), writes the blocks that differ, restarts the radio, reads back and compares, then sets the EX and CAT items.",
+    {
+        #[new]
+        #[pyo3(signature = (target, *, live=false, backup_dir_given=false, all_blocks=false, pmg=false, opt_ins=None, ex_target=None, cat_target=None, backup_ve0=None, restart_wait=None, restart_limit=None, keys=None, key_seed=None))]
+        #[allow(clippy::too_many_arguments)]
+        fn new(
+            py: Python<'_>,
+            target: std::borrow::Cow<'_, [u8]>,
+            live: bool,
+            backup_dir_given: bool,
+            all_blocks: bool,
+            pmg: bool,
+            opt_ins: Option<Vec<String>>,
+            ex_target: Option<BTreeMap<String, String>>,
+            cat_target: Option<Vec<String>>,
+            backup_ve0: Option<String>,
+            restart_wait: Option<f64>,
+            restart_limit: Option<f64>,
+            keys: Option<Vec<i64>>,
+            key_seed: Option<u64>,
+        ) -> PyResult<Self> {
+            let options = Ftx1WriteOptions {
+                target: target.into_owned(),
+                live,
+                backup_dir_given,
+                all_blocks,
+                pmg,
+                opt_ins: opt_ins.unwrap_or_default(),
+                ex_target: ex_target.unwrap_or_default(),
+                cat_target: cat_target.unwrap_or_default(),
+                backup_ve0,
+                restart_wait,
+                restart_limit,
+                keys: keys.unwrap_or_default(),
+                key_seed,
+            };
+            let m = run(py, Machine::ftx1_write(&options))?;
+            Ok(Self { m })
+        }
+    }
+);
+
+machine_class!(
+    PyFt3185Write,
+    "Ft3185Write",
+    "FT-3185 clone write: a dry run unless `live`; refuses a target or backup of the wrong size or model, then answers the radio's requests with slices of the target.",
+    {
+        #[new]
+        #[pyo3(signature = (target, *, live=false, backup=None))]
+        fn new(
+            py: Python<'_>,
+            target: std::borrow::Cow<'_, [u8]>,
+            live: bool,
+            backup: Option<std::borrow::Cow<'_, [u8]>>,
+        ) -> PyResult<Self> {
+            let options = Ft3185WriteOptions {
+                target: target.into_owned(),
+                live,
+                backup: backup.map(std::borrow::Cow::into_owned),
+            };
+            let m = run(py, Machine::ft3185_write(&options))?;
             Ok(Self { m })
         }
     }

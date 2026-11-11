@@ -2191,3 +2191,22 @@ fn the_read_opt_ins_are_derived_from_the_read_allowlist() {
     assert!(read_opt_ins("ftx1").unwrap().is_subset(&all_opt()));
     assert!(!read_opt_ins("ftx1").unwrap().contains("link_change"));
 }
+
+#[test]
+fn the_write_opt_ins_are_derived_from_the_write_set_without_the_ones_closed_on_write() {
+    assert_eq!(
+        write_opt_ins("ftx1").unwrap(),
+        set(&["cat_settings", "link_change", "rt_extra"])
+    );
+    assert!(write_opt_ins("ft3185").unwrap().is_empty());
+    assert!(matches!(
+        write_opt_ins("ft991"),
+        Err(GateError::UnknownRadio(_))
+    ));
+    assert!(write_opt_ins("ftx1").unwrap().is_subset(&all_opt()));
+    // `p105` belongs to the read path only
+    assert!(!write_opt_ins("ftx1").unwrap().contains("p105"));
+    assert!(NEVER_ON_WRITE
+        .iter()
+        .all(|k| !write_opt_ins("ftx1").unwrap().contains(*k)));
+}

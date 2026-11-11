@@ -49,8 +49,14 @@ export type {
 } from './api.js';
 export { ERROR_KINDS, JaytError } from './errors.js';
 export type { JaytErrorDetails, JaytErrorKind } from './errors.js';
-export { Ft3185Read, Ftx1Identify, Ftx1Read, Machine } from './machines.js';
-export type { Baud, Ftx1IdentifyOptions, Ftx1ReadOptions } from './machines.js';
+export { Ft3185Read, Ft3185Write, Ftx1Identify, Ftx1Read, Ftx1Write, Machine } from './machines.js';
+export type {
+  Baud,
+  Ft3185WriteOptions,
+  Ftx1IdentifyOptions,
+  Ftx1ReadOptions,
+  Ftx1WriteOptions,
+} from './machines.js';
 export { Recorder, sha256Hex } from './capture.js';
 export type { CaptureMeta, ProtocolTranscript } from './capture.js';
 export { MAX_STEPS, runMachine } from './driver.js';

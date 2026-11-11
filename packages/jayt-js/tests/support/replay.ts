@@ -4,9 +4,9 @@
 // machine emits must equal the recorded ones byte for byte, with the gate entry the transcript names.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { Ft3185Read, Ftx1Read } from '../../src/index.js';
+import { Ft3185Read, Ft3185Write, Ftx1Read, Ftx1Write } from '../../src/index.js';
 import type { Transport } from '../../src/index.js';
-import type { Action, DoneAction, FailedAction, MachineLike } from '../../src/index.js';
+import type { Action, DoneAction, FailedAction, MachineLike, SaveBackupAction } from '../../src/index.js';
 import { conformanceDir, hex, readBytes, readJson, sha256 } from './conformance.js';
 
 export interface ImageDef {
@@ -153,6 +153,8 @@ export interface Replayed {
   progress: number;
   /** Every action the machine produced, in order. */
   actions: Action[];
+  /** The backups the machine handed over (`save_backup`); each one was answered with `backupSaved()`. */
+  backups: SaveBackupAction[];
 }
 
 export function replay(machine: MachineLike, t: Transcript): Replayed {
@@ -163,6 +165,7 @@ export function replay(machine: MachineLike, t: Transcript): Replayed {
   let sent = 0;
   let progress = 0;
   const actions: Action[] = [];
+  const backups: SaveBackupAction[] = [];
   let pending: Action[] = machine.start();
   actions.push(...pending);
   for (let guard = 0; guard < 100_000; guard++) {
@@ -191,8 +194,15 @@ export function replay(machine: MachineLike, t: Transcript): Replayed {
         case 'progress':
           progress += 1;
           break;
-        case 'save_backup':
-          throw new Error('a read machine asked for a backup');
+        case 'save_backup': {
+          // nothing but progress may follow a request to store a backup in the same list
+          if (pending.some((x) => x.type !== 'progress')) throw new Error('the machine went on after save_backup');
+          backups.push(action);
+          const more = machine.backupSaved();
+          actions.push(...more);
+          pending.push(...more);
+          break;
+        }
         case 'done':
         case 'failed': {
           const rest = evs.slice(pos);
@@ -203,6 +213,7 @@ export function replay(machine: MachineLike, t: Transcript): Replayed {
             sent,
             progress,
             actions,
+            backups,
           };
         }
       }
@@ -227,8 +238,54 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
+/** The block keys of a write, in the order the machine asks for them: of each A0W frame, and of each A0R frame after `PS9;`. */
+export function recordedKeys(t: Transcript): number[] {
+  const bytes = eventBytes(t);
+  const keys: number[] = [];
+  let powered = false;
+  t.events.forEach((e, i) => {
+    if (e.dir !== 'h2r' || 'event' in e) return;
+    const frame = bytes[i] as Uint8Array;
+    const head = new TextDecoder().decode(frame.subarray(0, 3));
+    if (head === 'A0W') keys.push(frame[3] as number);
+    else if (e.label === 'PS9') powered = true;
+    else if (powered && head === 'A0R') keys.push(frame[3] as number);
+  });
+  return keys;
+}
+
+/** The write machine of the package for the host call a transcript records. */
+export function writeMachineFor(t: Transcript): MachineLike {
+  const a = t.host.args;
+  const imgs = images(t);
+  const image = (ref: unknown): Uint8Array => {
+    const name = (ref as { $image: string }).$image;
+    return imgs.get(name) as Uint8Array;
+  };
+  if (t.radio === 'ft3185') {
+    return new Ft3185Write({
+      target: image(a['target']),
+      live: Boolean(a['live']),
+      ...(a['backup'] !== undefined ? { backup: image(a['backup']) } : {}),
+    });
+  }
+  return new Ftx1Write({
+    target: image(a['target']),
+    live: Boolean(a['live']),
+    backupDirGiven: a['backup_dir'] !== undefined,
+    allBlocks: Boolean(a['force']),
+    optIns: t.opt_ins,
+    ...(a['ex_target'] !== undefined ? { exTarget: a['ex_target'] as Record<string, string> } : {}),
+    ...(a['cat_target'] !== undefined ? { catTarget: a['cat_target'] as string[] } : {}),
+    ...(a['backup_ve0'] !== undefined ? { backupVe0: a['backup_ve0'] as string } : {}),
+    ...(a['restart_limit'] !== undefined ? { restartLimit: a['restart_limit'] as number } : {}),
+    keys: recordedKeys(t),
+  });
+}
+
 /** The machine of the package for the host call a transcript records. */
 export function machineFor(t: Transcript): MachineLike {
+  if (t.host.call === 'write') return writeMachineFor(t);
   const a = t.host.args;
   if (t.radio === 'ft3185') return new Ft3185Read();
   return new Ftx1Read({

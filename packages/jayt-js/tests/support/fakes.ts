@@ -13,6 +13,8 @@ export class FakeTransport implements Transport {
   clock = 0;
   failWrites = false;
   failBaud = false;
+  /** A transport's own check of the machine it is asked to run (the real transports refuse a write-path machine). */
+  checkMachine?: (machine: MachineLike) => void;
   readonly #steps: Step[];
 
   constructor(steps: Step[] = [], reachesRadio = false) {

@@ -145,3 +145,102 @@ def done(status: str = "completed") -> Dict[str, Any]:
 def failed(reason: str = "disconnect") -> Dict[str, Any]:
     return {"type": "failed", "status": "aborted", "reason": reason, "gate": None, "details": {}}
 
+
+
+class TrapPort:
+    """A port object that fails the test if anything reaches it: no write, no read, no rate change, no wait. Closing is
+    allowed (a refused run closes the port it was handed) and recorded."""
+
+    def __init__(self) -> None:
+        self.closed = False
+
+    def write(self, data: bytes) -> int:
+        raise AssertionError("a write-path machine reached the port: write(%r)" % (bytes(data)[:8],))
+
+    def read(self, size: int = 1) -> bytes:
+        raise AssertionError("a write-path machine reached the port: read")
+
+    @property
+    def in_waiting(self) -> int:
+        raise AssertionError("a write-path machine reached the port: in_waiting")
+
+    @property
+    def baudrate(self) -> int:
+        raise AssertionError("a write-path machine reached the port: baudrate")
+
+    @baudrate.setter
+    def baudrate(self, value: int) -> None:
+        raise AssertionError("a write-path machine reached the port: baudrate=%r" % (value,))
+
+    @property
+    def timeout(self) -> Optional[float]:
+        raise AssertionError("a write-path machine reached the port: timeout")
+
+    @timeout.setter
+    def timeout(self, value: Optional[float]) -> None:
+        raise AssertionError("a write-path machine reached the port: timeout=%r" % (value,))
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def drive_scripted(
+    machine: Any,
+    port: "FakePort",
+    on_backup: Optional[Any] = None,
+    max_steps: int = 100_000,
+) -> Dict[str, Any]:
+    """Run a machine of ANY path over a scripted fake port on its virtual clock, to its end (tests only).
+
+    This is not `jayt.serial.run`: that refuses every write machine. It is the same loop as the real driver with the one
+    thing a write needs, a place for the backup: a ``save_backup`` action goes to ``on_backup`` (called with the action),
+    then the machine is told ``backup_saved``. The only bytes it ever writes to the port are the frames of ``send``
+    actions, and the port is a scripted fake: nothing here opens a real port.
+    """
+    from collections import deque
+
+    queue = deque(machine.start())
+    deadline: Optional[float] = None
+    since = port.clock()
+    steps = 0
+    while True:
+        while queue:
+            action = queue.popleft()
+            kind = action["type"]
+            if kind == "send":
+                try:
+                    port.write(action["frame"])
+                except OSError:
+                    queue.clear()
+                    deadline = None
+                    queue.extend(machine.disconnected())
+            elif kind == "wait":
+                since = port.clock()
+                deadline = since + action["seconds"]
+            elif kind == "set_baud":
+                port.baudrate = action["baud"]
+            elif kind == "save_backup":
+                if on_backup is not None:
+                    on_backup(action)
+                queue.extend(machine.backup_saved())
+            elif kind in ("done", "failed"):
+                return action
+        steps += 1
+        assert steps < max_steps, "the machine did not end"
+        assert deadline is not None, "the machine stalled"
+        limit, deadline = deadline, None
+        now = port.clock()
+        if now >= limit:
+            queue.extend(machine.tick(max(now - since, 0.0)))
+            continue
+        port.timeout = limit - now
+        try:
+            data = port.read(8192)
+        except OSError:
+            queue.clear()
+            queue.extend(machine.disconnected())
+            continue
+        if data:
+            queue.extend(machine.feed(data))
+        else:
+            deadline = limit

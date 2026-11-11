@@ -1,4 +1,4 @@
-"""jayt: Yaesu FTX-1 and FT-3185 codeplug files and read-path radio protocols (SPEC R13, ADR 0015).
+"""jayt: Yaesu FTX-1 and FT-3185 codeplug files and radio protocols (SPEC R13, ADR 0015).
 
 Everything is plain data: files are ``bytes``, radio documents are ``dict`` / ``list`` / ``str`` / ``int`` / ``float`` /
 ``bool`` / ``None`` as described by ``spec/schema/radio.schema.json``, and every result has the shape the ``jayt`` command
@@ -9,16 +9,18 @@ adds docstrings and type hints. Failures raise :class:`JaytError`; check finding
 >>> jayt.spec_version()["spec_version"] is not None
 True
 
-The protocol machines (:class:`Ftx1Identify`, :class:`Ftx1Read`, :class:`Ft3185Read`) do no I/O: they are driven by
-events and answer with lists of action dicts. ``jayt.serial`` (optional extra ``jayt[serial]``, on pyserial) drives one
-over a real port. No machine of this build can write to a radio.
+The protocol machines (:class:`Ftx1Identify`, :class:`Ftx1Read`, :class:`Ft3185Read` of the read path,
+:class:`Ftx1Write`, :class:`Ft3185Write` of the write path) do no I/O: they are driven by events and answer with lists
+of action dicts. A write machine is a dry run unless ``live=True``. ``jayt.serial`` (optional extra ``jayt[serial]``, on
+pyserial) drives a read machine over a real port and refuses a write machine there: live writes to a radio are not
+enabled.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional, Union
 
 from . import _jayt
-from ._jayt import Ft3185Read, Ftx1Identify, Ftx1Read
+from ._jayt import Ft3185Read, Ft3185Write, Ftx1Identify, Ftx1Read, Ftx1Write
 from .errors import ERROR_KINDS, JaytError
 
 __all__ = [
@@ -52,6 +54,8 @@ __all__ = [
     "Ftx1Identify",
     "Ftx1Read",
     "Ft3185Read",
+    "Ftx1Write",
+    "Ft3185Write",
 ]
 
 #: A radio document: plain data (``dict`` / ``list`` / scalars).

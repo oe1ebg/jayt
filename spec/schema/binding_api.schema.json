@@ -148,11 +148,12 @@
           "minProperties": 1,
           "additionalProperties": {
             "type": "object",
-            "required": ["doc", "radio", "options"],
+            "required": ["doc", "radio", "path", "options"],
             "additionalProperties": false,
             "properties": {
               "doc": {"type": "string"},
               "radio": {"enum": ["ftx1", "ft3185"]},
+              "path": {"enum": ["read", "write"], "description": "The gate path of the machines of the class."},
               "options": {"type": "array", "items": {"$ref": "#/$defs/arg"}}
             }
           }

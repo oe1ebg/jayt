@@ -11,9 +11,12 @@
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
-use jayt_core::api::machine::{BaudArg, Machine, ReadOptions, Record};
+use jayt_core::api::machine::{
+    BaudArg, Ft3185WriteOptions, Ftx1WriteOptions, Machine, ReadOptions, Record,
+};
 use jayt_core::api::{self, ApiError, ApiResult, BuildOptions, Built, ConvertOptions, Template};
 
 // ---- conversion ------------------------------------------------------------------------------------------------------------
@@ -456,6 +459,77 @@ fn options_js<T: for<'de> Deserialize<'de> + Default>(v: JsValue, what: &str) ->
     serde_json::from_value(js_to_json(v)?).map_err(|e| ApiError::request(format!("{what}: {e}")))
 }
 
+/// The options of `Ftx1Write` but for `target`, which is a `Uint8Array` and is taken apart first.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, rename_all = "camelCase", default)]
+struct Ftx1WriteOptionsJs {
+    live: bool,
+    backup_dir_given: bool,
+    all_blocks: bool,
+    pmg: bool,
+    opt_ins: Option<Vec<String>>,
+    ex_target: Option<BTreeMap<String, String>>,
+    cat_target: Option<Vec<String>>,
+    backup_ve0: Option<String>,
+    restart_wait: Option<f64>,
+    restart_limit: Option<f64>,
+    keys: Option<Vec<i64>>,
+    key_seed: Option<u64>,
+}
+
+/// The options of `Ft3185Write` but for `target` and `backup`.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct Ft3185WriteOptionsJs {
+    live: bool,
+}
+
+/// The options object of a write machine without its byte-array properties, and those properties. A property that is
+/// not a `Uint8Array` is an error; `target` is required.
+fn split_bytes(
+    options: &JsValue,
+    what: &str,
+    names: &[&str],
+) -> ApiResult<(JsValue, Vec<Option<Vec<u8>>>)> {
+    if !options.is_object() {
+        return Err(ApiError::request(format!(
+            "{what} needs an options object with the bytes `target`"
+        )));
+    }
+    let rest = Object::assign(&Object::new(), &Object::from(options.clone()));
+    // (a number that is not finite would become `null` in JSON, which means "default": refuse it here)
+    for entry in Object::entries(&rest).iter() {
+        let pair = Array::from(&entry);
+        let key = pair.get(0).as_string().unwrap_or_default();
+        if pair.get(1).as_f64().is_some_and(|n| !n.is_finite()) {
+            return Err(ApiError::request(format!(
+                "{what}: {key} must be a finite number"
+            )));
+        }
+    }
+    let mut found = Vec::new();
+    for name in names {
+        let key = JsValue::from_str(name);
+        let v = Reflect::get(options, &key).unwrap_or(JsValue::UNDEFINED);
+        let _ = Reflect::delete_property(&rest, &key);
+        if v.is_undefined() || v.is_null() {
+            found.push(None);
+        } else if v.is_instance_of::<Uint8Array>() {
+            found.push(Some(Uint8Array::new(&v).to_vec()));
+        } else {
+            return Err(ApiError::request(format!(
+                "{what}: {name} must be a Uint8Array"
+            )));
+        }
+    }
+    if found.first().is_some_and(Option::is_none) {
+        return Err(ApiError::request(format!(
+            "{what} needs the bytes `target`"
+        )));
+    }
+    Ok((rest.into(), found))
+}
+
 /// A JavaScript class around a [`Machine`] with the event methods of ADR 0015.
 macro_rules! machine_class {
     ($name:ident, $doc:literal, $make:expr) => {
@@ -487,7 +561,7 @@ macro_rules! machine_class {
                 self.inner.open_baud()
             }
 
-            /// The gate path of the machine (`read`).
+            /// The gate path of the machine (`read` or `write`).
             #[wasm_bindgen(getter)]
             pub fn path(&self) -> String {
                 self.inner.path().to_owned()
@@ -548,3 +622,42 @@ machine_class!(Ft3185Read, "FT-3185 clone receive (read path).", |o| {
     }
     Machine::ft3185_read()
 });
+
+machine_class!(
+    Ftx1Write,
+    "FTX-1 write (write path): a dry run unless `live`; a live write identifies the radio, hands over a full backup (`save_backup`), writes the blocks that differ, restarts the radio, reads back and compares, then sets the EX and CAT items.",
+    |o| {
+        let (rest, mut bytes) = split_bytes(&o, "Ftx1Write", &["target"])?;
+        let rest: Ftx1WriteOptionsJs = options_js(rest, "Ftx1Write options")?;
+        Machine::ftx1_write(&Ftx1WriteOptions {
+            target: bytes.remove(0).unwrap_or_default(),
+            live: rest.live,
+            backup_dir_given: rest.backup_dir_given,
+            all_blocks: rest.all_blocks,
+            pmg: rest.pmg,
+            opt_ins: rest.opt_ins.unwrap_or_default(),
+            ex_target: rest.ex_target.unwrap_or_default(),
+            cat_target: rest.cat_target.unwrap_or_default(),
+            backup_ve0: rest.backup_ve0,
+            restart_wait: rest.restart_wait,
+            restart_limit: rest.restart_limit,
+            keys: rest.keys.unwrap_or_default(),
+            key_seed: rest.key_seed,
+        })
+    }
+);
+
+machine_class!(
+    Ft3185Write,
+    "FT-3185 clone write (write path): a dry run unless `live`; refuses a target or backup of the wrong size or model, then answers the radio's requests with slices of the target.",
+    |o| {
+        let (rest, mut bytes) = split_bytes(&o, "Ft3185Write", &["target", "backup"])?;
+        let rest: Ft3185WriteOptionsJs = options_js(rest, "Ft3185Write options")?;
+        let backup = bytes.remove(1);
+        Machine::ft3185_write(&Ft3185WriteOptions {
+            target: bytes.remove(0).unwrap_or_default(),
+            live: rest.live,
+            backup,
+        })
+    }
+);

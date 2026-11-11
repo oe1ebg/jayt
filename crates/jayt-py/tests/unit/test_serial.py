@@ -6,7 +6,7 @@ import pytest
 
 import jayt
 import jayt.serial as js
-from support import Clock, FakePort, StubMachine, done, failed, send, wait
+from support import Clock, FakePort, StubMachine, TrapPort, done, failed, send, wait
 
 
 def test_the_driver_runs_a_stub_machine_to_its_end():
@@ -269,3 +269,60 @@ def test_without_pyserial_the_error_says_how_to_get_it(monkeypatch):
     # the rest of the module needs no pyserial: the driver runs on a fake port
     port = FakePort([], Clock())
     assert js.run(StubMachine([[done()]]), port, clock=port.clock)["type"] == "done"
+
+
+# ---- write machines never reach a port ----------------------------------------------------------------------------------
+
+
+def write_machines():
+    return [
+        jayt.Ftx1Write(bytes(129011), live=True, backup_dir_given=True),
+        jayt.Ftx1Write(bytes(129011)),  # a dry run is refused as well: the driver does not tell them apart
+        jayt.Ft3185Write(bytes(6356), live=True, backup=bytes(6356)),
+    ]
+
+
+@pytest.mark.parametrize("index", range(3))
+def test_run_refuses_a_real_write_machine_before_the_port_is_touched(index):
+    machine = write_machines()[index]
+    port = TrapPort()  # fails the test on any write, read, rate change or wait
+    with pytest.raises(jayt.JaytError) as e:
+        js.run(machine, port)
+    assert e.value.kind == "refused" and "live writes are not enabled" in str(e.value)
+    assert port.closed
+    # the machine was not even started: its first start() still returns the opening actions
+    assert machine.start()
+
+
+@pytest.mark.parametrize("index", range(3))
+def test_run_on_port_refuses_a_real_write_machine_before_a_port_is_opened(index, fake_pyserial, monkeypatch):
+    def opened(*a, **k):
+        raise AssertionError("open_port was called for a write-path machine")
+
+    monkeypatch.setattr(js, "open_port", opened)
+    with pytest.raises(jayt.JaytError) as e:
+        js.run_on_port(write_machines()[index], "ftx1", "/dev/does-not-matter")
+    assert e.value.kind == "refused"
+    assert fake_pyserial.opened == []  # pyserial's Serial was never constructed
+
+
+def test_the_class_check_refuses_a_write_machine_that_reports_a_read_path(monkeypatch):
+    """The check by class is separate from the check by path: an object of a write class is refused even if it says `read`."""
+
+    class Liar:
+        path = "read"
+
+        def start(self):
+            raise AssertionError("started")
+
+    monkeypatch.setattr(js._jayt, "Ftx1Write", Liar)
+    port = TrapPort()
+    with pytest.raises(jayt.JaytError) as e:
+        js.run(Liar(), port)
+    assert e.value.kind == "refused" and port.closed
+
+
+def test_a_read_machine_still_runs_on_the_same_driver():
+    clock = Clock()
+    final = js.run(jayt.Ft3185Read(), FakePort([], clock), clock=clock)
+    assert final["type"] == "failed"

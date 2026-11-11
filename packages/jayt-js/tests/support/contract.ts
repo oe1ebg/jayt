@@ -48,7 +48,7 @@ export interface Contract {
       methods: { name: string; args: { name: string; type: string }[] }[];
       returns: string;
     };
-    classes: Record<string, { radio: string; options: Arg[] }>;
+    classes: Record<string, { radio: string; path: 'read' | 'write'; options: Arg[] }>;
   };
 }
 

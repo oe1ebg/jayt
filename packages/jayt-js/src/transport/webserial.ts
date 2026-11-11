@@ -5,7 +5,7 @@
 // The browser types are described structurally here, so that the package needs no DOM typings.
 import { JaytError } from '../errors.js';
 import type { Transport } from '../driver.js';
-import type { LinkSettings } from '../types.js';
+import type { LinkSettings, MachineLike } from '../types.js';
 
 /** What of a WebSerial `SerialPort` this transport uses. */
 export interface WebSerialPortLike {
@@ -47,9 +47,19 @@ export class WebSerialTransport implements Transport {
 
   /**
    * Open `port` with the serial settings of `link` (`linkSettings('ftx1')`) at `baud` (default: the link's default,
-   * or `machine.openBaud`).
+   * or `machine.openBaud`). Pass the `machine` the port is opened for and a machine of the write path is refused before the
+   * port is opened (live writes are not enabled).
    */
-  static async open(port: WebSerialPortLike, link: LinkSettings, baud: number = link.default_baud): Promise<WebSerialTransport> {
+  static async open(
+    port: WebSerialPortLike,
+    link: LinkSettings,
+    baud: number = link.default_baud,
+    machine?: MachineLike,
+  ): Promise<WebSerialTransport> {
+    // (this transport's own check; the driver has two more)
+    if (machine !== undefined && machine.path !== 'read') {
+      throw new JaytError('refused', 'live writes are not enabled: a write-path machine cannot run on a serial port');
+    }
     if (link.flow_control === 'software') {
       throw new JaytError('transport', 'WebSerial cannot do software flow control, which this radio asks for');
     }
@@ -78,6 +88,13 @@ export class WebSerialTransport implements Transport {
       }
     } catch (e) {
       throw new JaytError('transport', `could not open the port: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /** Refuses a machine of the write path (live writes are not enabled); the driver calls it before it starts the machine. */
+  checkMachine(machine: MachineLike): void {
+    if (machine.path !== 'read') {
+      throw new JaytError('refused', 'live writes are not enabled: a write-path machine cannot run on a serial port');
     }
   }
 

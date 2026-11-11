@@ -4,7 +4,8 @@
 //     send: write the frame (it already passed the machine's gate; the driver writes nothing else);
 //     wait: from now on wait up to this long for input (the last wait of a list is in force);
 //     set_baud: change the rate before anything else is sent;
-//     save_backup: the read path stores no backup, so this is an error (nothing is sent);
+//     save_backup: only a write machine asks for one, and a write machine runs on a simulated transport only: here it is an
+//     error (nothing is sent). A simulated transport that runs a write machine handles the backup in its own driver;
 //     progress: hand it to the callback; done / failed: the sequence ended, close the transport and return.
 //  2. Then read from the transport until the wait in force runs out. Bytes that arrive are fed to the machine; every
 //     call into the machine returns the wait that is in force afterwards. When the wait ran out the machine is told
@@ -21,6 +22,12 @@ export interface Transport {
    * a write-path machine on any transport that says yes (AGENTS.md "Radio safety").
    */
   readonly reachesRadio: boolean;
+  /**
+   * A transport that reaches a radio refuses a machine of the write path here, on its own account and before the driver
+   * starts the machine (the driver's check by `reachesRadio` is a second, separate one). Throws a `refused` error.
+   * Simulated transports may leave it out.
+   */
+  checkMachine?(machine: MachineLike): void;
   /** Write all of `bytes` (and flush them to the device). */
   write(bytes: Uint8Array): Promise<void>;
   /** Wait up to `timeoutSeconds` for bytes; an empty array means nothing arrived in time. */
@@ -58,6 +65,12 @@ export async function runMachine(machine: MachineLike, transport: Transport, opt
   if (machine.path !== 'read' && transport.reachesRadio) {
     await transport.close();
     throw new JaytError('refused', 'live writes are not enabled: a write-path machine cannot run on a real port');
+  }
+  try {
+    transport.checkMachine?.(machine);
+  } catch (e) {
+    await transport.close();
+    throw e;
   }
   try {
     return await run(machine, transport, options);

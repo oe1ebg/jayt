@@ -1,16 +1,19 @@
-//! The protocol machines as the JavaScript package sees them (ADR 0015): the core's sans-IO machines behind one object
-//! type, their actions as plain records. Only the read path exists here: every constructor loads a read-path gate from
-//! the embedded spec, and nothing in this file can make a `Send` record, build a gate for the write path or open an
-//! opt-in the read path does not know (the core refuses it).
+//! The protocol machines as the language bindings see them (ADR 0015): the core's sans-IO machines behind one object
+//! type, their actions as plain records. The read constructors load a read-path gate from the embedded spec, the write
+//! constructors ([`Machine::ftx1_write`], [`Machine::ft3185_write`]) a write-path gate with the opt-ins the caller names
+//! (a key the write path does not know, or one that stays closed on it, is refused). Nothing in this file can make a
+//! `Send` record: they all come out of a core machine, which has run the frame through its gate. A write machine is a
+//! dry run unless the caller says `live`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
 use crate::link::{Link, Radio};
-use crate::protocol::gate::{read_opt_ins, Gate, Path};
+use crate::protocol::gate::{read_opt_ins, write_opt_ins, Gate, Path, NEVER_ON_WRITE};
 use crate::protocol::session::{
-    Action, BaudMode, Failure, Ft3185Read, Ftx1Identify, Ftx1Read, Ftx1ReadConfig,
-    Machine as CoreMachine, ReadPlan,
+    keys_from_seed, Action, BackupDir, BaudMode, Failure, Ft3185Read, Ft3185Write,
+    Ft3185WriteConfig, Ftx1Identify, Ftx1Read, Ftx1ReadConfig, Ftx1Write, Ftx1WriteConfig,
+    KeySource, Machine as CoreMachine, ReadPlan,
 };
 use serde_json::{json, Value};
 
@@ -25,7 +28,7 @@ pub enum Record {
     Wait { seconds: f64 },
     /// Change the serial rate before anything else is sent.
     SetBaud { baud: u32 },
-    /// Store this backup, then call `backup_saved` (write machines only; none is built before M5).
+    /// Store this backup, then call `backup_saved` (only the FTX-1 write machine asks for one).
     SaveBackup {
         image: Vec<u8>,
         ex: Value,
@@ -81,7 +84,49 @@ pub struct ReadOptions {
     pub p105: Option<bool>,
 }
 
-/// A protocol machine of the read path.
+/// The options of the FTX-1 write (`Ftx1Write`). A write is a dry run unless `live` is set.
+#[derive(Debug, Clone, Default)]
+pub struct Ftx1WriteOptions {
+    /// The image to write (`memory_usage` bytes; the machine refuses another size).
+    pub target: Vec<u8>,
+    /// Without it the write plans and gates every frame and sends nothing.
+    pub live: bool,
+    /// The caller has a directory for the backup the machine hands over (`save_backup`); a live write is refused
+    /// without one.
+    pub backup_dir_given: bool,
+    /// Write every planned block, also those the backup says the radio already holds.
+    pub all_blocks: bool,
+    /// Include the PMG region.
+    pub pmg: bool,
+    /// Opt-ins of the write path by key.
+    pub opt_ins: Vec<String>,
+    /// EX items to set (`PP-QQ-RR` -> value).
+    pub ex_target: BTreeMap<String, String>,
+    /// CAT settings set frames (`KS030;`), with the opt-in `cat_settings`.
+    pub cat_target: Vec<String>,
+    /// The `VE0` version of a backup made in an earlier session.
+    pub backup_ve0: Option<String>,
+    /// Seconds to wait after `PS9;` before the restart probe, and the longest the probe may last.
+    pub restart_wait: Option<f64>,
+    pub restart_limit: Option<f64>,
+    /// The keys (1..=255) of the first block frames, in order; later frames take theirs from `key_seed`.
+    pub keys: Vec<i64>,
+    /// The seed of the key generator (default 1).
+    pub key_seed: Option<u64>,
+}
+
+/// The options of the FT-3185 write (`Ft3185Write`). A write is a dry run unless `live` is set.
+#[derive(Debug, Clone, Default)]
+pub struct Ft3185WriteOptions {
+    /// The clone image to write (`image_size` bytes with the model code of the radio).
+    pub target: Vec<u8>,
+    /// Without it the write plans and gates the host data frames and sends nothing.
+    pub live: bool,
+    /// The backup image read from the same radio immediately before; a write without one is refused.
+    pub backup: Option<Vec<u8>>,
+}
+
+/// A protocol machine of the read or the write path.
 pub struct Machine {
     inner: Box<dyn CoreMachine>,
     radio: &'static str,
@@ -157,6 +202,56 @@ fn read_gate(radio: &str, opt_ins: &BTreeSet<String>) -> ApiResult<Gate> {
     Ok(Gate::load(radio, Path::Read, opt_ins, None)?)
 }
 
+/// The opt-ins of a write: each one must be a key of the write path (the keys the `write_set` of the dictionary names,
+/// less the ones that stay closed on it).
+fn write_opts(radio: &str, keys: &[String]) -> ApiResult<BTreeSet<String>> {
+    let allowed = write_opt_ins(radio)?;
+    if let Some(k) = keys.iter().find(|k| !allowed.contains(*k)) {
+        let why = if NEVER_ON_WRITE.contains(&k.as_str()) {
+            "stays closed on"
+        } else {
+            "does not belong to"
+        };
+        return Err(ApiError::request(format!(
+            "opt-in {k:?} {why} the write path ({})",
+            allowed.iter().cloned().collect::<Vec<_>>().join(", ")
+        )));
+    }
+    Ok(keys.iter().cloned().collect())
+}
+
+fn duration(name: &str, v: Option<f64>) -> ApiResult<Option<Duration>> {
+    v.map(|s| {
+        Duration::try_from_secs_f64(s).map_err(|_| {
+            ApiError::request(format!("{name} needs a number of seconds >= 0, not {s}"))
+        })
+    })
+    .transpose()
+}
+
+/// The keys of the block frames: the listed ones first, then the seeded generator.
+fn key_source(keys: &[i64], seed: Option<u64>) -> ApiResult<KeySource> {
+    let mut listed = VecDeque::new();
+    for &k in keys {
+        match u8::try_from(k) {
+            Ok(b) if b != 0 => listed.push_back(b),
+            _ => {
+                return Err(ApiError::request(format!(
+                    "a block key is a number from 1 to 255, not {k}"
+                )))
+            }
+        }
+    }
+    let mut generated = keys_from_seed(seed.unwrap_or(1));
+    Ok(Box::new(move || {
+        listed.pop_front().unwrap_or_else(&mut *generated)
+    }))
+}
+
+fn write_gate(radio: &str, opt_ins: &BTreeSet<String>, target: Option<&[u8]>) -> ApiResult<Gate> {
+    Ok(Gate::load(radio, Path::Write, opt_ins, target)?)
+}
+
 impl Machine {
     /// FTX-1 identity: the optional baud search, `ID;`, `VE0;`..`VE5;`, A2 and A1.
     pub fn ftx1_identify(baud: BaudArg) -> ApiResult<Machine> {
@@ -219,6 +314,68 @@ impl Machine {
         })
     }
 
+    /// FTX-1 write: a dry run unless `live`; a live write identifies the radio, hands over a full backup
+    /// (`save_backup`), writes the blocks that differ, restarts the radio, reads back and compares, then sets the EX and
+    /// CAT items. The gate is the write-path gate of the spec with the opt-ins named.
+    pub fn ftx1_write(options: &Ftx1WriteOptions) -> ApiResult<Machine> {
+        let opt_ins = write_opts("ftx1", &options.opt_ins)?;
+        let open = open_baud(Radio::Ftx1, BaudArg::Default)?;
+        let cat_target = options
+            .cat_target
+            .iter()
+            .map(|f| {
+                if f.is_ascii() {
+                    Ok(f.as_bytes().to_vec())
+                } else {
+                    Err(ApiError::request(format!(
+                        "cat_target {f:?}: a CAT frame is ASCII"
+                    )))
+                }
+            })
+            .collect::<ApiResult<Vec<_>>>()?;
+        let cfg = Ftx1WriteConfig {
+            target: options.target.clone(),
+            live: options.live,
+            backup_dir: if options.backup_dir_given {
+                BackupDir::Given
+            } else {
+                BackupDir::Missing
+            },
+            force: options.all_blocks,
+            pmg: options.pmg,
+            opt_ins: opt_ins.clone(),
+            ex_target: options.ex_target.clone(),
+            cat_target,
+            backup_ve0: options.backup_ve0.clone(),
+            restart_wait: duration("restart_wait", options.restart_wait)?,
+            restart_limit: duration("restart_limit", options.restart_limit)?,
+            keys: key_source(&options.keys, options.key_seed)?,
+        };
+        let gate = write_gate("ftx1", &opt_ins, None)?;
+        Ok(Machine {
+            inner: Box::new(Ftx1Write::new(gate, cfg)?),
+            radio: "ftx1",
+            open_baud: open,
+        })
+    }
+
+    /// FT-3185 clone write: a dry run unless `live`; refuses a target or backup of the wrong size or model, then
+    /// answers the radio's requests with slices of the target.
+    pub fn ft3185_write(options: &Ft3185WriteOptions) -> ApiResult<Machine> {
+        let open = open_baud(Radio::Ft3185, BaudArg::Default)?;
+        let gate = write_gate("ft3185", &BTreeSet::new(), Some(&options.target))?;
+        let cfg = Ft3185WriteConfig {
+            target: options.target.clone(),
+            live: options.live,
+            backup: options.backup.clone(),
+        };
+        Ok(Machine {
+            inner: Box::new(Ft3185Write::new(gate, cfg)?),
+            radio: "ft3185",
+            open_baud: open,
+        })
+    }
+
     /// `ftx1` or `ft3185`.
     pub fn radio(&self) -> &'static str {
         self.radio
@@ -229,7 +386,7 @@ impl Machine {
         self.open_baud
     }
 
-    /// The gate path of the machine: always `read` here.
+    /// The gate path of the machine: `read` or `write`.
     pub fn path(&self) -> &'static str {
         match self.inner.path() {
             Path::Read => "read",
@@ -488,5 +645,205 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    // ---- the write machines ------------------------------------------------------------------------------------------
+
+    const FTX1_USAGE: usize = 129_011;
+    const FT3185_IMAGE: usize = 6356;
+
+    fn ftx1_target() -> Vec<u8> {
+        vec![0; FTX1_USAGE]
+    }
+
+    fn write_options() -> Ftx1WriteOptions {
+        Ftx1WriteOptions {
+            target: ftx1_target(),
+            ..Ftx1WriteOptions::default()
+        }
+    }
+
+    /// Run a machine that has no radio: every wait runs out. The records up to the end (or the guard).
+    fn run_deaf(m: &mut Machine) -> Vec<Record> {
+        let mut all = m.start();
+        for _ in 0..1000 {
+            if all
+                .last()
+                .is_some_and(|r| matches!(r, Record::Done { .. } | Record::Failed { .. }))
+            {
+                break;
+            }
+            let wait = all.iter().rev().find_map(|r| match r {
+                Record::Wait { seconds } => Some(*seconds),
+                _ => None,
+            });
+            all.extend(m.tick(wait.unwrap_or(1.0)).unwrap());
+        }
+        all
+    }
+
+    #[test]
+    fn a_write_machine_is_a_dry_run_unless_live_and_sends_nothing() {
+        let mut m = Machine::ftx1_write(&write_options()).unwrap();
+        assert_eq!(
+            (m.radio(), m.path(), m.open_baud()),
+            ("ftx1", "write", 38400)
+        );
+        let records = run_deaf(&mut m);
+        assert!(!records.iter().any(|r| matches!(r, Record::Send { .. })));
+        assert!(
+            matches!(records.last(), Some(Record::Done { status, .. }) if status == "dry_run"),
+            "{:?}",
+            records.last()
+        );
+
+        let o = Ft3185WriteOptions {
+            target: vec![0; FT3185_IMAGE],
+            backup: Some(vec![0; FT3185_IMAGE]),
+            live: false,
+        };
+        // (a zero image has no model code: the dry run refuses it before it plans a frame)
+        let mut m = Machine::ft3185_write(&o).unwrap();
+        assert_eq!(
+            (m.radio(), m.path(), m.open_baud()),
+            ("ft3185", "write", 115_200)
+        );
+        let records = run_deaf(&mut m);
+        assert!(!records.iter().any(|r| matches!(r, Record::Send { .. })));
+        assert!(
+            matches!(records.last(), Some(Record::Failed { status, reason, .. }) if status == "refused" && reason == "wrong_model"),
+            "{:?}",
+            records.last()
+        );
+    }
+
+    #[test]
+    fn a_target_of_the_wrong_size_is_refused_by_the_machine_not_sent() {
+        let o = Ftx1WriteOptions {
+            target: vec![0; 10],
+            ..write_options()
+        };
+        let mut m = Machine::ftx1_write(&o).unwrap();
+        let records = run_deaf(&mut m);
+        assert!(!records.iter().any(|r| matches!(r, Record::Send { .. })));
+        assert!(
+            matches!(records.last(), Some(Record::Failed { reason, .. }) if reason == "target_size"),
+            "{:?}",
+            records.last()
+        );
+        let o = Ft3185WriteOptions::default();
+        let mut m = Machine::ft3185_write(&o).unwrap();
+        let records = run_deaf(&mut m);
+        assert!(
+            matches!(records.last(), Some(Record::Failed { reason, .. }) if reason == "target_size"),
+            "{:?}",
+            records.last()
+        );
+    }
+
+    #[test]
+    fn the_write_opt_ins_are_checked_before_a_machine_exists() {
+        let with = |keys: &[&str]| Ftx1WriteOptions {
+            opt_ins: keys.iter().map(|k| (*k).to_owned()).collect(),
+            ..write_options()
+        };
+        assert!(Machine::ftx1_write(&with(&["cat_settings", "link_change", "rt_extra"])).is_ok());
+        // the read-only opt-in stays closed on the write path, an undeclared key is refused as well
+        let e = Machine::ftx1_write(&with(&["p105"])).err().unwrap();
+        assert_eq!(e.kind, "request");
+        assert!(e.message.contains("stays closed"), "{}", e.message);
+        let e = Machine::ftx1_write(&with(&["no_such"])).err().unwrap();
+        assert_eq!(e.kind, "request");
+        assert!(e.message.contains("write path"), "{}", e.message);
+    }
+
+    #[test]
+    fn the_other_write_options_are_checked_before_a_machine_exists() {
+        let kind = |o: Ftx1WriteOptions| Machine::ftx1_write(&o).err().map(|e| e.kind);
+        assert_eq!(
+            kind(Ftx1WriteOptions {
+                ex_target: BTreeMap::from([("nonsense".into(), "1".into())]),
+                ..write_options()
+            }),
+            Some("request")
+        );
+        for bad in [-1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(
+                kind(Ftx1WriteOptions {
+                    restart_limit: Some(bad),
+                    ..write_options()
+                }),
+                Some("request")
+            );
+            assert_eq!(
+                kind(Ftx1WriteOptions {
+                    restart_wait: Some(bad),
+                    ..write_options()
+                }),
+                Some("request")
+            );
+        }
+        for bad in [0, 256, -3] {
+            assert_eq!(
+                kind(Ftx1WriteOptions {
+                    keys: vec![bad],
+                    ..write_options()
+                }),
+                Some("request")
+            );
+        }
+        assert_eq!(
+            kind(Ftx1WriteOptions {
+                cat_target: vec!["KS\u{e9};".into()],
+                ..write_options()
+            }),
+            Some("request")
+        );
+        assert_eq!(
+            kind(Ftx1WriteOptions {
+                keys: vec![1, 255],
+                key_seed: Some(7),
+                restart_wait: Some(0.5),
+                restart_limit: Some(6.0),
+                backup_ve0: Some("0113".into()),
+                all_blocks: true,
+                pmg: true,
+                ..write_options()
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn listed_keys_come_first_then_the_seeded_generator() {
+        let mut k = key_source(&[9, 200], Some(5)).unwrap();
+        let mut g = keys_from_seed(5);
+        assert_eq!((k(), k()), (9, 200));
+        for _ in 0..10 {
+            assert_eq!(k(), g());
+        }
+        let mut d = key_source(&[], None).unwrap();
+        let mut g = keys_from_seed(1);
+        assert_eq!(d(), g());
+    }
+
+    #[test]
+    fn a_live_write_without_a_backup_directory_is_refused_by_the_machine() {
+        // the machine gets as far as the identity reads (read frames) and then refuses; no write frame leaves it
+        let o = Ftx1WriteOptions {
+            live: true,
+            ..write_options()
+        };
+        let mut m = Machine::ftx1_write(&o).unwrap();
+        let records = run_deaf(&mut m);
+        assert!(
+            records.iter().all(|r| match r {
+                Record::Send { frame, .. } =>
+                    !frame.starts_with(b"A0W") && !frame.starts_with(b"PS"),
+                _ => true,
+            }),
+            "{records:?}"
+        );
+        assert!(matches!(records.last(), Some(Record::Failed { .. })));
     }
 }

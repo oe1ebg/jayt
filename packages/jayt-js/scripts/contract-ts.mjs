@@ -51,7 +51,7 @@ function options(name, text, args) {
   let out = doc(text) + `export interface ${name} {\n`;
   for (const a of args) {
     if (a.doc) out += doc(a.doc, '  ');
-    out += `  ${camel(a.name)}?: ${tsType(a.type)};\n`;
+    out += `  ${camel(a.name)}${a.optional ? '?' : ''}: ${tsType(a.type)};\n`;
   }
   return out + '}\n';
 }
@@ -92,11 +92,15 @@ export function contractToTs(c) {
   out += `export const FUNCTION_OPTIONS: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(table)};\n\n`;
 
   const machines = {};
+  const paths = {};
   for (const [name, m] of Object.entries(c.machines.classes)) {
     machines[name] = m.options.map((o) => camel(o.name));
+    paths[name] = m.path;
     out += options(`${name}Options`, m.doc, m.options) + '\n';
   }
   out += doc('The names of the options of each machine class.');
-  out += `export const MACHINE_OPTIONS: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(machines)};\n`;
+  out += `export const MACHINE_OPTIONS: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(machines)};\n\n`;
+  out += doc('The gate path of each machine class: the machines of the write path are the only ones that can write to a radio.');
+  out += `export const MACHINE_PATHS: Readonly<Record<string, 'read' | 'write'>> = ${JSON.stringify(paths)};\n`;
   return out;
 }

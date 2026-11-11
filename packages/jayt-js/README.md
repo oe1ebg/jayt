@@ -67,8 +67,11 @@ try {
 ## Protocol machines
 
 The machines of the core are objects without I/O: events in (`start`, `feed`, `tick`, `disconnected`, `backupSaved`), plain
-action records out. Only the read side exists in this package: `Ftx1Identify`, `Ftx1Read`, `Ft3185Read`. Every machine is
-built on a read-path gate of the embedded spec; there is no write machine and no way to make a `send` action yourself.
+action records out: `Ftx1Identify`, `Ftx1Read`, `Ft3185Read` on a read-path gate of the embedded spec, and the write machines
+`Ftx1Write` and `Ft3185Write` on a write-path gate (`new Ftx1Write({ target, live, backupDirGiven, ... })`; a dry run unless
+`live`; the core refuses an opt-in the write path does not know, and `p105`). There is no way to make a `send` action
+yourself. **The driver and both transports refuse a write machine on a real port, before the port is opened: live writes to
+a radio are not enabled.** Only a simulated transport runs one (the tests do).
 
 ```ts
 const machine = new jayt.Ftx1Read({ plan: 'adms', exKeys: ['01-01-01'], optIns: ['cat_settings'] });
@@ -80,7 +83,9 @@ for (const action of machine.start()) {
 ```
 
 `runMachine(machine, transport, { onProgress })` is the loop that drives a machine over a transport and returns the
-`done` or `failed` action. It refuses a machine whose `path` is not `read` on a transport that reaches a radio.
+`done` or `failed` action. It refuses a machine whose `path` is not `read` on a transport that reaches a radio, and asks the
+transport (`checkMachine`) as well; `WebSerialTransport.open(port, link, baud, machine)` and
+`NodeSerialTransport.open(path, link, baud, SerialPort, machine)` refuse a write machine before they touch the port.
 
 To record the exchange (every frame both ways, with time stamps, in the transcript format of `jayt read --capture`), give
 the driver the hooks of a `Recorder`; it only listens:

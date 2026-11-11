@@ -828,7 +828,9 @@ def test_the_real_binding_contract_passes(tmp_path):
     (lambda c: c['error_kinds'].append(dict(c['error_kinds'][0])), 'duplicate kind'),
     (lambda c: c['samples']['ftx1_document'].update(of='nope'), "unknown sample 'nope'"),
     (lambda c: c['shapes']['Detected'].update(optional_keys={'format': 'string'}), 'both required and optional'),
-    (lambda c: c['machines']['classes']['Ftx1Read']['options'][0].update(optional=False), 'must be optional'),
+    (lambda c: c['machines']['classes']['Ftx1Write']['options'][0].pop('example'), 'required option target needs an example'),
+    (lambda c: c['machines']['classes']['Ftx1Read'].update(path='write'), "path 'write' does not fit the name"),
+    (lambda c: c['machines']['classes']['Ftx1Write'].update(path='read'), "path 'read' does not fit the name"),
 ])
 def test_binding_contract_mistakes(tmp_path, mutate, text):
     c = contract()

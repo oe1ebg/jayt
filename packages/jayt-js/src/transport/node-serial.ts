@@ -4,7 +4,7 @@
 // called without a constructor, so the package works without it.
 import { JaytError } from '../errors.js';
 import type { Transport } from '../driver.js';
-import type { LinkSettings } from '../types.js';
+import type { LinkSettings, MachineLike } from '../types.js';
 
 /** What of a `serialport` `SerialPort` this transport uses. */
 export interface NodeSerialPortLike {
@@ -86,14 +86,20 @@ export class NodeSerialTransport implements Transport {
   /**
    * Open the port at `path` with the serial settings of `link` (`linkSettings('ftx1')`) at `baud` (default: the link's
    * default, or `machine.openBaud`). `SerialPort` is the class of the `serialport` package; leave it out to import that
-   * package (an optional peer dependency) now.
+   * package (an optional peer dependency) now. Pass the `machine` the port is opened for and a machine of the write path
+   * is refused before the port is opened (live writes are not enabled).
    */
   static async open(
     path: string,
     link: LinkSettings,
     baud: number = link.default_baud,
     SerialPort?: NodeSerialPortConstructor,
+    machine?: MachineLike,
   ): Promise<NodeSerialTransport> {
+    // (this transport's own check; the driver has two more)
+    if (machine !== undefined && machine.path !== 'read') {
+      throw new JaytError('refused', 'live writes are not enabled: a write-path machine cannot run on a serial port');
+    }
     const Port = SerialPort ?? (await importSerialPort());
     const port = new Port({
       path,
@@ -114,6 +120,13 @@ export class NodeSerialTransport implements Transport {
       throw new JaytError('transport', `could not open ${path}: ${e instanceof Error ? e.message : String(e)}`);
     }
     return transport;
+  }
+
+  /** Refuses a machine of the write path (live writes are not enabled); the driver calls it before it starts the machine. */
+  checkMachine(machine: MachineLike): void {
+    if (machine.path !== 'read') {
+      throw new JaytError('refused', 'live writes are not enabled: a write-path machine cannot run on a serial port');
+    }
   }
 
   async write(bytes: Uint8Array): Promise<void> {

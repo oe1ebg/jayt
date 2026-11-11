@@ -1063,8 +1063,10 @@ def check_binding_api(docs, rep):
     for c, spec in (ba.get('machines', {}).get('classes') or {}).items():
         for o in spec['options']:
             check_type('binding_api.json machine %s option %s' % (c, o['name']), o['type'])
-            if not o.get('optional'):
-                rep.error('binding_api.json machine %s' % c, 'option %s must be optional' % o['name'])
+            if not o.get('optional') and 'example' not in o:
+                rep.error('binding_api.json machine %s' % c, 'required option %s needs an example' % o['name'])
+        if (spec['path'] == 'read') != (c.endswith('Read') or c.endswith('Identify')):
+            rep.error('binding_api.json machine %s' % c, 'path %r does not fit the name of the class' % spec['path'])
     members = ba.get('machines', {}).get('members') or {}
     check_type('binding_api.json machines.members.returns', members.get('returns', 'any'))
 

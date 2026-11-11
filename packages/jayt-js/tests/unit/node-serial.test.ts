@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
-import { linkSettings, runMachine } from '../../src/index.js';
+import { Ft3185Write, Ftx1Read, Ftx1Write, linkSettings, runMachine } from '../../src/index.js';
+import type { MachineLike } from '../../src/index.js';
 import { NodeSerialTransport } from '../../src/transport/node-serial.js';
 import type { NodeSerialPortLike, NodeSerialPortOptions } from '../../src/transport/node-serial.js';
 import { done, ScriptedMachine, send, wait } from '../support/fakes.js';
@@ -137,5 +138,65 @@ describe('NodeSerialTransport', () => {
     const port2 = FakeSerialPort.last as FakeSerialPort;
     await expect(runMachine(new ScriptedMachine([[send(1)]], 'write'), t2)).rejects.toThrow(/live writes are not enabled/);
     expect(port2.written).toEqual([]);
+  });
+});
+
+describe('NodeSerialTransport and the write machines', () => {
+  /** A `serialport` class that fails the test if it is even constructed. */
+  class TrapSerialPort {
+    constructor() {
+      throw new Error('a write-path machine got as far as a serial port object');
+    }
+  }
+
+  const writeMachines = (): MachineLike[] => [
+    new Ftx1Write({ target: new Uint8Array(129011), live: true, backupDirGiven: true }),
+    new Ftx1Write({ target: new Uint8Array(129011) }),
+    new Ft3185Write({ target: new Uint8Array(6356), live: true, backup: new Uint8Array(6356) }),
+  ];
+
+  it.each([0, 1, 2])('open() refuses the real write machine %i before the port object exists', async (i) => {
+    await expect(
+      NodeSerialTransport.open(
+        '/dev/ttyFAKE0',
+        linkSettings('ftx1'),
+        undefined,
+        TrapSerialPort as unknown as typeof FakeSerialPort,
+        writeMachines()[i],
+      ),
+    ).rejects.toMatchObject({ kind: 'refused' });
+  });
+
+  it('open() with a read machine opens the port as before', async () => {
+    FakeSerialPort.failOpen = false;
+    const t = await NodeSerialTransport.open(
+      '/dev/ttyFAKE0',
+      linkSettings('ftx1'),
+      undefined,
+      FakeSerialPort,
+      new Ftx1Read({ plan: 'none' }),
+    );
+    expect(FakeSerialPort.last?.isOpen).toBe(true);
+    await t.close();
+  });
+
+  it.each([0, 1, 2])('the transport itself refuses the real write machine %i, and so does the driver, before a byte is written', async (i) => {
+    FakeSerialPort.failOpen = false;
+    const t = await open('ftx1');
+    const port = FakeSerialPort.last as FakeSerialPort;
+    expect(() => t.checkMachine(writeMachines()[i] as MachineLike)).toThrow(/live writes are not enabled/);
+    expect(() => t.checkMachine(new Ftx1Read())).not.toThrow();
+    await expect(runMachine(writeMachines()[i] as MachineLike, t)).rejects.toMatchObject({ kind: 'refused' });
+    expect(port.written).toEqual([]);
+    expect(port.updates).toEqual([]);
+    expect(port.closes).toBe(1);
+  });
+
+  it('the check of the transport alone is enough: with the driver check out of the way the transport still refuses', async () => {
+    const t = await open('ftx1');
+    const port = FakeSerialPort.last as FakeSerialPort;
+    Object.defineProperty(t, 'reachesRadio', { value: false });
+    await expect(runMachine(writeMachines()[0] as MachineLike, t)).rejects.toMatchObject({ kind: 'refused' });
+    expect(port.written).toEqual([]);
   });
 });

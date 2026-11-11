@@ -75,3 +75,25 @@ class Ftx1Read(_Machine):
 
 class Ft3185Read(_Machine):
     def __init__(self) -> None: ...
+
+class Ftx1Write(_Machine):
+    def __init__(
+        self,
+        target: Data,
+        *,
+        live: bool = ...,
+        backup_dir_given: bool = ...,
+        all_blocks: bool = ...,
+        pmg: bool = ...,
+        opt_ins: Optional[List[str]] = ...,
+        ex_target: Optional[Dict[str, str]] = ...,
+        cat_target: Optional[List[str]] = ...,
+        backup_ve0: Optional[str] = ...,
+        restart_wait: Optional[float] = ...,
+        restart_limit: Optional[float] = ...,
+        keys: Optional[List[int]] = ...,
+        key_seed: Optional[int] = ...,
+    ) -> None: ...
+
+class Ft3185Write(_Machine):
+    def __init__(self, target: Data, *, live: bool = ..., backup: Optional[Data] = ...) -> None: ...

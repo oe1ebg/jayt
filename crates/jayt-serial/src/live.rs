@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
-use jayt_core::protocol::gate::{Gate, GateError, Path, NEVER_ON_WRITE};
+use jayt_core::protocol::gate::{Gate, GateError, Path};
 use jayt_core::protocol::session::{
     keys_from_seed, Backup, BackupDir, BaudMode, Ft3185Read, Ft3185Write, Ft3185WriteConfig,
     Ftx1Identify, Ftx1Read, Ftx1ReadConfig, Ftx1Write, Ftx1WriteConfig, KeySource, Machine,
@@ -77,7 +77,7 @@ pub struct WriteRequest {
     pub backup_dir: BackupDir,
     /// FTX-1: write every planned block, also those the backup says the radio already holds.
     pub all_blocks: bool,
-    /// Explicit opt-ins of the write path ([`write_opt_ins`]).
+    /// Explicit opt-ins of the write path ([`jayt_core::protocol::write_opt_ins`]).
     pub opt_ins: BTreeSet<String>,
     /// FTX-1: EX items to set (`PP-QQ-RR` -> value).
     pub ex_target: BTreeMap<String, String>,
@@ -90,22 +90,6 @@ pub struct WriteRequest {
     pub backup_ve0: Option<String>,
     /// FTX-1: override of the restart probe limit (the sequence's value by default).
     pub restart_limit: Option<Duration>,
-}
-
-/// The opt-ins of the write path of `radio`: the keys `opt_ins` of its protocol dictionary declares, but those that
-/// never open on the write path ([`NEVER_ON_WRITE`]). Derived from the spec, so no list of keys is carried in code.
-pub fn write_opt_ins(radio: Radio) -> Result<BTreeSet<String>, LiveError> {
-    let name = format!("protocol_{}.json", radio.key());
-    let doc = jayt_core::spec::dictionary(&name)?;
-    Ok(doc
-        .get("opt_ins")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|o| o.get("key").and_then(Value::as_str))
-        .filter(|k| !NEVER_ON_WRITE.contains(k))
-        .map(str::to_owned)
-        .collect())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -360,7 +344,7 @@ impl Request {
 impl WriteRequest {
     /// Refuse a write the radio cannot serve, before anything is built or opened.
     pub fn validate(&self) -> Result<(), LiveError> {
-        let allowed = write_opt_ins(self.radio)?;
+        let allowed = jayt_core::protocol::write_opt_ins(self.radio.key())?;
         if let Some(k) = self.opt_ins.iter().find(|k| !allowed.contains(*k)) {
             return Err(LiveError::Request(format!(
                 "opt-in {k:?} does not belong to the write path ({})",
@@ -826,10 +810,31 @@ mod tests {
     }
 
     #[test]
-    fn the_write_opt_ins_come_from_the_spec() {
-        let keys: Vec<String> = write_opt_ins(Radio::Ftx1).unwrap().into_iter().collect();
-        assert_eq!(keys, ["cat_settings", "link_change", "rt_extra"]);
-        assert!(write_opt_ins(Radio::Ft3185).unwrap().is_empty());
+    fn the_write_opt_ins_are_the_core_ones_and_validation_refuses_what_the_core_refuses() {
+        use jayt_core::protocol::write_opt_ins;
+        let ftx1: Vec<String> = write_opt_ins("ftx1").unwrap().into_iter().collect();
+        assert_eq!(ftx1, ["cat_settings", "link_change", "rt_extra"]);
+        assert!(write_opt_ins("ft3185").unwrap().is_empty());
+        for radio in Radio::ALL {
+            let allowed = write_opt_ins(radio.key()).unwrap();
+            let mut keys: Vec<&str> = allowed.iter().map(String::as_str).collect();
+            keys.extend(["p105", "nonsense", ""]);
+            for key in keys {
+                let mut w = match radio {
+                    Radio::Ftx1 => ftx1_write(),
+                    Radio::Ft3185 => ft3185_write(),
+                };
+                w.opt_ins.insert(key.to_owned());
+                let refused_by_core = !allowed.contains(key);
+                let e = w.validate();
+                if refused_by_core {
+                    let e = e.unwrap_err().to_string();
+                    assert!(e.contains("write path"), "{radio:?} {key:?}: {e}");
+                } else if radio == Radio::Ftx1 {
+                    assert!(e.is_ok(), "{radio:?} {key:?}");
+                }
+            }
+        }
     }
 
     #[test]

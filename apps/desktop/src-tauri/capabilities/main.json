@@ -1,13 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The main window may call the application's own commands and nothing else: no core defaults, no plugin permissions. There is no write command in this build.",
+  "description": "The main window may call the application's own commands and nothing else: no core defaults, no plugin permissions. The write commands exist, and in this build `write` is refused on every real port.",
   "windows": ["main"],
   "permissions": [
     "allow-list-ports",
     "allow-identify",
     "allow-read",
     "allow-open-file",
-    "allow-save-file"
+    "allow-save-file",
+    "allow-choose-backup-dir",
+    "allow-write-plan",
+    "allow-write"
   ]
 }

@@ -8,7 +8,7 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 | Tier | May send | Enabled by |
 |---|---|---|
 | **read** | only `read_allowlist` (identification, image block reads, menu reads, channel reads) | always |
-| **write** | only `write_set`: the image block writes, the post-write save command, the menu set items the vendor program sends (FTX-1); the clone transfer (FT-3185) | CLI `--live --backup-dir DIR`; MCP `--allow-write --backup-dir DIR` (plan token; a live write to a real port is off in this build, see "The MCP server in this build"); desktop/web: explicit write flow |
+| **write** | only `write_set`: the image block writes, the post-write save command, the menu set items the vendor program sends (FTX-1); the clone transfer (FT-3185) | CLI `--live --backup-dir DIR`; MCP `--allow-write --backup-dir DIR` (plan token; a live write to a real port is off in this build, see "The MCP server in this build"); desktop: plan, backup folder, typed model name, `write` (refused on a real port in this build, see "The desktop application in this build"); web: none |
 | **operate** | reserved; no allowlist defined | not implemented; needs an owner decision (SPEC Q3) |
 | **deny** | never, whatever the tier: transmit, power off, reset, firmware, VOX on | — |
 
@@ -35,12 +35,67 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 
 ## The desktop application in this build (`apps/desktop`)
 
-The Tauri application (SPEC R17, ADR 0007) reads from a radio and nothing else. **There is no write command in this
-build**: `write_plan` and `write` of R17 belong to M5 and are not registered with Tauri, not declared in the permission
-manifest (`src-tauri/build.rs`) and not granted by any capability (`src-tauri/capabilities/main.json`). Nothing in the crate
-builds a write request: the commands build only `Request::Identify` and `Request::Read`, `jayt_serial::live` refuses a
-`Request::Write` on a real port before anything is opened, and the serial driver refuses a write machine on a real port
-anyway. The write path stays off real ports until the conditions in AGENTS.md ("Radio safety") are met.
+The Tauri application (SPEC R17, ADR 0007) reads from a radio and has the write flow of R17: `write_plan` and `write`.
+**Live writes to a real radio are not enabled in this build**, exactly like `jayt write`: `write` ends at the refusal "live
+writes are not enabled in this build" on every real port, before any port is opened. The crate has no switch of its own for
+this. `Service::write` asks the `Radios` it runs on whether writes are enabled (`Radios::writes_enabled`); the default of the
+trait is `false`, the serial radio (`SerialRadios`) does not override it, and the only implementation that says `true` is the
+scripted radio, which exists in test builds only. Two independent refusals sit below that, as for the command line: the entry of
+`jayt-serial` that opens a real port refuses a `Request::Write` before it opens anything (`LiveError::WritesNotEnabled`, which is
+also the trait's default `run_write`), and the serial driver refuses a write machine on a transport that reaches a radio.
+Enabling writes later is a change that needs the owner's approval and the conditions of "Before the first live write"; it
+cannot be done from the web view, a setting, an environment variable or a command argument. `tests/config.rs` proves that the
+serial radio does not override the switch, that every `true` is inside the cfg-gated scripted radio, that no file but
+`commands/write.rs` names a `WriteRequest`, and that nothing in the crate builds a write machine or a gate (they come from
+`jayt_serial::live`, from the embedded `write_set`).
+
+### The write flow of the desktop application
+
+- **`write_plan {port, all_blocks?, opt_ins?, ex?, cat?}`** is the dry run of `jayt write`. The image comes from the native "open"
+  dialog, shown by Rust: the web view never supplies a path, bytes or a file name. The front end of this build sends only the
+  port; `all_blocks`, `opt_ins`, `ex` and `cat` are the command line's options and are checked the same way (the front end
+  offers no way to send them). Checks, in this order, with nothing opened and nothing sent: the arguments; the port (in the
+  current list, offered by `jayt_serial::classify`, and when its classification knows the radio, the radio of the image);
+  the image by content (only `ftx1_image` and `ft3185_image`; any other format is refused, as `jayt write` does);
+  `WriteRequest::validate` (size, model, write-path opt-ins, EX items and CAT frames); `check` (R10: **any error refuses, and
+  nothing overrides it**); then the plan: every frame through the write-path gate on a transport that cannot send. A plan the
+  gate or the machine refuses (for example `link_change`) is returned with status `refused` and no plan id. A plan that
+  passes returns the facts to show (image name, format, size and sha256, radio, address ranges, planned blocks, the options,
+  the steps of a live write, the text to type, whether this build can write at all) and a **plan id**.
+- **Plan id.** Random (64 hex digits after `jayt-plan-`, from the operating-system-seeded keyed hash of `std`, the way the MCP
+  plan token is made), in memory only, **single use**, valid for 10 minutes (`PLAN_LIFETIME`), at most 16 open at a time. It is
+  bound to the port, the radio, the sha256 of the image bytes and every option: the plan holds the bytes themselves, so the
+  bytes written are the bytes planned, and a digest check runs again before the write.
+- **`choose_backup_dir`** shows the native "choose a folder" dialog; the folder must exist and accept a new file (probed with a
+  file that is removed again). The web view never names the folder: `write` uses the one the user chose.
+- **`write {plan_id, confirmation}`** is the only way to a write. It refuses, each before any port is opened, in this order:
+  another radio operation runs (`busy`, shared with identify and read: the plan is kept); the plan id is unknown, used or
+  expired (an expired plan is dropped); the port is no longer offered or no longer the radio's; no backup folder was chosen, or
+  it is no longer usable; the **typed confirmation** is missing or not the radio's model name, exactly (`FTX-1` or `FT-3185`,
+  the name in the spec's link description, as `jayt write --confirm` takes it: no blanks, no case folding). Up to here the plan
+  is kept, so a typing mistake does not use it up. Then the plan is taken out of the table (single use, whatever happens next),
+  its digest is checked and the request validated again, and then `Radios::writes_enabled` is asked: on a real port the answer
+  is no and the call ends with "live writes are not enabled in this build ... Nothing was opened or sent". Only a radio that
+  allows it (the scripted one of the tests) goes on to the live flow of `jayt write --live`: FT-3185: the radio is read with the
+  clone receive first and the image is the backup; FTX-1: the machine asks for its backup. Either way the backup is stored as a
+  **new file** in the chosen folder (`jayt-backup-<radio>-<UTC time stamp>-<sha256 start>.bin`, never overwriting, fsynced
+  before the first write frame; the FTX-1 also gets a `.json` with the identity and the EX and CAT values) by the same module
+  as the command line (`jayt_serial::backup`). Then identity and firmware checks, block writes, restart, read-back and compare.
+  The answer is the machine's ending (`completed`, `written_different`, `aborted`, `refused`) with the backup path and, for
+  a read-back that differs or a write that stopped, the words that name the backup.
+- **The confirmation phrase** is the radio's model name, as on the command line. The Radio tab shows it ("Type FTX-1 to
+  confirm") and enables the Write button only when the text is exact and a plan and a backup folder exist; Rust checks the text
+  again, so the check does not depend on the front end.
+- The tab says, next to the plan, that live writes are not enabled in this build whenever the plan reports it, and what a live
+  write would do. The write section exists only on a host that provides the three members (`planWrite`, `chooseBackupDir`,
+  `write`): the web tool does not and keeps refusing every write.
+- Tests (both tiers): unit tests of the order of the checks (with a radio that fails the test when it is reached), the plan
+  id (single use, expiry, binding to the bytes, port and radio, the limit), the confirmation, the refusal on a radio without
+  write support and on the serial radio's own `run_write`, the busy lock, the FT-3185 backup read; configuration tests
+  (exactly the eight commands, the capability, no other switch); integration tests that replay the write transcripts of
+  `conformance/protocol/` through `write_plan` and `write` on the scripted radio (plan, outcome, frames, progress, the backup
+  file and its sidecar, the messages, single use) and the TypeScript side with a fake bridge. `tests/no_test_hook.rs` proves on
+  the built executable that the scripted radio is not in it and that the refusal text is.
 
 What the web view may ask for, and what the Rust side checks (`src-tauri/src/commands.rs`):
 
@@ -57,19 +112,21 @@ What the web view may ask for, and what the Rust side checks (`src-tauri/src/com
   platform code builds a frame. The text next to each checkbox is the `label` and `doc` of the `read_allowlist` entry it opens,
   generated from the dictionary. `read` accepts optional EX menu keys like `jayt read --ex`, which the machine and the gate
   check; the front end sends none. `identify` has a button too (FTX-1 only; the identity reads of the read allowlist).
-- One radio operation at a time: a second `identify` or `read` while one runs is refused (`busy`).
+- One radio operation at a time: a second `identify`, `read` or `write` while one runs is refused (`busy`). Planning opens no port and takes no lock.
 - The application does nothing at start-up: no port is listed, opened or probed until the user presses a button of the Radio
   tab. No environment variable and no configuration file is read, and nothing can widen a list.
 - Files: the web view never supplies a path. `open_file` and `save_file` show the operating system's own dialogs from Rust and
   read or write only the file the user picks there; the capture of a read (optional: the Radio tab's "Record the exchange"
   checkbox, off by default, sets `capture`) is saved the same way, to a place the user chooses, also for a read that failed. Treat a capture like an image: do not commit it.
 - The scripted radio the tests use (`ScriptedRadios`) exists only under `cfg(test)` or the `integration` feature; the unit tier
-  checks on the built executable that it is not in it, and that no write command, permission or write machine name is.
+  checks on the built executable that it is not in it, and that the write commands, the refusal text for a real port and no test-only text are.
 - Window hardening: a Content-Security-Policy (`default-src 'self'`, scripts from `'self'` plus `'wasm-unsafe-eval'` for the
   core, no `unsafe-eval`, no remote origin), no global Tauri object, a frozen prototype, no asset protocol, one capability for
-  the one window that grants the five commands and no plugin or core permission. `tests/config.rs` proves that the commands
-  registered, declared and permitted are the same five and none writes.
-- Every live session with a real radio (a read included) needs the owner's go in that session. The tests never open a port.
+  the one window that grants the eight commands and no plugin or core permission. `tests/config.rs` proves that the commands
+  registered, declared and permitted are the same eight and that only `write_plan` and `write` can write.
+- Every live session with a real radio (a read included) needs the owner's go in that session. The tests never open a port. Until the
+  Rust write path has been shown to produce the oracle's frames and a live write of an unchanged backup has read back byte-identical
+  with the owner present, every change to a real radio goes through the owner's existing tools.
 
 ## The write machines in the language bindings
 

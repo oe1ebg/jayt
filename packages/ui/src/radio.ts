@@ -1,11 +1,12 @@
-// The read-from-radio side of the UI, over the optional `Platform.radio`. The web viewer has none; the desktop host provides
-// one. Only the read side exists here: list the ports, identify, read an image. There is no write (R15).
+// The radio side of the UI, over the optional `Platform.radio`. The web viewer has none; the desktop host provides one. List
+// the ports, identify, read an image; and, where the host has them, the steps of a write (plan, backup folder, typed
+// confirmation, write), which the host refuses on every real port in this build. No frame is built here.
 import { classifyPorts } from 'jayt';
 import type { ClassifiedPort, RadioKey } from 'jayt';
 import { attempt, describeError } from './errors.js';
 import type { Outcome } from './errors.js';
 import facts from './generated/radio-facts.json';
-import type { OpenedFile, Platform, ProgressAction, ReadCapture, ReadRequest } from './platform.js';
+import type { OpenedFile, Platform, ProgressAction, ReadCapture, ReadRequest, WritePlan, WriteResult } from './platform.js';
 
 /** The ports worth offering to the user as a programming port (jayt's classification, pure). */
 export async function offeredPorts(platform: Platform): Promise<Outcome<ClassifiedPort[]>> {
@@ -167,5 +168,122 @@ export async function readFromRadio(
     return { ok: true, value: { name: `${radio}-read.bin`, bytes: result.image } };
   } catch (e) {
     return { ok: false, error: describeError(e) };
+  }
+}
+
+// ---- the write flow (desktop) ----------------------------------------------------------------------------------------
+
+/** Does the host offer the write flow (the three members)? The web platform does not. */
+export function hasWriteFlow(platform: Platform): boolean {
+  const r = platform.radio;
+  return !!r && typeof r.planWrite === 'function' && typeof r.chooseBackupDir === 'function' && typeof r.write === 'function';
+}
+
+/** Ask the host to plan a write: the user picks the image in the host's dialog. `null` value: the user cancelled. */
+export async function planImageWrite(platform: Platform, port: string): Promise<Outcome<WritePlan | null>> {
+  const plan = platform.radio?.planWrite;
+  if (!platform.radio || !plan) return { ok: false, error: 'this host cannot write to a radio' };
+  if (!port) return { ok: false, error: 'choose the port of the radio first' };
+  try {
+    return { ok: true, value: await plan.call(platform.radio, { port }) };
+  } catch (e) {
+    return { ok: false, error: describeError(e) };
+  }
+}
+
+/** Let the user choose the folder for the backups; `null` value: cancelled. */
+export async function chooseBackupFolder(platform: Platform): Promise<Outcome<string | null>> {
+  const choose = platform.radio?.chooseBackupDir;
+  if (!platform.radio || !choose) return { ok: false, error: 'this host cannot write to a radio' };
+  try {
+    return { ok: true, value: await choose.call(platform.radio) };
+  } catch (e) {
+    return { ok: false, error: describeError(e) };
+  }
+}
+
+/** The plan can be written: the machine accepted it (it has an id). A refused plan has none. */
+export function isWritablePlan(plan: WritePlan | null): plan is WritePlan & { planId: string } {
+  return plan !== null && plan.status === 'dry_run' && plan.planId !== null;
+}
+
+/** The typed text confirms the write: exactly the model name of the plan (no trimming, no case folding). */
+export function confirmationMatches(plan: WritePlan | null, typed: string): boolean {
+  return plan !== null && plan.confirmation !== '' && typed === plan.confirmation;
+}
+
+/** Everything the Write button needs, in the order the user does it. */
+export interface WriteReadiness {
+  ready: boolean;
+  /** What is still missing, as a sentence; empty when `ready`. */
+  missing: string;
+}
+
+export function writeReadiness(plan: WritePlan | null, backupDir: string | null, typed: string, busy: boolean): WriteReadiness {
+  if (busy) return { ready: false, missing: 'a radio operation is running' };
+  if (plan === null) return { ready: false, missing: 'choose the image to write and look at the plan' };
+  if (!isWritablePlan(plan)) return { ready: false, missing: 'the plan was refused; there is nothing to write' };
+  if (!backupDir) return { ready: false, missing: 'choose the folder for the backup' };
+  if (!confirmationMatches(plan, typed)) return { ready: false, missing: `type ${plan.confirmation} to confirm` };
+  return { ready: true, missing: '' };
+}
+
+/** The plan as lines of text for the user to read before anything is sent: label and value. */
+export function describePlan(plan: WritePlan): [string, string][] {
+  const rows: [string, string][] = [
+    ['Image', `${plan.fileName} (${plan.targetFormat}, ${plan.targetBytes} bytes)`],
+    ['SHA-256', plan.targetSha256],
+    ['Radio', `${plan.model} on ${plan.port}`],
+  ];
+  const blocks = plan.details['planned_blocks'];
+  if (typeof blocks === 'number') rows.push(['Planned blocks', String(blocks)]);
+  if (plan.ranges.length > 0) {
+    const shown = plan.ranges.length > 8 ? `${plan.ranges.slice(0, 8).join(', ')}, ... (${plan.ranges.length} in all)` : plan.ranges.join(', ');
+    rows.push(['Address ranges', shown]);
+  }
+  rows.push(['Write', plan.allBlocks ? 'every planned block' : 'only the planned blocks that differ from the backup']);
+  if (plan.optIns.length > 0) rows.push(['Opt-ins', plan.optIns.join(', ')]);
+  rows.push(['Frames sent so far', String(plan.frames)]);
+  return rows;
+}
+
+/** The sentence the Radio tab shows for a plan the machine refused. */
+export function planRefusalText(plan: WritePlan): string {
+  return `The plan was refused${plan.reason ? ` (${plan.reason})` : ''}: nothing was opened or sent and there is nothing to write.`;
+}
+
+/** Write with the plan. The typed text is checked here first, so a wrong text never reaches the host; the host checks it again. */
+export async function writeToRadio(
+  platform: Platform,
+  plan: WritePlan,
+  typed: string,
+  onProgress: (text: string) => void = () => undefined,
+): Promise<Outcome<WriteResult>> {
+  const write = platform.radio?.write;
+  if (!platform.radio || !write) return { ok: false, error: 'this host cannot write to a radio' };
+  if (!isWritablePlan(plan)) return { ok: false, error: 'the plan was refused; there is nothing to write' };
+  if (!confirmationMatches(plan, typed)) return { ok: false, error: `the confirmation does not match ${plan.confirmation}: nothing was sent` };
+  try {
+    const request = { planId: plan.planId, confirmation: typed };
+    return { ok: true, value: await write.call(platform.radio, request, (p) => onProgress(progressText(p))) };
+  } catch (e) {
+    return { ok: false, error: describeError(e) };
+  }
+}
+
+/** How a write that reached its ending is told to the user. */
+export function describeWriteResult(r: WriteResult): string {
+  const backup = r.backupPath ? ` Backup: ${r.backupPath}.` : '';
+  switch (r.status) {
+    case 'completed':
+      return `The radio was written and the read-back matches the image.${backup}`;
+    case 'written_different':
+      return r.message ?? `The radio was written, but the read-back differs from the image.${backup}`;
+    case 'aborted':
+      return r.message ?? `The write stopped${r.reason ? ` (${r.reason})` : ''}; the radio may be half written.${backup}`;
+    case 'refused':
+      return `The write was refused${r.reason ? ` (${r.reason})` : ''}; nothing was written.${backup}`;
+    default:
+      return `The write ended as ${r.status}${r.reason ? ` (${r.reason})` : ''}.${backup}`;
   }
 }

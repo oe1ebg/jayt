@@ -96,25 +96,9 @@ fn key_seed() -> u64 {
     nanos ^ (u64::from(std::process::id()) << 32)
 }
 
-/// The backup directory must exist and accept a new file (tried with a probe file that is removed again).
+/// The backup directory must exist and accept a new file (shared with the desktop application).
 pub fn backup_dir_usable(dir: &Path) -> Result<(), String> {
-    match std::fs::metadata(dir) {
-        Ok(m) if m.is_dir() => {}
-        Ok(_) => return Err(format!("{} is not a directory", dir.display())),
-        Err(e) => return Err(format!("{}: {e}", dir.display())),
-    }
-    let probe = dir.join(format!(".jayt-write-probe-{}", std::process::id()));
-    match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)
-    {
-        Ok(_) => {
-            let _ = std::fs::remove_file(&probe);
-            Ok(())
-        }
-        Err(e) => Err(format!("{} is not writable: {e}", dir.display())),
-    }
+    backup::dir_usable(dir)
 }
 
 /// `--ex PP-QQ-RR=VALUE` items.

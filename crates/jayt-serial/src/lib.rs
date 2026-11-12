@@ -18,6 +18,7 @@
 //!
 //! The crate never picks a port by itself, reads no environment variable and no configuration file.
 
+pub mod backup;
 pub mod capture;
 pub mod driver;
 pub mod fake;

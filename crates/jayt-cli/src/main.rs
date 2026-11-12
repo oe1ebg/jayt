@@ -5,7 +5,7 @@
 //! or a tier flag refused (`mcp`), 3 written but the read-back differs, 4 refused by a safety gate
 //! or an identity check (nothing was written).
 
-mod backup;
+use jayt_serial::backup;
 mod mcp;
 mod progress;
 mod radio_cmds;

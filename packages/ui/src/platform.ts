@@ -1,8 +1,10 @@
 // The Platform: what a host (the web viewer, the Tauri desktop app) provides to the shared front end. The UI never touches
 // the file system, a dialog or a serial port itself.
 //
-// There is deliberately no write to a radio here (R15: "write nothing to a radio"). The write flow of the desktop app (R17)
-// and the web tool (R18) come with their own, gated interface in a later milestone; this one cannot express a write.
+// A write to a radio is expressed only as the desktop app's write flow (R17): plan an image (the host asks the user for the
+// file), choose a backup folder, then `write` with the plan and the typed confirmation. The members are optional and the web
+// platform has none; the host refuses the write on every real port in this build, and the UI never builds a frame or names a
+// file path.
 import type { Action, PortDescription, RadioKey } from 'jayt';
 
 export interface OpenedFile {
@@ -56,6 +58,58 @@ export interface ReadResult {
   details: Record<string, unknown>;
 }
 
+/** What the user may ask for in a write plan; the front end of this build sends the port only. */
+export interface WritePlanRequest {
+  /** The port name as `listPorts` returned it. */
+  port: string;
+  /** FTX-1: write every planned block, not only those that differ from the backup. */
+  allBlocks?: boolean;
+  /** Opt-ins of the write path by key; the host and the core refuse any key the write path does not have. */
+  optIns?: string[];
+}
+
+/** The dry run of a write: what would be sent, and the single-use plan the write needs. Nothing has been sent. */
+export interface WritePlan {
+  /** `dry_run` (planned, gated), or `refused` (the machine or the gate refused it: no plan id). */
+  status: string;
+  reason: string | null;
+  details: Record<string, unknown>;
+  radio: RadioKey;
+  /** The model name the user types to confirm (`FTX-1`, `FT-3185`). */
+  model: string;
+  port: string;
+  fileName: string;
+  targetFormat: string;
+  targetBytes: number;
+  targetSha256: string;
+  /** Address ranges of the plan, `0x1000-0x1fff`. */
+  ranges: string[];
+  allBlocks: boolean;
+  optIns: string[];
+  frames: number;
+  /** What a live write would do, in order. */
+  steps: string[];
+  planId: string | null;
+  validSeconds: number;
+  /** The text to type before the write. */
+  confirmation: string;
+  /** Whether this build can write to this radio at all. `false` on every real port. */
+  liveWritesEnabled: boolean;
+  note: string;
+}
+
+/** How a write ended (the machine's ending, not a failure of the call). */
+export interface WriteResult {
+  status: string;
+  reason: string | null;
+  details: Record<string, unknown>;
+  frames: number;
+  /** The backup stored before the write, when one was. */
+  backupPath: string | null;
+  /** What to tell the user after a write that stopped or read back different. */
+  message: string | null;
+}
+
 /**
  * Optional: reading from a radio. The web viewer leaves it undefined; the desktop host provides it from the jayt-js
  * machines (or Tauri commands). Read only: the hosts' implementations use the read machines and nothing else.
@@ -78,6 +132,18 @@ export interface RadioPlatform {
    * was refused as well as for one that completed (and before this call rejects): that is when a recording is most useful.
    */
   read(request: ReadRequest, onProgress: (p: ProgressAction) => void, onCapture?: (capture: ReadCapture) => void): Promise<ReadResult>;
+  /**
+   * Optional, desktop only: the dry run of a write. The host asks the user for the image file (the UI never names a path),
+   * checks and plans it, opens no port and sends nothing; `null` when the user cancels the file dialog.
+   */
+  planWrite?(request: WritePlanRequest): Promise<WritePlan | null>;
+  /** Optional, desktop only: let the user choose the folder for the backup read before a write; `null` on cancel. */
+  chooseBackupDir?(): Promise<string | null>;
+  /**
+   * Optional, desktop only: write with a plan and the typed confirmation. The host refuses it, before any port is opened,
+   * unless it can write (never on a real port in this build), and it rejects with the reason.
+   */
+  write?(request: { planId: string; confirmation: string }, onProgress: (p: ProgressAction) => void): Promise<WriteResult>;
 }
 
 export interface Platform {

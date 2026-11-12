@@ -1,14 +1,25 @@
 // The Platform of the desktop application: native open and save dialogs, and reading from a radio, all through the Tauri
-// commands of src-tauri (list_ports, identify, read, open_file, save_file).
+// commands of src-tauri (list_ports, identify, read, open_file, save_file, choose_backup_dir, write_plan, write).
 //
-// There is no write here, and no command to write: `write_plan` and `write` of SPEC R17 come with M5 and are not
-// registered by the Rust side (src-tauri/src/lib.rs). The web view never names a file path: the dialogs are opened by Rust
-// and the bytes travel as base64 (the invoke channel carries JSON).
+// The write flow is `write_plan` (Rust asks the user for the image and plans it), `choose_backup_dir` (Rust asks for the
+// folder) and `write` (a plan id and the typed confirmation); Rust refuses `write` on every real port in this build. The web
+// view never names a file path: the dialogs are opened by Rust and the bytes travel as base64 (the invoke channel carries
+// JSON).
 //
 // The bridge to Tauri is a small interface so that the whole module is tested with a fake (tests/unit); `tauriBridge.ts`
 // is the one file that imports @tauri-apps/api.
 import type { PortDescription, RadioKey } from 'jayt';
-import type { OpenedFile, OpenOptions, Platform, ProgressAction, RadioPlatform, ReadCapture } from '@jayt/ui/logic';
+import type {
+  OpenedFile,
+  OpenOptions,
+  Platform,
+  ProgressAction,
+  RadioPlatform,
+  ReadCapture,
+  WritePlan,
+  WritePlanRequest,
+  WriteResult,
+} from '@jayt/ui/logic';
 
 /** What the module needs from Tauri. */
 export interface Bridge {
@@ -40,6 +51,40 @@ export interface ReadOutcome {
   layout: string | null;
   /** Where the user saved the capture, when one was asked for. */
   capture_path: string | null;
+}
+
+/** The answer of the Rust `write_plan` command. */
+export interface WritePlanOutcome {
+  status: string;
+  reason: string | null;
+  details: Record<string, unknown>;
+  radio: 'ftx1' | 'ft3185';
+  model: string;
+  port: string;
+  file_name: string;
+  target_format: string;
+  target_bytes: number;
+  target_sha256: string;
+  ranges: string[];
+  all_blocks: boolean;
+  opt_ins: string[];
+  frames: number;
+  steps: string[];
+  plan_id: string | null;
+  valid_seconds: number;
+  confirmation: string;
+  live_writes_enabled: boolean;
+  note: string;
+}
+
+/** The answer of the Rust `write` command. */
+export interface WriteOutcome {
+  status: string;
+  reason: string | null;
+  details: Record<string, unknown>;
+  frames: number;
+  backup_path: string | null;
+  message: string | null;
 }
 
 export type DesktopRadio = RadioPlatform;
@@ -111,6 +156,54 @@ export function createDesktopRadio(bridge: Bridge): DesktopRadio {
       // plan "none" reads no image: the machine's details are the result
       const image = outcome.image_base64 === null ? null : fromBase64(outcome.image_base64);
       return { image, details: outcome.details };
+    },
+    async planWrite(request: WritePlanRequest): Promise<WritePlan | null> {
+      // the image is chosen by Rust in the native dialog; only the port and the options travel, by key
+      const args: Record<string, unknown> = { port: request.port };
+      if (request.allBlocks) args['all_blocks'] = true;
+      if (request.optIns !== undefined && request.optIns.length > 0) args['opt_ins'] = [...request.optIns];
+      const plan = await bridge.invoke<WritePlanOutcome | null>('write_plan', { request: args });
+      if (plan === null) return null;
+      return {
+        status: plan.status,
+        reason: plan.reason,
+        details: plan.details,
+        radio: plan.radio,
+        model: plan.model,
+        port: plan.port,
+        fileName: plan.file_name,
+        targetFormat: plan.target_format,
+        targetBytes: plan.target_bytes,
+        targetSha256: plan.target_sha256,
+        ranges: plan.ranges,
+        allBlocks: plan.all_blocks,
+        optIns: plan.opt_ins,
+        frames: plan.frames,
+        steps: plan.steps,
+        planId: plan.plan_id,
+        validSeconds: plan.valid_seconds,
+        confirmation: plan.confirmation,
+        liveWritesEnabled: plan.live_writes_enabled,
+        note: plan.note,
+      };
+    },
+    async chooseBackupDir(): Promise<string | null> {
+      return bridge.invoke<string | null>('choose_backup_dir');
+    },
+    async write(request, onProgress): Promise<WriteResult> {
+      // the plan id and the typed text, nothing else: no port, no path, no bytes
+      const outcome = await bridge.invoke<WriteOutcome>('write', {
+        request: { plan_id: request.planId, confirmation: request.confirmation },
+        onProgress: bridge.channel<ProgressAction>(onProgress),
+      });
+      return {
+        status: outcome.status,
+        reason: outcome.reason,
+        details: outcome.details,
+        frames: outcome.frames,
+        backupPath: outcome.backup_path,
+        message: outcome.message,
+      };
     },
   };
 }

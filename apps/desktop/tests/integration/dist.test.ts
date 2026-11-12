@@ -55,11 +55,15 @@ describe('the built front end', () => {
     expect(code).not.toMatch(/new Function\(/);
   });
 
-  it('names the radio commands and no write command', () => {
+  it('names the radio commands and the write commands, with a plan id and a confirmation as the write request', () => {
     const js = files.find((f) => f.endsWith('.js')) as string;
     const code = readFileSync(path.join(out, 'assets', js), 'utf-8');
-    for (const c of ["list_ports", "identify", "open_file", "save_file"]) expect(code).toMatch(new RegExp("['\"`]" + c + "['\"`]"));
-    expect(code).not.toMatch(/write_plan|['"`]write['"`]/);
+    for (const c of ['list_ports', 'identify', 'open_file', 'save_file', 'choose_backup_dir', 'write_plan', 'write']) {
+      expect(code).toMatch(new RegExp('[\'"`]' + c + '[\'"`]'));
+    }
+    // the write command takes a plan id and the typed text; the bundle names the keys of both requests
+    expect(code).toContain('plan_id');
+    expect(code).toContain('confirmation');
   });
 
   it('is the dist that tauri.conf.json points at', () => {

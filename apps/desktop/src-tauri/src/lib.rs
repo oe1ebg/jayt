@@ -11,11 +11,14 @@
 //! | `read`       | an image from an FTX-1 or the FT-3185 clone receive (read-path gates only), progress on a channel; optional capture, saved where the user chooses |
 //! | `open_file`  | the native "open" dialog; returns the chosen file's name and bytes                             |
 //! | `save_file`  | the native "save" dialog for bytes the front end hands over; returns whether the user saved   |
+//! | `choose_backup_dir` | the native "choose a folder" dialog for the backups of a write; returns the folder (or none) |
+//! | `write_plan` | the native "open" dialog for the image to write, then the dry run of `jayt write`: the plan and a single-use plan id; opens no port |
+//! | `write`      | a plan id and the typed confirmation; **refused on every real port in this build** ("live writes are not enabled in this build"), before any port is opened |
 //!
-//! **There is no write command in this build.** `write_plan` and `write` of SPEC R17 belong to milestone M5 and are not
-//! registered, not declared in the permission manifest and not allowed by any capability. Nothing in this crate builds a
-//! write machine (the machines come from `jayt_serial::live`, which has none), and the serial driver refuses one on a
-//! real port anyway. See docs/SAFETY.md, "The desktop application".
+//! **Live writes to a real radio are not enabled in this build**, as for `jayt write`. This crate has no switch for them:
+//! `write` asks the [`commands::Radios`] whether writes are enabled (default no; only the scripted radio of the test builds
+//! says yes), and `jayt-serial` refuses a write on a real port before it opens one. Nothing in this crate builds a write
+//! machine (they come from `jayt_serial::live`). See docs/SAFETY.md, "The desktop application".
 //!
 //! The web view never names a file path: open and save go through the native dialogs, called from Rust, and the capture
 //! of a read is saved to a place the user picks in a dialog. Opening a port needs a name from the current, classified
@@ -35,6 +38,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use commands::{
     IdentifyArgs, IdentifyOutcome, ProgressEvent, ReadArgs, ReadOutcome, SerialRadios, Service,
+    WriteArgs, WriteOutcome, WritePlan, WritePlanArgs,
 };
 
 /// The largest file `open_file` hands to the web view: codeplug images are a few megabytes.
@@ -103,6 +107,91 @@ async fn read<R: Runtime>(
         outcome.capture_path = path.map(|p| p.display().to_string());
     }
     Ok(outcome)
+}
+
+/// `write_plan`: the image to write is picked in the native dialog (the web view never names a path); the dry run of
+/// `jayt write` follows. Opens no port, sends nothing. `None` when the user cancels the dialog.
+#[tauri::command]
+async fn write_plan<R: Runtime>(
+    app: AppHandle<R>,
+    service: State<'_, Arc<Service>>,
+    request: WritePlanArgs,
+) -> Result<Option<WritePlan>, String> {
+    let service = service.inner().clone();
+    blocking(move || {
+        let Some(chosen) = app
+            .dialog()
+            .file()
+            .set_title("Choose the radio image to write")
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = chosen.into_path().map_err(|e| e.to_string())?;
+        let size = std::fs::metadata(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .len();
+        if size > MAX_OPEN_BYTES {
+            return Err(format!(
+                "{} is {size} bytes; the largest file this application opens is {MAX_OPEN_BYTES}",
+                path.display()
+            ));
+        }
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let name = path
+            .file_name()
+            .map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
+        service
+            .write_plan(&request, &name, bytes)
+            .map(Some)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// `choose_backup_dir`: the folder for the backups of a write, picked in the native dialog; it must exist and accept a new
+/// file. Returns it as text, or `None` when the user cancels.
+#[tauri::command]
+async fn choose_backup_dir<R: Runtime>(
+    app: AppHandle<R>,
+    service: State<'_, Arc<Service>>,
+) -> Result<Option<String>, String> {
+    let service = service.inner().clone();
+    blocking(move || {
+        let Some(chosen) = app
+            .dialog()
+            .file()
+            .set_title("Choose the folder for the backups")
+            .blocking_pick_folder()
+        else {
+            return Ok(None);
+        };
+        let dir = chosen.into_path().map_err(|e| e.to_string())?;
+        service
+            .set_backup_dir(&dir)
+            .map(Some)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// `write`: a plan id and the typed confirmation. In this build it ends at the refusal "live writes are not enabled in
+/// this build" on every real port, before any port is opened.
+#[tauri::command]
+async fn write(
+    service: State<'_, Arc<Service>>,
+    request: WriteArgs,
+    on_progress: Channel<ProgressEvent>,
+) -> Result<WriteOutcome, String> {
+    let service = service.inner().clone();
+    blocking(move || {
+        service
+            .write(&request, &mut |p| {
+                let _ = on_progress.send(p);
+            })
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// What `open_file` returns.
@@ -202,7 +291,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(Service::new(Box::new(SerialRadios))))
         .invoke_handler(tauri::generate_handler![
-            list_ports, identify, read, open_file, save_file
+            list_ports,
+            identify,
+            read,
+            open_file,
+            save_file,
+            choose_backup_dir,
+            write_plan,
+            write
         ])
         .run(tauri::generate_context!())
         .expect("error while running the jayt desktop application");

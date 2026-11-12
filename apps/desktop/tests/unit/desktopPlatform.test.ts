@@ -217,9 +217,9 @@ describe('the radio side', () => {
     await expect(p.radio.read({ port: '/x', radio: 'ftx1' }, () => undefined)).rejects.toThrow(/not a serial port/);
   });
 
-  it('has no write: the radio side offers list, identify and read and nothing else', () => {
+  it('offers the write flow as three members on the radio and nothing else new', () => {
     const p = createDesktopPlatform(fakeBridge({}).bridge);
-    expect(Object.keys(p.radio).sort()).toEqual(['identify', 'listPorts', 'read']);
+    expect(Object.keys(p.radio).sort()).toEqual(['chooseBackupDir', 'identify', 'listPorts', 'planWrite', 'read', 'write']);
     expect(Object.keys(p).sort()).toEqual(['name', 'openFile', 'radio', 'saveBytes', 'saveText']);
   });
 
@@ -233,5 +233,96 @@ describe('the radio side', () => {
     await p.saveBytes('a', new Uint8Array(0));
     await p.saveText('a', '');
     expect([...new Set(f.calls.map((c) => c.command))].sort()).toEqual(['identify', 'list_ports', 'open_file', 'read', 'save_file']);
+  });
+});
+
+const rawPlan = (extra: Record<string, unknown> = {}) => ({
+  status: 'dry_run',
+  reason: null,
+  details: { planned_blocks: 3 },
+  radio: 'ftx1',
+  model: 'FTX-1',
+  port: '/dev/cu.x',
+  file_name: 'image.bin',
+  target_format: 'ftx1_image',
+  target_bytes: 10,
+  target_sha256: 'ff',
+  ranges: ['0x0-0xf'],
+  all_blocks: false,
+  opt_ins: [],
+  frames: 0,
+  steps: ['a'],
+  plan_id: 'jayt-plan-1',
+  valid_seconds: 600,
+  confirmation: 'FTX-1',
+  live_writes_enabled: false,
+  note: 'n',
+  ...extra,
+});
+
+describe('the write flow', () => {
+  it('plans through write_plan with the port and the options by key, never a path or bytes, and converts the answer', async () => {
+    const f = fakeBridge({ write_plan: rawPlan() });
+    const p = createDesktopPlatform(f.bridge);
+    const plan = await p.radio.planWrite!({ port: '/dev/cu.x' });
+    expect(f.calls).toEqual([{ command: 'write_plan', args: { request: { port: '/dev/cu.x' } } }]);
+    expect(plan).toMatchObject({
+      status: 'dry_run',
+      planId: 'jayt-plan-1',
+      fileName: 'image.bin',
+      targetSha256: 'ff',
+      confirmation: 'FTX-1',
+      liveWritesEnabled: false,
+      validSeconds: 600,
+      allBlocks: false,
+    });
+    await p.radio.planWrite!({ port: '/dev/cu.x', allBlocks: true, optIns: ['rt_extra'] });
+    expect(f.calls[1]?.args).toEqual({ request: { port: '/dev/cu.x', all_blocks: true, opt_ins: ['rt_extra'] } });
+  });
+
+  it('passes a cancelled dialog on as null and a refusal of Rust as the rejection', async () => {
+    expect(await createDesktopPlatform(fakeBridge({ write_plan: null }).bridge).radio.planWrite!({ port: 'p' })).toBeNull();
+    const p = createDesktopPlatform(fakeBridge({ write_plan: new Error('the file fails the check') }).bridge);
+    await expect(p.radio.planWrite!({ port: 'p' })).rejects.toThrow(/fails the check/);
+  });
+
+  it('chooses the backup folder through choose_backup_dir', async () => {
+    const f = fakeBridge({ choose_backup_dir: '/backups' });
+    expect(await createDesktopPlatform(f.bridge).radio.chooseBackupDir!()).toBe('/backups');
+    expect(f.calls).toEqual([{ command: 'choose_backup_dir', args: undefined }]);
+  });
+
+  it('writes with the plan id and the typed text only, on a progress channel, and converts the ending', async () => {
+    const f = fakeBridge({
+      write: (args?: Record<string, unknown>) => {
+        (args?.['onProgress'] as { send: (m: unknown) => void }).send({ type: 'progress', phase: 'write', unit: 'blocks', done: 1, total: 2 });
+        return { status: 'completed', reason: null, details: { blocks_written: 1 }, frames: 9, backup_path: '/b/x.bin', message: null };
+      },
+    });
+    const seen: unknown[] = [];
+    const r = await createDesktopPlatform(f.bridge).radio.write!({ planId: 'jayt-plan-1', confirmation: 'FTX-1' }, (m) => seen.push(m));
+    expect(r).toEqual({ status: 'completed', reason: null, details: { blocks_written: 1 }, frames: 9, backupPath: '/b/x.bin', message: null });
+    expect(seen).toHaveLength(1);
+    // exactly these keys: no port, no path, no image
+    expect(Object.keys((f.calls[0]?.args as { request: object }).request).sort()).toEqual(['confirmation', 'plan_id']);
+    expect((f.calls[0]?.args as { request: object }).request).toEqual({ plan_id: 'jayt-plan-1', confirmation: 'FTX-1' });
+  });
+
+  it('shows the refusal of a real port (live writes are not enabled in this build) as the rejection', async () => {
+    const p = createDesktopPlatform(fakeBridge({ write: new Error('live writes are not enabled in this build: ... Nothing was opened or sent') }).bridge);
+    await expect(p.radio.write!({ planId: 'x', confirmation: 'FTX-1' }, () => undefined)).rejects.toThrow(/live writes are not enabled in this build/);
+  });
+
+  it('invokes only commands the Rust side registers (the full list)', async () => {
+    const f = fakeBridge({
+      write_plan: rawPlan(),
+      choose_backup_dir: '/b',
+      write: { status: 'refused', reason: 'x', details: {}, frames: 0, backup_path: null, message: null },
+    });
+    const p = createDesktopPlatform(f.bridge);
+    await p.radio.planWrite!({ port: 'p' });
+    await p.radio.chooseBackupDir!();
+    await p.radio.write!({ planId: 'i', confirmation: 'c' }, () => undefined);
+    expect(f.calls.map((c) => c.command)).toEqual(['write_plan', 'choose_backup_dir', 'write']);
   });
 });

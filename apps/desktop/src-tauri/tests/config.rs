@@ -1,12 +1,22 @@
 //! The permission configuration of the desktop application (SPEC R17; data-free, unit tier): the commands the Rust side
 //! registers, the commands the build manifest declares and the permissions the one capability grants are the same list;
-//! none of them writes to a radio; the window has a strict Content-Security-Policy and no plugin permission.
+//! the write commands exist but the write is refused on a real port (no switch in this crate, the scripted radio is the only
+//! one that says yes); the window has a strict Content-Security-Policy and no plugin permission.
 
 use std::path::Path;
 
 use serde_json::Value;
 
-const READ_COMMANDS: [&str; 5] = ["list_ports", "identify", "read", "open_file", "save_file"];
+const COMMANDS: [&str; 8] = [
+    "list_ports",
+    "identify",
+    "read",
+    "open_file",
+    "save_file",
+    "choose_backup_dir",
+    "write_plan",
+    "write",
+];
 
 fn file(rel: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)).expect(rel)
@@ -36,7 +46,7 @@ fn sorted(mut v: Vec<String>) -> Vec<String> {
 }
 
 fn expected() -> Vec<String> {
-    sorted(READ_COMMANDS.iter().map(|s| (*s).to_owned()).collect())
+    sorted(COMMANDS.iter().map(|s| (*s).to_owned()).collect())
 }
 
 #[test]
@@ -66,42 +76,134 @@ fn registered_declared_and_permitted_commands_are_the_same_list() {
     assert_eq!(granted, expected(), "permissions of capabilities/main.json");
 }
 
-#[test]
-fn no_command_or_permission_writes_to_a_radio() {
-    for text in [file("src/lib.rs"), file("capabilities/main.json")] {
-        // the lib.rs prose names the missing commands; the code and the capability must not contain a write
-        let code: String = text
-            .lines()
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(!code.contains("fn write"), "a write command function");
-        assert!(!code.contains("allow-write"), "a write permission");
-    }
-    assert!(!READ_COMMANDS.iter().any(|c| c.contains("write")));
+/// The source of a file without its comment lines.
+fn code(rel: &str) -> String {
+    file(rel)
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
-/// The core library contains the write machines (they are tested there, over the scripted transport only), so a name search
-/// of the executable cannot prove their absence; what can be proved is that nothing in this crate names or builds one.
 #[test]
-fn nothing_in_this_crate_builds_a_write_machine() {
-    for rel in ["src/lib.rs", "src/commands.rs", "src/main.rs", "build.rs"] {
-        let code: String = file(rel)
-            .lines()
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
+fn the_write_commands_are_exactly_two_and_no_other_command_or_permission_writes() {
+    let cap = json("capabilities/main.json");
+    let granted: Vec<&str> = cap["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_str().unwrap())
+        .collect();
+    let writing: Vec<&&str> = granted.iter().filter(|p| p.contains("write")).collect();
+    assert_eq!(writing, [&"allow-write-plan", &"allow-write"]);
+    let writing: Vec<&&str> = COMMANDS.iter().filter(|c| c.contains("write")).collect();
+    assert_eq!(writing, [&"write_plan", &"write"]);
+    // the web view hands over no path, port or bytes of an image to a write: `write_plan` and `choose_backup_dir` use the
+    // native dialogs, `write` takes a plan id and the typed confirmation
+    let args = file("src/commands/write.rs");
+    let write_args = &args[args.find("pub struct WriteArgs").expect("WriteArgs")..];
+    let write_args = &write_args[..write_args.find('}').unwrap()];
+    assert!(
+        write_args.contains("plan_id") && write_args.contains("confirmation"),
+        "{write_args}"
+    );
+    assert!(
+        !write_args.contains("port")
+            && !write_args.contains("path")
+            && !write_args.contains("bytes"),
+        "{write_args}"
+    );
+    let plan_args = &args[args
+        .find("pub struct WritePlanArgs")
+        .expect("WritePlanArgs")..];
+    let plan_args: String = plan_args[..plan_args.find("\n}\n").unwrap()]
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect();
+    assert!(
+        !plan_args.contains("path") && !plan_args.contains("bytes") && !plan_args.contains("file"),
+        "{plan_args}"
+    );
+}
+
+/// There is no switch in this crate that turns real writes on: the trait says no by default, the serial radio does not
+/// override it, and the only `true` is inside the scripted radio, which exists in test builds only.
+#[test]
+fn nothing_in_this_crate_can_turn_live_writes_on_for_a_real_port() {
+    let commands = code("src/commands.rs");
+    let trait_at = commands.find("pub trait Radios").expect("trait");
+    let serial_at = commands
+        .find("impl Radios for SerialRadios")
+        .expect("serial radio");
+    let scripted_at = commands.find("mod scripted").expect("scripted radios");
+    // the default of the trait says no
+    let default = &commands[commands[trait_at..].find("fn writes_enabled").unwrap() + trait_at..];
+    assert!(default[..default.find('}').unwrap()].contains("false"));
+    // the serial radio overrides neither `writes_enabled` nor `run_write`
+    let serial = &commands[serial_at..scripted_at];
+    assert!(!serial.contains("writes_enabled") && !serial.contains("run_write"));
+    // every `writes_enabled` that says true comes after the scripted module opens
+    for (at, _) in commands.match_indices("fn writes_enabled") {
+        let body = &commands[at..at + commands[at..].find('}').unwrap()];
+        assert!(
+            !body.contains("true") || at > scripted_at,
+            "a writes_enabled that says true outside the scripted radio"
+        );
+    }
+    // and that module is cfg-gated
+    let text = file("src/commands.rs");
+    let gate = &text[..text.find("mod scripted {").unwrap()];
+    assert!(
+        gate.trim_end()
+            .ends_with("#[cfg(any(test, feature = \"integration\"))]"),
+        "the scripted module is cfg-gated"
+    );
+    // no other source file has a say
+    for rel in [
+        "src/lib.rs",
+        "src/main.rs",
+        "build.rs",
+        "src/commands/write.rs",
+    ] {
+        let text = code(rel);
+        assert!(
+            !text.contains("fn writes_enabled") && !text.contains("fn run_write"),
+            "{rel}"
+        );
+    }
+    // behaviour: the serial radio says no
+    use jayt_desktop_lib::commands::{Radios, SerialRadios};
+    assert!(!SerialRadios.writes_enabled());
+}
+
+/// The core library contains the write machines (tested there, over the scripted transport only), so a name search of the
+/// executable cannot prove their absence; what can be proved is that nothing in this crate names or builds one. The write
+/// flow builds a `WriteRequest` (`commands/write.rs`) and nothing more: the machine and its gate are `jayt_serial::live`'s.
+#[test]
+fn nothing_in_this_crate_builds_a_write_machine_or_a_gate() {
+    for rel in [
+        "src/lib.rs",
+        "src/commands.rs",
+        "src/commands/write.rs",
+        "src/main.rs",
+        "build.rs",
+    ] {
+        let code = code(rel);
         for name in [
             "Ftx1Write",
             "Ft3185Write",
             "Path::Write",
             "Gate::load",
-            "BackupDir",
             "KeySource",
             "write_set",
+            "SerialTransport",
         ] {
             assert!(!code.contains(name), "{rel} mentions {name}");
         }
+    }
+    // only the write flow builds a write request, and only from an image the user picked
+    for rel in ["src/lib.rs", "src/commands.rs", "src/main.rs", "build.rs"] {
+        assert!(!code(rel).contains("WriteRequest"), "{rel}");
     }
 }
 

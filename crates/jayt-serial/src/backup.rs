@@ -1,4 +1,4 @@
-//! The backup files of `jayt write` (docs/SAFETY.md, "Write procedure", steps 3-4): the full image read from the radio
+//! The backup files of a write (the command line and the desktop application share this module) (docs/SAFETY.md, "Write procedure", steps 3-4): the full image read from the radio
 //! immediately before a write, stored in the directory the user named.
 //!
 //! * A backup is a **new** file: it is created exclusively and an existing file is never touched or replaced.
@@ -13,12 +13,12 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use crate::link::Radio;
 use jayt_core::protocol::session::Backup;
-use jayt_serial::Radio;
 use serde_json::{json, Value};
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    jayt_serial::capture::sha256_hex(bytes)
+    crate::capture::sha256_hex(bytes)
 }
 
 /// `20261110T093015Z` for the seconds since the Unix epoch (proleptic Gregorian calendar, UTC).
@@ -102,12 +102,37 @@ pub fn save(
     Ok(path)
 }
 
+/// The seconds since the Unix epoch now (0 if the clock is before it).
+pub fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The backup directory must exist and accept a new file (tried with a probe file that is removed again).
+pub fn dir_usable(dir: &Path) -> Result<(), String> {
+    match std::fs::metadata(dir) {
+        Ok(m) if m.is_dir() => {}
+        Ok(_) => return Err(format!("{} is not a directory", dir.display())),
+        Err(e) => return Err(format!("{}: {e}", dir.display())),
+    }
+    let probe = dir.join(format!(".jayt-write-probe-{}", std::process::id()));
+    match OpenOptions::new().write(true).create_new(true).open(&probe) {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            Ok(())
+        }
+        Err(e) => Err(format!("{} is not writable: {e}", dir.display())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("jayt-cli-backup-{}-{name}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("jayt-serial-backup-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

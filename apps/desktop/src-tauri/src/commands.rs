@@ -1,5 +1,5 @@
-//! The command layer of the desktop application: list the ports, identify an FTX-1, read an image (SPEC R17,
-//! docs/SAFETY.md "The read path of the desktop application").
+//! The command layer of the desktop application: list the ports, identify an FTX-1, read an image, plan and run a write
+//! (SPEC R17, docs/SAFETY.md "The desktop application in this build").
 //!
 //! This module knows nothing of Tauri (`lib.rs` is the thin glue), so it is tested with the scripted transport and,
 //! in the integration tier, with the conformance transcripts.
@@ -10,9 +10,10 @@
 //! 2. The port must be one the operating system lists *now* and that `jayt_serial::classify` offers (class `candidate`
 //!    or `interface_unknown`). A name made up by the web view is refused (`port_not_offered`) before it is opened.
 //! 3. The request is validated by `jayt_serial::live` (`Request::validate`) before the port is opened.
-//! 4. The machines are built on **read-path** gates only (`jayt_serial::live`): a frame outside `read_allowlist`, and
-//!    every set form, is refused inside the machine, before the transport. This module has no write machine and no
-//!    way to ask for one: the commands `write_plan` and `write` of R17 do not exist in this build (M5).
+//! 4. The machines of identify and read are built on **read-path** gates only (`jayt_serial::live`): a frame outside
+//!    `read_allowlist`, and every set form, is refused inside the machine, before the transport. The write flow
+//!    (`write_plan`, `write`) is in the submodule `write`, which builds a `WriteRequest` and nothing else: the machine
+//!    and its write-path gate come from `jayt_serial::live`. Live writes are not enabled on a real port in this build.
 //! 5. The opt-ins of the read path (`cat_settings`, `p105`) arrive **by key** in `opt_ins` and stay off by default. They go
 //!    unchanged into `ReadRequest::opt_ins`; `Request::validate` refuses a key the read path does not have (a write-path
 //!    key such as `link_change`, an unknown word, any key for the FT-3185) before the port is opened. This module never
@@ -24,13 +25,19 @@
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use base64::Engine;
-use jayt_core::protocol::session::{BaudMode, Progress, ReadPlan};
+use jayt_core::protocol::session::{Backup, BaudMode, Progress, ReadPlan};
 use jayt_serial::live::{self, LiveError, ReadRequest, Request, Run};
 use jayt_serial::{ClassifiedPort, Radio};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+
+mod write;
+pub use write::{
+    confirmation_text, WriteArgs, WriteOutcome, WritePlan, WritePlanArgs, PLAN_LIFETIME,
+};
 
 /// Why a command did not run. The text goes to the web view as the rejection of the invoke call.
 #[derive(Debug, thiserror::Error)]
@@ -45,6 +52,12 @@ pub enum CommandError {
     PortNotOffered(String),
     #[error("{0}")]
     Request(String),
+    /// A write-flow check said no: the `reason` is a stable word, the `message` says what and that nothing was sent.
+    #[error("{message}")]
+    Refused {
+        reason: &'static str,
+        message: String,
+    },
     #[error("{0}")]
     Live(#[from] LiveError),
 }
@@ -60,6 +73,26 @@ pub trait Radios: Send + Sync {
         port: &str,
         progress: &mut dyn FnMut(&Progress),
     ) -> Result<Run, LiveError>;
+
+    /// May a write run on this radio? **Off unless an implementation says otherwise**, and the serial radio does not:
+    /// the only one that does is the scripted radio of the test builds. `Service::write` asks this before anything is
+    /// opened, and the default of [`Radios::run_write`] is an independent second refusal.
+    fn writes_enabled(&self) -> bool {
+        false
+    }
+
+    /// Run a write request on the named port. The default goes through the entry that opens a real serial port, which
+    /// refuses a write request before it opens anything (`LiveError::WritesNotEnabled`); `save_backup` is never called.
+    fn run_write(
+        &self,
+        request: &Request,
+        port: &str,
+        save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<Run, LiveError> {
+        let _ = save_backup;
+        live::run_on_port_with_progress(request, port, progress)
+    }
 }
 
 /// The real thing: the serial ports of the operating system, opened with the settings of the radio's link description.
@@ -201,6 +234,7 @@ impl Drop for Busy<'_> {
 pub struct Service {
     radios: Box<dyn Radios>,
     busy: AtomicBool,
+    writes: write::WriteState,
 }
 
 fn port_json(c: &ClassifiedPort) -> Value {
@@ -227,9 +261,15 @@ fn port_json(c: &ClassifiedPort) -> Value {
 
 impl Service {
     pub fn new(radios: Box<dyn Radios>) -> Service {
+        Service::with_plan_lifetime(radios, PLAN_LIFETIME)
+    }
+
+    /// As [`Service::new`], with another lifetime of a write plan (the tests make it short).
+    pub fn with_plan_lifetime(radios: Box<dyn Radios>, lifetime: Duration) -> Service {
         Service {
             radios,
             busy: AtomicBool::new(false),
+            writes: write::WriteState::new(lifetime),
         }
     }
 
@@ -348,6 +388,7 @@ mod scripted {
     use std::sync::Mutex;
 
     use jayt_core::ports::PortInfo;
+    use jayt_serial::transcript::Transcript;
     use jayt_serial::ScriptedTransport;
 
     use super::*;
@@ -359,8 +400,11 @@ mod scripted {
     pub struct ScriptedRadios {
         pub ports: Vec<PortInfo>,
         radio: RadioFor,
+        write_radio: Option<TranscriptFor>,
         opened: Mutex<Vec<String>>,
     }
+
+    type TranscriptFor = Box<dyn Fn(&str) -> Option<Transcript> + Send + Sync>;
 
     impl ScriptedRadios {
         pub fn new(
@@ -370,8 +414,20 @@ mod scripted {
             ScriptedRadios {
                 ports,
                 radio: Box::new(radio),
+                write_radio: None,
                 opened: Mutex::new(Vec::new()),
             }
+        }
+
+        /// The radio that answers a write request is the recording of a write transcript, as `jayt write --test-transcript`
+        /// plays it: the block keys, the backup version and the restart limit of the recording are used. Without it a
+        /// write plays the transport of [`ScriptedRadios::new`].
+        pub fn with_write_transcript(
+            mut self,
+            f: impl Fn(&str) -> Option<Transcript> + Send + Sync + 'static,
+        ) -> ScriptedRadios {
+            self.write_radio = Some(Box::new(f));
+            self
         }
 
         /// The names of the ports that were opened, in order.
@@ -401,6 +457,58 @@ mod scripted {
                 )));
             };
             live::run_on_with_progress(request, &mut transport, progress)
+        }
+
+        fn writes_enabled(&self) -> bool {
+            true
+        }
+
+        fn run_write(
+            &self,
+            request: &Request,
+            port: &str,
+            save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
+            progress: &mut dyn FnMut(&Progress),
+        ) -> Result<Run, LiveError> {
+            self.opened.lock().expect("lock").push(port.to_owned());
+            let mut request = request.clone();
+            let mut transport = match &self.write_radio {
+                Some(f) => {
+                    let Some(t) = f(port) else {
+                        return Err(LiveError::Request(format!(
+                            "TEST-ONLY: the port {port} was opened"
+                        )));
+                    };
+                    if let Request::Write(w) = &mut request {
+                        // a replay sends the frames of the recording
+                        w.keys = live::KeyPlan::Fixed(t.recorded_write_keys());
+                        if let Some(v) = t
+                            .doc
+                            .pointer("/host/args/backup_ve0")
+                            .and_then(Value::as_str)
+                        {
+                            w.backup_ve0 = Some(v.to_owned());
+                        }
+                        if let Some(s) = t
+                            .doc
+                            .pointer("/host/args/restart_limit")
+                            .and_then(Value::as_f64)
+                        {
+                            w.restart_limit = Some(Duration::from_secs_f64(s));
+                        }
+                    }
+                    ScriptedTransport::from_transcript(&t)
+                }
+                None => {
+                    let Some(t) = (self.radio)(port) else {
+                        return Err(LiveError::Request(format!(
+                            "TEST-ONLY: the port {port} was opened"
+                        )));
+                    };
+                    t
+                }
+            };
+            live::run_on_with_sink(&request, &mut transport, save_backup, progress)
         }
     }
 }

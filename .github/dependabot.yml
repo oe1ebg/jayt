@@ -27,6 +27,21 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      # TypeScript 7 is the compiler rewritten in Go. It does not ship the JavaScript
+      # compiler API that typescript-eslint uses to read our code, so `eslint` stops with "typescript-eslint does not
+      # support TS 7.0" (seen on the npm group PR #34, 2026-11-12, typescript-eslint 8.72.1). Microsoft's advice is to
+      # keep TypeScript 6 for such tools; typescript-eslint tracks support for TS >= 7.1 in
+      # https://github.com/typescript-eslint/typescript-eslint/issues/10940. Remove this entry when typescript-eslint
+      # supports the TypeScript 7 release, and move to it in a PR of its own.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # @types/node describes the Node API we may use, so its major version is the lowest Node we support: the
+      # `engines` field of every package.json (>= 26) and the Node of CI. Newer types would let the compiler accept
+      # APIs that fail on that Node. Raise the types by hand, together with `engines` and the workflows'
+      # `node-version`, when we move to the next LTS release.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: uv
     directory: /
     schedule:

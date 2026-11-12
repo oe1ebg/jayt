@@ -13,7 +13,7 @@ version with the same major, or the same minor for 0.x, is accepted, e.g. a newe
 | uv | every Python tool in `tools/` and the Python binding (never `pip install` into the system Python) | `brew install uv` | the uv installer |
 | just | the runbook (`just` lists the recipes) | `brew install just` | `apt install just` |
 | Java runtime + kaitai-struct-compiler 0.11 | compiling the `.ksy` files in `just spec` | `brew install kaitai-struct-compiler` | the `.deb` of the kaitai release (CI: `tools/build_deps.json`) |
-| Node.js | the JavaScript workspace (`packages/`, `apps/`) | `brew install node` | `apt install nodejs` or nodesource |
+| Node.js | the JavaScript workspace (`packages/`, `apps/`); 26 or newer | `brew install node` | `apt install nodejs` or nodesource |
 | git, pre-commit | commits and the local hooks | `brew install git`; pre-commit runs via `uvx` (`just hooks`) | `apt install git` |
 
 On Debian/Ubuntu the Tauri crate of `apps/desktop` also needs the WebKitGTK and GTK development packages to compile (the unit

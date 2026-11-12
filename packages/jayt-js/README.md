@@ -2,7 +2,7 @@
 
 `jayt` (just a Yaesu tool) reads, checks, converts and builds the codeplug files of the Yaesu FTX-1 and FT-3185, and
 speaks the read side of their programming protocols. It is the Rust core of the repository compiled to WebAssembly
-behind plain functions: bytes in (`Uint8Array`), plain objects out, errors as `JaytError`. Browsers and Node 22+; ESM
+behind plain functions: bytes in (`Uint8Array`), plain objects out, errors as `JaytError`. Browsers and Node 26+; ESM
 only; no runtime dependency. Not published yet (the package is `private`); releases go to GitHub Packages.
 
 ```bash

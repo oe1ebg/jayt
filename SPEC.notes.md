@@ -398,3 +398,9 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 - No runtime dependency added. Dev tools: gh-actions-lock 0.4.1 (release binary per platform, sha256 in `tools/build_deps.json`) and zizmor 1.32.0 (`dev` group, exact `==`), both younger than two weeks, accepted by the owner.
 - zizmor findings fixed in the workflows: `persist-credentials: false` on every checkout (artipacked); in `release.yml` no cache for the release build (setup-uv `enable-cache: false`, setup-node `package-manager-cache: false`, the `~/.cargo/bin` cache step removed: cache-poisoning). Ignored in `.github/zizmor.yml`, each with a reason: `dependabot-cooldown` (open owner decision) and `use-trusted-publishing` for the GitHub Packages publish.
 - Not decided: a Dependabot `cooldown`, the repository policy "Require lockfile".
+
+## 2026-11-12 — Node 26 everywhere; two Dependabot ignore entries
+
+- Owner decision: Node 26 (Active LTS since 2026-10-28, supported until 2029-04) is the one Node version: CI and the release build run it, every package's `engines` is `>=26.0.0` (was `>=22.12.0`), and `@types/node` is 26.6.6 (released 2026-10-28) to match. Only the `jayt` npm library runs on Node; the web tool and the desktop app use Node only to build. Lowering the floor later breaks nobody; raising it would.
+- The npm group PR #34 failed the local CI: TypeScript 7.0 (the compiler rewritten in Go) has no JavaScript compiler API, and typescript-eslint 8.72.1 refuses it. TypeScript stays on 6.x; `.github/dependabot.yml` ignores major updates of `typescript` (until typescript-eslint supports TypeScript 7) and of `@types/node` (raised by hand with `engines` and `node-version`), each with its reason.
+- No dependency added; `@types/node` 24.19.2 -> 26.6.6 (dev only).

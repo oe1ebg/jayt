@@ -44,7 +44,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
           package-manager-cache: false
       # No cache of ~/.cargo/bin here: the notices go into every release file (zizmor cache-poisoning).
       - name: pnpm, pinned in tools/build_deps.json
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: matrix.os == 'ubuntu-latest'
         with:
-          node-version: "24"
+          node-version: "26"
           package-manager-cache: false
       # No cache of ~/.cargo/bin here: wasm-pack ends up in the release files, so it is installed fresh (zizmor cache-poisoning).
       - name: JavaScript build tools (wasm-pack, pnpm, the rustup target), pinned in tools/build_deps.json
@@ -170,7 +170,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
           package-manager-cache: false
           registry-url: "https://npm.pkg.github.com"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

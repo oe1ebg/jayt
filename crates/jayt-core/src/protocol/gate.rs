@@ -661,8 +661,8 @@ pub fn write_opt_ins(radio: &str) -> Result<BTreeSet<String>, GateError> {
 /// serial driver, of the port-opening entry of `jayt-serial` and of `jayt write` (AGENTS.md "Radio safety", docs/SAFETY.md
 /// "Before the first live write"). A radio is added only when both conditions are met for it with the owner present
 /// (frame conformance with the reference, and a live write of an unchanged backup read back byte-identical) and the
-/// owner approves the change. The FT-3185 met both on 2026-11-12; the FTX-1 has not.
-pub const LIVE_WRITE_RADIOS: &[Radio] = &[Radio::Ft3185];
+/// owner approves the change. Both radios met both on 2026-11-12 (the FT-3185 enabled first, the FTX-1 the next day).
+pub const LIVE_WRITE_RADIOS: &[Radio] = &[Radio::Ft3185, Radio::Ftx1];
 
 /// Whether the write path of `radio` may run on a real serial port ([`LIVE_WRITE_RADIOS`]). An unknown radio may not.
 pub fn live_writes_allowed(radio: Option<Radio>) -> bool {

@@ -195,8 +195,8 @@ enum Command {
     /// when --port is given) and sends nothing. With `--live` it needs `--port`, an existing writable `--backup-dir`
     /// and the typed confirmation (the model name, FTX-1 or FT-3185: typed on a terminal, else `--confirm`). The
     /// complete flow reads a backup first, stores it, checks identity and firmware, writes, restarts (FTX-1), reads
-    /// back and compares. Live writes to a real radio are enabled for the FT-3185 only; for the FTX-1 the command stops
-    /// after the confirmation with exit 4 and opens nothing. Exit codes: 0 done (or dry run), 1 failure (timeout, disconnect:
+    /// back and compares. The port must be a programming port of the image's radio that the computer lists now
+    /// (`jayt ports`); otherwise the command stops with exit 4 and opens nothing. Exit codes: 0 done (or dry run), 1 failure (timeout, disconnect:
     /// the radio may be half written), 2 usage, 3 written but the read-back differs, 4 refused before anything
     /// was written.
     Write {

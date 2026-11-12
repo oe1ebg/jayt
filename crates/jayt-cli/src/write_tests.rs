@@ -317,8 +317,9 @@ fn the_machine_can_refuse_the_plan_before_any_question() {
     assert!(!err.contains("Type FTX-1"));
     // the same item with its opt-in is planned
     case.opt_ins = vec!["link_change".into()];
-    let (code, out, _, _) = case.run(&Backend::Serial, false, "");
+    let (code, out, err, _) = case.run(&Backend::Refusing, false, "");
     assert_eq!(code, REFUSED, "stops at the not-enabled refusal: {out}");
+    assert!(err.contains("not enabled in this build"), "{err}");
 }
 
 #[test]
@@ -397,7 +398,7 @@ fn the_confirmation_is_the_exact_model_name() {
     for typed in ["FTX-1\n", "FTX-1\r\n", "FTX-1"] {
         let mut case = Case::new(&file).live("p", &bk);
         case.stdin_is_terminal = true;
-        let (code, _, err, read) = case.run(&Backend::Serial, false, typed);
+        let (code, _, err, read) = case.run(&Backend::Refusing, false, typed);
         assert_eq!(code, REFUSED, "{typed:?}");
         assert!(err.contains("Type FTX-1"), "{err}");
         assert!(
@@ -420,16 +421,18 @@ fn the_confirmation_is_the_exact_model_name() {
     let (code, _, err, _) = case.run(&Backend::Forbidden, false, "");
     assert_eq!(code, REFUSED);
     assert!(err.contains("does not match FT-3185"), "{err}");
-    // the right name passes the confirmation; the FT-3185 is not refused by the switch on the serial backend (checked
-    // without running it: no test opens a port), the FTX-1 is
-    assert!(super::radio_cmds::live_writes_enabled(
-        &Backend::Serial,
-        Radio::Ft3185
-    ));
-    assert!(!super::radio_cmds::live_writes_enabled(
-        &Backend::Serial,
-        Radio::Ftx1
-    ));
+    // the right name passes the confirmation; both radios pass the switch on the serial backend (checked without
+    // running it: no test opens a port); the Refusing backend of the tests keeps the not-enabled refusal tested
+    for radio in [Radio::Ft3185, Radio::Ftx1] {
+        assert!(super::radio_cmds::live_writes_enabled(
+            &Backend::Serial,
+            radio
+        ));
+        assert!(!super::radio_cmds::live_writes_enabled(
+            &Backend::Refusing,
+            radio
+        ));
+    }
 }
 
 #[test]
@@ -437,8 +440,8 @@ fn a_live_write_to_a_real_port_stops_after_the_confirmation_and_opens_nothing() 
     let dir = scratch("serial");
     let file = ftx1_image(&dir);
     let bk = scratch("serial-bk");
-    // through the entry point of the program, on the serial backend: the port does not exist, and the answer is the
-    // not-enabled refusal and not a port error
+    // through the entry point of the program, on the serial backend: the port does not exist, so the write ends at the
+    // port check (the port list of this computer; listing opens nothing), not with a port error
     let name = "/dev/jayt-no-such-port";
     let (code, out, err) = run_args(&[
         "write",
@@ -453,10 +456,10 @@ fn a_live_write_to_a_real_port_stops_after_the_confirmation_and_opens_nothing() 
     ]);
     assert_eq!(code, REFUSED, "{err}");
     assert!(
-        err.contains("live writes to a radio are not enabled in this build"),
+        err.contains("not in the list of this computer's serial ports"),
         "{err}"
     );
-    assert!(err.contains("Before the first live write"), "{err}");
+    assert!(err.contains("nothing was opened or sent"), "{err}");
     assert!(!err.contains(name) && !err.contains("serial I/O"), "{err}");
     assert!(out.contains("Plan of the live write"), "{out}");
     // JSON: one value, the plan goes to stderr
@@ -476,7 +479,7 @@ fn a_live_write_to_a_real_port_stops_after_the_confirmation_and_opens_nothing() 
     let v = json_of(&out);
     assert_eq!(
         (v["status"].as_str(), v["reason"].as_str()),
-        (Some("refused"), Some("writes_not_enabled"))
+        (Some("refused"), Some("port_not_offered"))
     );
     assert!(err.contains("Plan of the live write"));
     // nothing was left in the backup directory
@@ -502,4 +505,44 @@ fn the_flags_of_the_dry_run_do_not_make_a_live_write() {
     assert_eq!(code, OK, "{err}");
     assert!(out.contains("dry_run"));
     assert_eq!(std::fs::read_dir(&bk).unwrap().count(), 0);
+}
+
+#[test]
+fn a_live_write_goes_only_to_an_offered_port_of_the_image_radio() {
+    use jayt_serial::{classify, Link, PortInfo};
+    let info = |name: &str, vid: u16, pid: u16, i: Option<u8>| PortInfo {
+        name: name.to_owned(),
+        kind: "usb",
+        vid: Some(vid),
+        pid: Some(pid),
+        manufacturer: None,
+        product: None,
+        interface: i,
+        radios: vec![],
+    };
+    let links: Vec<Link> = Radio::ALL
+        .into_iter()
+        .map(|r| Link::for_radio(r).unwrap())
+        .collect();
+    // synthetic ports only (nothing is listed or opened): the FTX-1 bridge (CAT-1 offered, CAT-2 not) and the FT-3185
+    let list = classify(
+        vec![
+            info("ftx1-cat1", 0x10c4, 0xea70, Some(0)),
+            info("ftx1-cat2", 0x10c4, 0xea70, Some(1)),
+            info("ft3185", 0x26aa, 0x002d, None),
+        ],
+        &links,
+    );
+    let check = radio_cmds::check_port_for_write;
+    assert_eq!(check(&list, "ftx1-cat1", Radio::Ftx1), Ok(()));
+    assert_eq!(check(&list, "ft3185", Radio::Ft3185), Ok(()));
+    let e = check(&list, "ftx1-cat2", Radio::Ftx1).unwrap_err();
+    assert!(e.contains("not a programming port"), "{e}");
+    let e = check(&list, "ft3185", Radio::Ftx1).unwrap_err();
+    assert!(e.contains("a port of the FT-3185, not of the FTX-1"), "{e}");
+    let e = check(&list, "ftx1-cat1", Radio::Ft3185).unwrap_err();
+    assert!(e.contains("a port of the FTX-1, not of the FT-3185"), "{e}");
+    let e = check(&list, "nowhere", Radio::Ftx1).unwrap_err();
+    assert!(e.contains("not in the list"), "{e}");
+    assert!(e.contains("nothing was opened or sent"), "{e}");
 }

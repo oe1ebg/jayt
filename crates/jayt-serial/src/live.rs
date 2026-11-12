@@ -551,25 +551,47 @@ pub fn run_on_port(request: &Request, port: &str) -> Result<Run, LiveError> {
 /// The second refusal, independent of the driver's: a write request reaches a real port only for a radio of
 /// `jayt_core::protocol::LIVE_WRITE_RADIOS` (the one place). Checked before anything is opened.
 fn refuse_write_on_port(request: &Request) -> Result<(), LiveError> {
+    refuse_write_unless(request, |r| {
+        jayt_core::protocol::live_writes_allowed(Some(r))
+    })
+}
+
+/// The check of [`refuse_write_on_port`] with the policy as an argument, so the refusal stays tested while every radio
+/// is enabled.
+fn refuse_write_unless(
+    request: &Request,
+    allowed: impl Fn(Radio) -> bool,
+) -> Result<(), LiveError> {
     match request {
-        Request::Write(w) if !jayt_core::protocol::live_writes_allowed(Some(w.radio)) => {
-            Err(LiveError::WritesNotEnabled)
-        }
+        Request::Write(w) if !allowed(w.radio) => Err(LiveError::WritesNotEnabled),
         _ => Ok(()),
     }
 }
 
-/// As [`run_on_port`], reporting the progress of the sequence to `progress`.
+/// As [`run_on_port`], reporting the progress of the sequence to `progress`. A write that asks to store a backup fails
+/// here (no sink); use [`run_on_port_with_sink`].
 pub fn run_on_port_with_progress(
     request: &Request,
     port: &str,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Run, LiveError> {
+    let mut no_backup = |_: &Backup| Err("this operation stores no backup".to_owned());
+    run_on_port_with_sink(request, port, &mut no_backup, progress)
+}
+
+/// As [`run_on_port_with_progress`], with the sink that stores the backup an FTX-1 write hands over before its first
+/// write frame. The write refusal of [`refuse_write_on_port`] comes before anything is opened.
+pub fn run_on_port_with_sink(
+    request: &Request,
+    port: &str,
+    save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<Run, LiveError> {
     refuse_write_on_port(request)?;
     request.validate()?;
     let link = Link::for_radio(request.radio())?;
     let mut transport = SerialTransport::open(port, &link, open_baud(&link, request.baud()))?;
-    run_on_with_progress(request, &mut transport, progress)
+    run_on_with_sink(request, &mut transport, save_backup, progress)
 }
 
 #[cfg(test)]
@@ -953,59 +975,41 @@ mod tests {
 
     #[test]
     fn only_the_live_write_radios_reach_a_real_port() {
-        // the entry that opens a port refuses before it opens anything: the port below does not exist, and the error is
-        // not a transport error
-        let name = if cfg!(windows) {
-            "COM9999"
-        } else {
-            "/dev/jayt-no-such-port"
-        };
-        for live in [false, true] {
-            let mut w = ftx1_write();
-            w.live = live;
-            w.backup_dir = BackupDir::Given;
-            let e = run_on_port(&Request::Write(w), name).unwrap_err();
+        // no test opens a port: the entry's check is tested on its own, without the open behind it
+        for w in [ftx1_write(), ft3185_write()] {
+            assert!(refuse_write_on_port(&Request::Write(w)).is_ok());
+        }
+        // the refusal itself, with a policy that enables no radio (a radio not in LIVE_WRITE_RADIOS)
+        for w in [ftx1_write(), ft3185_write()] {
+            let e = refuse_write_unless(&Request::Write(w), |_| false).unwrap_err();
             assert!(matches!(e, LiveError::WritesNotEnabled), "{e}");
             assert!(e.to_string().contains("Before the first live write"), "{e}");
         }
-        // the FT-3185 passes the entry's check (checked without opening anything: no test opens a port)
-        assert!(refuse_write_on_port(&Request::Write(ft3185_write())).is_ok());
-        assert!(matches!(
-            refuse_write_on_port(&Request::Write(ftx1_write())),
-            Err(LiveError::WritesNotEnabled)
-        ));
 
-        // the driver refuses on its own: a write machine on a transport that reaches a radio, live or not
-        for live in [false, true] {
-            let mut w = ftx1_write();
-            w.live = live;
-            w.backup_dir = BackupDir::Given;
-            let mut sink = |_: &Backup| Ok(());
-            let e = run_on_with_sink(&Request::Write(w), &mut RealPort, &mut sink, &mut |_| {})
-                .unwrap_err();
+        // the driver lets both radios' write machines through: each goes on to use the port, which this test port
+        // forbids (it panics on any use), so the panic proves the refusal was passed and nothing else
+        let mut ftx1 = ftx1_write();
+        ftx1.live = true;
+        ftx1.backup_dir = BackupDir::Given;
+        let mut ft3185 = ft3185_write();
+        ft3185.live = true;
+        ft3185.backup = Some(ft3185_image());
+        for w in [ftx1, ft3185] {
+            let used = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut sink = |_: &Backup| Ok(());
+                let _ = run_on_with_sink(&Request::Write(w), &mut RealPort, &mut sink, &mut |_| {});
+            }))
+            .unwrap_err();
+            let why = used
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| used.downcast_ref::<String>().cloned())
+                .unwrap_or_default();
             assert!(
-                matches!(e, LiveError::Driver(DriverError::WritesNotEnabled)),
-                "{e}"
+                why.contains("the port") || why.contains("of the port"),
+                "{why}"
             );
         }
-        // the FT-3185 write machine is not refused by the driver: it goes on to use the port, which this test port
-        // forbids (it panics on any use), so the panic proves the refusal was passed and nothing else
-        let mut w = ft3185_write();
-        w.live = true;
-        w.backup = Some(ft3185_image());
-        let used = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _ = run_on(&Request::Write(w), &mut RealPort);
-        }))
-        .unwrap_err();
-        let why = used
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| used.downcast_ref::<String>().cloned())
-            .unwrap_or_default();
-        assert!(
-            why.contains("the port") || why.contains("of the port"),
-            "{why}"
-        );
     }
 
     #[test]

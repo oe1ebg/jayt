@@ -10,8 +10,8 @@
 //! 3. Everything that can be refused is refused before the port is opened: unknown flags, an output that already
 //!    exists (unless `--force`), the image to a terminal, `--json` mixed with an image on stdout.
 //! 4. `write` plans and gates a write without a port (the dry run, the default). A live write needs `--live`, the
-//!    backup directory and the typed confirmation, and then stops at [`live_writes_enabled`]: a real serial port is
-//!    never opened for a write in this build. Only the test-only scripted transport runs the live flow.
+//!    backup directory and the typed confirmation; then [`live_writes_enabled`] (jayt-core's `LIVE_WRITE_RADIOS`) and
+//!    [`port_for_write`] decide whether the real port is opened for the live flow.
 
 mod write;
 pub use write::{backup_dir_usable, model_name, write, WriteArgs};
@@ -48,6 +48,10 @@ pub enum Backend {
     /// Unit tests only: a radio that must never be reached. Using it panics, which proves a refusal came first.
     #[cfg(test)]
     Forbidden,
+    /// Unit tests only: a serial backend whose live writes are off (as for a radio not in `LIVE_WRITE_RADIOS`), so the
+    /// not-enabled refusal stays tested now that every real radio is enabled. Reaching the radio panics.
+    #[cfg(test)]
+    Refusing,
     /// Test builds only: a made-up list of ports, each with the transcript its radio plays. A port without a
     /// transcript must never be opened: opening it is an error the tests look for.
     #[cfg(any(test, feature = "integration"))]
@@ -114,8 +118,9 @@ fn run_request_with(
     run_with_sink(backend, request, port, &mut no_backup, progress)
 }
 
-/// Run `request` on the backend. `save_backup` stores the backup of a write. A write on the serial backend is refused
-/// by `jayt-serial` before the port is opened (and `write` stops earlier, at [`live_writes_enabled`]).
+/// Run `request` on the backend. `save_backup` stores the backup of a write (the FTX-1 write hands its backup over
+/// before its first write frame). On the serial backend `jayt-serial` refuses a write of a radio that is not in
+/// `LIVE_WRITE_RADIOS` before the port is opened (and `write` stops earlier, at [`live_writes_enabled`]).
 fn run_with_sink(
     backend: &Backend,
     request: &Request,
@@ -124,12 +129,7 @@ fn run_with_sink(
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<Run, LiveError> {
     match backend {
-        Backend::Serial => {
-            // a write reaches a real port only for a radio whose write needs no backup sink (the FT-3185 carries its
-            // backup in the request); the FTX-1, whose machine hands its backup over, is refused before this point
-            let _ = save_backup;
-            live::run_on_port_with_progress(request, port, progress)
-        }
+        Backend::Serial => live::run_on_port_with_sink(request, port, save_backup, progress),
         #[cfg(any(test, feature = "integration"))]
         Backend::Script(path) => play(request, path, save_backup, progress),
         #[cfg(any(test, feature = "integration"))]
@@ -142,7 +142,7 @@ fn run_with_sink(
             play(request, path, save_backup, progress)
         }
         #[cfg(test)]
-        Backend::Forbidden => panic!("TEST-ONLY: the radio was reached"),
+        Backend::Forbidden | Backend::Refusing => panic!("TEST-ONLY: the radio was reached"),
         #[cfg(any(test, feature = "integration"))]
         Backend::FakePorts(fakes) => match fakes.iter().find(|f| f.info.name == port) {
             Some(FakePort {
@@ -158,8 +158,8 @@ fn run_with_sink(
 
 /// Whether a live write of `radio` may reach this backend. On the serial backend that is the policy of jayt-core,
 /// `LIVE_WRITE_RADIOS` (AGENTS.md "Radio safety", docs/SAFETY.md "Before the first live write"): today the FT-3185 and
-/// not the FTX-1. The driver and the port-opening entry of `jayt-serial` ask the same policy on their own. The
-/// simulated backends of the test builds say yes.
+/// the FTX-1. The driver and the port-opening entry of `jayt-serial` ask the same policy on their own. The simulated
+/// backends of the test builds say yes; the `Refusing` backend of the unit tests says no.
 pub(crate) fn live_writes_enabled(backend: &Backend, radio: Radio) -> bool {
     match backend {
         Backend::Serial => jayt_core::protocol::live_writes_allowed(Some(radio)),
@@ -167,6 +167,57 @@ pub(crate) fn live_writes_enabled(backend: &Backend, radio: Radio) -> bool {
         Backend::Script(_) | Backend::ScriptPair { .. } | Backend::FakePorts(_) => true,
         #[cfg(test)]
         Backend::Forbidden => true,
+        #[cfg(test)]
+        Backend::Refusing => false,
+    }
+}
+
+/// A live write goes only to a port the operating system lists now and the classification offers (class `candidate` or
+/// `interface_unknown`), and, where the classification knows the port's radio, to a port of the image's radio. Listing
+/// opens nothing; this comes before the first open. The made-up port lists of the test builds are only checked for the
+/// name (their ports carry no USB ids); the script backends have no list and pass.
+pub(crate) fn port_for_write(backend: &Backend, port: &str, radio: Radio) -> Result<(), String> {
+    match backend {
+        Backend::Serial => {
+            let list = jayt_serial::list_classified()
+                .map_err(|e| format!("the ports could not be listed: {e}"))?;
+            check_port_for_write(&list, port, radio)
+        }
+        #[cfg(any(test, feature = "integration"))]
+        Backend::FakePorts(fakes) => match fakes.iter().any(|f| f.info.name == port) {
+            true => Ok(()),
+            false => Err(NOT_LISTED.to_owned()),
+        },
+        #[cfg(any(test, feature = "integration"))]
+        Backend::Script(_) | Backend::ScriptPair { .. } => Ok(()),
+        #[cfg(test)]
+        Backend::Forbidden | Backend::Refusing => Ok(()),
+    }
+}
+
+const NOT_LISTED: &str =
+    "the port is not in the list of this computer's serial ports (see `jayt ports`); nothing was opened or sent";
+
+/// The verdict of [`port_for_write`] on a classified port list.
+pub(crate) fn check_port_for_write(
+    list: &[ClassifiedPort],
+    port: &str,
+    radio: Radio,
+) -> Result<(), String> {
+    match list.iter().find(|c| c.port.name == port) {
+        Some(c) if c.class.is_offered() => match c.radio {
+            Some(r) if r != radio => Err(format!(
+                "the port is a port of the {}, not of the {}; nothing was opened or sent",
+                model_name(r),
+                model_name(radio)
+            )),
+            _ => Ok(()),
+        },
+        Some(_) => Err(
+            "the port is not a programming port of a radio (see `jayt ports --all`); nothing was opened or sent"
+                .to_owned(),
+        ),
+        None => Err(NOT_LISTED.to_owned()),
     }
 }
 

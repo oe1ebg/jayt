@@ -147,8 +147,9 @@ fn scratch(name: &str) -> std::path::PathBuf {
     d
 }
 
-/// A live write on a normal build stops after the confirmation with exit 4 and the not-enabled message. The port does
-/// not exist: had the program tried to open it, the message would be a port error. Nothing is stored either.
+/// A live write on a normal build to a port the computer does not list stops after the confirmation with exit 4, at the
+/// port check (listing opens nothing): had the program tried to open the port, the message would be a port error.
+/// Nothing is stored either.
 #[test]
 fn a_live_write_on_a_normal_build_opens_no_port() {
     let dir = scratch("live");
@@ -184,10 +185,10 @@ fn a_live_write_on_a_normal_build_opens_no_port() {
     ]);
     assert_eq!(code, 4, "{err}");
     assert!(
-        err.contains("live writes to a radio are not enabled in this build"),
+        err.contains("not in the list of this computer's serial ports"),
         "{err}"
     );
-    assert!(err.contains("Before the first live write"), "{err}");
+    assert!(err.contains("nothing was opened or sent"), "{err}");
     assert!(!err.contains(port) && !err.contains("serial I/O"), "{err}");
     assert!(out.contains("Plan of the live write"), "{out}");
     assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 0);
@@ -205,7 +206,7 @@ fn a_live_write_on_a_normal_build_opens_no_port() {
         "FTX-1",
     ]);
     assert_eq!(code, 4);
-    assert!(out.contains("\"writes_not_enabled\""), "{out}");
+    assert!(out.contains("\"port_not_offered\""), "{out}");
     // a wrong confirmation is refused earlier, a missing port or directory earlier still
     let (code, _, err) = run(&[
         "write",
@@ -247,9 +248,9 @@ fn a_live_write_on_a_normal_build_opens_no_port() {
 }
 
 /// The write tier of a normal build: the three tools are listed, a plan works (it opens no port), and `radio_write` with
-/// a valid token stops at the one switch for real ports: the not-enabled message, not a port error, nothing stored.
+/// a valid token for a port the computer does not list stops at the port check: not a port error, nothing stored.
 #[test]
-fn the_write_tier_of_a_normal_build_stops_at_the_switch_for_real_ports() {
+fn the_write_tier_of_a_normal_build_opens_no_port_it_does_not_list() {
     use std::io::{BufRead, BufReader, Write};
     use std::process::Stdio;
     let dir = scratch("mcp-write");
@@ -325,7 +326,7 @@ fn the_write_tier_of_a_normal_build_stops_at_the_switch_for_real_ports() {
     assert_eq!(write["result"]["isError"], true, "{write}");
     let text = write["result"]["content"][0]["text"].as_str().unwrap();
     assert!(
-        text.contains("live writes to a radio are not enabled in this build"),
+        text.contains("not in the list of this computer's serial ports"),
         "{text}"
     );
     assert!(

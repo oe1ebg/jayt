@@ -11,8 +11,9 @@
 //!    or its check reporting errors (exit 4); the machine refusing the plan (exit 4); the typed confirmation
 //!    (exit 4). On a terminal the user types the radio's model name; otherwise `--confirm` must carry it.
 //! 3. Then [`live_writes_enabled`]: **a real serial port is enabled for writes only for the radios of jayt-core's
-//!    `LIVE_WRITE_RADIOS`** (the FT-3185; the FTX-1 ends here with exit 4). The FT-3185 on a real port, and the scripted
-//!    transport of the test builds, go on: backup read, backup stored in `--backup-dir` (a new file, fsynced,
+//!    `LIVE_WRITE_RADIOS`** (the FT-3185 and the FTX-1; another radio ends here with exit 4), and the port check: the
+//!    port must be listed now, offered and of the image's radio (exit 4, nothing opened). Then the live flow, on a real
+//!    port or on the scripted transport of the test builds: backup read, backup stored in `--backup-dir` (a new file, fsynced,
 //!    before the machine continues), identity and firmware checks, block writes, restart, read-back and compare.
 //!
 //! There is no `--force`: the one option that writes every block is `--all-blocks`. `--force-capture` only allows
@@ -460,12 +461,23 @@ pub fn write(
             err,
             REFUSED,
             "writes_not_enabled",
-            "live writes to a radio are not enabled in this build for this radio (only the FT-3185 is): the Rust write path \
+            "live writes to a radio are not enabled in this build for this radio: the Rust write path \
 is not allowed near a real radio until it has been shown to produce the reference frames and a live write of an unchanged backup has read back \
 byte-identical with the owner present (docs/SAFETY.md, \"Before the first live write\"). Nothing was opened or sent; use your existing tools.",
         );
     }
-    // 6. the live flow (the simulated transport of the test builds)
+    // 6. the port: listed now, offered, and of the image's radio (listing opens nothing)
+    if let Err(why) = port_for_write(backend, port, image.radio) {
+        return stop(
+            json,
+            out,
+            err,
+            REFUSED,
+            "port_not_offered",
+            &format!("jayt write: {why}"),
+        );
+    }
+    // 7. the live flow
     live_flow(a, backend, request, (dir, port), extra, json, out, err)
 }
 

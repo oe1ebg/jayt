@@ -778,8 +778,8 @@ fn the_tools_are_listed_per_flag_set() {
         if WRITE_TOOLS.contains(&name) {
             assert!(d.starts_with("[write, radio] "), "{name}: {d}");
             assert!(
-                d.contains("not enabled in this build"),
-                "{name} must say live writes are off: {d}"
+                d.contains("backup"),
+                "{name} must say the write reads a backup first: {d}"
             );
             assert_eq!(t["inputSchema"]["additionalProperties"], false, "{name}");
             // no argument names the backup directory, a confirmation or a tier

@@ -1,8 +1,8 @@
 //! Unit tier for the write tier of `jayt mcp` (SPEC R12, R22): the tool table, the plan token (single use, expiry,
 //! binding), the order of the refusals and the command line the tools build. Images are made here (zeros are a valid
 //! image of either radio). Every refusal that has to come before the radio is shown with a port list whose only port
-//! cannot be opened (opening it is an error with the words `TEST-ONLY`), or with the normal backend, which refuses a
-//! live write before it opens anything. The recorded write transcripts run in `tests/mcp.rs` (integration tier).
+//! cannot be opened (opening it is an error with the words `TEST-ONLY`), or with the normal backend and a port the
+//! computer does not list, which the port check refuses before anything is opened. The recorded write transcripts run in `tests/mcp.rs` (integration tier).
 
 use std::time::Duration;
 
@@ -72,7 +72,7 @@ fn the_write_tier_adds_exactly_three_tools_and_says_what_they_are() {
     {
         let d = t.description.as_deref().unwrap();
         assert!(d.starts_with("[write, radio] "), "{}: {d}", t.name);
-        assert!(d.contains("not enabled in this build"), "{}: {d}", t.name);
+        assert!(d.contains("backup"), "{}: {d}", t.name);
         assert_eq!(t.input_schema["additionalProperties"], false);
         let props = t.input_schema["properties"].as_object().unwrap();
         for forbidden in [
@@ -387,10 +387,10 @@ fn an_expired_token_does_not_write() {
 }
 
 #[test]
-fn a_valid_token_on_a_real_port_stops_at_the_switch_and_a_busy_server_keeps_the_token() {
+fn a_valid_token_for_an_unlisted_port_stops_at_the_port_check_and_a_busy_server_keeps_the_token() {
     let dir = scratch_dir("switch");
-    // no test options: the backend is the serial one, which a live write never reaches (the port does not exist; had
-    // it been opened the message would be a port error)
+    // no test options: the backend is the serial one; the port does not exist, so the write ends at the port check
+    // (listing opens nothing; had the port been opened the message would be a port error)
     let c = ctx(&dir, false);
     let tier = c.write.clone().unwrap();
     let image = zero_image(&dir, "image.bin");
@@ -410,7 +410,7 @@ fn a_valid_token_on_a_real_port_stops_at_the_switch_and_a_busy_server_keeps_the_
     }
     let e = call(&c, "radio_write", json!({"token": token})).unwrap_err();
     assert!(
-        e.contains("live writes to a radio are not enabled in this build"),
+        e.contains("not in the list of this computer's serial ports"),
         "{e}"
     );
     assert!(!e.contains(port) && !e.contains("serial I/O"), "{e}");
@@ -430,7 +430,10 @@ fn a_valid_token_on_a_real_port_stops_at_the_switch_and_a_busy_server_keeps_the_
     );
     assert_eq!(set["details"]["planned_ex"], 1);
     let e = call(&c, "radio_write", json!({"token": set["plan_token"]})).unwrap_err();
-    assert!(e.contains("not enabled in this build"), "{e}");
+    assert!(
+        e.contains("not in the list of this computer's serial ports"),
+        "{e}"
+    );
 }
 
 #[test]

@@ -496,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn real_write_machines_are_refused_and_read_machines_pass_the_check() {
+    fn real_write_machines_name_their_radio_and_read_machines_pass_the_check() {
         use jayt_core::protocol::gate::Gate;
         use jayt_core::protocol::session::keys_from_seed;
         use jayt_core::protocol::session::{BackupDir, Ftx1Identify, Ftx1Write, Ftx1WriteConfig};
@@ -511,7 +511,7 @@ mod tests {
         let usage = jayt_core::protocol::frames::Ftx1Frames::load()
             .unwrap()
             .usage as usize;
-        let mut write = Ftx1Write::new(
+        let write = Ftx1Write::new(
             Gate::load("ftx1", Path::Write, &none, None).unwrap(),
             Ftx1WriteConfig {
                 target: vec![0; usage],
@@ -529,22 +529,20 @@ mod tests {
             },
         )
         .unwrap();
+        // the machine names its radio from its gate, which is what the driver's check asks (not run here: the FTX-1 is
+        // enabled, so the machine would go on to the port)
         assert_eq!(write.radio(), Some(jayt_core::link::Radio::Ftx1));
-        let mut t = RealLike::default();
-        let mut cap = Capture::new();
-        let r = drive(&mut write, &mut t, &mut |_| Ok(()), &mut cap);
-        assert_eq!(r, Err(DriverError::WritesNotEnabled));
-        assert_eq!(t.writes, 0);
+        assert_eq!(write.path(), Path::Write);
     }
 
     #[test]
     fn the_driver_lets_only_the_live_write_radios_reach_a_real_port() {
         use jayt_core::link::Radio;
         use jayt_core::protocol::{live_writes_allowed, LIVE_WRITE_RADIOS};
-        // the policy of jayt-core: the FT-3185 (both conditions met 2026-11-12), not the FTX-1, not an unknown radio
-        assert_eq!(LIVE_WRITE_RADIOS, &[Radio::Ft3185]);
+        // the policy of jayt-core: both radios (both conditions met 2026-11-12), not an unknown radio
+        assert_eq!(LIVE_WRITE_RADIOS, &[Radio::Ft3185, Radio::Ftx1]);
         assert!(live_writes_allowed(Some(Radio::Ft3185)));
-        assert!(!live_writes_allowed(Some(Radio::Ftx1)));
+        assert!(live_writes_allowed(Some(Radio::Ftx1)));
         assert!(!live_writes_allowed(None));
         // a machine that does not name its radio is refused even if its path is a write (the default of the trait)
         let m = Script::new(Vec::new());

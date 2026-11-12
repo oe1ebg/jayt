@@ -18,7 +18,8 @@
 //!    is the live flow of the command line, not a second copy of it: backup read and storage in the backup directory,
 //!    identity and firmware checks, block writes, restart, read-back and compare. And it stops, like the command line,
 //!    at the one switch `live_writes_enabled`: **a real serial port is enabled for writes only for the radios of jayt-core's
-//!    `LIVE_WRITE_RADIOS`** (the FT-3185 since 2026-11-12; not the FTX-1).
+//!    `LIVE_WRITE_RADIOS`** (the FT-3185 since 2026-11-12, the FTX-1 since 2026-11-13), and at the port check (listed
+//!    now, offered, of the image's radio).
 //!
 //! A tool takes no backup directory, no confirmation and no list: the schemas are closed, and the command line the
 //! tools build passes every value as `--option=value` and the file after `--`, so no value can become another option.
@@ -40,7 +41,7 @@ pub(super) const TOKEN_LIFETIME: Duration = Duration::from_secs(10 * 60);
 const MAX_OPEN_PLANS: usize = 16;
 
 /// What every write tool says about this build.
-const NOT_ENABLED: &str = "A live write to a real serial port is not enabled in this build for this radio (only the FT-3185 is): radio_write ends there, with nothing opened or sent.";
+const LIVE_WRITES: &str = "radio_write writes the radio on the port of the plan: a full backup read into the server's backup directory first, then the write, the read-back and the comparison. The port must be listed and offered at write time.";
 
 /// Everything a write is bound to besides the port and the image.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -158,7 +159,7 @@ pub(super) fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "radio_write_plan",
             tier: WRITE,
-            about: "Plan a write of a radio image file to the radio on `port`: the dry run of `jayt write` (image formats only; any error of the check (R10) refuses; write-path opt-ins only; every planned frame through the write-path gate). Opens no port and sends nothing. Returns the plan and a single-use plan token (valid 10 minutes, bound to the port, the radio, the sha256 of the file and every option), which radio_write needs. A live write to a real serial port is not enabled in this build.",
+            about: "Plan a write of a radio image file to the radio on `port`: the dry run of `jayt write` (image formats only; any error of the check (R10) refuses; write-path opt-ins only; every planned frame through the write-path gate). Opens no port and sends nothing. Returns the plan and a single-use plan token (valid 10 minutes, bound to the port, the radio, the sha256 of the file and every option), which radio_write needs. radio_write writes the radio after a full backup read.",
             schema: || props(
                 vec![
                     ("port", st(PORT)),
@@ -175,14 +176,14 @@ pub(super) fn tools() -> Vec<ToolDef> {
         ToolDef {
             name: "radio_write",
             tier: WRITE,
-            about: "Write the radio with the plan of a plan token from radio_write_plan or radio_set_setting; the token is the confirmation. Refused without a valid token (unknown, used, expired) and when the file changed since the plan. Then the live flow of `jayt write`: a full backup read into the server's backup directory, the identity and firmware checks, the write, the read-back and the comparison. A live write to a real serial port is not enabled in this build: the call ends there, nothing is opened or sent.",
+            about: "Write the radio with the plan of a plan token from radio_write_plan or radio_set_setting; the token is the confirmation. Refused without a valid token (unknown, used, expired) and when the file changed since the plan. Then the live flow of `jayt write`: a full backup read into the server's backup directory, the identity and firmware checks, the write, the read-back and the comparison. The port must be a programming port of the plan's radio that the computer lists at write time; otherwise the call ends there, nothing is opened or sent.",
             schema: || props(vec![("token", st("The plan token."))], &["token"]),
             run: radio_write,
         },
         ToolDef {
             name: "radio_set_setting",
             tier: WRITE,
-            about: "Plan the set of one FTX-1 EX menu item (a dry run like radio_write_plan; the item must be in the write set). Returns a single-use plan token; the write itself is radio_write. The write machine takes the image, so `file` is the radio image the setting goes with: the blocks of it that differ from the backup read at write time are written too, so give the image read from this radio just before. A live write to a real serial port is not enabled in this build.",
+            about: "Plan the set of one FTX-1 EX menu item (a dry run like radio_write_plan; the item must be in the write set). Returns a single-use plan token; the write itself is radio_write. The write machine takes the image, so `file` is the radio image the setting goes with: the blocks of it that differ from the backup read at write time are written too, so give the image read from this radio just before.",
             schema: || props(
                 vec![
                     ("port", st(PORT)),
@@ -375,7 +376,7 @@ fn make_plan(
             "opt_ins": options.opt_ins,
         }),
     );
-    m.insert("live_writes".into(), NOT_ENABLED.into());
+    m.insert("live_writes".into(), LIVE_WRITES.into());
     Ok(plan)
 }
 

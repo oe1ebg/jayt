@@ -10,8 +10,9 @@
 //!    not an existing writable directory (exit 4); a capture file that exists (exit 1); the file's format not accepted
 //!    or its check reporting errors (exit 4); the machine refusing the plan (exit 4); the typed confirmation
 //!    (exit 4). On a terminal the user types the radio's model name; otherwise `--confirm` must carry it.
-//! 3. Then [`live_writes_enabled`]: **a real serial port is not enabled for writes in this build** (exit 4). Only the
-//!    scripted transport of the test builds goes on: backup read, backup stored in `--backup-dir` (a new file, fsynced,
+//! 3. Then [`live_writes_enabled`]: **a real serial port is enabled for writes only for the radios of jayt-core's
+//!    `LIVE_WRITE_RADIOS`** (the FT-3185; the FTX-1 ends here with exit 4). The FT-3185 on a real port, and the scripted
+//!    transport of the test builds, go on: backup read, backup stored in `--backup-dir` (a new file, fsynced,
 //!    before the machine continues), identity and firmware checks, block writes, restart, read-back and compare.
 //!
 //! There is no `--force`: the one option that writes every block is `--all-blocks`. `--force-capture` only allows
@@ -451,16 +452,16 @@ pub fn write(
     if let Err((reason, message)) = confirmed(a, image.radio, input, err) {
         return stop(json, out, err, REFUSED, reason, &message);
     }
-    // 5. a real serial port is not enabled for writes in this build
-    if !live_writes_enabled(backend) {
+    // 5. a real serial port is enabled for writes only for the radios of jayt-core's `LIVE_WRITE_RADIOS`
+    if !live_writes_enabled(backend, image.radio) {
         return stop(
             json,
             out,
             err,
             REFUSED,
             "writes_not_enabled",
-            "live writes to a radio are not enabled in this build: the Rust write path is not allowed near a real radio \
-until it has been shown to produce the reference frames and a live write of an unchanged backup has read back \
+            "live writes to a radio are not enabled in this build for this radio (only the FT-3185 is): the Rust write path \
+is not allowed near a real radio until it has been shown to produce the reference frames and a live write of an unchanged backup has read back \
 byte-identical with the owner present (docs/SAFETY.md, \"Before the first live write\"). Nothing was opened or sent; use your existing tools.",
         );
     }

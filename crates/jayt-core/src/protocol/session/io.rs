@@ -145,6 +145,11 @@ impl Core {
         self.gate.path()
     }
 
+    /// The radio of the machine's gate.
+    pub fn radio(&self) -> Option<crate::link::Radio> {
+        self.gate.radio()
+    }
+
     pub fn check(&mut self, frame: &[u8]) -> Result<(), Refused> {
         self.gate.check(frame).map(|_| ())
     }

@@ -34,4 +34,4 @@ Every tool description starts with its tier (`[read-only, file]`, `[read-only, l
 
 A plan token is single use, valid for 10 minutes, kept in the server only, and bound to the port, the radio, the sha256 of the image file and every option. `radio_write` refuses an unknown, used or expired token and a file that changed since the plan, before it opens anything.
 
-**A live write to a real serial port is not enabled in this build.** `radio_write` ends with a "not enabled in this build" error and opens no port; only the scripted transport of the tests runs the write flow. `radio_set_channels` (partial block writes, ADR 0006) is not built and is not in the tool list. See `docs/SAFETY.md` ("The MCP server in this build").
+**A live write to a real serial port is enabled for the FT-3185 only.** For the FTX-1, `radio_write` ends with a "not enabled in this build" error and opens no port (`radio_set_setting` is an FTX-1 EX item, so it ends there too); the tests run the write flow on the scripted transport only. `radio_set_channels` (partial block writes, ADR 0006) is not built and is not in the tool list. See `docs/SAFETY.md` ("The MCP server in this build").

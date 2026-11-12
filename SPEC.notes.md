@@ -415,3 +415,10 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 
 - `jayt-serial` no longer derives the write-path opt-ins from `opt_ins` of the dictionary. `WriteRequest::validate` calls `jayt_core::protocol::write_opt_ins` (the `write_set` less `NEVER_ON_WRITE`), as the binding write machines do. The serial duplicate is deleted. Behaviour and messages are unchanged; both derivations gave `cat_settings`, `link_change`, `rt_extra` for the FTX-1 and none for the FT-3185. A unit test pins both sets and checks that the serial validation refuses exactly what the core refuses.
 - No dependency added; no safety list changed.
+
+## 2026-11-12 — Live writes enabled for the FT-3185 (R11, R12)
+
+- Owner decision after the owner-present session of the same day, in which the FT-3185 met both conditions of `docs/SAFETY.md` "Before the first live write": the write frames equal the reference implementation's for the same radio requests, and a live write of an unchanged backup read back byte-identical.
+- One list in `jayt-core`, `protocol::gate::LIVE_WRITE_RADIOS` (today `[Ft3185]`), with `live_writes_allowed(radio)`. The three independent checks ask it: `jayt write`'s `live_writes_enabled(backend, radio)` (also the MCP `radio_write`, which runs the command line's flow), the port-opening entry of `jayt-serial`, and the driver, which now asks the machine for its radio (`Machine::radio()`, from the gate the machine was built on; a machine that names none is treated as not enabled).
+- The FTX-1 stays refused at all three until its own conditions are met. The desktop app, the web tool and the Python and JavaScript transports are unchanged: they still refuse every write on a real port (a separate decision).
+- Tests: no test opens a port; the refusals and the policy are pinned per radio. No dependency added; no safety list (`read_allowlist`, `write_set`, `deny`) changed.

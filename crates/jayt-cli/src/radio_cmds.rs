@@ -125,7 +125,8 @@ fn run_with_sink(
 ) -> Result<Run, LiveError> {
     match backend {
         Backend::Serial => {
-            // (no backup can be stored here: a write never reaches a real port)
+            // a write reaches a real port only for a radio whose write needs no backup sink (the FT-3185 carries its
+            // backup in the request); the FTX-1, whose machine hands its backup over, is refused before this point
             let _ = save_backup;
             live::run_on_port_with_progress(request, port, progress)
         }
@@ -155,14 +156,13 @@ fn run_with_sink(
     }
 }
 
-/// Whether a live write may reach this backend. **The one place** where live writes to a real radio stay off in this
-/// build (AGENTS.md "Radio safety", docs/SAFETY.md "Before the first live write"): the serial backend says no. The
-/// owner turns writes on later by changing this function in one small reviewed change, after the conditions of that
-/// section are met; `jayt-serial` (the driver and the entry that opens a port) refuses a write on a real port as well
-/// and has to change with it. The simulated backends of the test builds say yes.
-fn live_writes_enabled(backend: &Backend) -> bool {
+/// Whether a live write of `radio` may reach this backend. On the serial backend that is the policy of jayt-core,
+/// `LIVE_WRITE_RADIOS` (AGENTS.md "Radio safety", docs/SAFETY.md "Before the first live write"): today the FT-3185 and
+/// not the FTX-1. The driver and the port-opening entry of `jayt-serial` ask the same policy on their own. The
+/// simulated backends of the test builds say yes.
+pub(crate) fn live_writes_enabled(backend: &Backend, radio: Radio) -> bool {
     match backend {
-        Backend::Serial => false,
+        Backend::Serial => jayt_core::protocol::live_writes_allowed(Some(radio)),
         #[cfg(any(test, feature = "integration"))]
         Backend::Script(_) | Backend::ScriptPair { .. } | Backend::FakePorts(_) => true,
         #[cfg(test)]

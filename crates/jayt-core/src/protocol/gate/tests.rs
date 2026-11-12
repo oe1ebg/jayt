@@ -1208,6 +1208,7 @@ fn frames_gate(path: Path, admit: &[(&str, &[u8])], deny: &[(&str, &[u8], &[&str
     let frames = |f: &[u8]| Matcher::Frames([f.to_vec()].into_iter().collect());
     Gate {
         path,
+        radio: None,
         entries: admit
             .iter()
             .map(|(id, f)| ((*id).to_owned(), frames(f)))

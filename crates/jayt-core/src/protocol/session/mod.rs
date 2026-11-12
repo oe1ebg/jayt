@@ -53,6 +53,9 @@ macro_rules! machine {
             fn path(&self) -> $crate::protocol::gate::Path {
                 self.c.path()
             }
+            fn radio(&self) -> Option<$crate::link::Radio> {
+                self.c.radio()
+            }
             fn disconnected(&mut self) -> Vec<Action> {
                 if !self.c.done {
                     self.c.abort(Abort::Disconnect);
@@ -149,6 +152,11 @@ pub trait Machine {
     /// The path of the gate the machine sends through. A machine that does not say is treated as a write.
     fn path(&self) -> Path {
         Path::Write
+    }
+    /// The radio the machine talks to. A machine that does not say is treated as one whose writes may not reach a
+    /// real port ([`crate::protocol::live_writes_allowed`]).
+    fn radio(&self) -> Option<crate::link::Radio> {
+        None
     }
 }
 

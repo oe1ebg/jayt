@@ -1096,7 +1096,7 @@ impl ServerHandler for Server {
         let text = if self.ctx.write.is_some() {
             "jayt: Yaesu FTX-1 and FT-3185 codeplug files and radios. This server has the write tier: radio_write_plan \
              (a dry run that returns a single-use plan token), radio_write (needs that token) and radio_set_setting \
-             (an EX item, plan then token). A live write to a real serial port is not enabled in this build. Tools \
+             (an EX item, plan then token). A live write to a real serial port is enabled for the FT-3185 only, not for the FTX-1. Tools \
              that change a document write a new file and refuse to overwrite one unless force is true. Every \
              description starts with its tier."
         } else {

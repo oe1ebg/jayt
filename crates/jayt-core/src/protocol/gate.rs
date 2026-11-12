@@ -27,6 +27,7 @@ use std::fmt;
 use regex::{Regex, RegexBuilder};
 use serde_json::Value;
 
+use crate::link::Radio;
 use crate::menu::{ex_value_rules, ExValueRule};
 use crate::spec::spec;
 
@@ -656,9 +657,23 @@ pub fn write_opt_ins(radio: &str) -> Result<BTreeSet<String>, GateError> {
     Ok(found)
 }
 
+/// The radios whose write path may run on a real serial port: **the one place** that lifts the write refusals of the
+/// serial driver, of the port-opening entry of `jayt-serial` and of `jayt write` (AGENTS.md "Radio safety", docs/SAFETY.md
+/// "Before the first live write"). A radio is added only when both conditions are met for it with the owner present
+/// (frame conformance with the reference, and a live write of an unchanged backup read back byte-identical) and the
+/// owner approves the change. The FT-3185 met both on 2026-11-12; the FTX-1 has not.
+pub const LIVE_WRITE_RADIOS: &[Radio] = &[Radio::Ft3185];
+
+/// Whether the write path of `radio` may run on a real serial port ([`LIVE_WRITE_RADIOS`]). An unknown radio may not.
+pub fn live_writes_allowed(radio: Option<Radio>) -> bool {
+    radio.is_some_and(|r| LIVE_WRITE_RADIOS.contains(&r))
+}
+
 /// The gate of one radio and one path; build it with [`Gate::load`].
 pub struct Gate {
     path: Path,
+    /// The radio of the dictionary the gate was loaded from (`None` for a synthetic document of the tests).
+    radio: Option<Radio>,
     /// `(id, matcher)` in dictionary order
     entries: Vec<(String, Matcher)>,
     /// `(id, matcher, ids of the entries it excepts)`
@@ -701,7 +716,9 @@ impl Gate {
             "ft3185" => (&s.protocol_ft3185, &s.menu_ft3185),
             other => return Err(GateError::UnknownRadio(other.to_owned())),
         };
-        Gate::from_documents(protocol, Some(menu), path, opt_ins, target)
+        let mut gate = Gate::from_documents(protocol, Some(menu), path, opt_ins, target)?;
+        gate.radio = Radio::ALL.into_iter().find(|r| r.key() == radio);
+        Ok(gate)
     }
 
     /// The gate of a protocol dictionary document (and the menu document its EX set values are checked against).
@@ -792,6 +809,7 @@ impl Gate {
         }
         Ok(Gate {
             path,
+            radio: None,
             entries,
             deny,
         })
@@ -800,6 +818,11 @@ impl Gate {
     /// The path this gate guards.
     pub fn path(&self) -> Path {
         self.path
+    }
+
+    /// The radio of the dictionary this gate was loaded from.
+    pub fn radio(&self) -> Option<Radio> {
+        self.radio
     }
 
     /// The id of the entry that admits `frame`, or [`Refused`]. Called before every frame that leaves the core; a

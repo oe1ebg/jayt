@@ -21,6 +21,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use jayt_core::protocol::gate::Path;
+use jayt_core::protocol::live_writes_allowed;
 use jayt_core::protocol::session::{Action, Backup, Done, Failed, Machine, Progress};
 
 use crate::capture::Capture;
@@ -45,8 +46,8 @@ pub enum DriverError {
     /// The machine did not end within the step limit.
     #[error("the protocol machine did not end within {0} steps")]
     Runaway(usize),
-    /// A write-path machine on a transport that reaches a radio: live writes are not enabled (AGENTS.md "Radio
-    /// safety"). Nothing was started or sent.
+    /// A write-path machine on a transport that reaches a radio, for a radio whose live writes are not enabled
+    /// (`jayt_core::protocol::LIVE_WRITE_RADIOS`; AGENTS.md "Radio safety"). Nothing was started or sent.
     #[error("live writes are not enabled: a write-path machine cannot run on a real port")]
     WritesNotEnabled,
 }
@@ -85,7 +86,11 @@ where
     T: Transport + ?Sized,
     M: Machine + ?Sized,
 {
-    if machine.path() == Path::Write && transport.reaches_radio() {
+    // a write-path machine reaches a real radio only for a radio of `LIVE_WRITE_RADIOS` (jayt-core, the one place)
+    if machine.path() == Path::Write
+        && transport.reaches_radio()
+        && !live_writes_allowed(machine.radio())
+    {
         transport.close();
         return Err(DriverError::WritesNotEnabled);
     }
@@ -524,10 +529,35 @@ mod tests {
             },
         )
         .unwrap();
+        assert_eq!(write.radio(), Some(jayt_core::link::Radio::Ftx1));
         let mut t = RealLike::default();
         let mut cap = Capture::new();
         let r = drive(&mut write, &mut t, &mut |_| Ok(()), &mut cap);
         assert_eq!(r, Err(DriverError::WritesNotEnabled));
         assert_eq!(t.writes, 0);
+    }
+
+    #[test]
+    fn the_driver_lets_only_the_live_write_radios_reach_a_real_port() {
+        use jayt_core::link::Radio;
+        use jayt_core::protocol::{live_writes_allowed, LIVE_WRITE_RADIOS};
+        // the policy of jayt-core: the FT-3185 (both conditions met 2026-11-12), not the FTX-1, not an unknown radio
+        assert_eq!(LIVE_WRITE_RADIOS, &[Radio::Ft3185]);
+        assert!(live_writes_allowed(Some(Radio::Ft3185)));
+        assert!(!live_writes_allowed(Some(Radio::Ftx1)));
+        assert!(!live_writes_allowed(None));
+        // a machine that does not name its radio is refused even if its path is a write (the default of the trait)
+        let m = Script::new(Vec::new());
+        assert_eq!(m.radio(), None);
+        // the real FT-3185 write machine names its radio, so the driver lets it through
+        let gate = jayt_core::protocol::gate::Gate::load(
+            "ft3185",
+            Path::Write,
+            &std::collections::BTreeSet::new(),
+            Some(&[0u8; 16][..]),
+        );
+        if let Ok(g) = gate {
+            assert_eq!(g.radio(), Some(Radio::Ft3185));
+        }
     }
 }

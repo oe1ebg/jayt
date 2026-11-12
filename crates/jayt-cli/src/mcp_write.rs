@@ -17,7 +17,8 @@
 //!    directory and the model name of the plan as the confirmation: **the token is the confirmation** (ADR 0005). That
 //!    is the live flow of the command line, not a second copy of it: backup read and storage in the backup directory,
 //!    identity and firmware checks, block writes, restart, read-back and compare. And it stops, like the command line,
-//!    at the one switch `live_writes_enabled`: **a real serial port is not enabled for writes in this build.**
+//!    at the one switch `live_writes_enabled`: **a real serial port is enabled for writes only for the radios of jayt-core's
+//!    `LIVE_WRITE_RADIOS`** (the FT-3185 since 2026-11-12; not the FTX-1).
 //!
 //! A tool takes no backup directory, no confirmation and no list: the schemas are closed, and the command line the
 //! tools build passes every value as `--option=value` and the file after `--`, so no value can become another option.
@@ -39,7 +40,7 @@ pub(super) const TOKEN_LIFETIME: Duration = Duration::from_secs(10 * 60);
 const MAX_OPEN_PLANS: usize = 16;
 
 /// What every write tool says about this build.
-const NOT_ENABLED: &str = "A live write to a real serial port is not enabled in this build: radio_write ends there, with nothing opened or sent.";
+const NOT_ENABLED: &str = "A live write to a real serial port is not enabled in this build for this radio (only the FT-3185 is): radio_write ends there, with nothing opened or sent.";
 
 /// Everything a write is bound to besides the port and the image.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

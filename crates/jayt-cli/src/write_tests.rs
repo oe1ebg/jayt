@@ -6,6 +6,7 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use jayt_core::protocol::frames::Ft3185Frames;
+use jayt_serial::Radio;
 use serde_json::Value;
 
 use super::radio_cmds::{self, Backend, WriteArgs};
@@ -419,10 +420,16 @@ fn the_confirmation_is_the_exact_model_name() {
     let (code, _, err, _) = case.run(&Backend::Forbidden, false, "");
     assert_eq!(code, REFUSED);
     assert!(err.contains("does not match FT-3185"), "{err}");
-    case.confirm = Some("FT-3185");
-    let (code, _, err, _) = case.run(&Backend::Serial, false, "");
-    assert_eq!(code, REFUSED);
-    assert!(err.contains("not enabled in this build"), "{err}");
+    // the right name passes the confirmation; the FT-3185 is not refused by the switch on the serial backend (checked
+    // without running it: no test opens a port), the FTX-1 is
+    assert!(super::radio_cmds::live_writes_enabled(
+        &Backend::Serial,
+        Radio::Ft3185
+    ));
+    assert!(!super::radio_cmds::live_writes_enabled(
+        &Backend::Serial,
+        Radio::Ftx1
+    ));
 }
 
 #[test]

@@ -224,6 +224,39 @@ fn the_image_on_stdout_equals_the_file_of_dash_o() {
     assert!(compared >= 2, "{compared} transcripts compared");
 }
 
+/// The FT-3185 read says on stderr what the person at the radio does (the words of the protocol dictionary); the image
+/// on stdout is untouched, and an FTX-1 read says nothing of the kind.
+#[test]
+fn an_ft3185_read_prints_the_operator_hint_on_stderr() {
+    let hint = jayt_core::spec::spec()
+        .unwrap()
+        .operator_hints("ft3185", "jayt_read")[0]
+        .to_owned();
+    let t = conformance().join("protocol/ft3185_read_ok.transcript.json");
+    let (code, image, err) = jayt_raw(&[
+        "read",
+        "--port",
+        "FAKE",
+        "--radio",
+        "ft3185",
+        "--test-transcript",
+        t.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains(&hint), "{err}");
+    assert!(!image.is_empty() && !String::from_utf8_lossy(&image).contains("push the knob"));
+    let t = conformance().join("protocol/ftx1_read_ok.transcript.json");
+    let (code, _, err) = jayt_raw(&[
+        "read",
+        "--port",
+        "FAKE",
+        "--test-transcript",
+        t.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!err.contains(&hint), "{err}");
+}
+
 /// `--progress` shows the phases on stderr and changes nothing else: the image on stdout is byte-identical.
 #[test]
 fn progress_shows_the_phases_and_leaves_the_image_alone() {
@@ -544,5 +577,71 @@ fn ports_and_identify_offer_only_programming_ports_in_the_built_binary() {
     assert!(
         out.contains("jayt read --radio ft3185 --port /dev/cu.clone"),
         "{out}"
+    );
+}
+
+/// The conformance clone write, decoded as a capture that does not carry its target: the 203 data frames are "not
+/// checkable" without `--target` (and the exit code stays 0), and with the target they are all admitted by W2.
+#[test]
+fn capture_decode_of_the_clone_write_with_and_without_target() {
+    let src = conformance().join("protocol/ft3185_write_ok.transcript.json");
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&src).unwrap()).unwrap();
+    doc["host"]["args"]
+        .as_object_mut()
+        .unwrap()
+        .remove("target");
+    for im in doc["images"].as_object_mut().unwrap().values_mut() {
+        let abs = conformance().join(im["path"].as_str().unwrap());
+        im["path"] = Value::String(abs.to_str().unwrap().to_owned());
+    }
+    let dir = scratch("decode-target");
+    let file = dir.join("write.transcript.json");
+    std::fs::write(&file, doc.to_string()).unwrap();
+    let target = conformance().join("files/synthetic_ft3185_image_blocks.bin");
+    let hosts = doc["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["dir"] == "h2r" && e["entry"] == "W2")
+        .count();
+    assert_eq!(hosts, 203);
+
+    let (code, out, err) = jayt(&["--json", "capture", "decode", file.to_str().unwrap()]);
+    assert_eq!(code, 0, "{err}");
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    let verdicts = |v: &Value, want: &str| {
+        v["frames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["gate"]["verdict"] == want)
+            .count()
+    };
+    assert_eq!(verdicts(&v, "not_checkable"), 203);
+    assert_eq!(verdicts(&v, "refused"), 0);
+    let (code, out, _) = jayt(&["capture", "decode", file.to_str().unwrap()]);
+    assert_eq!(code, 0);
+    assert!(out.contains("not checkable without --target") && !out.contains("REFUSED"));
+
+    let (code, out, err) = jayt(&[
+        "--json",
+        "capture",
+        "decode",
+        file.to_str().unwrap(),
+        "--target",
+        target.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(verdicts(&v, "not_checkable"), 0);
+    assert_eq!(v["refused_or_mismatched"], 0);
+    assert_eq!(
+        v["frames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["gate"]["entry"] == "W2")
+            .count(),
+        203
     );
 }

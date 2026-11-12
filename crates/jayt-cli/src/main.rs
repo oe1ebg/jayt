@@ -322,7 +322,13 @@ enum Command {
 enum CaptureAction {
     /// List the frames of a capture or transcript (JSON) with the gate's verdict on every host frame. pcap and pcapng
     /// files are not decoded yet.
-    Decode { file: PathBuf },
+    Decode {
+        file: PathBuf,
+        /// The radio image an FT-3185 write was made for (detected by content; it must be an FT-3185 image). Without it
+        /// the clone data frames of a write are shown as not checkable instead of refused.
+        #[arg(long, value_name = "FILE")]
+        target: Option<PathBuf>,
+    },
 }
 
 fn real_stderr_is_terminal() -> bool {
@@ -570,8 +576,8 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             )
         }
         Command::Capture {
-            action: CaptureAction::Decode { file },
-        } => radio_cmds::capture_decode(&file, cli.json, out, err),
+            action: CaptureAction::Decode { file, target },
+        } => radio_cmds::capture_decode(&file, target.as_deref(), cli.json, out, err),
         Command::Mcp {
             allow_write,
             backup_dir,

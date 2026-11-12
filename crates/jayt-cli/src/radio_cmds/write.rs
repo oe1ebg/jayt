@@ -293,6 +293,15 @@ fn plan_extras(request: &WriteRequest, image: &Image, dry: &Run) -> Vec<(&'stati
                 Radio::Ft3185 => "a live write is the whole clone transfer of these ranges, after a clone receive of the radio as the backup",
             }),
         ));
+        // what the person at the radio does when the transfer is about to start (the spec's words)
+        if let Ok(spec) = jayt_core::spec::spec() {
+            if let Some(text) = spec
+                .operator_hints(request.radio.key(), "jayt_write")
+                .first()
+            {
+                extra.push(("operator_hint", json!(text)));
+            }
+        }
     }
     extra
 }
@@ -488,6 +497,7 @@ fn live_flow(
             err,
             "Backup first: reading the radio with the clone receive (set the radio to send its clone data)."
         );
+        operator_hints(Radio::Ft3185, "jayt_read", err);
         let read = Request::Read(ReadRequest {
             radio: Radio::Ft3185,
             baud: BaudMode::Default,
@@ -547,6 +557,7 @@ fn live_flow(
             err,
             "Backup stored. Now set the radio to receive clone data; the write starts when it asks for the data."
         );
+        operator_hints(Radio::Ft3185, "jayt_write", err);
     }
     let write_result = {
         let mut sink = |b: &Backup| -> Result<(), String> {

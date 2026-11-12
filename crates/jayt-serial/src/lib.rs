@@ -36,7 +36,7 @@ pub mod classify {
     pub use jayt_core::ports::{classify, drop_macos_tty_twins, ClassifiedPort, PortClass};
 }
 
-pub use capture::{decode_document, Capture, Decoded, Verdict};
+pub use capture::{decode_document, decode_document_with, Capture, Decoded, Verdict};
 pub use classify::{classify, ClassifiedPort, PortClass};
 pub use driver::{drive, DriverError, End};
 pub use fake::ScriptedTransport;

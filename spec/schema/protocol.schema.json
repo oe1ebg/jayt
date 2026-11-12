@@ -35,6 +35,21 @@
     "frames": {"type": "array", "description": "The frame forms of the protocol (ASCII commands and binary frames).", "items": {"$ref": "#/$defs/frame"}},
     "commands": {"type": "array", "description": "Command table with documented true/false and the ids of the safety-list entries that admit a command.", "items": {"$ref": "#/$defs/command"}},
     "address_map": {"type": "array", "description": "Image ranges and which program reads or writes them.", "items": {"$ref": "#/$defs/address_row"}},
+    "operator_hints": {
+      "type": "array",
+      "description": "What the person at the radio has to do, in one sentence a host shows as it is (CLI, desktop and web). Sequences name the hints that apply to them in `operator_hints`; the text lives here only.",
+      "items": {
+        "allOf": [{"$ref": "common.schema.json#/$defs/marked"}],
+        "type": "object",
+        "unevaluatedProperties": false,
+        "required": ["key", "text", "evidence", "source"],
+        "properties": {
+          "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "text": {"type": "string", "minLength": 1},
+          "evidence": true, "source": true, "doc": true
+        }
+      }
+    },
     "sequences": {"type": "array", "description": "Read, write and settings sequences as ordered steps with timing and error handling.", "items": {"$ref": "#/$defs/sequence"}},
     "opt_ins": {
       "type": "array",
@@ -239,6 +254,7 @@
         "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
         "timing": {"type": "array", "items": {"$ref": "#/$defs/timing"}},
         "ends_when": {"type": "string"},
+        "operator_hints": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "description": "Keys of the top-level `operator_hints` that apply while this sequence waits for the radio."},
         "evidence": true, "source": true, "doc": true
       }
     },

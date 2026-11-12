@@ -176,6 +176,14 @@ fn the_dry_run_is_the_default_and_opens_nothing() {
     let (code, out, err, _) = Case::new(&ft).run(&Backend::Forbidden, false, "");
     assert_eq!(code, OK, "{err}");
     assert!(out.contains("planned_frames:"), "{out}");
+    // the plan carries the operator hint of the spec for the clone transfer, and the FTX-1 plan has none
+    let hint = jayt_core::spec::spec()
+        .unwrap()
+        .operator_hints("ft3185", "jayt_write")[0]
+        .to_owned();
+    assert!(out.contains(&format!("operator_hint: {hint}")), "{out}");
+    let (_, ftx_out, _, _) = Case::new(&file).run(&Backend::Forbidden, false, "");
+    assert!(!ftx_out.contains("operator_hint"), "{ftx_out}");
 }
 
 #[test]

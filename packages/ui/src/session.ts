@@ -25,7 +25,7 @@ import { loadRegions, mapSpaces } from './bytemap.js';
 import type { MapSpace } from './bytemap.js';
 import { writable } from './store.js';
 import type { Readable } from './store.js';
-import type { OpenedFile, Platform } from './platform.js';
+import type { OpenedFile, Platform, ReadCapture } from './platform.js';
 
 export interface SourceFile {
   name: string;
@@ -49,6 +49,15 @@ export interface Conversion {
   result: ConvertResult;
   /** The name to suggest for the converted document and file. */
   baseName: string;
+}
+
+/** The outcome of the last read from a radio, kept so that it survives a switch of the tab that showed it. */
+export interface LastRead {
+  /** The image; `null` while the read runs or when it produced none. */
+  image: OpenedFile | null;
+  capture: ReadCapture | null;
+  /** What to tell the user about the recording (where it went, or that it was not saved). */
+  captureNote: string;
 }
 
 export interface SessionState {
@@ -139,6 +148,9 @@ export class Session implements Readable<SessionState> {
   private undoStack: RadioDocument[] = [];
   private redoStack: RadioDocument[] = [];
   private regionCache: { bytes: Uint8Array; spaces: MapSpace[] } | null = null;
+
+  /** The last read from a radio (image and recording); the Radio tab shows it again when the user returns to it. */
+  readonly lastRead = writable<LastRead | null>(null);
 
   subscribe = this.store.subscribe.bind(this.store);
 

@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { ClassifiedPort, RadioKey } from 'jayt';
-  import type { OpenedFile, Platform, ReadCapture, WritePlan, WriteResult } from '../platform.js';
+  import type { Platform, ProgressAction, WritePlan, WriteResult } from '../platform.js';
   import {
     chooseBackupFolder,
     chosenPort,
@@ -10,16 +11,21 @@
     identifyRadio,
     isWritablePlan,
     offeredPorts,
+    operatorHints,
     planImageWrite,
+    planOperatorHints,
     planRefusalText,
-    readFromRadio,
+    progressView,
+    radioOfPort,
+    readIntoSession,
     readOptIns,
-    saveCapture,
+    saveLastImage,
+    saveLastRecording,
     writeReadiness,
     writeToRadio,
   } from '../radio.js';
-  import type { Identity } from '../radio.js';
-  import type { Session } from '../session.js';
+  import type { Identity, ProgressView } from '../radio.js';
+  import type { LastRead, Session } from '../session.js';
 
   interface Props {
     platform: Platform;
@@ -34,20 +40,27 @@
 
   let ports: ClassifiedPort[] = $state([]);
   let port = $state('');
-  let radio: RadioKey = $state('ftx1');
+  // the radio is the one the port's classification names; the user chooses only when the port does not say
+  let manualRadio: RadioKey = $state('ftx1');
+  const detected = $derived(radioOfPort(ports, port));
+  const radio: RadioKey = $derived(detected?.radio ?? manualRadio);
   let search = $state(false);
-  let progress = $state('');
+  let progress: ProgressView | null = $state(null);
   let message = $state('');
   let note = $state('');
   let busy = $state(false);
-  let image: OpenedFile | null = $state(null);
   let identity: Identity | null = $state(null);
   // the opt-ins of the read path the spec defines for the radio shown; all off until the user ticks one
   const optInChoices = $derived(readOptIns(radio));
   let optIns: string[] = $state([]);
   let record = $state(false);
-  let capture: ReadCapture | null = $state(null);
-  let captureNote = $state('');
+  // the last read lives in the session: this panel is unmounted whenever another tab is shown
+  let last = $state<LastRead | null>(untrack(() => session.lastRead.get()));
+  $effect(() => session.lastRead.subscribe((v) => (last = v)));
+  const image = $derived(last?.image ?? null);
+  const capture = $derived(last?.capture ?? null);
+  const captureNote = $derived(last?.captureNote ?? '');
+  const readHints = $derived(operatorHints(radio, 'read'));
 
   // the write flow (desktop only): plan an image, choose the backup folder, type the radio's name, write
   const writeFlow = $derived(hasWriteFlow(platform));
@@ -57,6 +70,10 @@
   let written: WriteResult | null = $state(null);
   let writeMessage = $state('');
   const readiness = $derived(writeReadiness(plan, backupDir, typed, busy));
+  const writeHints = $derived(planOperatorHints(plan));
+  const onProgress = (_text: string, action: ProgressAction): void => {
+    progress = progressView(action);
+  };
 
   $effect(() => {
     // a choice that does not exist for the radio shown (the FT-3185 has none) is not kept
@@ -87,13 +104,14 @@
     message = '';
     note = `${r.value.name}: ${r.value.role_text ?? r.value.reason}`;
     await refresh();
+    // the port just chosen is classified even when the list did not repeat it
+    if (!ports.some((p) => p.name === r.value!.name)) ports = [...ports, r.value];
     port = r.value.name;
-    if (r.value.radio === 'ftx1' || r.value.radio === 'ft3185') radio = r.value.radio;
   }
 
   async function identify(): Promise<void> {
     busy = true;
-    progress = '';
+    progress = null;
     identity = null;
     message = '';
     const r = await identifyRadio(platform, port, radio);
@@ -104,32 +122,25 @@
 
   async function read(): Promise<void> {
     busy = true;
-    progress = '';
-    image = null;
-    capture = null;
-    captureNote = '';
-    const r = await readFromRadio(platform, port, radio, (t) => (progress = t), {
+    progress = null;
+    const r = await readIntoSession(platform, session, port, radio, onProgress, {
       ...(search && radio === 'ftx1' ? { baud: 'auto' as const } : {}),
       optIns,
       capture: record,
-      onCapture: (c) => {
-        capture = c;
-        if (c.kind === 'saved') captureNote = c.path ? `The recording was saved to ${c.path}.` : 'The recording was not saved.';
-      },
     });
     busy = false;
+    progress = null;
     if (!r.ok) {
       message = r.error;
       return;
     }
     message = '';
-    image = r.value;
-    if (session.open(r.value.name, r.value.bytes)) onopened();
+    if (r.value.opened) onopened();
   }
 
   async function planWrite(): Promise<void> {
     busy = true;
-    progress = '';
+    progress = null;
     writeMessage = '';
     written = null;
     typed = '';
@@ -156,11 +167,12 @@
   async function writeRadio(): Promise<void> {
     if (!plan || !readiness.ready) return;
     busy = true;
-    progress = '';
+    progress = null;
     writeMessage = '';
     written = null;
-    const r = await writeToRadio(platform, plan, typed, (t) => (progress = t));
+    const r = await writeToRadio(platform, plan, typed, onProgress);
     busy = false;
+    progress = null;
     // a plan is single use: whatever came back, the user plans again for the next attempt
     plan = null;
     typed = '';
@@ -171,12 +183,11 @@
   }
 
   async function save(): Promise<void> {
-    if (image) await platform.saveBytes(image.name, image.bytes);
+    await saveLastImage(platform, session);
   }
 
   async function saveRecording(): Promise<void> {
-    if (!capture) return;
-    captureNote = (await saveCapture(platform, capture)) ? 'The recording was saved.' : 'The recording was not saved.';
+    await saveLastRecording(platform, session);
   }
 </script>
 
@@ -202,13 +213,17 @@
           {#each ports as p (p.name)}<option value={p.name}>{p.name}{p.radio_name ? ` (${p.radio_name})` : ''}</option>{/each}
         </select>
       </label>
-      <label>
-        Radio
-        <select bind:value={radio}>
-          <option value="ftx1">FTX-1</option>
-          <option value="ft3185">FT-3185</option>
-        </select>
-      </label>
+      {#if detected}
+        <span>Radio: <strong>{detected.name}</strong> <span class="muted">(from the port)</span></span>
+      {:else}
+        <label>
+          Radio
+          <select bind:value={manualRadio}>
+            <option value="ftx1">FTX-1</option>
+            <option value="ft3185">FT-3185</option>
+          </select>
+        </label>
+      {/if}
       {#if radio === 'ftx1'}
         <label><input type="checkbox" bind:checked={search} /> Search the baud rate</label>
         <button type="button" onclick={identify} disabled={busy || !port}>Identify</button>
@@ -230,6 +245,7 @@
     {#each optInChoices as o (o.key)}
       {#if optIns.includes(o.key)}<p class="muted">{o.label}: {o.doc}</p>{/if}
     {/each}
+    {#each readHints as hint (hint)}<p class="operator-hint" role="note">{hint}</p>{/each}
     {#if note}<p class="muted">{note}</p>{/if}
     {#if identity}
       <p>{identity.line}</p>
@@ -256,6 +272,7 @@
           <ol class="muted">
             {#each plan.steps as step (step)}<li>{step}</li>{/each}
           </ol>
+          {#each writeHints as hint (hint)}<p class="operator-hint" role="note">{hint}</p>{/each}
           {#if !plan.liveWritesEnabled}
             <p role="status">
               Live writes to a radio are not enabled in this build: pressing Write ends with a refusal, and nothing is opened or sent.
@@ -276,7 +293,17 @@
       {#if writeMessage}<p class={written?.status === 'completed' ? '' : 'error-text'} role="alert">{writeMessage}</p>{/if}
     {/if}
   {/if}
-  {#if progress}<p class="muted">{progress}</p>{/if}
+  {#if progress}
+    <div class="progress-row" role="group" aria-label="Progress">
+      <label for="radio-progress">{progress.label}</label>
+      {#if progress.percent !== null}
+        <progress id="radio-progress" value={progress.value} max={progress.max}>{progress.percent} %</progress>
+        <span class="progress-percent">{progress.percent} %</span>
+      {:else}
+        <progress id="radio-progress"></progress>
+      {/if}
+    </div>
+  {/if}
   {#if capture}
     <p class="muted">
       {#if capture.kind === 'document'}

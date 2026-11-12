@@ -164,6 +164,12 @@ def test_sd_pages_show_the_codec_and_the_image_copies(site):
     assert 'id="codec"' not in (out / 'formats' / 'ftx1_image.html').read_text(encoding='utf-8')
 
 
+def test_image_page_marks_the_volatile_ranges(site):
+    out, _ = site
+    page = (out / 'formats' / 'ftx1_image.html').read_text(encoding='utf-8')
+    assert page.count('<b>Volatile</b>') == 2 and '0x6+3 event counter' in page and '0x3D94+89 MAIN working-channel record' in page
+
+
 # ---------------------------------------------------------------------------------------------- protocol pages
 
 def test_protocol_pages_exist_and_have_safety_anchors(site):

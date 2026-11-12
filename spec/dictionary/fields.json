@@ -946,7 +946,21 @@
         "vendor-program",
         "radio"
       ],
-      "doc": "Per-radio management bytes; preserved, not decoded. Bytes 0x0006-0x0008 are a 24-bit counter."
+      "doc": "Per-radio management bytes; preserved, not decoded. Bytes 0x0006-0x0008 are a 24-bit counter.",
+      "volatile": {
+        "ranges": [
+          {
+            "offset": 6,
+            "size": 3,
+            "name": "event counter"
+          }
+        ],
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "The 24-bit counter changes between two reads of a radio nobody touches. A comparison of two whole reads leaves these bytes out."
+      }
     },
     {
       "key": "ftx1_image.adj",
@@ -1500,7 +1514,21 @@
       "source": [
         "vendor-program"
       ],
-      "doc": "Two VFO work channel records plus three bytes."
+      "doc": "Two VFO work channel records plus three bytes.",
+      "volatile": {
+        "ranges": [
+          {
+            "offset": 89,
+            "size": 89,
+            "name": "MAIN working-channel record"
+          }
+        ],
+        "evidence": "E",
+        "source": [
+          "radio"
+        ],
+        "doc": "The second 89-byte record (MAIN; the first, SUB, starts at the region start) changes between reads of a radio nobody touches: 24 of its bytes differed between three reads a few minutes apart, the SUB record none. A comparison of two whole reads leaves the record out."
+      }
     },
     {
       "key": "ftx1_image.status_old",

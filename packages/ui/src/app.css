@@ -449,3 +449,28 @@ footer {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.operator-hint {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 4px solid var(--accent);
+  background: var(--panel);
+}
+.progress-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+  color: var(--muted);
+}
+.progress-row progress {
+  flex: 1 1 12rem;
+  max-width: 28rem;
+  accent-color: var(--accent);
+}
+.progress-percent {
+  min-width: 3.5em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}

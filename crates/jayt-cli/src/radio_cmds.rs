@@ -24,7 +24,9 @@ use jayt_core::protocol::session::{Backup, BaudMode, Progress, ReadPlan};
 use jayt_serial::identity;
 use jayt_serial::live::{self, LiveError, ReadRequest, Request, Run};
 use jayt_serial::transcript::Transcript;
-use jayt_serial::{decode_document, ClassifiedPort, Link, PortClass, PortInfo, Radio, Verdict};
+use jayt_serial::{
+    decode_document_with, ClassifiedPort, Link, PortClass, PortInfo, Radio, Verdict,
+};
 use serde_json::{json, Value};
 
 use crate::progress::ProgressLine;
@@ -993,6 +995,10 @@ pub fn read(
             }
         }
     }
+    // what the person at the radio does while the command waits for the radio (the spec's words, on stderr)
+    if radio == Radio::Ft3185 {
+        operator_hints(radio, "jayt_read", err);
+    }
     let run = if a.progress {
         let started = std::time::Instant::now();
         let mut line = ProgressLine::new(a.stderr_is_terminal);
@@ -1072,16 +1078,54 @@ pub fn read(
     }
 }
 
+/// The operator hints of a sequence of the protocol dictionary, one line each, for the time the command waits for the radio.
+pub(crate) fn operator_hints(radio: Radio, sequence: &str, err: &mut dyn Write) {
+    if let Ok(spec) = jayt_core::spec::spec() {
+        for text in spec.operator_hints(radio.key(), sequence) {
+            let _ = writeln!(err, "{text}");
+        }
+    }
+}
+
 fn sha256_hex(bytes: &[u8]) -> String {
     jayt_serial::capture::sha256_hex(bytes)
+}
+
+/// The image of `--target`: a file whose content is an FT-3185 radio image (found by content, never by name).
+fn load_target(path: &Path) -> Result<Vec<u8>, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    match jayt_core::detect(&bytes) {
+        Ok(d) if d.format == "ft3185_image" => Ok(bytes),
+        Ok(d) => Err(format!(
+            "is a {} file; the target of a clone write is the radio image itself (ft3185_image)",
+            d.format
+        )),
+        Err(e) => Err(format!("is not a recognised file ({e})")),
+    }
 }
 
 // ---- capture decode ------------------------------------------------------------------------------------------------
 
 /// `jayt capture decode FILE`: the frames of a capture or transcript (JSON), with the gate's verdict on every host
 /// frame. Exit 1 when a host frame is refused by the gate or admitted under another entry than the file records.
-/// pcap and pcapng files are not decoded yet.
-pub fn capture_decode(file: &Path, json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+/// pcap and pcapng files are not decoded yet. `target` is the image of an FT-3185 write whose file does not carry it.
+pub fn capture_decode(
+    file: &Path,
+    target: Option<&Path>,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let target_bytes = match target {
+        None => None,
+        Some(p) => match load_target(p) {
+            Ok(b) => Some(b),
+            Err(e) => {
+                let _ = writeln!(err, "jayt capture decode: --target {}: {e}", p.display());
+                return NOT_IMPLEMENTED;
+            }
+        },
+    };
     let bytes = match std::fs::read(file) {
         Ok(b) => b,
         Err(e) => {
@@ -1104,7 +1148,7 @@ pub fn capture_decode(file: &Path, json: bool, out: &mut dyn Write, err: &mut dy
             return FAILED;
         }
     };
-    let decoded = match decode_document(&transcript) {
+    let decoded = match decode_document_with(&transcript, target_bytes.as_deref()) {
         Ok(d) => d,
         Err(e) => {
             let _ = writeln!(err, "{}: {e}", file.display());
@@ -1159,6 +1203,7 @@ pub fn capture_decode(file: &Path, json: bool, out: &mut dyn Write, err: &mut dy
             ),
             Some(Verdict::Admitted(e)) => format!("  gate: admitted by {e}"),
             Some(Verdict::Refused(r)) => format!("  gate: REFUSED ({r})"),
+            Some(Verdict::NotCheckable(r)) => format!("  gate: {r}"),
             None => String::new(),
         };
         let lost = if f.lost { " [write failed]" } else { "" };

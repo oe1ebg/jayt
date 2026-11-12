@@ -196,6 +196,9 @@ pub enum Verdict {
     Admitted(String),
     /// Refused, with the gate's words.
     Refused(String),
+    /// Not judged: the frame is an FT-3185 clone data frame of a write and the gate needs the target image to compare
+    /// it with (`equals_target`), which the decoder was not given. The text says what is missing.
+    NotCheckable(String),
 }
 
 /// One event of a capture or transcript, decoded.
@@ -242,22 +245,30 @@ pub struct DecodeError(pub String);
 
 /// Decode a transcript or capture: build the gate it names and judge every host frame with it.
 pub fn decode_document(t: &Transcript) -> Result<Decoded, DecodeError> {
+    decode_document_with(t, None)
+}
+
+/// As [`decode_document`], with the radio image the write was made for when the file does not carry it (`jayt capture
+/// decode --target`). The file's own target wins. Without any target, the data frames of an FT-3185 write are
+/// [`Verdict::NotCheckable`] and every other frame is judged as usual.
+pub fn decode_document_with(t: &Transcript, target: Option<&[u8]>) -> Result<Decoded, DecodeError> {
     let path = match t.path() {
         "read" => Path::Read,
         "write" => Path::Write,
         other => return Err(DecodeError(format!("path {other:?} is not read or write"))),
     };
     let opt_ins: BTreeSet<String> = t.opt_ins();
-    let target = t.image_arg("target");
+    let target = t.image_arg("target").map(Vec::as_slice).or(target);
     let mut notes = Vec::new();
-    if t.radio() == "ft3185" && path == Path::Write && target.is_none() {
+    let clone_write = t.radio() == "ft3185" && path == Path::Write;
+    if clone_write && target.is_none() {
         notes.push(
-            "the clone target image is not available: data frames cannot be matched against it"
+            "the clone target image is not available: data frames cannot be matched against it (give --target FILE)"
                 .to_owned(),
         );
     }
-    let gate = Gate::load(t.radio(), path, &opt_ins, target.map(Vec::as_slice))
-        .map_err(|e| DecodeError(e.to_string()))?;
+    let gate =
+        Gate::load(t.radio(), path, &opt_ins, target).map_err(|e| DecodeError(e.to_string()))?;
     let frames = t
         .events
         .iter()
@@ -265,6 +276,14 @@ pub fn decode_document(t: &Transcript) -> Result<Decoded, DecodeError> {
         .map(|(index, e)| {
             let verdict = (e.host && e.unavailable.is_none()).then(|| match gate.check(&e.data) {
                 Ok(entry) => Verdict::Admitted(entry),
+                // a clone data frame (opcode 0x52) cannot be judged without the image it must equal
+                Err(_)
+                    if clone_write
+                        && target.is_none()
+                        && e.data.first() == Some(&jayt_core::protocol::gate::HOST_DATA_OPCODE) =>
+                {
+                    Verdict::NotCheckable("not checkable without --target".to_owned())
+                }
                 Err(r) => Verdict::Refused(r.to_string()),
             });
             DecodedFrame {
@@ -326,6 +345,12 @@ impl Decoded {
                     }
                     Some(Verdict::Refused(r)) => {
                         o.insert("gate".into(), json!({"verdict": "refused", "reason": r}));
+                    }
+                    Some(Verdict::NotCheckable(r)) => {
+                        o.insert(
+                            "gate".into(),
+                            json!({"verdict": "not_checkable", "reason": r}),
+                        );
                     }
                     None => {}
                 }

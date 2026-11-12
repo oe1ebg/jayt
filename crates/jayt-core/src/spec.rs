@@ -418,6 +418,38 @@ impl Spec {
         self.fields.iter().filter(move |f| f.record == record)
     }
 
+    /// The operator hints (what the person at the radio does) of a protocol sequence: the `text` of every entry of the
+    /// protocol's `operator_hints` that the sequence names, in the sequence's order. `radio` is `ftx1` or `ft3185`;
+    /// empty when the radio, the sequence or its hints are not there.
+    pub fn operator_hints(&self, radio: &str, sequence: &str) -> Vec<&str> {
+        let protocol = match radio {
+            "ftx1" => &self.protocol_ftx1,
+            "ft3185" => &self.protocol_ft3185,
+            _ => return Vec::new(),
+        };
+        let named = protocol
+            .get("sequences")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|q| q.get("key").and_then(Value::as_str) == Some(sequence))
+            .and_then(|q| q.get("operator_hints"))
+            .and_then(Value::as_array);
+        let defined = protocol.get("operator_hints").and_then(Value::as_array);
+        named
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter_map(|key| {
+                defined?
+                    .iter()
+                    .find(|h| h.get("key").and_then(Value::as_str) == Some(key))?
+                    .get("text")?
+                    .as_str()
+            })
+            .collect()
+    }
+
     /// A rule of `normalisation.json` by key.
     pub fn normalisation_rule(&self, key: &str) -> Option<&Value> {
         self.normalisation
@@ -498,6 +530,18 @@ mod tests {
         assert!(s.protocol_ftx1.is_object() && s.protocol_ft3185.is_object());
         // a second call returns the same parsed value
         assert!(std::ptr::eq(s, spec().unwrap()));
+    }
+
+    #[test]
+    fn operator_hints_come_from_the_sequences() {
+        let s = spec().unwrap();
+        let read = s.operator_hints("ft3185", "jayt_read");
+        assert_eq!(read.len(), 1);
+        assert!(read[0].contains("push the knob") && read[0].contains("progress bar"));
+        assert_eq!(s.operator_hints("ft3185", "jayt_write"), read);
+        assert!(s.operator_hints("ftx1", "jayt_read").is_empty());
+        assert!(s.operator_hints("ft3185", "no_such_sequence").is_empty());
+        assert!(s.operator_hints("nobody", "jayt_read").is_empty());
     }
 
     #[test]

@@ -372,6 +372,17 @@
       "doc": "Contiguous, in ascending order in a read. Of these, 48..176 is BackupData (radio working state), which the radio changes itself and which a read-back ignores."
     }
   ],
+  "operator_hints": [
+    {
+      "key": "push_knob",
+      "text": "When the radio is ready for the transfer, push the knob and keep it pushed until the transfer starts (the progress bar moves).",
+      "evidence": "E",
+      "source": [
+        "radio"
+      ],
+      "doc": "The same for a read (the radio shows EDT TX) and a write (EDT RX): the transfer does not begin until the knob is held; a short press can leave the radio waiting."
+    }
+  ],
   "sequences": [
     {
       "key": "jayt_read",
@@ -492,6 +503,9 @@
         }
       ],
       "ends_when": "the end frame was acknowledged and the image is complete",
+      "operator_hints": [
+        "push_knob"
+      ],
       "evidence": "E",
       "source": [
         "vendor-program",
@@ -600,6 +614,9 @@
         }
       ],
       "ends_when": "the end frame was acknowledged; verify exit 0 only if nothing differs outside the ignored ranges",
+      "operator_hints": [
+        "push_knob"
+      ],
       "evidence": "E",
       "source": [
         "vendor-program",

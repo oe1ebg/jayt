@@ -174,6 +174,42 @@ fn baud_is_checked_against_the_rates_of_the_spec() {
 }
 
 #[test]
+fn an_ft3185_read_tells_the_operator_what_the_spec_says_and_an_ftx1_read_does_not() {
+    let dir = scratch("operator-hint");
+    let hint = jayt_core::spec::spec()
+        .unwrap()
+        .operator_hints("ft3185", "jayt_read")[0]
+        .to_owned();
+    assert!(hint.contains("push the knob"), "{hint}");
+    let ft = script(&dir, "ft.json", "ft3185", json!([]));
+    let out = dir.join("ft.img");
+    let (_, _, err) = run_args(&[
+        "read",
+        "--port",
+        "FAKE",
+        "--radio",
+        "ft3185",
+        "-o",
+        s(&out),
+        "--test-transcript",
+        s(&ft),
+    ]);
+    assert!(err.contains(&hint), "{err}");
+    let x = vanishing(&dir);
+    let out = dir.join("x.img");
+    let (_, _, err) = run_args(&[
+        "read",
+        "--port",
+        "FAKE",
+        "-o",
+        s(&out),
+        "--test-transcript",
+        s(&x),
+    ]);
+    assert!(!err.contains(&hint), "{err}");
+}
+
+#[test]
 fn read_checks_its_arguments_before_connecting() {
     let dir = scratch("read-args");
     let t = vanishing(&dir);
@@ -1001,4 +1037,70 @@ fn a_silent_radio_has_no_display_line() {
     assert_eq!(v["display"], Value::Null);
     let (_, out, _) = run_args(&["identify", "--port", "P", "--test-transcript", s(&t)]);
     assert!(out.starts_with("identify: completed"), "{out}");
+}
+
+/// A write transcript of the FT-3185 whose host sends one clone data frame (4 zero bytes at 0x0100) and, optionally, one
+/// whose data differs from a target of zeros. The file carries no target image.
+fn clone_write_script(dir: &Path, wrong: bool) -> PathBuf {
+    let mut events =
+        vec![json!({"dir": "h2r", "label": "data", "hex": "52 07 01 00 00 00 00 00 5a"})];
+    if wrong {
+        events.push(json!({"dir": "h2r", "label": "data", "hex": "52 07 01 00 01 00 00 00 5b"}));
+    }
+    let doc = json!({"radio": "ft3185", "path": "write", "opt_ins": [], "events": events});
+    let p = dir.join(if wrong {
+        "clone-wrong.json"
+    } else {
+        "clone.json"
+    });
+    std::fs::write(&p, doc.to_string()).unwrap();
+    p
+}
+
+fn clone_target(dir: &Path) -> PathBuf {
+    let mut b = vec![0u8; 6356];
+    b[..6].copy_from_slice(b"AH087N");
+    let p = dir.join("target.bin");
+    std::fs::write(&p, b).unwrap();
+    p
+}
+
+#[test]
+fn capture_decode_of_a_clone_write_needs_the_target_to_judge_data_frames() {
+    let dir = scratch("decode-target");
+    let t = clone_write_script(&dir, false);
+    // without the target: not refused, said plainly, and no problem
+    let (code, out, err) = run_args(&["capture", "decode", s(&t)]);
+    assert_eq!(code, OK, "{err}");
+    assert!(
+        out.contains("gate: not checkable without --target"),
+        "{out}"
+    );
+    assert!(!out.contains("REFUSED"), "{out}");
+    let (code, out, _) = run_args(&["--json", "capture", "decode", s(&t)]);
+    assert_eq!(code, OK);
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(v["frames"][0]["gate"]["verdict"], "not_checkable");
+    assert_eq!(v["refused_or_mismatched"], 0);
+    // with the target: admitted; a frame that differs from it is refused
+    let target = clone_target(&dir);
+    let (code, out, err) = run_args(&["capture", "decode", s(&t), "--target", s(&target)]);
+    assert_eq!(code, OK, "{err}");
+    assert!(out.contains("gate: admitted by W2"), "{out}");
+    let wrong = clone_write_script(&dir, true);
+    let (code, out, _) = run_args(&["capture", "decode", s(&wrong), "--target", s(&target)]);
+    assert_eq!(code, FAILED);
+    assert!(
+        out.contains("gate: admitted by W2") && out.contains("gate: REFUSED"),
+        "{out}"
+    );
+    // a target that is not an FT-3185 image is refused before anything is decoded
+    let junk = dir.join("junk.bin");
+    std::fs::write(&junk, b"nothing").unwrap();
+    let (code, _, err) = run_args(&["capture", "decode", s(&t), "--target", s(&junk)]);
+    assert_eq!(code, NOT_IMPLEMENTED);
+    assert!(err.contains("--target"), "{err}");
+    let (code, _, err) = run_args(&["capture", "decode", s(&t), "--target", s(&dir.join("none"))]);
+    assert_eq!(code, NOT_IMPLEMENTED);
+    assert!(err.contains("--target"), "{err}");
 }

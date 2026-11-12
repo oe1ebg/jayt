@@ -7,6 +7,7 @@ import { attempt, describeError } from './errors.js';
 import type { Outcome } from './errors.js';
 import facts from './generated/radio-facts.json';
 import type { OpenedFile, Platform, ProgressAction, ReadCapture, ReadRequest, WritePlan, WriteResult } from './platform.js';
+import type { Session } from './session.js';
 
 /** The ports worth offering to the user as a programming port (jayt's classification, pure). */
 export async function offeredPorts(platform: Platform): Promise<Outcome<ClassifiedPort[]>> {
@@ -39,6 +40,45 @@ export async function chosenPort(platform: Platform): Promise<Outcome<Classified
 export function progressText(p: ProgressAction): string {
   const pct = p.total > 0 ? ` ${Math.floor((100 * p.done) / p.total)} %` : '';
   return `${p.phase}: ${p.done} of ${p.total} ${p.unit}${pct}`;
+}
+
+/** What a progress bar needs: the phase and counts as text, and the position (`percent` is `null` while the total is unknown). */
+export interface ProgressView {
+  /** `read: 12 of 128 blocks`; the percentage is shown next to the bar, not in this text. */
+  label: string;
+  percent: number | null;
+  value: number;
+  max: number;
+}
+
+export function progressView(p: ProgressAction): ProgressView {
+  const label = `${p.phase}: ${p.done} of ${p.total} ${p.unit}`;
+  if (!(p.total > 0)) return { label, percent: null, value: 0, max: 1 };
+  const done = Math.min(Math.max(p.done, 0), p.total);
+  return { label, percent: Math.floor((100 * done) / p.total), value: done, max: p.total };
+}
+
+/** What a read or write reports while it runs: the line of text, and the action it was made from (for a progress bar). */
+export type ProgressCallback = (text: string, action: ProgressAction) => void;
+
+/** The radio a port's classification names (an FT-3185 clone port, an FTX-1 CAT-1 port); `null` when it names none. */
+export function radioOfPort(ports: ClassifiedPort[], name: string): { radio: RadioKey; name: string } | null {
+  const p = ports.find((x) => x.name === name);
+  if (!p || (p.radio !== 'ftx1' && p.radio !== 'ft3185')) return null;
+  return { radio: p.radio, name: p.radio_name ?? (p.radio === 'ft3185' ? facts.ft3185.radio : facts.ftx1.radio) };
+}
+
+/**
+ * What the person at the radio does while a read or write waits for it, in the spec's words (`operator_hints` of the
+ * sequences in the protocol dictionary, generated into the facts). The FTX-1 has none.
+ */
+export function operatorHints(radio: RadioKey, direction: 'read' | 'write'): string[] {
+  return radio === 'ft3185' ? [...facts.ft3185.operator_hints[direction]] : [];
+}
+
+/** The hints for the write a plan describes (its model name tells the radio). */
+export function planOperatorHints(plan: WritePlan | null): string[] {
+  return plan !== null && plan.model === facts.ft3185.radio ? operatorHints('ft3185', 'write') : [];
 }
 
 /** A read opt-in the spec defines for the read path, as the Radio tab offers it. */
@@ -152,7 +192,7 @@ export async function readFromRadio(
   platform: Platform,
   port: string,
   radio: RadioKey,
-  onProgress: (text: string) => void = () => undefined,
+  onProgress: ProgressCallback = () => undefined,
   options: ReadOptions = {},
 ): Promise<Outcome<OpenedFile>> {
   if (!platform.radio) return { ok: false, error: 'this host cannot talk to a radio' };
@@ -163,12 +203,53 @@ export async function readFromRadio(
   if (options.optIns !== undefined && options.optIns.length > 0) request.optIns = [...options.optIns];
   if (options.capture) request.capture = true;
   try {
-    const result = await platform.radio.read(request, (p) => onProgress(progressText(p)), options.onCapture);
+    const result = await platform.radio.read(request, (p) => onProgress(progressText(p), p), options.onCapture);
     if (result.image === null) return { ok: false, error: 'this read produced no image' };
     return { ok: true, value: { name: `${radio}-read.bin`, bytes: result.image } };
   } catch (e) {
     return { ok: false, error: describeError(e) };
   }
+}
+
+/**
+ * Read from a radio and open the image in the session. The result of the read (the image and the recording, if any) is kept
+ * in `session.lastRead`, which outlives the Radio tab: the user can come back to it and save the image after the app has
+ * switched to the Overview. `opened` tells whether the session took the image as a file.
+ */
+export async function readIntoSession(
+  platform: Platform,
+  session: Session,
+  port: string,
+  radio: RadioKey,
+  onProgress: ProgressCallback = () => undefined,
+  options: ReadOptions = {},
+): Promise<Outcome<{ file: OpenedFile; opened: boolean }>> {
+  session.lastRead.set({ image: null, capture: null, captureNote: '' });
+  const r = await readFromRadio(platform, port, radio, onProgress, {
+    ...options,
+    onCapture: (c) => {
+      const note = c.kind === 'saved' ? (c.path ? `The recording was saved to ${c.path}.` : 'The recording was not saved.') : '';
+      session.lastRead.update((l) => ({ image: l?.image ?? null, capture: c, captureNote: note }));
+      options.onCapture?.(c);
+    },
+  });
+  if (!r.ok) return r;
+  session.lastRead.update((l) => ({ image: r.value, capture: l?.capture ?? null, captureNote: l?.captureNote ?? '' }));
+  return { ok: true, value: { file: r.value, opened: session.open(r.value.name, r.value.bytes) } };
+}
+
+/** Offer the image of the last read for saving; `false` when there is none or the user cancels. */
+export async function saveLastImage(platform: Platform, session: Session): Promise<boolean> {
+  const image = session.lastRead.get()?.image;
+  return image ? platform.saveBytes(image.name, image.bytes) : false;
+}
+
+/** Offer the recording of the last read for saving, and keep the answer as the note shown beside it. */
+export async function saveLastRecording(platform: Platform, session: Session): Promise<void> {
+  const last = session.lastRead.get();
+  if (!last?.capture) return;
+  const saved = await saveCapture(platform, last.capture);
+  session.lastRead.set({ ...last, captureNote: saved ? 'The recording was saved.' : 'The recording was not saved.' });
 }
 
 // ---- the write flow (desktop) ----------------------------------------------------------------------------------------
@@ -257,7 +338,7 @@ export async function writeToRadio(
   platform: Platform,
   plan: WritePlan,
   typed: string,
-  onProgress: (text: string) => void = () => undefined,
+  onProgress: ProgressCallback = () => undefined,
 ): Promise<Outcome<WriteResult>> {
   const write = platform.radio?.write;
   if (!platform.radio || !write) return { ok: false, error: 'this host cannot write to a radio' };
@@ -265,7 +346,7 @@ export async function writeToRadio(
   if (!confirmationMatches(plan, typed)) return { ok: false, error: `the confirmation does not match ${plan.confirmation}: nothing was sent` };
   try {
     const request = { planId: plan.planId, confirmation: typed };
-    return { ok: true, value: await write.call(platform.radio, request, (p) => onProgress(progressText(p))) };
+    return { ok: true, value: await write.call(platform.radio, request, (p) => onProgress(progressText(p), p)) };
   } catch (e) {
     return { ok: false, error: describeError(e) };
   }

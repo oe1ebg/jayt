@@ -726,7 +726,12 @@ class Site:
                             esc(r.get('vendor_name', '')), rec, evidence_badge(r), esc(r.get('doc', ''))
                             + (' <small class="muted">Copy of <a href="%s">%s</a>.</small>' % (
                                 esc(link_to(page, m.page_of('region', r['copy_of']), 'region-' + r['copy_of'])), esc(r['copy_of']))
-                               if r.get('copy_of') else '')))
+                               if r.get('copy_of') else '')
+                            + (' <small class="muted"><b>Volatile</b> (changes between reads of an idle radio; %s): %s %s</small>' % (
+                                esc('%s, %s' % (r['volatile']['evidence'], ', '.join(r['volatile']['source']))),
+                                esc('; '.join('0x%X+%d %s' % (r['offset'] + g['offset'], g['size'], g['name']) for g in r['volatile']['ranges']) + '.'),
+                                esc(r['volatile']['doc']))
+                               if r.get('volatile') else '')))
         body.append('<h2 id="regions">Regions</h2><div class="tw"><table><thead><tr><th>Offset</th><th>Size</th><th>Layouts</th><th>Kind</th><th>Name</th><th>Vendor name</th><th>Record</th><th>Evidence</th><th>Doc</th></tr></thead><tbody>%s</tbody></table></div>' % ''.join(rrows))
 
         # records

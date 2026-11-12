@@ -836,3 +836,34 @@ def test_binding_contract_mistakes(tmp_path, mutate, text):
     c = contract()
     mutate(c)
     assert has(run(tmp_path, binding=c), text)
+
+
+def test_sequence_naming_an_undefined_operator_hint_fails(tmp_path):
+    root = build(tmp_path)
+    (root / 'conformance' / 'protocol').mkdir(parents=True)
+    proto = json.loads((REAL / 'spec' / 'dictionary' / 'protocol_ft3185.json').read_text(encoding='utf-8'))
+    assert proto['operator_hints'][0]['key'] == 'push_knob'
+    proto['sequences'][0]['operator_hints'] = ['no_such_hint']
+    (root / 'spec' / 'dictionary' / 'protocol_ft3185.json').write_text(json.dumps(proto), encoding='utf-8')
+    rep = spec_check.check(root, quiet=True, compile=False)
+    assert has(rep, "operator hint 'no_such_hint'")
+
+
+def test_volatile_range_inside_region_passes(tmp_path):
+    f = copy.deepcopy(FIELDS)
+    f['regions'][0]['volatile'] = dict(ranges=[{'offset': 1, 'size': 2, 'name': 'counter'}], **MARK)
+    assert run(tmp_path, fields=f).errors == []
+
+
+def test_volatile_range_outside_or_overlapping_region_fails(tmp_path):
+    f = copy.deepcopy(FIELDS)
+    f['regions'][0]['volatile'] = dict(ranges=[{'offset': 3, 'size': 2, 'name': 'counter'}], **MARK)
+    assert has(run(tmp_path, fields=f), 'lies outside the region')
+    f['regions'][0]['volatile'] = dict(ranges=[{'offset': 0, 'size': 2, 'name': 'a'}, {'offset': 1, 'size': 1, 'name': 'b'}], **MARK)
+    assert has(run(tmp_path, fields=f), 'overlaps')
+
+
+def test_volatile_needs_evidence_and_source(tmp_path):
+    f = copy.deepcopy(FIELDS)
+    f['regions'][0]['volatile'] = {'ranges': [{'offset': 0, 'size': 1, 'name': 'a'}], 'doc': 'x'}
+    assert run(tmp_path, fields=f).errors

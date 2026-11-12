@@ -492,6 +492,28 @@ def check_undecoded(docs, rep):
 
 # ---------------------------------------------------------------- container codec and assembled bodies
 
+def check_volatile(docs, rep):
+    """The volatile ranges of a region lie inside it, do not overlap and are named once."""
+    fl = docs.get('fields.json')
+    if not isinstance(fl, dict):
+        return
+    for r in fl.get('regions') or []:
+        v = r.get('volatile')
+        if not v:
+            continue
+        where = 'fields.json region %s volatile' % r.get('key')
+        end, names = 0, set()
+        for g in sorted(v.get('ranges') or [], key=lambda g: g['offset']):
+            if g['offset'] < end:
+                rep.error(where, 'range %r overlaps the one before it' % g['name'])
+            if g['offset'] + g['size'] > r['size']:
+                rep.error(where, 'range %r (%d+%d) lies outside the region (%d bytes)' % (g['name'], g['offset'], g['size'], r['size']))
+            if g['name'] in names:
+                rep.error(where, 'range name %r is used twice' % g['name'])
+            names.add(g['name'])
+            end = g['offset'] + g['size']
+
+
 def check_codec(docs, rep):
     """The `codec` of a format (banner template, key, checksum, kinds) agrees with the regions and layouts of the format, and the
     regions of a format with an `assembly` are exact copies of the regions they name (copy_of): same size, target exists."""
@@ -1308,6 +1330,11 @@ def check_protocol(root, docs, schemas, registry, rep):
     for r, p in protos.items():
         for msg in protocol_fact_errors(p):
             rep.error('protocol_%s.json' % r, msg)
+        hints = {h['key'] for h in p.get('operator_hints', [])}
+        for q in p.get('sequences', []):
+            for k in q.get('operator_hints', []):
+                if k not in hints:
+                    rep.error('protocol_%s.json' % r, 'sequence %s names the operator hint %r, which is not defined' % (q['key'], k))
     ids = {r: {'read': {e['id'] for e in p.get('read_allowlist', [])},
                'write': {e['id'] for e in p.get('read_allowlist', []) + p.get('write_set', [])}} for r, p in protos.items()}
     opts = {r: {o['key'] for o in p.get('opt_ins', [])} for r, p in protos.items()}
@@ -2229,6 +2256,7 @@ def check(root, kaitai=False, quiet=False, compile=True):
     check_tiling(docs, rep)
     check_doc_keys(docs, schemas, rep)
     check_undecoded(docs, rep)
+    check_volatile(docs, rep)
     check_codec(docs, rep)
     check_menu(docs, schemas, rep)
     check_normalisation(docs, rep, schemas)

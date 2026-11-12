@@ -228,7 +228,56 @@
         "copy_of": {
           "$ref": "common.schema.json#/$defs/key",
           "description": "Region of an embedded format whose bytes this region repeats (the RadioSpecific copy of the radio settings); the radio document takes its values from this copy and keeps differing values of the original in the vendor section."
+        },
+        "volatile": {
+          "$ref": "#/$defs/volatile"
         }
+      }
+    },
+    "volatile": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "ranges",
+        "doc"
+      ],
+      "description": "Bytes of the region that change between two reads of an idle radio. A tool that compares whole reads leaves these ranges out (the image offset is the region offset plus the range offset).",
+      "properties": {
+        "ranges": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "offset",
+              "size",
+              "name"
+            ],
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Start, in bytes from the start of the region."
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "evidence": true,
+        "source": true,
+        "doc": true
       }
     },
     "record": {

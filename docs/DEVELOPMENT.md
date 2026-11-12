@@ -32,6 +32,29 @@ nothing extra.
 Download-only build dependencies (the Mermaid JS for the docs, the kaitai `.deb` in CI) are pinned by version and
 sha256 in the same file and fetched by `just deps` into the git-ignored `.cache/` (ADR 0012).
 
+## Workflow tools (ADR 0016)
+
+| Tool | Pinned | Why | Installed by |
+|---|---|---|---|
+| gh-actions-lock | 0.4.1 | `.github/workflows/actions.lock`: every direct and transitive action with its commit and repository ids | release binary per platform, pinned by sha256 in `tools/build_deps.json` (`gh_actions_lock`), fetched into `.cache/` by `tools/fetch_build_deps.py`; not `gh extension install` |
+| zizmor | 1.32.0 | lints the workflows and `dependabot.yml` (`.github/zizmor.yml` holds the ignores, each with its reason) | the `dev` group of `pyproject.toml` (`uv sync --group dev`, hashes in `uv.lock`; Python 3.11 or newer) |
+
+Both are young releases (under two weeks old on 2026-11-12) that the owner accepted. `tools/ci.sh` and the pre-commit
+hooks run the lock check offline (`tools/check_action_lock.py`) and zizmor (`--offline`, or with the online audits when
+`GH_TOKEN` is set); the Ubuntu job of `ci.yml` also verifies the lock online.
+
+After you add, remove or change a `uses:` in a workflow, regenerate the lock (needs network and a `gh auth login` or
+`GH_TOKEN`) and commit it with the workflow change:
+
+```bash
+just lock-actions                          # tools/check_action_lock.py --write: gh-actions-lock --no-narrow, then the offline check
+uv run tools/check_action_lock.py --online # optional: the check CI runs
+just zizmor --offline                      # the workflow lint
+```
+
+The tool must not rewrite our `owner/repo@<sha> # vX.Y.Z` pins; the wrapper restores the workflow files and fails if it does.
+Two PRs that change `uses:` conflict in the lock: regenerate it, never merge it by hand.
+
 ## First time
 
 ```bash

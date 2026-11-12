@@ -17,7 +17,13 @@ markers = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-xdist>=3.5", "kaitaistruct>=0.10", "coverage[toml]>=7.10"]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.5",
+    "kaitaistruct>=0.10",
+    "coverage[toml]>=7.10",
+    "zizmor==1.32.0 ; python_full_version >= '3.11'",
+]
 
 [tool.coverage.run]
 branch = true

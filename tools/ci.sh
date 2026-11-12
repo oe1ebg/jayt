@@ -22,6 +22,17 @@ skip() { printf '   (skipped: %s)\n' "$*"; }
 step "action pins"
 uv run tools/check_action_pins.py
 
+step "action lock (offline: every uses: has an entry in .github/workflows/actions.lock)"
+if [ ! -f .github/workflows/actions.lock ]; then skip "no actions.lock yet"
+elif ! uv run -q tools/fetch_build_deps.py --path gh_actions_lock >/dev/null 2>&1; then
+  skip "the pinned gh-actions-lock binary is not cached and cannot be downloaded (CI verifies online)"
+else uv run tools/check_action_lock.py; fi
+
+step "workflow lint (zizmor, .github/zizmor.yml)"
+if ! uv run --group dev zizmor --version >/dev/null 2>&1; then skip "zizmor needs Python 3.11 or newer (uv sync --group dev)"
+elif [ -n "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]; then uv run --group dev zizmor --no-progress .github  # online audits too
+else uv run --group dev zizmor --offline --no-progress .github; fi
+
 step "ADR index"
 uv run tools/check_adr_index.py
 

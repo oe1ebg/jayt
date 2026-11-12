@@ -43,5 +43,41 @@
     "package": "pnpm",
     "version": "12.15.0",
     "doc": "JavaScript workspace (packages/, apps/). Installed by tools/install_dev_tools.py with `npm install -g`; package.json `packageManager` names the same version."
+  },
+  "gh_actions_lock": {
+    "version": "0.4.1",
+    "platforms": {
+      "darwin-amd64": {
+        "file": "gh-actions-lock-0.4.1-darwin-amd64",
+        "url": "https://github.com/github/gh-actions-lock/releases/download/v0.4.1/darwin-amd64",
+        "sha256": "4ef64599440398999f184321d5237df131721434901ecaaf3da6aa018bdd1f8f"
+      },
+      "darwin-arm64": {
+        "file": "gh-actions-lock-0.4.1-darwin-arm64",
+        "url": "https://github.com/github/gh-actions-lock/releases/download/v0.4.1/darwin-arm64",
+        "sha256": "f205ea5dbbda67165e08aab1fb6395290ca62f0a038bf27d4b684abd0816635c"
+      },
+      "linux-amd64": {
+        "file": "gh-actions-lock-0.4.1-linux-amd64",
+        "url": "https://github.com/github/gh-actions-lock/releases/download/v0.4.1/linux-amd64",
+        "sha256": "39deb2fe714dbf74b073d8245fc7f3d50cd0eee18d5c0900e9e849ae933ae17e"
+      },
+      "linux-arm64": {
+        "file": "gh-actions-lock-0.4.1-linux-arm64",
+        "url": "https://github.com/github/gh-actions-lock/releases/download/v0.4.1/linux-arm64",
+        "sha256": "aee61c993da36a5f09be2c77e6e4a1a22542a1b30ded4996bf8301c15dcf2b39"
+      },
+      "windows-amd64": {
+        "file": "gh-actions-lock-0.4.1-windows-amd64.exe",
+        "url": "https://github.com/github/gh-actions-lock/releases/download/v0.4.1/windows-amd64.exe",
+        "sha256": "d3582b58f907c145d673f5f31ebfa21a6570df04f3aca9cce667d129a3c607dc"
+      },
+      "windows-arm64": {
+        "file": "gh-actions-lock-0.4.1-windows-arm64.exe",
+        "url": "https://github.com/github/gh-actions-lock/releases/download/v0.4.1/windows-arm64.exe",
+        "sha256": "6e769101eb05342b1e29585f39aa14b8a0be8cac8fe8cb9fd0b21177abe7294f"
+      }
+    },
+    "doc": "Locks and verifies the actions of every workflow: .github/workflows/actions.lock (ADR 0016). A release binary per platform, fetched by tools/fetch_build_deps.py (not `gh extension install`, which checks no checksum) and run through tools/check_action_lock.py with --no-narrow. The sha256 values are the digests GitHub publishes on the release assets, re-computed from the downloads."
   }
 }

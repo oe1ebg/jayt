@@ -56,6 +56,14 @@ audit:
 coverage:
     tools/ci.sh --integration --coverage
 
+# regenerate .github/workflows/actions.lock after a workflow change (network and a gh login or GH_TOKEN; ADR 0016)
+lock-actions:
+    uv run tools/check_action_lock.py --write
+
+# lint the workflows with the pinned zizmor (add --offline to skip the online audits)
+zizmor *ARGS:
+    uv run --group dev zizmor --no-progress {{ARGS}} .github
+
 # fetch the pinned build-time dependencies (Mermaid) into .cache/build-deps/
 deps:
     uv run tools/fetch_build_deps.py

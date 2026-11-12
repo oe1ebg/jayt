@@ -16,6 +16,18 @@ repos:
         language: system
         pass_filenames: false
         files: ^\.github/workflows/
+      - id: action-lock
+        name: actions.lock covers every uses (offline)
+        entry: uv run -q tools/check_action_lock.py
+        language: system
+        pass_filenames: false
+        files: ^\.github/workflows/
+      - id: zizmor
+        name: workflow lint (zizmor)
+        entry: uv run -q --group dev zizmor --offline --no-progress .github
+        language: system
+        pass_filenames: false
+        files: ^\.github/
       - id: adr-index
         name: ADR index
         entry: uv run -q tools/check_adr_index.py

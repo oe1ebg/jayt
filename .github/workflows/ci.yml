@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           python-version: "3.12"
@@ -71,6 +73,10 @@ jobs:
           JAYT_DENY_LIST: ${{ secrets.JAYT_DENY_LIST }}
         run: |
           if [ -n "$JAYT_DENY_LIST" ]; then uv run tools/check_deny_list.py; else echo "JAYT_DENY_LIST secret not set"; fi
+      - name: workflow lock, online (every pinned commit belongs to its repository and its recorded tag; ADR 0016)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run tools/check_action_lock.py --online
       - run: tools/ci.sh
   windows:
     # Runs next to `checks`, not after it. The Kaitai steps skip themselves (no compiler on this runner).
@@ -79,6 +85,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           python-version: "3.12"

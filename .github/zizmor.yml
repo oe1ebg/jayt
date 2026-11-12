@@ -1,0 +1,12 @@
+# zizmor configuration (ADR 0016). Every ignore names one rule and one file, and says why.
+rules:
+  dependabot-cooldown:
+    # Open decision of the owner (issue #41): whether and how long Dependabot waits before it proposes a new
+    # release. Until it is made, the default (no cooldown) stays. Remove this entry when the cooldown is added.
+    ignore:
+      - dependabot.yml
+  use-trusted-publishing:
+    # The only `npm publish` goes to GitHub Packages (npm.pkg.github.com), which has no trusted-publishing (OIDC)
+    # flow; it authenticates with the job's GITHUB_TOKEN (`packages: write`, manual run only, ADR 0008).
+    ignore:
+      - release.yml

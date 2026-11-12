@@ -40,7 +40,7 @@ MIT, Apache and BSD licences require their notices to travel with every binary, 
 used unchanged) requires telling recipients where its source is. `tools/third_party.py` writes `THIRD-PARTY-NOTICES.txt`: for
 every third-party Rust crate (normal dependencies of every workspace crate, from `cargo metadata --locked`, all targets) and
 npm package (runtime dependencies of every workspace package, read from the installed `node_modules`, plus the packages
-named in `tools/third_party.json` that a bundler copies into the web page, today `svelte`) it gives the name, version,
+named in `tools/third_party.json` that a bundler copies into the web page or the desktop front end, today `svelte`) it gives the name, version,
 SPDX expression, source URL (crates.io, npmjs.com) and the full text of every `LICENSE*`, `LICENCE*`, `COPYING*`,
 `NOTICE*` and `COPYRIGHT*` file of the package. MPL-2.0 entries add `Source Code Form: <url> (used unchanged)`. A
 package without such a file says so and is listed at the end; no text is invented. The file is deterministic (sorted,
@@ -55,7 +55,7 @@ In the workflow the `notices` job (Ubuntu, after `check`) writes it once and upl
 every CLI archive holds it next to the binary (`release.py archive --extra`); the wheel holds it as
 `jayt/THIRD-PARTY-NOTICES.txt` (copied into the package before the build); the npm tarball holds it (listed in `files`);
 the web viewer carries it as a comment at the end of `jayt-web-vX.Y.Z.html`; and it is a release asset of its own, so
-`SHA256SUMS` covers it. Desktop bundles will take it the same way when they join the matrix. A new workspace crate,
+`SHA256SUMS` covers it. Desktop bundles will take it the same way when they join the release build. A new workspace crate,
 npm package or `apps/*` directory is picked up without a change to the tool; a package that is a devDependency but is
 bundled into a shipped file has to be named in `tools/third_party.json` (`npm_bundled`).
 

@@ -1,5 +1,6 @@
 {
   "npm_bundled": {
+    "apps/desktop": ["svelte"],
     "apps/web": ["svelte"]
   },
   "npm_exclude": [],

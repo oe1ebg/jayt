@@ -38,8 +38,9 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 The Tauri application (SPEC R17, ADR 0007) reads from a radio and nothing else. **There is no write command in this
 build**: `write_plan` and `write` of R17 belong to M5 and are not registered with Tauri, not declared in the permission
 manifest (`src-tauri/build.rs`) and not granted by any capability (`src-tauri/capabilities/main.json`). Nothing in the crate
-builds a write machine (the machines come from `jayt_serial::live`, which has none, and the serial driver refuses one on
-a real port anyway). The write path stays off real ports until the conditions in AGENTS.md ("Radio safety") are met.
+builds a write request: the commands build only `Request::Identify` and `Request::Read`, `jayt_serial::live` refuses a
+`Request::Write` on a real port before anything is opened, and the serial driver refuses a write machine on a real port
+anyway. The write path stays off real ports until the conditions in AGENTS.md ("Radio safety") are met.
 
 What the web view may ask for, and what the Rust side checks (`src-tauri/src/commands.rs`):
 

@@ -10,6 +10,9 @@
   release.py archive NAME FILE... --out DIR [--zip] [--extra FILE]...
                                                           NAME.tar.gz (or .zip) holding the files (and the --extra
                                                           files, e.g. THIRD-PARTY-NOTICES.txt), plus NAME.<ext>.sha256
+  release.py desktop-assets BUNDLE_DIR NAME --out DIR     the Tauri bundles of BUNDLE_DIR (target/release/bundle) copied
+                                                          to DIR as NAME.<ext> (AppImage, deb, dmg, msi, -setup.exe),
+                                                          each with NAME.<ext>.sha256; fails if none was built
   release.py checksums DIR                                SHA256SUMS for every file of DIR
   release.py npm-retarget TGZ --repo OWNER/REPO --out DIR the `pnpm pack` tarball renamed to @OWNER/<name>, not private,
                                                           with the GitHub Packages registry (manual npm publish job only)
@@ -22,6 +25,7 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -343,6 +347,38 @@ def cmd_archive(name, files, outdir, as_zip=False, out=print, extra=()):
     return target
 
 
+# Subfolder of the Tauri bundle directory -> (file suffix of the bundle, suffix of the release asset).
+DESKTOP_BUNDLES = (
+    ('appimage', '.AppImage', '.AppImage'),
+    ('deb', '.deb', '.deb'),
+    ('dmg', '.dmg', '.dmg'),
+    ('msi', '.msi', '.msi'),
+    ('nsis', '.exe', '-setup.exe'),
+)
+
+
+def cmd_desktop_assets(bundle_dir, name, outdir, out=print):
+    """Copy the installers `tauri build` made to NAME<suffix> in outdir, each with a .sha256 file."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    made = []
+    for folder, suffix, asset_suffix in DESKTOP_BUNDLES:
+        sub = bundle_dir / folder
+        found = sorted(p for p in sub.glob('*' + suffix) if p.is_file()) if sub.is_dir() else []
+        if len(found) > 1:
+            raise ReleaseError('desktop-assets: more than one %s bundle: %s' % (folder, ', '.join(p.name for p in found)))
+        if not found:
+            continue
+        target = outdir / (name + asset_suffix)
+        shutil.copyfile(found[0], target)
+        digest = sha256_file(target)
+        (outdir / (target.name + '.sha256')).write_text('%s  %s\n' % (digest, target.name), encoding='utf-8', newline='')
+        out('%s  %s' % (digest, target.name))
+        made.append(target)
+    if not made:
+        raise ReleaseError('desktop-assets: no bundle found under %s' % bundle_dir)
+    return made
+
+
 def cmd_checksums(directory, out=print):
     files = sorted(p for p in directory.iterdir() if p.is_file() and p.name != 'SHA256SUMS')
     if not files:
@@ -398,6 +434,10 @@ def main(argv=None):
     a.add_argument('--zip', action='store_true')
     a.add_argument('--extra', type=Path, action='append', default=[], metavar='FILE',
                    help='one more file for the archive, e.g. THIRD-PARTY-NOTICES.txt (repeatable)')
+    d = sub.add_parser('desktop-assets')
+    d.add_argument('bundle_dir', type=Path)
+    d.add_argument('name')
+    d.add_argument('--out', type=Path, required=True)
     sub.add_parser('checksums').add_argument('dir', type=Path)
     n = sub.add_parser('npm-retarget')
     n.add_argument('tgz', type=Path)
@@ -413,6 +453,8 @@ def main(argv=None):
             cmd_notes(args.root, args.tag)
         elif args.cmd == 'archive':
             cmd_archive(args.name, args.files, args.out, args.zip, extra=args.extra)
+        elif args.cmd == 'desktop-assets':
+            cmd_desktop_assets(args.bundle_dir, args.name, args.out)
         elif args.cmd == 'npm-retarget':
             cmd_npm_retarget(args.tgz, args.repo, args.out)
         else:

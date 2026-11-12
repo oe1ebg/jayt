@@ -28,6 +28,9 @@ has none). `spec_version` is independent and bumps when a parse result changes.
    - `build` on the three OSes: the `jayt` binary (`jayt-vX.Y.Z-<os>-<arch>.tar.gz`, `.zip` on Windows, each with a `.sha256`);
      the abi3 wheel (built, then imported in fresh venvs on Python 3.9 and 3.12); on Linux also the npm tarball of
      `packages/jayt-js` (`pnpm pack`) and the static web viewer (`jayt-web-vX.Y.Z.html`, one file);
+   - `desktop` on the three OSes: the Tauri app, **unsigned** (see below): `jayt-desktop-vX.Y.Z-linux-x86_64.AppImage` and
+     `.deb`, `jayt-desktop-vX.Y.Z-macos-arm64.dmg`, `jayt-desktop-vX.Y.Z-windows-x86_64.msi` and `-setup.exe` (NSIS), each
+     with a `.sha256`;
    - `notices` (once): `THIRD-PARTY-NOTICES.txt`, put into every artifact (see below);
    - `release`: `SHA256SUMS` over all files, and a **draft** release `vX.Y.Z` with the CHANGELOG section as notes
      (`gh release create --draft --verify-tag`). It is the only job with `contents: write`.
@@ -55,7 +58,7 @@ In the workflow the `notices` job (Ubuntu, after `check`) writes it once and upl
 every CLI archive holds it next to the binary (`release.py archive --extra`); the wheel holds it as
 `jayt/THIRD-PARTY-NOTICES.txt` (copied into the package before the build); the npm tarball holds it (listed in `files`);
 the web viewer carries it as a comment at the end of `jayt-web-vX.Y.Z.html`; and it is a release asset of its own, so
-`SHA256SUMS` covers it. Desktop bundles will take it the same way when they join the release build. A new workspace crate,
+`SHA256SUMS` covers it. Every desktop bundle holds it as a resource of the app (`THIRD-PARTY-NOTICES.txt` next to the program files: `Contents/Resources/` in the dmg's `.app`, the install folder on Windows, the resource folder of the deb and AppImage); the `desktop` job copies it to `apps/desktop/src-tauri/` (git-ignored) and builds with `--config src-tauri/tauri.release.conf.json`, which only adds the `bundle.resources` entry, so a plain `just build-desktop` needs no notices file. A new workspace crate,
 npm package or `apps/*` directory is picked up without a change to the tool; a package that is a devDependency but is
 bundled into a shipped file has to be named in `tools/third_party.json` (`npm_bundled`).
 
@@ -73,8 +76,11 @@ actions stays as it is.
 
 ## Not in the release yet
 
-- **Desktop bundles** (Tauri): the `desktop` job of `integration.yml` builds them (unsigned, workflow artifacts only);
-  the release build job does not yet (`TODO(desktop)`).
+- **Signed desktop bundles**: the desktop bundles are **not code-signed or notarised**. The workflow has no signing secret and
+  uses no third-party action (no `tauri-action`); it runs `pnpm -F desktop tauri build` and `tools/release.py desktop-assets`
+  (renames the installers, writes the `.sha256`). macOS Gatekeeper and Windows SmartScreen warn on first start; the
+  `SHA256SUMS` of the release is the check. Signing needs certificates and a decision of the owner (ADR). The `desktop` job
+  of `integration.yml` still builds the same bundles for PRs and on demand, as workflow artifacts only.
 - **Python sdist**: `maturin sdist` works, but the archive cannot be built on its own because `jayt-core` embeds
   `spec/` with `include_str!` from outside the crate. Once the spec is vendored into the sdist (a maturin `include`
   plus a path the code can use) the step is added (`TODO(sdist)`). Wheels are complete.
@@ -84,5 +90,5 @@ actions stays as it is.
 ## Checks that guard the release
 
 `tools/third_party.py --check` (every third-party licence is allowed by `deny.toml`), `tools/check_action_pins.py` (every action SHA-pinned; allowlist: `actions/*`, `astral-sh/setup-uv`), the unit tests of
-`tools/release.py` (`tools/tests/test_release.py`, including a test that the workflow calls only existing commands and
+`tools/release.py` (`tools/tests/test_release.py`, including a test that the workflow calls only existing commands, mentions no signing secret and
 holds a single `contents: write` and a single `packages: write`), and `tools/release.py check` on every tag.

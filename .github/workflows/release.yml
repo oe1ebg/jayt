@@ -95,7 +95,6 @@ jobs:
           uv run tools/check_python_wheel.py --out release
       # TODO(sdist): `maturin sdist` builds, but the archive cannot compile alone: jayt-core include_str!s spec/ from
       # outside the crate. Add the sdist once the spec is vendored into the sdist (open point, docs/RELEASING.md).
-      # TODO(desktop): the Tauri bundles (.dmg/.msi/.AppImage/.deb, built by the desktop job of integration.yml) join this matrix.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: matrix.os == 'ubuntu-latest'
         with:
@@ -120,9 +119,68 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  # The desktop app (Tauri, SPEC R17): AppImage + deb on Linux, dmg on macOS (arm64), msi + NSIS setup on Windows. UNSIGNED: no
+  # code-signing or notarisation secret exists in this workflow (macOS Gatekeeper and Windows SmartScreen warn on first start).
+  # THIRD-PARTY-NOTICES.txt goes INTO each bundle as a resource (tauri.release.conf.json) and is a release asset of its own.
+  desktop:
+    needs: [check, notices]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, label: linux-x86_64, bundles: "appimage,deb" }
+          - { os: macos-latest, label: macos-arm64, bundles: "dmg" }
+          - { os: windows-latest, label: windows-x86_64, bundles: "msi,nsis" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      # linuxdeploy (AppImage) stops at the .relr.dyn sections of current distributions when it strips them
+      NO_STRIP: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      # No cache step: a release is built from nothing a cache could have poisoned (zizmor cache-poisoning).
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-notices
+          path: notices/
+      - name: wasm-pack, pnpm and the rustup target, pinned in tools/build_deps.json
+        shell: bash
+        run: uv run tools/install_dev_tools.py --exact --only wasm_pack pnpm
+      - name: system packages (Linux only)
+        if: runner.os == 'Linux'
+        run: bash tools/install_linux_desktop_deps.sh
+      - name: the front end and what it depends on (WebAssembly core, shared UI)
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "desktop..." build
+      - name: bundles (unsigned), with the third-party notices as a resource of the app
+        shell: bash
+        run: |
+          cp notices/THIRD-PARTY-NOTICES.txt apps/desktop/src-tauri/THIRD-PARTY-NOTICES.txt
+          pnpm -F desktop tauri build --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json
+      - name: release assets (jayt-desktop-TAG-OS-ARCH.ext plus a sha256 file each)
+        shell: bash
+        run: uv run tools/release.py desktop-assets target/release/bundle "jayt-desktop-${GITHUB_REF_NAME}-${{ matrix.label }}" --out release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-desktop-${{ matrix.label }}
+          path: release/
+          if-no-files-found: error
+
   # The draft GitHub Release: the only job with write access to contents. It never publishes: the owner does.
   release:
-    needs: [build, notices]
+    needs: [build, desktop, notices]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10

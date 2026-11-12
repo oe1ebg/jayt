@@ -287,6 +287,34 @@ def test_npm_retarget_scopes_the_package_for_github_packages(tmp_path):
     assert meta['repository']['url'].endswith('Some-Owner/jayt.git')
 
 
+def test_desktop_assets_are_renamed_and_hashed(tmp_path):
+    b = tmp_path / 'bundle'
+    for folder, fname in (('appimage', 'jayt_0.1.0_amd64.AppImage'), ('deb', 'jayt_0.1.0_amd64.deb'),
+                          ('nsis', 'jayt_0.1.0_x64-setup.exe'), ('macos', 'jayt.app')):
+        (b / folder).mkdir(parents=True)
+        (b / folder / fname).write_bytes(fname.encode())
+    out = tmp_path / 'out'
+    assert rel.main(['desktop-assets', str(b), 'jayt-desktop-v1-x', '--out', str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == sorted([
+        'jayt-desktop-v1-x.AppImage', 'jayt-desktop-v1-x.AppImage.sha256', 'jayt-desktop-v1-x.deb',
+        'jayt-desktop-v1-x.deb.sha256', 'jayt-desktop-v1-x-setup.exe', 'jayt-desktop-v1-x-setup.exe.sha256'])
+    deb = out / 'jayt-desktop-v1-x.deb'
+    assert deb.read_bytes() == b'jayt_0.1.0_amd64.deb'
+    assert (out / 'jayt-desktop-v1-x.deb.sha256').read_text(encoding='utf-8') == '%s  %s\n' % (rel.sha256_file(deb), deb.name)
+
+
+def test_desktop_assets_refuse_no_bundle_and_two_of_a_kind(tmp_path, capsys):
+    (tmp_path / 'b' / 'dmg').mkdir(parents=True)
+    assert rel.main(['desktop-assets', str(tmp_path / 'b'), 'n', '--out', str(tmp_path / 'o')]) == 1
+    assert 'no bundle found' in capsys.readouterr().err
+    (tmp_path / 'b' / 'dmg' / 'a.dmg').write_bytes(b'1')
+    (tmp_path / 'b' / 'dmg' / 'b.dmg').write_bytes(b'2')
+    with pytest.raises(rel.ReleaseError, match='more than one'):
+        rel.cmd_desktop_assets(tmp_path / 'b', 'n', tmp_path / 'o')
+    with pytest.raises(rel.ReleaseError, match='no bundle'):
+        rel.cmd_desktop_assets(tmp_path / 'missing', 'n', tmp_path / 'o')
+
+
 def test_npm_retarget_refuses_bad_input(tmp_path, capsys):
     with pytest.raises(rel.ReleaseError):
         rel.cmd_npm_retarget(tmp_path / 'x.tgz', 'no-slash', tmp_path)
@@ -305,9 +333,12 @@ def test_git_failure_is_a_release_error(tmp_path):
 
 def test_the_workflow_calls_only_things_that_exist_and_publishes_nothing_by_itself():
     wf = (ROOT / '.github/workflows/release.yml').read_text(encoding='utf-8')
-    for sub in ('check', 'notes', 'archive', 'checksums', 'npm-retarget'):
+    for sub in ('check', 'notes', 'archive', 'checksums', 'npm-retarget', 'desktop-assets'):
         assert 'release.py %s' % sub in wf
     assert '--draft' in wf
+    assert 'TODO(desktop)' not in wf and 'tauri-action' not in wf
+    for signing in ('APPLE_', 'TAURI_SIGNING', 'WINDOWS_CERTIFICATE'):
+        assert signing not in wf
     assert wf.count('contents: write') == 1 and wf.count('packages: write') == 1
     assert 'default: false' in wf and 'inputs.publish_npm' in wf
     for forbidden in ('cargo publish', 'twine', 'maturin publish', 'registry.npmjs.org', 'pypi'):

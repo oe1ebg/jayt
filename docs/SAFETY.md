@@ -36,16 +36,18 @@ These rules are hard. The authoritative data is in `spec/dictionary/protocol_*.j
 ## The desktop application in this build (`apps/desktop`)
 
 The Tauri application (SPEC R17, ADR 0007) reads from a radio and has the write flow of R17: `write_plan` and `write`.
-**Live writes to a real radio are not enabled in this build**, exactly like `jayt write`: `write` ends at the refusal "live
-writes are not enabled in this build" on every real port, before any port is opened. The crate has no switch of its own for
-this. `Service::write` asks the `Radios` it runs on whether writes are enabled (`Radios::writes_enabled`); the default of the
-trait is `false`, the serial radio (`SerialRadios`) does not override it, and the only implementation that says `true` is the
-scripted radio, which exists in test builds only. Two independent refusals sit below that, as for the command line: the entry of
-`jayt-serial` that opens a real port refuses a `Request::Write` before it opens anything (`LiveError::WritesNotEnabled`, which is
-also the trait's default `run_write`), and the serial driver refuses a write machine on a transport that reaches a radio.
-Enabling writes later is a change that needs the owner's approval and the conditions of "Before the first live write"; it
-cannot be done from the web view, a setting, an environment variable or a command argument. `tests/config.rs` proves that the
-serial radio does not override the switch, that every `true` is inside the cfg-gated scripted radio, that no file but
+**Live writes to a real radio follow the comms library**, as for `jayt write`: a radio of `LIVE_WRITE_RADIOS` (`jayt-core`;
+today the FT-3185 and the FTX-1) may be written after the full flow below, any other radio ends at the refusal "live writes
+are not enabled in this build", before any port is opened. The crate has no switch of its own. `Service::write` asks the
+`Radios` it runs on whether a write of the image's radio may run (`Radios::writes_enabled(radio)`); the trait's default is the
+core's `live_writes_allowed`, the serial radio (`SerialRadios`) keeps it, and only the scripted radios of the test builds
+override it. Two independent refusals sit below that, as for the command line: the entry of `jayt-serial` that opens a real
+port (`run_on_port_with_sink`, the trait's default `run_write`) asks the same list before it opens anything
+(`LiveError::WritesNotEnabled`), and the serial driver refuses a write machine of any other radio on a transport that reaches
+a radio. No test opens a port: the tests use the scripted radios.
+Adding a radio to the list is a change that needs the owner's approval and the conditions of "Before the first live write";
+it cannot be done from the web view, a setting, an environment variable or a command argument. `tests/config.rs` proves that
+the trait's default is the core's answer and the serial radio does not override it, that every `true` is inside the cfg-gated scripted radio, that no file but
 `commands/write.rs` names a `WriteRequest`, and that nothing in the crate builds a write machine or a gate (they come from
 `jayt_serial::live`, from the embedded `write_set`).
 
@@ -74,9 +76,9 @@ serial radio does not override the switch, that every `true` is inside the cfg-g
   it is no longer usable; the **typed confirmation** is missing or not the radio's model name, exactly (`FTX-1` or `FT-3185`,
   the name in the spec's link description, as `jayt write --confirm` takes it: no blanks, no case folding). Up to here the plan
   is kept, so a typing mistake does not use it up. Then the plan is taken out of the table (single use, whatever happens next),
-  its digest is checked and the request validated again, and then `Radios::writes_enabled` is asked: on a real port the answer
-  is no and the call ends with "live writes are not enabled in this build ... Nothing was opened or sent". Only a radio that
-  allows it (the scripted one of the tests) goes on to the live flow of `jayt write --live`: FT-3185: the radio is read with the
+  its digest is checked and the request validated again, and then `Radios::writes_enabled` is asked for the image's radio: for a radio
+  outside `LIVE_WRITE_RADIOS` the call ends with "live writes are not enabled in this build ... Nothing was opened or sent". A
+  radio that may be written goes on to the live flow of `jayt write --live`: FT-3185: the radio is read with the
   clone receive first and the image is the backup; FTX-1: the machine asks for its backup. Either way the backup is stored as a
   **new file** in the chosen folder (`jayt-backup-<radio>-<UTC time stamp>-<sha256 start>.bin`, never overwriting, fsynced
   before the first write frame; the FTX-1 also gets a `.json` with the identity and the EX and CAT values) by the same module

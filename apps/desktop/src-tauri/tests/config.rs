@@ -126,8 +126,9 @@ fn the_write_commands_are_exactly_two_and_no_other_command_or_permission_writes(
     );
 }
 
-/// There is no switch in this crate that turns real writes on: the trait says no by default, the serial radio does not
-/// override it, and the only `true` is inside the scripted radio, which exists in test builds only.
+/// There is no switch in this crate for real writes: the trait's default asks the comms library (`live_writes_allowed`,
+/// `LIVE_WRITE_RADIOS` in `jayt-core`), its default `run_write` is the `jayt-serial` entry that asks the same list again,
+/// the serial radio overrides neither, and the only `true` is inside the scripted radio, which exists in test builds only.
 #[test]
 fn nothing_in_this_crate_can_turn_live_writes_on_for_a_real_port() {
     let commands = code("src/commands.rs");
@@ -136,9 +137,15 @@ fn nothing_in_this_crate_can_turn_live_writes_on_for_a_real_port() {
         .find("impl Radios for SerialRadios")
         .expect("serial radio");
     let scripted_at = commands.find("mod scripted").expect("scripted radios");
-    // the default of the trait says no
+    // the default of the trait is the comms library's answer, nothing of its own
     let default = &commands[commands[trait_at..].find("fn writes_enabled").unwrap() + trait_at..];
-    assert!(default[..default.find('}').unwrap()].contains("false"));
+    let default = &default[..default.find('}').unwrap()];
+    assert!(default.contains("jayt_core::protocol::live_writes_allowed(Some(radio))"));
+    assert!(!default.contains("true") && !default.contains("false"));
+    // the default `run_write` is the jayt-serial entry that checks LIVE_WRITE_RADIOS before it opens a port
+    let run_write =
+        &commands[commands[trait_at..].find("fn run_write").unwrap() + trait_at..serial_at];
+    assert!(run_write.contains("live::run_on_port_with_sink(request, port, save_backup, progress)"));
     // the serial radio overrides neither `writes_enabled` nor `run_write`
     let serial = &commands[serial_at..scripted_at];
     assert!(!serial.contains("writes_enabled") && !serial.contains("run_write"));
@@ -171,9 +178,15 @@ fn nothing_in_this_crate_can_turn_live_writes_on_for_a_real_port() {
             "{rel}"
         );
     }
-    // behaviour: the serial radio says no
+    // behaviour: the serial radio gives the comms library's answer for every radio
     use jayt_desktop_lib::commands::{Radios, SerialRadios};
-    assert!(!SerialRadios.writes_enabled());
+    use jayt_serial::Radio;
+    for radio in [Radio::Ft3185, Radio::Ftx1] {
+        assert_eq!(
+            SerialRadios.writes_enabled(radio),
+            jayt_core::protocol::live_writes_allowed(Some(radio))
+        );
+    }
 }
 
 /// The core library contains the write machines (tested there, over the scripted transport only), so a name search of the

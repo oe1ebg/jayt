@@ -13,12 +13,13 @@
 //! | `save_file`  | the native "save" dialog for bytes the front end hands over; returns whether the user saved   |
 //! | `choose_backup_dir` | the native "choose a folder" dialog for the backups of a write; returns the folder (or none) |
 //! | `write_plan` | the native "open" dialog for the image to write, then the dry run of `jayt write`: the plan and a single-use plan id; opens no port |
-//! | `write`      | a plan id and the typed confirmation; **refused on every real port in this build** ("live writes are not enabled in this build"), before any port is opened |
+//! | `write`      | a plan id and the typed confirmation; the live flow of `jayt write --live` for a radio of `LIVE_WRITE_RADIOS`, any other refused ("live writes are not enabled in this build") before any port is opened |
 //!
-//! **Live writes to a real radio are not enabled in this build**, as for `jayt write`. This crate has no switch for them:
-//! `write` asks the [`commands::Radios`] whether writes are enabled (default no; only the scripted radio of the test builds
-//! says yes), and `jayt-serial` refuses a write on a real port before it opens one. Nothing in this crate builds a write
-//! machine (they come from `jayt_serial::live`). See docs/SAFETY.md, "The desktop application".
+//! **Live writes to a real radio follow the comms library**, as for `jayt write`. This crate has no switch for them:
+//! `write` asks the [`commands::Radios`] whether a write of the image's radio may run (default: the core's
+//! `live_writes_allowed`, i.e. `LIVE_WRITE_RADIOS`; only the scripted radios of the test builds override it), and
+//! `jayt-serial` asks the same list again before it opens a port. Nothing in this crate builds a write machine (they come
+//! from `jayt_serial::live`). See docs/SAFETY.md, "The desktop application".
 //!
 //! The web view never names a file path: open and save go through the native dialogs, called from Rust, and the capture
 //! of a read is saved to a place the user picks in a dialog. Opening a port needs a name from the current, classified

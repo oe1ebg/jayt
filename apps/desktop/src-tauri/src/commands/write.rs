@@ -1,12 +1,13 @@
 //! The write flow of the desktop application: `write_plan` (the dry run of `jayt write`) and `write` (SPEC R17, M5;
 //! docs/SAFETY.md, "The desktop application in this build").
 //!
-//! **Live writes to a real radio are not enabled in this build**, exactly as for `jayt write`. This module has no switch
-//! of its own: a [`Radios`] says whether a write may run on it ([`Radios::writes_enabled`]), the default of the trait is
-//! `false`, the only implementation that says `true` is the scripted radio of the test builds, and the serial radio does
-//! not override it. `jayt-serial` refuses a write request on a real port before it opens anything
-//! (`LiveError::WritesNotEnabled`) and the driver refuses a write machine on a transport that reaches a radio; both are
-//! independent of this module.
+//! **Live writes to a real radio follow the comms library**, exactly as for `jayt write`: a radio of
+//! `jayt_core::protocol::LIVE_WRITE_RADIOS` may be written, any other is refused. This module has no switch of its own:
+//! a [`Radios`] says whether a write of a radio may run on it ([`Radios::writes_enabled`]); the trait's default is the
+//! core's `live_writes_allowed`, the serial radio keeps it, and only the scripted radios of the test builds override it.
+//! Below that, the entry of `jayt-serial` that opens a real port asks the same list before it opens anything
+//! (`LiveError::WritesNotEnabled`), and the serial driver refuses a write machine of any other radio on a transport that
+//! reaches a radio. Both are independent of this module.
 //!
 //! The machines are built by `jayt_serial::live` from the write-path gate of the spec (`write_set`); nothing here builds
 //! a machine, a gate or a frame. This module only builds a [`WriteRequest`] from an image and the options the user named,
@@ -35,8 +36,9 @@
 //! 5. the **typed confirmation**: the radio's model name, exactly (`FTX-1`, `FT-3185`; the name of the spec's link
 //!    description, as in `jayt write --confirm`);
 //! 6. the plan is taken out of the table (single use from here on, whatever happens next) and the request is validated again;
-//! 7. [`Radios::writes_enabled`]: refused with "live writes are not enabled in this build" on a real port;
-//! 8. only on a radio that allows it (the scripted one of the tests): the live flow of `jayt write --live` (FT-3185: the
+//! 7. [`Radios::writes_enabled`] for the image's radio: refused with "live writes are not enabled in this build" for a
+//!    radio outside `LIVE_WRITE_RADIOS`;
+//! 8. only for a radio that may be written: the live flow of `jayt write --live` (FT-3185: the
 //!    clone receive first, kept as the backup; FTX-1: the machine asks for its backup, which is stored as a new file,
 //!    fsynced, before the first write frame), identity and firmware checks, block writes, read-back and compare.
 
@@ -118,7 +120,7 @@ pub struct WritePlan {
     pub valid_seconds: u64,
     /// The text the user types to confirm the write.
     pub confirmation: String,
-    /// Whether live writes can run on the radio of this build. `false` on every real port.
+    /// Whether a live write of this radio can run in this build (`LIVE_WRITE_RADIOS` of the comms library).
     pub live_writes_enabled: bool,
     pub note: String,
 }
@@ -439,7 +441,7 @@ impl Service {
             plan_id,
             valid_seconds: self.writes.lifetime.as_secs(),
             confirmation: model.clone(),
-            live_writes_enabled: self.radios.writes_enabled(),
+            live_writes_enabled: self.radios.writes_enabled(radio),
             note: if completed {
                 format!(
                     "no port was opened and nothing was sent. To write: choose the backup folder, type {model} and press Write."
@@ -473,8 +475,8 @@ impl Service {
         }
     }
 
-    /// The write: see the module documentation for the order of the checks. On a real port it ends with the refusal
-    /// "live writes are not enabled in this build", before anything is opened.
+    /// The write: see the module documentation for the order of the checks. For a radio outside `LIVE_WRITE_RADIOS` it
+    /// ends with the refusal "live writes are not enabled in this build", before anything is opened.
     pub fn write(
         &self,
         args: &WriteArgs,
@@ -523,17 +525,17 @@ impl Service {
             ));
         }
         plan.request.validate()?;
-        // the single refusal of this build: no write on a real port, checked before any port is opened
-        if !self.radios.writes_enabled() {
+        // the comms library decides which radios may be written; checked before any port is opened
+        if !self.radios.writes_enabled(plan.request.radio) {
             return Err(refused(
                 "writes_not_enabled",
-                "live writes are not enabled in this build: the Rust write path is not allowed near a real radio until it has been shown to produce the reference frames and a live write of an unchanged backup has read back byte-identical with the owner present (docs/SAFETY.md, \"Before the first live write\"). Nothing was opened or sent; use your existing tools.",
+                "live writes are not enabled in this build for this radio: the Rust write path is not allowed near a real radio until it has been shown to produce the reference frames and a live write of an unchanged backup has read back byte-identical with the owner present (docs/SAFETY.md, \"Before the first live write\"). Nothing was opened or sent; use your existing tools.",
             ));
         }
         self.live_flow(plan, &dir, progress)
     }
 
-    /// The live flow: backup, then the write. Reached only on a radio that allows writes (the scripted one of the tests).
+    /// The live flow: backup, then the write. Reached only for a radio that may be written.
     fn live_flow(
         &self,
         plan: Plan,

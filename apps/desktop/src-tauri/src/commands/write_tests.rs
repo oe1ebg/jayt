@@ -69,13 +69,25 @@ fn scripted(writes_reach: bool) -> Box<dyn Radios> {
     }
 }
 
-/// The scripted radio with the trait's default for writes: what the serial radio gets. `run_write` is the trait's own, the
-/// real-port entry of `jayt-serial` (which refuses a write before it opens a port).
+/// The scripted radio for a radio the comms library does not let write (not in `LIVE_WRITE_RADIOS`). Its `run_write`
+/// panics: the refusal must come before it, and no test reaches the trait's default (the real-port entry).
 struct NoWrites(ScriptedRadios);
 
 impl Radios for NoWrites {
     fn ports(&self) -> Result<Vec<ClassifiedPort>, String> {
         self.0.ports()
+    }
+    fn writes_enabled(&self, _radio: Radio) -> bool {
+        false
+    }
+    fn run_write(
+        &self,
+        _request: &Request,
+        _port: &str,
+        _save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
+        _progress: &mut dyn FnMut(&jayt_core::protocol::session::Progress),
+    ) -> Result<jayt_serial::live::Run, LiveError> {
+        panic!("TEST: run_write reached for a radio that may not be written");
     }
     fn run(
         &self,
@@ -106,7 +118,7 @@ impl Radios for Counting {
         self.reached.fetch_add(1, Ordering::SeqCst);
         self.inner.run(request, port, progress)
     }
-    fn writes_enabled(&self) -> bool {
+    fn writes_enabled(&self, _radio: Radio) -> bool {
         true
     }
     fn run_write(
@@ -334,46 +346,18 @@ fn on_a_radio_without_write_support_the_right_confirmation_ends_at_the_not_enabl
 }
 
 #[test]
-fn the_serial_radio_cannot_write_and_its_write_entry_refuses_before_a_port_is_opened() {
-    // the serial radio inherits the trait's defaults: no write, and the entry of jayt-serial that refuses
-    assert!(!SerialRadios.writes_enabled());
+fn the_serial_radio_asks_the_comms_library_which_radios_may_be_written() {
+    // no switch of the desktop's own: the serial radio keeps the trait's default, the core's answer (no port is opened)
+    for radio in [Radio::Ft3185, Radio::Ftx1] {
+        assert_eq!(
+            SerialRadios.writes_enabled(radio),
+            jayt_core::protocol::live_writes_allowed(Some(radio)),
+            "{radio:?}"
+        );
+    }
+    // the plan tells the web view the same answer, for the image's radio
     let s = Service::new(scripted(false));
-    let id = planned(&s).plan_id;
-    assert!(id.is_some());
-    // the refusal of jayt-serial, on a name that cannot be a port: an attempt to open it would be a different error
-    let request = Request::Write(WriteRequest {
-        radio: Radio::Ftx1,
-        target: ftx1_image(),
-        live: true,
-        backup_dir: BackupDir::Given,
-        all_blocks: false,
-        opt_ins: BTreeSet::new(),
-        ex_target: BTreeMap::new(),
-        cat_target: vec![],
-        backup: None,
-        keys: KeyPlan::Seeded(1),
-        backup_ve0: None,
-        restart_limit: None,
-    });
-    let mut stored = false;
-    let e = SerialRadios
-        .run_write(
-            &request,
-            "/dev/definitely-not-a-port",
-            &mut |_| {
-                stored = true;
-                Ok(())
-            },
-            &mut |_| {},
-        )
-        .unwrap_err();
-    assert!(matches!(e, LiveError::WritesNotEnabled), "{e}");
-    assert!(!stored);
-    // the same through the trait's default on a radio that lists ports (the `NoWrites` of this file)
-    let e = NoWrites(ScriptedRadios::new(vec![], |_| None))
-        .run_write(&request, PORT, &mut |_| Ok(()), &mut |_| {})
-        .unwrap_err();
-    assert!(matches!(e, LiveError::WritesNotEnabled), "{e}");
+    assert!(!planned(&s).live_writes_enabled);
 }
 
 #[test]

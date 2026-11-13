@@ -74,15 +74,19 @@ pub trait Radios: Send + Sync {
         progress: &mut dyn FnMut(&Progress),
     ) -> Result<Run, LiveError>;
 
-    /// May a write run on this radio? **Off unless an implementation says otherwise**, and the serial radio does not:
-    /// the only one that does is the scripted radio of the test builds. `Service::write` asks this before anything is
-    /// opened, and the default of [`Radios::run_write`] is an independent second refusal.
-    fn writes_enabled(&self) -> bool {
-        false
+    /// May a write of `radio` run on this radio list? The default is the answer of the comms library,
+    /// `jayt_core::protocol::live_writes_allowed` (`LIVE_WRITE_RADIOS`): the desktop application has no switch of its
+    /// own. The serial radio keeps the default; only the test radios override it, to cover both answers.
+    /// `Service::write` asks this before anything is opened, and the entry of [`Radios::run_write`] asks the same list
+    /// again, independently.
+    fn writes_enabled(&self, radio: Radio) -> bool {
+        jayt_core::protocol::live_writes_allowed(Some(radio))
     }
 
-    /// Run a write request on the named port. The default goes through the entry that opens a real serial port, which
-    /// refuses a write request before it opens anything (`LiveError::WritesNotEnabled`); `save_backup` is never called.
+    /// Run a write request on the named port. The default is the entry of `jayt-serial` that opens a real port, with the
+    /// caller's backup sink (the FTX-1 machine hands its backup over before its first write frame). That entry refuses a
+    /// write of a radio outside `LIVE_WRITE_RADIOS` before it opens anything (`LiveError::WritesNotEnabled`), and the
+    /// driver refuses its machine on a transport that reaches a radio.
     fn run_write(
         &self,
         request: &Request,
@@ -90,8 +94,7 @@ pub trait Radios: Send + Sync {
         save_backup: &mut dyn FnMut(&Backup) -> Result<(), String>,
         progress: &mut dyn FnMut(&Progress),
     ) -> Result<Run, LiveError> {
-        let _ = save_backup;
-        live::run_on_port_with_progress(request, port, progress)
+        live::run_on_port_with_sink(request, port, save_backup, progress)
     }
 }
 
@@ -459,7 +462,7 @@ mod scripted {
             live::run_on_with_progress(request, &mut transport, progress)
         }
 
-        fn writes_enabled(&self) -> bool {
+        fn writes_enabled(&self, _radio: Radio) -> bool {
             true
         }
 

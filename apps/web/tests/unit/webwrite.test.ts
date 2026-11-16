@@ -1,6 +1,7 @@
 // Unit tier: the web radio has no write path. Its object has no write, planWrite, chooseBackupDir or downloadBackup member
 // (so `hasWriteFlow` is false and the panel shows the refused state), and it refuses a machine whose path is not `read`.
 import { JaytError } from 'jayt';
+import type * as JaytModule from 'jayt';
 import { describe, expect, it, vi } from 'vitest';
 import { hasWriteFlow, writeUnavailableState } from '@jayt/ui/logic';
 import type { Platform } from '@jayt/ui';
@@ -11,7 +12,7 @@ const freed = vi.hoisted(() => ({ count: 0 }));
 
 // a stand-in machine of the write path: the web radio must refuse it before it opens a port
 vi.mock('jayt', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('jayt')>()),
+  ...(await importOriginal<typeof JaytModule>()),
   Ftx1Identify: class {
     readonly path = 'write';
     readonly radio = 'ftx1';

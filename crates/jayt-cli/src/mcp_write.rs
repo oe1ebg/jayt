@@ -36,7 +36,7 @@ use super::*;
 /// Tier text of the write tools.
 const WRITE: &str = "write, radio";
 /// How long a plan token stays valid.
-pub(super) const TOKEN_LIFETIME: Duration = Duration::from_secs(10 * 60);
+pub(super) const TOKEN_LIFETIME: Duration = Duration::from_secs(600);
 /// At most this many plans wait for their write at the same time.
 const MAX_OPEN_PLANS: usize = 16;
 

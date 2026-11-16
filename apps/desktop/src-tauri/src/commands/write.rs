@@ -60,7 +60,7 @@ use serde_json::Value;
 use super::{CommandError, ProgressEvent, Service};
 
 /// How long a plan id stays valid.
-pub const PLAN_LIFETIME: Duration = Duration::from_secs(10 * 60);
+pub const PLAN_LIFETIME: Duration = Duration::from_secs(600);
 /// At most this many plans wait for their write at the same time.
 const MAX_OPEN_PLANS: usize = 16;
 

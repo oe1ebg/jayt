@@ -447,3 +447,9 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 - **`jayt capture decode --target FILE`** (FT-3185 write): the target is detected by content and must be an FT-3185 image. Without it the clone data frames are reported as "not checkable without --target" (JSON verdict `not_checkable`), not as refused, and do not count as problems.
 - **Safety status.** The live-write conditions are met for both radios (docs/SAFETY.md, 2026-11-12); the switch in the code stays off. A separate PR enables the FT-3185; the FTX-1 is the owner's next decision.
 - No dependency added; no safety list changed.
+
+## 2026-11-17 - shared write plan table (closes open point (c) of the desktop write entry)
+
+- Open point (c), the plan id helper that duplicated the MCP token helper, is closed: `jayt_serial::plans::PlanTable<P>` now holds the plans of both front ends (id generation, issue, take, peek, limit, expiry, poison recovery). Each front end keeps its own refusal texts, reason codes and constants.
+- No dependency was added (std only).
+- No safety list (`read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`) and no gate order of either write flow changed; the id format and the refusal texts are byte-identical.

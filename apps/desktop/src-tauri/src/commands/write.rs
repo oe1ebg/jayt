@@ -42,16 +42,17 @@
 //!    clone receive first, kept as the backup; FTX-1: the machine asks for its backup, which is stored as a new file,
 //!    fsynced, before the first write frame), identity and firmware checks, block writes, read-back and compare.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::{BuildHasher, Hasher};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::MutexGuard;
 use std::time::{Duration, Instant};
 
 use jayt_core::protocol::session::{Backup, BackupDir, BaudMode, ReadPlan};
 use jayt_serial::backup;
 use jayt_serial::live::{self, KeyPlan, ReadRequest, Request, WriteRequest};
+#[cfg(test)]
+use jayt_serial::plans::new_plan_id;
+use jayt_serial::plans::{PlanError, PlanTable, Timed};
 use jayt_serial::{Link, Radio};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -149,10 +150,20 @@ pub(super) struct Plan {
     expires: Instant,
 }
 
+impl Timed for Plan {
+    fn expires(&self) -> Instant {
+        self.expires
+    }
+
+    fn set_expires(&mut self, at: Instant) {
+        self.expires = at;
+    }
+}
+
 /// The state of the write flow: the open plans and the backup directory the user chose.
 pub(super) struct WriteState {
     pub(super) lifetime: Duration,
-    plans: std::sync::Mutex<HashMap<String, Plan>>,
+    plans: PlanTable<Plan>,
     backup_dir: std::sync::Mutex<Option<PathBuf>>,
 }
 
@@ -160,13 +171,14 @@ impl WriteState {
     pub(super) fn new(lifetime: Duration) -> WriteState {
         WriteState {
             lifetime,
-            plans: std::sync::Mutex::new(HashMap::new()),
+            plans: PlanTable::new(lifetime, MAX_OPEN_PLANS),
             backup_dir: std::sync::Mutex::new(None),
         }
     }
 
-    fn plans(&self) -> MutexGuard<'_, HashMap<String, Plan>> {
-        self.plans.lock().unwrap_or_else(|e| e.into_inner())
+    #[cfg(test)]
+    fn plans(&self) -> MutexGuard<'_, std::collections::HashMap<String, Plan>> {
+        self.plans.entries()
     }
 
     fn dir(&self) -> MutexGuard<'_, Option<PathBuf>> {
@@ -174,52 +186,43 @@ impl WriteState {
     }
 
     /// Keep a plan and return its id. Expired plans are dropped first.
-    fn issue(&self, mut plan: Plan) -> Result<String, CommandError> {
-        let mut plans = self.plans();
-        let now = Instant::now();
-        plans.retain(|_, p| p.expires > now);
-        if plans.len() >= MAX_OPEN_PLANS {
-            return Err(CommandError::Refused {
+    fn issue(&self, plan: Plan) -> Result<String, CommandError> {
+        self.plans.issue(plan).map_err(|e| match e {
+            PlanError::TableFull { limit } => CommandError::Refused {
                 reason: "too_many_plans",
                 message: format!(
-                    "{MAX_OPEN_PLANS} plans wait for their write already; use or let expire one first (a plan lives {} minutes)",
+                    "{limit} plans wait for their write already; use or let expire one first (a plan lives {} minutes)",
                     self.lifetime.as_secs() / 60
                 ),
-            });
-        }
-        plan.expires = now + self.lifetime;
-        let id = new_plan_id();
-        plans.insert(id.clone(), plan);
-        Ok(id)
+            },
+            PlanError::Unknown => unknown_plan(),
+            PlanError::Expired => expired_plan(self.lifetime),
+        })
     }
 
     /// The port and radio of an open plan, without using it up. An expired plan is removed.
     fn peek(&self, id: &str) -> Result<(String, Radio), CommandError> {
-        let mut plans = self.plans();
-        match plans.get(id) {
-            None => Err(unknown_plan()),
-            Some(p) if Instant::now() >= p.expires => {
-                plans.remove(id);
-                Err(expired_plan(self.lifetime))
-            }
-            Some(p) => Ok((p.port.clone(), p.radio)),
-        }
+        self.plans
+            .peek(id, |p| (p.port.clone(), p.radio))
+            .map_err(|e| self.refusal(e))
     }
 
     /// Take a plan out of the table: single use, also when it turns out to be expired.
     fn take(&self, id: &str) -> Result<Plan, CommandError> {
-        let Some(plan) = self.plans().remove(id) else {
-            return Err(unknown_plan());
-        };
-        if Instant::now() >= plan.expires {
-            return Err(expired_plan(self.lifetime));
+        self.plans.take(id).map_err(|e| self.refusal(e))
+    }
+
+    /// The refusal for a plan id the table did not hand out (`Unknown`, `Expired`).
+    fn refusal(&self, e: PlanError) -> CommandError {
+        match e {
+            PlanError::Expired => expired_plan(self.lifetime),
+            _ => unknown_plan(),
         }
-        Ok(plan)
     }
 
     #[cfg(test)]
     pub(super) fn open_plans(&self) -> usize {
-        self.plans().len()
+        self.plans.open()
     }
 }
 
@@ -238,28 +241,6 @@ fn expired_plan(lifetime: Duration) -> CommandError {
             lifetime.as_secs() / 60
         ),
     }
-}
-
-/// An id nobody can guess: four values of the keyed hash that `std` seeds from the operating system for every process,
-/// over a counter, the clock and the process id. (No dependency is added for it; the id binds a write to its plan, it is
-/// not a secret between users. The MCP server makes its plan tokens the same way.)
-fn new_plan_id() -> String {
-    static N: AtomicU64 = AtomicU64::new(0);
-    let state = std::collections::hash_map::RandomState::new();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let n = N.fetch_add(1, Ordering::Relaxed);
-    let mut id = String::from("jayt-plan-");
-    for i in 0..4u64 {
-        let mut h = state.build_hasher();
-        h.write_u64(n);
-        h.write_u64(i);
-        h.write_u128(nanos);
-        h.write_u32(std::process::id());
-        id.push_str(&format!("{:016x}", h.finish()));
-    }
-    id
 }
 
 /// A seed for the block keys of a live write. The key obscures the payload and is no secret; it only has to differ.

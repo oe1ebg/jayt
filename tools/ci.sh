@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs what CI runs. Unit tier by default; --integration adds the integration tier; --coverage adds coverage.
-# --coverage measures Python, Rust and JavaScript (vitest, v8) and enforces tools/coverage_floors.json.
+# --coverage measures Python, Rust and JavaScript (v8 provider) and enforces tools/coverage_floors.json.
 # Every step is skipped with a note while the component it tests does not exist yet (bootstrap phase).
 set -euo pipefail
 cd "$(dirname "$0")/.."

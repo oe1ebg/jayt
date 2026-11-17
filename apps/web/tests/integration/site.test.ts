@@ -111,6 +111,27 @@ describe('the built site', () => {
     for (const member of ['planWrite', 'chooseBackupDir', 'downloadBackup', 'write(']) expect(webRadio.includes(member), member).toBe(false);
   });
 
+  it('contains no write machine and no write harness: production web cannot write (ADR 0017 option A)', () => {
+    const html = readFileSync(path.join(outA(), 'index.html'), 'utf-8');
+    for (const needle of ['Ftx1Write', 'Ft3185Write', 'writeHarness', 'writeHost', 'jayt-test-only-write-seam']) {
+      expect(html.includes(needle), needle).toBe(false);
+    }
+    // nothing the build starts from imports the harness or the host: the app sources and the build configuration
+    const sources = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sources(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+    const files = [
+      ...sources(path.join(appDir, 'src')),
+      ...sources(path.join(appDir, 'vite')),
+      path.join(appDir, 'vite.config.ts'),
+      path.join(appDir, 'index.html'),
+    ];
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const text = readFileSync(file, 'utf-8');
+      for (const needle of ['writeHarness', 'writeHost']) expect(text.includes(needle), `${path.relative(appDir, file)} names ${needle}`).toBe(false);
+    }
+  });
+
   const browser = findBrowser();
   it.skipIf(browser === null)('opens from file:// in a headless browser and shows the start page', () => {
     const profile = mkdtempSync(path.join(work, 'profile-'));

@@ -1475,7 +1475,16 @@ impl Conv {
         what: &str,
     ) -> Result<Vec<u8>> {
         let mut m = [0u8; 16];
-        img::encode_channel(r, &mut m, known, true, what)?;
+        // the RT record stores fixed values of `auto_step` and `bell` (see `stored_value`), whatever the entry says
+        let mut settled = r.clone();
+        if let Some(o) = settled.as_object_mut() {
+            for key in ["auto_step", "bell"] {
+                if let Some(stored) = stored_value(key, kind == Kind::Home) {
+                    o.insert(key.into(), stored);
+                }
+            }
+        }
+        img::encode_channel(&settled, &mut m, known, true, what)?;
         let mut name = [0xFFu8; 8];
         if kind != Kind::Other {
             if let Some(n) = r.get("name") {

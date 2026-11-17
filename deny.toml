@@ -12,6 +12,9 @@ ignore = [
     # owner decision 2026-11-10: proc-macro-error is unmaintained (no vulnerability). It runs only at compile time and
     # comes in through the GTK bindings Tauri uses on Linux; remove this entry when Tauri no longer pulls it in.
     { id = "RUSTSEC-2024-0370", reason = "build-time only, via Tauri's Linux GTK bindings" },
+    # owner decision 2026-11-17: chrono is unmaintained (no vulnerability). It comes in only through rmcp and
+    # schemars; remove this entry when they no longer pull it in.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; transitive via rmcp and schemars" },
 ]
 
 [licenses]

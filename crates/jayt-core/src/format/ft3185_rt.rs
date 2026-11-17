@@ -1507,7 +1507,8 @@ impl Conv {
         )?;
         let mut l = self.legacy(&inv)?;
         if let Some(v) = v {
-            let digest = match r {
+            // the digest is of the entry as the RT record stores it, so a value the file cannot hold changes nothing
+            let digest = match &settled {
                 Value::Object(o) => walker::radio_digest(o),
                 _ => String::new(),
             };

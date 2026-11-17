@@ -511,3 +511,18 @@ Addendum (same day, appended; the text above is unchanged):
 - Precision on "The bytes the RT build writes do not change": the build writes the same bytes as commit 511065f for the same document. It does not mean that an edited document builds to the bytes of the unedited one; an edit of `auto_step` or `bell` can still change the output, because the vendor part of an entry applies only while the entry has its `radio_digest`, and that digest covers the edited keys.
 - Observation for the owner, no fix and out of scope: at 511065f, a `bell` or `auto_step` edit of `pmg.channels[0]` of `synthetic_ft3185_rt_basic` is reported to flip byte 0x101cc from 0x00 to 0x01. **Unverified:** no test or other evidence in the tree shows this, and it was not re-derived. The owner decides whether it needs a follow-up.
 - Open: reference bytes or hashes of a 511065f build (unedited and edited `synthetic_ft3185_rt_basic`) are not in the tree, so the byte identity to 511065f is not covered by a test yet.
+
+Addendum (2026-11-17, appended; the text above is unchanged):
+
+- The "Open" line above is closed. The byte identity of the RT FT-3185 build to the build at commit 511065f is now covered by tests:
+  - unit tier: `crates/jayt-core/tests/rt_build_identity.rs`;
+  - integration tier: `crates/jayt-core/tests/integration_rt_build_identity.rs` (feature `integration`).
+- The reference hashes are the bytes of the build at commit 511065f.
+- Covered cases:
+  - the unedited document: 74113 bytes, equal to the synthetic fixture;
+  - `pmg.channels[0]` with `bell` = 2;
+  - `pmg.channels[0]` with `auto_step` = false;
+  - `pmg.channels[0]` with both edits.
+- Each edited build differs from the unedited output in exactly one byte.
+- The 0x101cc observation above is now verified at 511065f: a `bell` or `auto_step` edit of `pmg.channels[0]` changes byte 0x101cc from 0x00 to 0x01. The "Unverified" mark no longer applies.
+- It stays an observation for the owner. No fix; out of scope.

@@ -75,7 +75,11 @@ def test_sdist_builds_and_imports_on_its_own(sdist):
     env = dict(os.environ)
     env["CARGO_TARGET_DIR"] = str(work / "target")
     wheels = work / "wheels"
-    maturin("build", "--release", "-m", root / "pyproject.toml", "-o", wheels, cwd=work, env=env)
+    # maturin takes a Cargo.toml, not the pyproject.toml. With path dependencies the sdist keeps the workspace layout,
+    # so the crate manifest sits at its repository-relative path; the root Cargo.toml is the workspace manifest.
+    manifest = root / "crates" / "jayt-py" / "Cargo.toml"
+    assert manifest.is_file(), f"crate manifest not found in the sdist: {manifest}"
+    maturin("build", "--release", "-m", manifest, "-o", wheels, cwd=work, env=env)
     (wheel,) = list(wheels.glob("jayt-*.whl"))
 
     venv = work / "venv"

@@ -37,14 +37,107 @@ describe('ChannelGrid', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  // Defect (CT-5, recorded in SPEC.notes.md): the error text of the "New entry in slot" form is rendered inside the detail pane of a
-  // selected entry, so with no entry selected a refused slot shows no message. The test states the wanted behaviour.
-  it.fails('shows why a slot that is not a whole number is refused, also when no entry is selected', async () => {
+  // The slot error belongs to the "New entry in slot" form, so it shows in every state, with or without a selected entry.
+  it('shows why a slot that is not a whole number is refused, also when no entry is selected', async () => {
     const session = ftx1Session();
     render(ChannelGrid, { props: { st: session.state, session } });
     await fireEvent.input(screen.getByLabelText(/New entry in slot/), { target: { value: 'abc' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-    expect(screen.getByRole('alert').textContent).toBe('enter a slot number (a whole number)');
+    expect(screen.getByRole('alert', { name: 'Slot error' }).textContent).toBe('enter a slot number (a whole number)');
+  });
+
+  it('marks the slot input invalid while the error shows, and clears error and marks after a valid entry', async () => {
+    const session = ftx1Session();
+    const spy = vi.spyOn(session, 'setChannel');
+    render(ChannelGrid, { props: { st: session.state, session } });
+    const slot = screen.getByLabelText(/New entry in slot/) as HTMLInputElement;
+    expect(slot.hasAttribute('aria-invalid')).toBe(false);
+    expect(slot.hasAttribute('aria-describedby')).toBe(false);
+
+    await fireEvent.input(slot, { target: { value: 'abc' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    const alert = screen.getByRole('alert', { name: 'Slot error' });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(slot.getAttribute('aria-invalid')).toBe('true');
+    expect(slot.getAttribute('aria-describedby')).toBe(alert.id);
+    expect(alert.id).not.toBe('');
+
+    await fireEvent.input(slot, { target: { value: '1' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(spy).toHaveBeenCalledWith('channels', 1, {});
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(slot.hasAttribute('aria-invalid')).toBe(false);
+    expect(slot.hasAttribute('aria-describedby')).toBe(false);
+    expect(slot.value).toBe('');
+  });
+
+  it('clears the slot error when the slot input is edited', async () => {
+    const session = ftx1Session();
+    render(ChannelGrid, { props: { st: session.state, session } });
+    const slot = screen.getByLabelText(/New entry in slot/);
+    await fireEvent.input(slot, { target: { value: 'abc' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await fireEvent.input(slot, { target: { value: 'abcd' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(slot.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('clears the slot error when an entry row is selected', async () => {
+    const session = withOneChannel();
+    render(ChannelGrid, { props: { st: session.state, session } });
+    await fireEvent.input(screen.getByLabelText(/New entry in slot/), { target: { value: 'abc' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await fireEvent.click(screen.getAllByRole('row')[1]!);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('clears the slot error when the category changes', async () => {
+    const session = withOneChannel();
+    const st = session.state;
+    render(ChannelGrid, { props: { st, session } });
+    const other = categories(st.document!, session.lists()).find((c) => c.id !== 'channels');
+    expect(other).toBeDefined();
+    await fireEvent.input(screen.getByLabelText(/New entry in slot/), { target: { value: 'abc' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await fireEvent.change(screen.getByRole('combobox'), { target: { value: other!.id } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    await fireEvent.change(screen.getByRole('combobox'), { target: { value: 'channels' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows exactly one alert for a refused slot while an entry is selected', async () => {
+    const session = withOneChannel();
+    render(ChannelGrid, { props: { st: session.state, session } });
+    await fireEvent.click(screen.getAllByRole('row')[1]!);
+    await fireEvent.input(screen.getByLabelText(/New entry in slot/), { target: { value: 'abc' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert', { name: 'Slot error' })).toBeTruthy();
+  });
+
+  it.each([['-1'], ['1.5'], ['   '], ['']])('refuses the slot %j with the same message and does not call the session', async (value) => {
+    const session = ftx1Session();
+    const spy = vi.spyOn(session, 'setChannel');
+    render(ChannelGrid, { props: { st: session.state, session } });
+    await fireEvent.input(screen.getByLabelText(/New entry in slot/), { target: { value } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(spy).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert', { name: 'Slot error' }).textContent).toBe('enter a slot number (a whole number)');
+  });
+
+  it('shows no slot error when the core refuses a valid-looking slot (setChannel returns false): the input keeps its text', async () => {
+    const session = ftx1Session();
+    const spy = vi.spyOn(session, 'setChannel').mockReturnValue(false);
+    render(ChannelGrid, { props: { st: session.state, session } });
+    const slot = screen.getByLabelText(/New entry in slot/) as HTMLInputElement;
+    await fireEvent.input(slot, { target: { value: '999999' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(spy).toHaveBeenCalledWith('channels', 999999, {});
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(slot.value).toBe('999999');
   });
 
   it('refuses a slot that is not a whole number and creates one that is', async () => {

@@ -584,3 +584,14 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - Tests: a unit test checks that the `include` list and the embedded files agree. A marked integration test builds an sdist, unpacks it outside the repository, builds a wheel and imports it.
 - Adding the sdist step to `release.yml` is the owner's change. No `.github` file was changed. `docs/RELEASING.md` says so.
 - Not changed: `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`, the spec files.
+
+## 2026-11-17 — New-slot error shown in every state; two owner decisions; two "Still open" lines corrected (R15, R22)
+
+- **Fix.** `ChannelGrid` keeps the error of the "New entry in slot" form in its own state, `newSlotError`, and shows it in the form itself, so it appears whether or not an entry is selected. The element has `role="alert"` and the accessible name "Slot error". While it shows, the slot input has `aria-invalid` and `aria-describedby`. Create (valid slot), an edit of the slot input, selecting an entry and switching category clear it. The Apply error of the detail pane keeps `formError`; neither error clears the other. The check of the slot and its message are unchanged.
+- Both tests that were recorded with `it.fails` are ordinary tests now (unit and integration tier). A test that a valid entry clears the error and the marks exists in both tiers. Defect (1) of the entry "jsdom component tests for the 11 Svelte components" is fixed.
+- **Owner decisions of today.**
+  - Point 1 of the 2026-11-09 fix-RT entry is confirmed: `channels_set` writes no standard offset into the document (see also the RT build notes addendum of 2026-11-17). No code change.
+  - The FTX-1 144 MHz HOME default stays 145.5 MHz, as in `cross_home`. The vendor-program value 145.0 MHz is not adopted. This closes only the HOME-default part of the "Open" line of the 2026-11-08 entry "Builds without a template". Still open: the ARTS enable default and the VFO/PMG/weather names without a documented default; the ADMS-19 file covers the new layout only.
+- **Correction.** The "Still open" line of the entry "Enum settings that hold a raw number" and the "Still open" sentence of the entry "RT build notes for `auto_step` and `bell`" list two points as open. Both are closed. The RT VFO/PMG `offset_hz` after a frequency edit is not a bug: the 2026-11-09 fix-RT entry explains it with the rule `ft3185_rt_direction_offset`. The stale `tx_hz`/`tx_derived_by` were fixed in `jayt_core::edit` (`after_edit`) by the same entry. The earlier entries stay as history.
+- **Results.** Not measured by the worker that wrote this entry: it had no shell and could not run `tools/ci.sh` or `tools/ci.sh --integration`. The test counts and the deny-list result come from the operator's runs and are not recorded here.
+- No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS` or deny-list entry and no protected path changed.

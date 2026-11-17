@@ -1,15 +1,13 @@
-# End-to-end and component tests (open points)
+# End-to-end tests (open point) and component tests (done)
 
-Nothing runs from this folder yet. Two kinds of tests are missing on purpose, because each needs a dependency that SPEC.md's
+Nothing runs from this folder yet. One kind of test is missing on purpose, because it needs a dependency that SPEC.md's
 Stack does not name and the owner has not approved:
 
-1. **Component tests** (SPEC R15 "component tests"): render each Svelte component with the data of the fixtures and check the
-   DOM, keyboard use and the accessible names. The components are thin over `src/*.ts`, which is fully covered by the unit and
-   integration tiers without a DOM; what is left for component tests is the wiring (props, events, derived values).
-   Proposed dependencies: `jsdom` (or `happy-dom`) as the vitest environment, `@testing-library/svelte` (with
-   `@testing-library/dom` and `@testing-library/user-event`), and `@testing-library/jest-dom` for matchers. They would be a
-   third vitest project, `component`, in `vitest.config.ts` with `environment: 'jsdom'`, and its files in `tests/component/`.
-2. **Browser end-to-end** (SPEC R16 "the end-to-end test of R15 runs against the built site"): open the built `apps/web/dist/index.html`
+1. **Component tests** (SPEC R15 "component tests"): **done** (2026-11-17, see `SPEC.notes.md`). Each of the 11 Svelte
+   components is rendered with jsdom and `@testing-library/svelte` and checked for DOM, events and accessible names. The files
+   are named `*.component.test.ts` and sit in `tests/unit` and `tests/integration`; the existing `unit` and `integration`
+   vitest projects run them in jsdom, and every other test stays on node.
+2. **Browser end-to-end** (open point) (SPEC R16 "the end-to-end test of R15 runs against the built site"): open the built `apps/web/dist/index.html`
    from `file://` in a real browser, load a fixture of `conformance/files` through the file input, edit a channel and a setting,
    export, and compare the downloaded JSON with the expected document. Proposed dependency: `@playwright/test` (Chromium and
    Firefox; the browsers are downloaded by `playwright install`, which CI would run as a step). The tests would live here, in

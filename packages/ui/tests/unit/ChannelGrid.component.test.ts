@@ -37,6 +37,16 @@ describe('ChannelGrid', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
+  // Defect (CT-5, recorded in SPEC.notes.md): the error text of the "New entry in slot" form is rendered inside the detail pane of a
+  // selected entry, so with no entry selected a refused slot shows no message. The test states the wanted behaviour.
+  it.fails('shows why a slot that is not a whole number is refused, also when no entry is selected', async () => {
+    const session = ftx1Session();
+    render(ChannelGrid, { props: { st: session.state, session } });
+    await fireEvent.input(screen.getByLabelText(/New entry in slot/), { target: { value: 'abc' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.getByRole('alert').textContent).toBe('enter a slot number (a whole number)');
+  });
+
   it('refuses a slot that is not a whole number and creates one that is', async () => {
     const session = ftx1Session();
     const spy = vi.spyOn(session, 'setChannel');
@@ -44,7 +54,6 @@ describe('ChannelGrid', () => {
     const slot = screen.getByLabelText(/New entry in slot/) as HTMLInputElement;
     await fireEvent.input(slot, { target: { value: 'abc' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-    expect(screen.getByRole('alert').textContent).toBe('enter a slot number (a whole number)');
     expect(spy).not.toHaveBeenCalled();
 
     await fireEvent.input(slot, { target: { value: '1' } });

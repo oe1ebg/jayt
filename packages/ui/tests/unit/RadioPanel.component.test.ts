@@ -62,7 +62,10 @@ describe('RadioPanel: reading', () => {
     render(RadioPanel, { props: { platform, session, onopened: () => undefined } });
     expect((screen.getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.click(screen.getByRole('button', { name: 'Find ports' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('No serial port that can be a programming port was found.');
+    // the write section says its own refusal in an alert too: pick the one about ports
+    await waitFor(() =>
+      expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain('No serial port that can be a programming port was found.'),
+    );
   });
 
   it('reads an image, passes the choices on and hands the opened file to the session', async () => {
@@ -95,7 +98,7 @@ describe('RadioPanel: reading', () => {
     render(RadioPanel, { props: { platform, session, onopened } });
     await findPorts();
     await fireEvent.click(screen.getByRole('button', { name: 'Read' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('port went away');
+    await waitFor(() => expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain('port went away'));
     expect(onopened).not.toHaveBeenCalled();
   });
 });

@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import SettingsForm from '../../src/components/SettingsForm.svelte';
 import { createSession } from '../../src/session.js';
-import { documentSession, firstEnum, ft3185Session, ftx1Session, literal } from './component-support.js';
+import { documentSession, firstEnum, ft3185Session, ftx1Session, literal, rawEnumSession } from './component-support.js';
 
 afterEach(cleanup);
 
@@ -57,12 +57,9 @@ describe('SettingsForm', () => {
   });
 
   it('CT-3: shows a raw number of an enum as "no name" and replaces it by a name', async () => {
-    const session = ft3185Session();
-    const { field, other } = firstEnum(session);
-    // the number goes through the session like the form sends it (coerceInput takes whole numbers for an enum)
-    expect(session.setSetting(field.def.path, 250)).toBe(true);
-    const raw = (session.state.document as unknown as { settings: Record<string, unknown> }).settings;
-    expect(JSON.stringify(raw)).toContain('250');
+    const { field, other } = firstEnum(ft3185Session());
+    // a document that holds the number (the core keeps a number only where the document has one)
+    const session = rawEnumSession(field.def.path, 250);
 
     const spy = vi.spyOn(session, 'setSetting');
     render(SettingsForm, { props: { st: session.state, session } });

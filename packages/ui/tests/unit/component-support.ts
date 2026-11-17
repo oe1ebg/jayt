@@ -21,12 +21,29 @@ export function ft3185Session(name = 'made-up-3185.bin'): Session {
 }
 
 /** A session with the radio document of an FT-3185 image open (a document has no bytes). */
-export function documentSession(name = 'made-up.json'): Session {
+export function documentSession(name = 'made-up.json', edit?: (doc: Record<string, unknown>) => void): Session {
   const text = ft3185Session().documentText('json');
   if (!text.ok) throw new Error(text.error);
+  let json = text.value;
+  if (edit) {
+    const doc = JSON.parse(json) as Record<string, unknown>;
+    edit(doc);
+    json = JSON.stringify(doc);
+  }
   const s = createSession();
-  expect(s.open(name, new TextEncoder().encode(text.value))).toBe(true);
+  // copy into the global Uint8Array: under jsdom the encoder answers an array of another realm, which the binding refuses
+  expect(s.open(name, new Uint8Array(new TextEncoder().encode(json)))).toBe(true);
   return s;
+}
+
+/** A session on the FT-3185 document where the setting at `path` (relative to `settings`) holds the raw number `n`. */
+export function rawEnumSession(path: string, n: number): Session {
+  return documentSession('raw-number.json', (doc) => {
+    const segs = path.split('.');
+    let at = doc.settings as Record<string, unknown>;
+    for (const seg of segs.slice(0, -1)) at = at[seg] as Record<string, unknown>;
+    at[segs[segs.length - 1]!] = n;
+  });
 }
 
 /** The first enum setting of the open FT-3185 document that holds a name, with another name it can be set to. */

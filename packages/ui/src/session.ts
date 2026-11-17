@@ -140,7 +140,8 @@ export function loadSource(
 }
 
 export function documentBytes(doc: RadioDocument): Uint8Array {
-  return encoder.encode(JSON.stringify(doc));
+  // copy into this realm's Uint8Array: under jsdom the encoder answers an array of another realm, which the binding refuses
+  return new Uint8Array(encoder.encode(JSON.stringify(doc)));
 }
 
 export class Session implements Readable<SessionState> {

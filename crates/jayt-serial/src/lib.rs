@@ -25,6 +25,7 @@ pub mod fake;
 mod hex;
 pub mod identity;
 pub mod live;
+pub mod plans;
 pub mod serial;
 pub mod transcript;
 pub mod transport;

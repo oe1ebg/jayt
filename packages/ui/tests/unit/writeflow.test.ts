@@ -8,6 +8,7 @@ import {
   confirmationMatches,
   describePlan,
   describeWriteResult,
+  downloadBackupFile,
   hasWriteFlow,
   isWritablePlan,
   planImageWrite,
@@ -240,6 +241,48 @@ describe('writing', () => {
     });
     const r = await writeToRadio(platform, plan(), 'FTX-1');
     expect(r).toEqual({ ok: false, error: expect.stringContaining('live writes are not enabled in this build') });
+  });
+});
+
+describe('the backup as a download (hosts without a folder dialog)', () => {
+  const withDownload = (download: NonNullable<NonNullable<Platform['radio']>['downloadBackup']>): Platform => {
+    const full = platformWith({}).platform;
+    const radio = { ...full.radio!, downloadBackup: download };
+    delete radio.chooseBackupDir;
+    return { ...full, radio };
+  };
+
+  it('counts as the backup step of the write flow, in place of the folder', () => {
+    expect(hasWriteFlow(withDownload(async () => 'b.bin'))).toBe(true);
+  });
+
+  it('asks the host with the plan id only and passes the offered name, a cancel and a failure on', async () => {
+    const asked: string[] = [];
+    const p = withDownload(async (r) => {
+      asked.push(r.planId);
+      return 'backup.bin';
+    });
+    expect(await downloadBackupFile(p, plan())).toEqual({ ok: true, value: 'backup.bin' });
+    expect(asked).toEqual(['jayt-plan-1']);
+    expect(await downloadBackupFile(withDownload(async () => null), plan())).toEqual({ ok: true, value: null });
+    const bad = await downloadBackupFile(
+      withDownload(async () => {
+        throw new Error('the backup read failed');
+      }),
+      plan(),
+    );
+    expect(bad).toEqual({ ok: false, error: expect.stringContaining('backup read failed') });
+  });
+
+  it('does not ask for a refused plan or on a host without the download', async () => {
+    const asked: string[] = [];
+    const p = withDownload(async (r) => {
+      asked.push(r.planId);
+      return 'x';
+    });
+    expect((await downloadBackupFile(p, plan({ status: 'refused', planId: null }))).ok).toBe(false);
+    expect(asked).toEqual([]);
+    expect(await downloadBackupFile(platformWith({}).platform, plan())).toEqual({ ok: false, error: 'this host cannot provide a backup download' });
   });
 });
 

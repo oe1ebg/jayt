@@ -25,18 +25,18 @@
 //! tools build passes every value as `--option=value` and the file after `--`, so no value can become another option.
 //! `radio_set_channels` is not built: it needs partial block writes (ADR 0006, proposed).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::{BuildHasher, Hasher};
-use std::sync::atomic::AtomicU64;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, TryLockError};
 use std::time::{Duration, Instant};
+
+use jayt_serial::plans::{PlanError, PlanTable, Timed};
 
 use super::*;
 
 /// Tier text of the write tools.
 const WRITE: &str = "write, radio";
 /// How long a plan token stays valid.
-pub(super) const TOKEN_LIFETIME: Duration = Duration::from_secs(10 * 60);
+pub(super) const TOKEN_LIFETIME: Duration = Duration::from_secs(600);
 /// At most this many plans wait for their write at the same time.
 const MAX_OPEN_PLANS: usize = 16;
 
@@ -66,12 +66,22 @@ struct Plan {
     expires: Instant,
 }
 
+impl Timed for Plan {
+    fn expires(&self) -> Instant {
+        self.expires
+    }
+
+    fn set_expires(&mut self, at: Instant) {
+        self.expires = at;
+    }
+}
+
 /// The state of the write tier of a server: the backup directory, the open plans and the lock that lets one write run
 /// at a time. It lives in the server process only; nothing is stored.
 pub(super) struct WriteTier {
     backup_dir: PathBuf,
     lifetime: Duration,
-    plans: Mutex<HashMap<String, Plan>>,
+    plans: PlanTable<Plan>,
     running: Mutex<()>,
 }
 
@@ -84,72 +94,42 @@ impl WriteTier {
         WriteTier {
             backup_dir,
             lifetime,
-            plans: Mutex::new(HashMap::new()),
+            plans: PlanTable::new(lifetime, MAX_OPEN_PLANS),
             running: Mutex::new(()),
         }
     }
 
-    fn plans(&self) -> std::sync::MutexGuard<'_, HashMap<String, Plan>> {
-        self.plans.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
     /// Keep a plan and return its token. Expired plans are dropped first.
-    fn issue(&self, mut plan: Plan) -> Result<String, String> {
-        let mut plans = self.plans();
-        let now = Instant::now();
-        plans.retain(|_, p| p.expires > now);
-        if plans.len() >= MAX_OPEN_PLANS {
-            return Err(format!(
-                "{MAX_OPEN_PLANS} plans wait for their write already; use or let expire one first (a plan token lives {} minutes)",
+    fn issue(&self, plan: Plan) -> Result<String, String> {
+        self.plans.issue(plan).map_err(|e| match e {
+            PlanError::TableFull { limit } => format!(
+                "{limit} plans wait for their write already; use or let expire one first (a plan token lives {} minutes)",
                 self.lifetime.as_secs() / 60
-            ));
-        }
-        plan.expires = now + self.lifetime;
-        let token = new_token();
-        plans.insert(token.clone(), plan);
-        Ok(token)
+            ),
+            PlanError::Unknown | PlanError::Expired => self.refusal(e),
+        })
     }
 
     /// Take a plan out of the table: the token is single use, also when the plan then turns out to be expired.
     fn take(&self, token: &str) -> Result<Plan, String> {
-        let Some(plan) = self.plans().remove(token) else {
-            return Err("unknown plan token: a token is single use, so one that was used or refused before is gone; plan again with radio_write_plan. Nothing was opened or sent.".to_owned());
-        };
-        if Instant::now() >= plan.expires {
-            return Err(format!(
+        self.plans.take(token).map_err(|e| self.refusal(e))
+    }
+
+    /// The words of a refused token (`Unknown`, `Expired`).
+    fn refusal(&self, e: PlanError) -> String {
+        match e {
+            PlanError::Expired => format!(
                 "the plan token has expired (it lives {} minutes) and is now void; plan again with radio_write_plan. Nothing was opened or sent.",
                 self.lifetime.as_secs() / 60
-            ));
+            ),
+            _ => "unknown plan token: a token is single use, so one that was used or refused before is gone; plan again with radio_write_plan. Nothing was opened or sent.".to_owned(),
         }
-        Ok(plan)
     }
 
     #[cfg(test)]
     pub(super) fn open_plans(&self) -> usize {
-        self.plans().len()
+        self.plans.open()
     }
-}
-
-/// A token nobody can guess: four values of the keyed hash that `std` seeds from the operating system for every
-/// process, over a counter, the clock and the process id. (No dependency is added for it; the token is a confirmation
-/// that binds a write to its plan, not a secret between users.)
-fn new_token() -> String {
-    static N: AtomicU64 = AtomicU64::new(0);
-    let state = std::collections::hash_map::RandomState::new();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut token = String::from("jayt-plan-");
-    for i in 0..4u64 {
-        let mut h = state.build_hasher();
-        h.write_u64(n);
-        h.write_u64(i);
-        h.write_u128(nanos);
-        h.write_u32(std::process::id());
-        token.push_str(&format!("{:016x}", h.finish()));
-    }
-    token
 }
 
 // ---- the tool table --------------------------------------------------------------------------------------------------

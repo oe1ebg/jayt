@@ -5,11 +5,33 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ClassifiedPort } from 'jayt';
 import { describe, expect, it } from 'vitest';
-import type { Platform, ProgressAction, ReadCapture } from '../../src/platform.js';
-import { operatorHints, planOperatorHints, progressView, radioOfPort, readIntoSession, saveLastImage, saveLastRecording } from '../../src/radio.js';
+import type { Platform, ProgressAction, ReadCapture, WriteResult } from '../../src/platform.js';
+import {
+  WRITE_UNAVAILABLE_TEXT,
+  describeWriteResult,
+  flowBackup,
+  flowPlan,
+  flowReadiness,
+  flowTyped,
+  isLegalWriteFlowEvent,
+  operatorHints,
+  planOperatorHints,
+  planRefusalText,
+  progressText,
+  progressView,
+  radioOfPort,
+  readIntoSession,
+  saveLastImage,
+  saveLastRecording,
+  writeFlowTransition,
+  writeResultState,
+  writeUnavailableState,
+} from '../../src/radio.js';
+import type { WriteFlowEvent, WriteFlowState } from '../../src/radio.js';
 import { createSession } from '../../src/session.js';
 import type { LastRead } from '../../src/session.js';
 import { fakePlatform, ftx1Image } from '../support/samples.js';
+import { createWriteHost, simulatedPlan } from '../support/writeHost.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const protocol3185 = JSON.parse(readFileSync(path.join(here, '../../../../spec/dictionary/protocol_ft3185.json'), 'utf-8')) as {
@@ -79,6 +101,170 @@ function readerPlatform(capture?: ReadCapture): Platform {
     },
   };
 }
+
+const plan = simulatedPlan();
+const refusedPlan = simulatedPlan({ status: 'refused', reason: 'simulated', planId: null });
+const done = (status: string): WriteResult => ({ status, reason: null, details: {}, frames: 1, backupPath: null, message: null });
+
+// one state of each kind, built through the transition function itself
+const planShown: WriteFlowState = { kind: 'plan-shown', plan, backup: null };
+const typedWrong: WriteFlowState = { kind: 'typed-confirmation', plan, backup: 'b', typed: 'ftx-1' };
+const typedRight: WriteFlowState = { kind: 'typed-confirmation', plan, backup: 'b', typed: 'FTX-1' };
+const downloading: WriteFlowState = { kind: 'backup-download', plan, backup: null, typed: '' };
+const writing: WriteFlowState = { kind: 'writing', plan, text: '', progress: null };
+const verified: WriteFlowState = { kind: 'verified', result: done('completed'), message: 'm' };
+const failed: WriteFlowState = { kind: 'failed', result: null, message: 'm' };
+const refused: WriteFlowState = { kind: 'refused', message: 'm', plan: null };
+
+const events: Record<string, WriteFlowEvent> = {
+  planned: { type: 'planned', plan },
+  type: { type: 'type', text: 'x' },
+  'backup-start': { type: 'backup-start' },
+  'backup-done': { type: 'backup-done', backup: 'b' },
+  'backup-failed': { type: 'backup-failed' },
+  start: { type: 'start' },
+  progress: { type: 'progress', text: 't', progress: 5 },
+  result: { type: 'result', result: done('completed') },
+  rejected: { type: 'rejected', message: 'no' },
+};
+
+describe('the write flow state model: the seven states', () => {
+  it('reaches every state through the transition function', () => {
+    let s = writeFlowTransition(null, { type: 'planned', plan });
+    expect(s?.kind).toBe('plan-shown');
+    s = writeFlowTransition(s, { type: 'type', text: 'FTX-1' });
+    expect(s?.kind).toBe('typed-confirmation');
+    s = writeFlowTransition(s, { type: 'backup-start' });
+    expect(s?.kind).toBe('backup-download');
+    s = writeFlowTransition(s, { type: 'backup-done', backup: 'b.bin' });
+    expect(s).toEqual({ kind: 'typed-confirmation', plan, backup: 'b.bin', typed: 'FTX-1' });
+    s = writeFlowTransition(s, { type: 'start' });
+    expect(s?.kind).toBe('writing');
+    expect(writeFlowTransition(s, { type: 'result', result: done('completed') })?.kind).toBe('verified');
+    expect(writeFlowTransition(s, { type: 'result', result: done('aborted') })?.kind).toBe('failed');
+    expect(writeFlowTransition(s, { type: 'result', result: done('refused') })?.kind).toBe('refused');
+    expect(writeFlowTransition(null, { type: 'planned', plan: refusedPlan })?.kind).toBe('refused');
+  });
+
+  it('reads plan, typed text and backup off the state', () => {
+    expect(flowPlan(typedRight)).toBe(plan);
+    expect([flowPlan(null), flowPlan(verified), flowPlan(failed)]).toEqual([null, null, null]);
+    expect([flowTyped(typedRight), flowTyped(downloading), flowTyped(planShown), flowTyped(null)]).toEqual(['FTX-1', '', '', '']);
+    expect([flowBackup(typedRight), flowBackup(planShown), flowBackup(writing)]).toEqual(['b', null, null]);
+  });
+});
+
+describe('the write flow state model: transitions', () => {
+  const legal: [string, WriteFlowState | null, string][] = [
+    ['planned', null, 'plan-shown'],
+    ['planned', planShown, 'plan-shown'],
+    ['planned', typedRight, 'plan-shown'],
+    ['planned', downloading, 'plan-shown'],
+    ['planned', verified, 'plan-shown'],
+    ['planned', failed, 'plan-shown'],
+    ['planned', refused, 'plan-shown'],
+    ['type', planShown, 'typed-confirmation'],
+    ['type', typedWrong, 'typed-confirmation'],
+    ['type', downloading, 'backup-download'],
+    ['backup-start', planShown, 'backup-download'],
+    ['backup-start', typedRight, 'backup-download'],
+    ['backup-done', planShown, 'plan-shown'],
+    ['backup-done', typedWrong, 'typed-confirmation'],
+    ['backup-done', downloading, 'plan-shown'],
+    ['backup-failed', downloading, 'plan-shown'],
+    ['start', typedRight, 'writing'],
+    ['progress', writing, 'writing'],
+    ['result', writing, 'verified'],
+    ['rejected', writing, 'failed'],
+  ];
+  it.each(legal)('%s is legal in %#: ends in the expected state', (name, from, to) => {
+    const e = events[name]!;
+    expect(isLegalWriteFlowEvent(from, e)).toBe(true);
+    expect(writeFlowTransition(from, e)?.kind).toBe(to);
+  });
+
+  const states: [string, WriteFlowState | null][] = [
+    ['none', null], ['plan-shown', planShown], ['typed-confirmation', typedRight], ['backup-download', downloading],
+    ['writing', writing], ['verified', verified], ['failed', failed], ['refused', refused],
+  ];
+  it('every other pair is illegal and changes nothing (the same state object comes back)', () => {
+    let illegal = 0;
+    for (const [name, e] of Object.entries(events)) {
+      for (const [, from] of states) {
+        if (legal.some(([n, f]) => n === name && f?.kind === from?.kind)) continue;
+        illegal++;
+        expect(isLegalWriteFlowEvent(from, e), `${name} in ${from?.kind ?? 'none'}`).toBe(false);
+        expect(writeFlowTransition(from, e)).toBe(from);
+      }
+    }
+    expect(illegal).toBeGreaterThan(30);
+  });
+
+  it('refuses to plan again while a write runs, and a write outside an open state', () => {
+    expect(writeFlowTransition(writing, events['planned']!)).toBe(writing);
+    for (const s of [downloading, verified, failed, refused, null]) expect(isLegalWriteFlowEvent(s, events['start']!)).toBe(false);
+  });
+
+  it('keeps Write disabled until the backup step is done and the typed text is exactly the confirmation', () => {
+    expect(isLegalWriteFlowEvent(planShown, events['start']!)).toBe(false); // nothing typed, no backup
+    expect(isLegalWriteFlowEvent({ ...typedRight, backup: null } as WriteFlowState, events['start']!)).toBe(false); // no backup
+    expect(isLegalWriteFlowEvent(typedWrong, events['start']!)).toBe(false); // wrong case
+    for (const t of ['ftx-1', ' FTX-1', 'FTX-1 ', 'FTX-1\n', 'FTX1']) {
+      expect(isLegalWriteFlowEvent({ kind: 'typed-confirmation', plan, backup: 'b', typed: t }, events['start']!), JSON.stringify(t)).toBe(false);
+    }
+    expect(isLegalWriteFlowEvent(typedRight, events['start']!)).toBe(true);
+    expect(flowReadiness(typedRight, false)).toEqual({ ready: true, missing: '' });
+    expect(flowReadiness(typedWrong, false).missing).toBe('type FTX-1 to confirm');
+    expect(flowReadiness({ ...typedRight, backup: null } as WriteFlowState, false).missing).toBe('choose the folder for the backup');
+    expect(flowReadiness(typedRight, true).ready).toBe(false);
+    expect(flowReadiness(downloading, false).ready).toBe(false);
+    expect(flowReadiness(writing, false).ready).toBe(false);
+    expect(flowReadiness(null, false).ready).toBe(false);
+  });
+
+  it('going back to an empty text returns to plan-shown, and a download keeps the typed text', () => {
+    expect(writeFlowTransition(typedWrong, { type: 'type', text: '' })).toEqual({ kind: 'plan-shown', plan, backup: 'b' });
+    expect(writeFlowTransition({ ...downloading, typed: 'FT' }, { type: 'backup-failed' })).toMatchObject({ kind: 'typed-confirmation', typed: 'FT' });
+  });
+});
+
+describe('the write flow state model: progress and results', () => {
+  it('carries the progress text and the percentage of the last report', () => {
+    const view = progressView({ type: 'progress', phase: 'write', unit: 'blocks', done: 1, total: 4 } as ProgressAction);
+    const s = writeFlowTransition(writing, { type: 'progress', text: progressText({ type: 'progress', phase: 'write', unit: 'blocks', done: 1, total: 4 } as ProgressAction), progress: view.percent });
+    expect(s).toMatchObject({ kind: 'writing', text: 'write: 1 of 4 blocks 25 %', progress: 25 });
+    expect(writeFlowTransition(s, { type: 'progress', text: 'x', progress: null })).toMatchObject({ progress: null });
+  });
+
+  it('maps WriteResult.status: completed verified; written_different, aborted and others failed; refused refused', () => {
+    expect(writeResultState(done('completed'))).toMatchObject({ kind: 'verified', message: describeWriteResult(done('completed')) });
+    for (const status of ['written_different', 'aborted', 'odd']) {
+      expect(writeResultState(done(status))).toMatchObject({ kind: 'failed', message: describeWriteResult(done(status)) });
+    }
+    expect(writeResultState(done('refused'))).toMatchObject({ kind: 'refused', message: describeWriteResult(done('refused')) });
+  });
+
+  it('maps a rejected call to failed with its message', () => {
+    expect(writeFlowTransition(writing, { type: 'rejected', message: 'boom' })).toEqual({ kind: 'failed', result: null, message: 'boom' });
+  });
+
+  it('shows a plan the machine refused as refused, with the planning wording and the plan', () => {
+    expect(writeFlowTransition(null, { type: 'planned', plan: refusedPlan })).toEqual({ kind: 'refused', message: planRefusalText(refusedPlan), plan: refusedPlan });
+  });
+});
+
+describe('a radio host without the write flow', () => {
+  it('is a refused state with the web message; no radio, or a host with the flow, has none', () => {
+    const readOnly: Platform = { ...fakePlatform(), radio: { listPorts: async () => [], identify: async () => ({}), read: async () => ({ image: null, details: {} }) } };
+    const s = writeUnavailableState(readOnly);
+    expect(s).toEqual({ kind: 'refused', message: WRITE_UNAVAILABLE_TEXT, plan: null });
+    expect(WRITE_UNAVAILABLE_TEXT).toMatch(/not available in the web tool/);
+    expect(WRITE_UNAVAILABLE_TEXT).toMatch(/Nothing was opened or sent/);
+    expect(writeUnavailableState(fakePlatform())).toBeNull();
+    expect(writeUnavailableState(createWriteHost().platform)).toBeNull();
+    expect(writeUnavailableState(createWriteHost({ backup: 'download' }).platform)).toBeNull();
+  });
+});
 
 describe('the last read', () => {
   it('survives a switch of tab: a new Radio panel finds the image and saves it', async () => {

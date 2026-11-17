@@ -104,7 +104,7 @@ pub fn import_with_notes(
         "ft3185_wire" => {
             format::ft3185_wire::import(document, template).map(|b| (b, Vec::new()))?
         }
-        "ft3185_rt" => format::ft3185_rt::import(document, template).map(|b| (b, Vec::new()))?,
+        "ft3185_rt" => format::ft3185_rt::import_noted(document, template)?,
         "ftx1_rt" => {
             let bytes = format::ftx1_rt::import(document, template, options.country)?;
             // rule rt_filter_limits: what an RT file built from a document without an RT section had to change

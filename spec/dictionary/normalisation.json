@@ -1371,13 +1371,13 @@
             "image": "byte 0 bit 5 auto_step",
             "document": null,
             "read": "not read (the document shows true, false on HOME)",
-            "write": "always set; cleared on HOME; a document value is not stored (the radio image formats store it)"
+            "write": "always set; cleared on HOME; a document value that differs from the stored one (true, false on HOME) is dropped and the build reports a note (the radio image formats store it)"
           },
           {
             "image": "bell (the radio entry's bell; the FT-3185 image formats store it)",
             "document": null,
             "read": "always 0: the RT record has no place for it",
-            "write": "not written; a document value other than 0 is dropped (the radio image formats store it)"
+            "write": "not written; a document value that differs from the stored one (0) is dropped and the build reports a note (the radio image formats store it)"
           },
           {
             "image": "byte 0 bits 0, 4, 6, 7",

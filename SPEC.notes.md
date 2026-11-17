@@ -493,3 +493,14 @@ The owner delegated the decision on the open point of 2026-11-09 ("OPEN, for the
 - `apps/web/src/webRadio.ts` builds the dialog filters (`radioUsbFilters()`, still synchronous, FTX-1 then FT-3185) from `linkSettings(...).usb_ids` and no longer imports `spec/dictionary/protocol_*.json`, which closes the open point of the 2026-11-09 entry. `packages/ui/scripts/gen-menu.mjs` still reads the dictionaries at build time but writes only extracts (`radio-facts.json`).
 - `tools/check_web_bundle.py` (run by `tools/ci.sh --integration`) builds `apps/web` and fails when the output holds dictionary content (`protocol_ftx1`, `protocol_ft3185`, `read_allowlist`, `write_set`).
 - No allowlist, `write_set`, `LIVE_WRITE_RADIOS`, gate or protected file changed; no dependency added.
+
+## 2026-11-17 — RT build notes for `auto_step` and `bell`; the two fix-RT open points closed (R6, owner decision)
+
+- The owner chose B on point 2 of the 2026-11-09 fix-RT entry. The RT build reports one note for each edited `auto_step` or `bell` value it cannot store. This holds in every list: `channels`, `pms`, `vfo`, `home` and `pmg.channels`.
+- The note rule compares the document value with the stored value (`auto_step` true, false on HOME; `bell` 0). It does not track edits. A document converted from an image format (`auto_step` false, `bell` non-zero) therefore gets notes too.
+- The owner answered point 1 as no: `channels_set` does not write the standard offset into the document. No code change follows from this answer.
+- Both OPEN points of the 2026-11-09 fix-RT entry are closed. That entry stays as history and is not edited.
+- The "Still open" list in the 2026-11-17 enum-setting decision entry is partly resolved. The two fix-RT open questions are closed. The other observed points stay open: the RT VFO/PMG `offset_hz` after a frequency edit (an observation) and a stale `tx_hz`/`tx_derived_by`.
+- `spec/dictionary/normalisation.json`, rule `ft3185_rt_channel_fields`: the `write` text of the `auto_step` and `bell` rows now says that a differing document value is dropped and the build reports a note. Wording only; evidence marks and all other fields are unchanged.
+- The bytes the RT build writes do not change.
+- No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS` or deny-list entry changed.

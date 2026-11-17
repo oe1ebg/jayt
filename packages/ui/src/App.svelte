@@ -58,6 +58,7 @@
 </script>
 
 <svelte:head>
+  <!-- eslint-disable-next-line svelte/no-at-html-tags -- a <style> element built by kindCss() from constants in bytemap.ts, no user input; Svelte has no other way to emit an unscoped style in the head -->
   {@html `<style>${kindCss()}</style>`}
 </svelte:head>
 

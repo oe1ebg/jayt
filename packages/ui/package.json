@@ -29,16 +29,22 @@
     "lint": "eslint . && pnpm run gen:menu && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "pnpm run gen:menu && vitest run --project unit",
-    "test:integration": "pnpm run gen:menu && vitest run --project integration"
+    "test:integration": "pnpm run gen:menu && vitest run --project integration",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "jayt": "workspace:*"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.64.1",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@testing-library/svelte": "5.4.2",
     "@types/node": "26.6.6",
+    "@vitest/coverage-v8": "5.1.0",
     "eslint": "10.14.0",
+    "eslint-plugin-svelte": "3.23.1",
+    "jsdom": "30.1.3",
     "svelte": "5.57.3",
     "svelte-check": "4.7.8",
     "typescript": "6.0.3",

@@ -1781,6 +1781,34 @@ fn header_bytes(doc: &Value, size: usize) -> Result<Vec<u8>> {
 /// Build the RT file from a complete document (and the template file, if any, for the bytes the document does not
 /// describe). The inverse of [`parse`]: see [`Conv::build_record`] for the document records.
 fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
+    build_file_noted(doc, base).map(|(bytes, _)| bytes)
+}
+
+/// What an RT record stores of `auto_step` and `bell` (rule `ft3185_rt_channel_fields`, rows `auto_step` and `bell`: always
+/// set, cleared on HOME; `bell` zero). The one place these values are written down in code.
+fn stored_value(key: &str, home: bool) -> Option<Value> {
+    match key {
+        "auto_step" => Some(Value::Bool(!home)),
+        "bell" => Some(Value::from(0)),
+        _ => None,
+    }
+}
+
+/// One note per `auto_step` or `bell` value of the entry `e` (`name`: its label, for example `pmg.channels[0]`; `home`:
+/// the HOME record) that differs from what the RT record stores; an absent key gives none.
+fn dropped_value_notes(e: &Value, name: &str, home: bool, notes: &mut Vec<String>) {
+    for key in ["auto_step", "bell"] {
+        if let (Some(v), Some(stored)) = (e.get(key), stored_value(key, home)) {
+            if *v != stored {
+                notes.push(format!("{name}: {key}={v} not stored by the RT file"));
+            }
+        }
+    }
+}
+
+/// [`build_file`] with the notes of the values the RT records cannot store (see [`dropped_value_notes`]).
+fn build_file_noted(doc: &Value, base: Option<&[u8]>) -> Result<(Vec<u8>, Vec<String>)> {
+    let mut notes: Vec<String> = Vec::new();
     img::check_radio(doc)?;
     let conv = Conv::load()?;
     let g = Geo::load()?;
@@ -1902,6 +1930,8 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                 &format!("slot {slot}"),
             )?;
             put_at(&mut out, o, &rec)?;
+            let list = if slot < n_mem { "channels" } else { "pms" };
+            dropped_value_notes(e, &format!("{list}[{slot}]"), false, &mut notes);
         } else if let Some(rec) = unused.get(&slot) {
             put_at(&mut out, o, rec)?;
         } else if base.is_some() {
@@ -1921,11 +1951,13 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
         let v = vendor_by(doc, "vfo", "index")?;
         let rec = conv.build_record(e, v.get(&0).copied(), Kind::Other, &known, "vfo")?;
         put_at(&mut out, o_vfo, &rec)?;
+        dropped_value_notes(e, "vfo[0]", false, &mut notes);
     }
     if let Some(e) = one("home")? {
         let v = vendor_by(doc, "home", "index")?;
         let rec = conv.build_record(e, v.get(&0).copied(), Kind::Home, &known, "home")?;
         put_at(&mut out, o_home, &rec)?;
+        dropped_value_notes(e, "home[0]", true, &mut notes);
     }
     let pmg = doc.get("pmg");
     if let Some(Value::Array(list)) = pmg.and_then(|p| p.get("channels")) {
@@ -1944,6 +1976,7 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                 &format!("pmg.channels[{i}]"),
             )?;
             put_at(&mut out, o_pmg + i * drs, &rec)?;
+            dropped_value_notes(e, &format!("pmg.channels[{i}]"), false, &mut notes);
         }
     }
 
@@ -2066,7 +2099,7 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
         walker::get_path(doc, "vendor.rtsystems.unknown_hex"),
         0,
     )?;
-    Ok(out)
+    Ok((out, notes))
 }
 
 /// A file that holds nothing but the constants of the format around `image` (rule `template_free`, format
@@ -2176,6 +2209,13 @@ pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
     let tpl = template.map(img::template_of).transpose()?;
     let merged = img::merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
     build_file(&merged, tpl.as_ref().and_then(|t| t.rt_file.as_deref()))
+}
+
+/// [`import`] with the notes of the `auto_step` and `bell` values the RT records cannot store (one per value).
+pub fn import_noted(doc: &Value, template: Option<&[u8]>) -> Result<(Vec<u8>, Vec<String>)> {
+    let tpl = template.map(img::template_of).transpose()?;
+    let merged = img::merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
+    build_file_noted(&merged, tpl.as_ref().and_then(|t| t.rt_file.as_deref()))
 }
 
 /// Build the file back from a parse (R8): the lossless document goes through the encoder of an import, with no template.
@@ -2643,6 +2683,265 @@ mod tests {
         doc["vendor"]["rtsystems"]["unused_slot_records"][0]["count"] = json!(100_000);
         let e = build_file(&doc, Some(&bytes)).unwrap_err().to_string();
         assert!(e.contains("beyond"), "{e}");
+    }
+
+    // ---- notes of the values an RT record cannot store (data-free: the file comes from the defaults of the spec)
+
+    const NOT_STORED: &str = "not stored by the RT file";
+
+    /// An RT file built from the defaults and its lossless document, with at least one memory channel (slot 0).
+    fn blank() -> (Vec<u8>, Value) {
+        let (bytes, _) = crate::import_with_notes(
+            &json!({"radio": "FT-3185"}),
+            crate::ImportOptions {
+                to: Some(FORMAT.into()),
+                region: Some("Europe".into()),
+                ..crate::ImportOptions::default()
+            },
+        )
+        .unwrap();
+        let mut doc = crate::parse(&bytes)
+            .unwrap()
+            .export(crate::ExportOptions {
+                mode: crate::ExportMode::Lossless,
+                country: None,
+            })
+            .unwrap();
+        if doc
+            .get("channels")
+            .and_then(Value::as_array)
+            .is_none_or(|c| c.is_empty())
+        {
+            let mut e = doc["pmg"]["channels"][0].clone();
+            let m = e.as_object_mut().unwrap();
+            m.remove("index");
+            m.insert("slot".into(), json!(0));
+            doc["channels"] = json!([e]);
+        }
+        (bytes, doc)
+    }
+
+    /// `f(entry, is_home)` for every entry of every list the builder writes.
+    fn for_entries(doc: &mut Value, mut f: impl FnMut(&mut Value, bool)) {
+        for (list, home) in [
+            ("channels", false),
+            ("pms", false),
+            ("vfo", false),
+            ("home", true),
+        ] {
+            if let Some(Value::Array(a)) = doc.get_mut(list) {
+                a.iter_mut().for_each(|e| f(e, home));
+            }
+        }
+        if let Some(Value::Array(a)) = doc.get_mut("pmg").and_then(|p| p.get_mut("channels")) {
+            a.iter_mut().for_each(|e| f(e, false));
+        }
+    }
+
+    /// The document with every `auto_step` and `bell` it has set to what the RT record stores.
+    fn settled(doc: &Value) -> Value {
+        let mut d = doc.clone();
+        for_entries(&mut d, |e, home| {
+            for key in ["auto_step", "bell"] {
+                if e.get(key).is_some() {
+                    e[key] = stored_value(key, home).unwrap();
+                }
+            }
+        });
+        d
+    }
+
+    fn note(entry: &str, key: &str, value: Value) -> String {
+        format!("{entry}: {key}={value} {NOT_STORED}")
+    }
+
+    #[test]
+    fn a_document_with_the_stored_values_gives_no_note() {
+        let (bytes, doc) = blank();
+        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(stored_value("auto_step", false), Some(json!(true)));
+        assert_eq!(stored_value("auto_step", true), Some(json!(false)));
+        assert_eq!(stored_value("bell", false), Some(json!(0)));
+        assert_eq!(stored_value("reverse", false), None);
+    }
+
+    #[test]
+    fn auto_step_of_a_memory_channel_is_reported_when_it_is_off() {
+        let (bytes, mut doc) = blank();
+        doc["channels"][0]["auto_step"] = json!(false);
+        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(notes, [note("channels[0]", "auto_step", json!(false))]);
+        doc["channels"][0]["auto_step"] = json!(true);
+        assert!(import_noted(&doc, Some(&bytes)).unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn auto_step_of_home_is_reported_when_it_is_on() {
+        let (bytes, mut doc) = blank();
+        doc["home"][0]["auto_step"] = json!(true);
+        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(notes, [note("home[0]", "auto_step", json!(true))]);
+        doc["home"][0]["auto_step"] = json!(false);
+        assert!(import_noted(&doc, Some(&bytes)).unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn bell_of_a_programmable_memory_and_of_the_vfo_is_reported() {
+        let (bytes, mut doc) = blank();
+        doc["pmg"]["channels"][0]["bell"] = json!(2);
+        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(
+            notes,
+            ["pmg.channels[0]: bell=2 not stored by the RT file".to_owned()]
+        );
+        let (bytes, mut doc) = blank();
+        doc["vfo"][0]["bell"] = json!(1);
+        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(
+            notes,
+            ["vfo[0]: bell=1 not stored by the RT file".to_owned()]
+        );
+    }
+
+    #[test]
+    fn auto_step_of_a_programmable_scan_memory_is_reported_under_pms() {
+        let (bytes, mut doc) = blank();
+        let first = region("memory").unwrap().count.unwrap_or(1);
+        let has_pms = doc
+            .get("pms")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty());
+        if !has_pms {
+            let mut e = doc["channels"][0].clone();
+            e["slot"] = json!(first);
+            doc["pms"] = json!([e]);
+        }
+        doc["pms"][0]["auto_step"] = json!(false);
+        let slot = doc["pms"][0]["slot"].as_u64().unwrap();
+        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(
+            notes,
+            [note(&format!("pms[{slot}]"), "auto_step", json!(false))]
+        );
+        doc["pms"][0]["auto_step"] = json!(true);
+        assert!(import_noted(&doc, Some(&bytes)).unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn both_keys_of_an_entry_give_two_notes_auto_step_first() {
+        let (bytes, mut doc) = blank();
+        doc["pmg"]["channels"][1]["bell"] = json!(3);
+        doc["pmg"]["channels"][1]["auto_step"] = json!(false);
+        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(
+            notes,
+            [
+                note("pmg.channels[1]", "auto_step", json!(false)),
+                note("pmg.channels[1]", "bell", json!(3)),
+            ]
+        );
+    }
+
+    #[test]
+    fn absent_keys_give_no_note() {
+        // The build itself refuses an entry without `auto_step`, so the rule is checked on the note step alone.
+        let mut notes = Vec::new();
+        for home in [false, true] {
+            dropped_value_notes(&json!({}), "channels[0]", home, &mut notes);
+            dropped_value_notes(&json!({"name": "T"}), "home[0]", home, &mut notes);
+        }
+        assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    #[test]
+    fn the_notes_come_in_list_order_and_are_the_same_on_every_build() {
+        let (bytes, mut doc) = blank();
+        // set in the opposite order of the expected notes
+        doc["pmg"]["channels"][2]["bell"] = json!(2);
+        doc["home"][0]["auto_step"] = json!(true);
+        doc["vfo"][0]["bell"] = json!(1);
+        doc["channels"][0]["auto_step"] = json!(false);
+        let want = [
+            note("channels[0]", "auto_step", json!(false)),
+            note("vfo[0]", "bell", json!(1)),
+            note("home[0]", "auto_step", json!(true)),
+            note("pmg.channels[2]", "bell", json!(2)),
+        ];
+        let (b1, n1) = import_noted(&doc, Some(&bytes)).unwrap();
+        let (b2, n2) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(n1, want);
+        assert_eq!(n1, n2);
+        assert_eq!(b1, b2);
+    }
+
+    #[test]
+    fn the_notes_do_not_change_the_bytes() {
+        let (bytes, mut doc) = blank();
+        doc["pmg"]["channels"][0]["bell"] = json!(2);
+        doc["vfo"][0]["bell"] = json!(1);
+        doc["home"][0]["auto_step"] = json!(true);
+        doc["channels"][0]["auto_step"] = json!(false);
+        let (edited, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(notes.len(), 4, "{notes:?}");
+        // Not compared with the settled document: the vendor part of an entry applies only while the entry still has
+        // its `radio_digest`, and that digest covers the edited keys, as it did before the notes existed.
+        // the entry point without notes builds the same bytes
+        assert_eq!(import(&doc, Some(&bytes)).unwrap(), edited);
+    }
+
+    #[test]
+    fn an_image_style_document_gives_notes_and_the_bytes_of_the_rt_file() {
+        let (bytes, mut doc) = blank();
+        let mut memories = 0;
+        for key in ["channels", "pms"] {
+            if let Some(Value::Array(a)) = doc.get_mut(key) {
+                for e in a {
+                    e["auto_step"] = json!(false);
+                    memories += 1;
+                }
+            }
+        }
+        assert!(memories >= 1);
+        let (edited, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(notes.len(), memories, "{notes:?}");
+        assert!(notes.iter().all(|n| n.ends_with(NOT_STORED)));
+        assert_eq!(edited, import(&settled(&doc), Some(&bytes)).unwrap());
+    }
+
+    #[test]
+    fn a_wrong_length_programmable_memory_list_stays_an_error_without_notes() {
+        let (bytes, mut doc) = blank();
+        doc["pmg"]["channels"][0]["bell"] = json!(2);
+        doc["pmg"]["channels"].as_array_mut().unwrap().pop();
+        let e = import_noted(&doc, Some(&bytes)).unwrap_err();
+        assert!(matches!(&e, Error::Document(m) if m.starts_with("pmg.channels must hold")));
+        assert_eq!(
+            e.to_string(),
+            import(&doc, Some(&bytes)).unwrap_err().to_string()
+        );
+    }
+
+    #[test]
+    fn a_template_free_import_puts_the_defaults_notes_before_the_rt_notes() {
+        let (_, notes) = crate::import_with_notes(
+            &json!({
+                "radio": "FT-3185",
+                "channels": [{"slot": 0, "name": "T", "freq_hz": 145_500_000, "auto_step": false}]
+            }),
+            crate::ImportOptions {
+                to: Some(FORMAT.into()),
+                region: Some("Europe".into()),
+                ..crate::ImportOptions::default()
+            },
+        )
+        .unwrap();
+        let rt = note("channels[0]", "auto_step", json!(false));
+        assert_eq!(notes.last(), Some(&rt), "{notes:?}");
+        assert!(notes.len() > 1, "{notes:?}");
+        assert!(notes[..notes.len() - 1]
+            .iter()
+            .all(|n| !n.ends_with(NOT_STORED)));
     }
 
     #[test]

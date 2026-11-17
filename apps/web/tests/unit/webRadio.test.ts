@@ -59,10 +59,6 @@ describe('the dialog', () => {
       return { usbVendorId: parseInt(t.vid, 16), usbProductId: parseInt(t.pid, 16) };
     });
     expect(radioUsbFilters()).toEqual(want);
-    expect(want).toEqual([
-      { usbVendorId: 0x10c4, usbProductId: 0xea70 },
-      { usbVendorId: 0x26aa, usbProductId: 0x002d },
-    ]);
   });
 
   it('asks the browser only when told to, lists only what the user chose and describes it by its USB ids', async () => {

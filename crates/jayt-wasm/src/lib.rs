@@ -11,12 +11,13 @@
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(feature = "write")]
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
-use jayt_core::api::machine::{
-    BaudArg, Ft3185WriteOptions, Ftx1WriteOptions, Machine, ReadOptions, Record,
-};
+use jayt_core::api::machine::{BaudArg, Machine, ReadOptions, Record};
+#[cfg(feature = "write")]
+use jayt_core::api::machine::{Ft3185WriteOptions, Ftx1WriteOptions};
 use jayt_core::api::{self, ApiError, ApiResult, BuildOptions, Built, ConvertOptions, Template};
 
 // ---- conversion ------------------------------------------------------------------------------------------------------------
@@ -460,6 +461,7 @@ fn options_js<T: for<'de> Deserialize<'de> + Default>(v: JsValue, what: &str) ->
 }
 
 /// The options of `Ftx1Write` but for `target`, which is a `Uint8Array` and is taken apart first.
+#[cfg(feature = "write")]
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 struct Ftx1WriteOptionsJs {
@@ -478,6 +480,7 @@ struct Ftx1WriteOptionsJs {
 }
 
 /// The options of `Ft3185Write` but for `target` and `backup`.
+#[cfg(feature = "write")]
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 struct Ft3185WriteOptionsJs {
@@ -486,6 +489,7 @@ struct Ft3185WriteOptionsJs {
 
 /// The options object of a write machine without its byte-array properties, and those properties. A property that is
 /// not a `Uint8Array` is an error; `target` is required.
+#[cfg(feature = "write")]
 fn split_bytes(
     options: &JsValue,
     what: &str,
@@ -623,6 +627,7 @@ machine_class!(Ft3185Read, "FT-3185 clone receive (read path).", |o| {
     Machine::ft3185_read()
 });
 
+#[cfg(feature = "write")]
 machine_class!(
     Ftx1Write,
     "FTX-1 write (write path): a dry run unless `live`; a live write identifies the radio, hands over a full backup (`save_backup`), writes the blocks that differ, restarts the radio, reads back and compares, then sets the EX and CAT items.",
@@ -647,6 +652,9 @@ machine_class!(
     }
 );
 
+// The write exports exist only with the `write` feature (on by default). The web build uses the package built without
+// it, so a write path cannot be reached from the web tool (ADR 0017); tests/unit of `jayt-js` checks the built packages.
+#[cfg(feature = "write")]
 machine_class!(
     Ft3185Write,
     "FT-3185 clone write (write path): a dry run unless `live`; refuses a target or backup of the wrong size or model, then answers the radio's requests with slices of the target.",
@@ -661,3 +669,25 @@ machine_class!(
         })
     }
 );
+
+#[cfg(test)]
+mod tests {
+    #[cfg(feature = "write")]
+    #[test]
+    fn write_items_exist_with_the_write_feature() {
+        let name = std::any::type_name::<super::Ftx1Write>();
+        assert!(name.ends_with("Ftx1Write"));
+        let name = std::any::type_name::<super::Ft3185Write>();
+        assert!(name.ends_with("Ft3185Write"));
+        let _ = super::Ftx1WriteOptionsJs::default();
+        let _ = super::Ft3185WriteOptionsJs::default();
+    }
+
+    // Without the feature the write items are not compiled: naming them would fail to build, so this state is checked
+    // through the feature flag; the wasm exports of the built package are checked by tests/unit of `jayt-js`.
+    #[cfg(not(feature = "write"))]
+    #[test]
+    fn write_items_are_absent_without_the_write_feature() {
+        const { assert!(!cfg!(feature = "write")) };
+    }
+}

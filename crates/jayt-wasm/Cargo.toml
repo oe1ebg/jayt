@@ -11,6 +11,9 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
+# the write machines (Ftx1Write, Ft3185Write); the web build uses a package built without it (ADR 0017)
+default = ["write"]
+write = []
 # integration tier (SPEC R22); lets `cargo test --workspace --features integration` resolve in every member
 integration = []
 

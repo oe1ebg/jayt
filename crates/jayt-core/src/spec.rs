@@ -1,5 +1,5 @@
 //! The spec, embedded (ADR 0013). Nothing in the core carries a second copy of a table: the dictionaries and the
-//! schema are `include_str!`ed from `spec/` and parsed once. Unknown keys are tolerated (no `deny_unknown_fields`)
+//! schema are embedded by the jayt-spec crate (`spec/`) and parsed once. Unknown keys are tolerated (no `deny_unknown_fields`)
 //! so that additions to the spec do not break the build; parts the walker does not need yet stay `serde_json::Value`.
 
 use std::collections::HashMap;
@@ -10,56 +10,9 @@ use serde_json::Value;
 
 use crate::error::{Error, Result};
 
-/// Every file of `spec/dictionary/`, embedded. A unit test fails when the directory holds a file that is not listed.
-pub const DICTIONARY_FILES: &[(&str, &str)] = &[
-    (
-        "binding_api.json",
-        include_str!("../../../spec/dictionary/binding_api.json"),
-    ),
-    (
-        "check.json",
-        include_str!("../../../spec/dictionary/check.json"),
-    ),
-    (
-        "enums.json",
-        include_str!("../../../spec/dictionary/enums.json"),
-    ),
-    (
-        "fields.json",
-        include_str!("../../../spec/dictionary/fields.json"),
-    ),
-    (
-        "menu_ft3185.json",
-        include_str!("../../../spec/dictionary/menu_ft3185.json"),
-    ),
-    (
-        "menu_ftx1.json",
-        include_str!("../../../spec/dictionary/menu_ftx1.json"),
-    ),
-    (
-        "normalisation.json",
-        include_str!("../../../spec/dictionary/normalisation.json"),
-    ),
-    (
-        "protocol_ft3185.json",
-        include_str!("../../../spec/dictionary/protocol_ft3185.json"),
-    ),
-    (
-        "protocol_ftx1.json",
-        include_str!("../../../spec/dictionary/protocol_ftx1.json"),
-    ),
-    (
-        "undecoded.json",
-        include_str!("../../../spec/dictionary/undecoded.json"),
-    ),
-    (
-        "version.json",
-        include_str!("../../../spec/dictionary/version.json"),
-    ),
-];
-
-/// The JSON Schema of the radio document (large; parsed on first use only).
-pub const RADIO_SCHEMA: &str = include_str!("../../../spec/schema/radio.schema.json");
+// Every file of `spec/dictionary/` (a unit test below fails when the directory holds a file that is not listed) and the
+// JSON Schema of the radio document (large; parsed on first use only), embedded by the jayt-spec crate.
+pub use jayt_spec::{DICTIONARY_FILES, RADIO_SCHEMA};
 
 fn embedded(name: &str) -> &'static str {
     DICTIONARY_FILES

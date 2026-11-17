@@ -1,21 +1,35 @@
-# End-to-end and component tests (open points)
+# End-to-end tests (done) and component tests (done)
 
-Nothing runs from this folder yet. Two kinds of tests are missing on purpose, because each needs a dependency that SPEC.md's
-Stack does not name and the owner has not approved:
+Two kinds of test sit behind this folder. Both are done.
 
-1. **Component tests** (SPEC R15 "component tests"): render each Svelte component with the data of the fixtures and check the
-   DOM, keyboard use and the accessible names. The components are thin over `src/*.ts`, which is fully covered by the unit and
-   integration tiers without a DOM; what is left for component tests is the wiring (props, events, derived values).
-   Proposed dependencies: `jsdom` (or `happy-dom`) as the vitest environment, `@testing-library/svelte` (with
-   `@testing-library/dom` and `@testing-library/user-event`), and `@testing-library/jest-dom` for matchers. They would be a
-   third vitest project, `component`, in `vitest.config.ts` with `environment: 'jsdom'`, and its files in `tests/component/`.
-2. **Browser end-to-end** (SPEC R16 "the end-to-end test of R15 runs against the built site"): open the built `apps/web/dist/index.html`
-   from `file://` in a real browser, load a fixture of `conformance/files` through the file input, edit a channel and a setting,
-   export, and compare the downloaded JSON with the expected document. Proposed dependency: `@playwright/test` (Chromium and
-   Firefox; the browsers are downloaded by `playwright install`, which CI would run as a step). The tests would live here, in
-   `tests/e2e/*.spec.ts`, with a `playwright.config.ts` that opens `file://` URLs of `../../apps/web/dist`.
+1. **Component tests** (SPEC R15 "component tests"): **done** (2026-11-17, see `SPEC.notes.md`). Each of the 11 Svelte
+   components is rendered with jsdom and `@testing-library/svelte` and checked for DOM, events and accessible names. The files
+   are named `*.component.test.ts` and sit in `tests/unit` and `tests/integration`; the existing `unit` and `integration`
+   vitest projects run them in jsdom, and every other test stays on node.
+2. **Browser end-to-end** (SPEC R16 "the end-to-end test of R15 runs against the built site"): **done** (2026-11-17, see
+   `SPEC.notes.md`, open point 2). Playwright (`@playwright/test`) opens the built `apps/web/dist/index.html` from `file://`
+   in a real browser and drives the web tool.
 
-What runs today instead:
+## Run the browser end-to-end tests
+
+```
+tools/ci.sh --e2e              # the same run through the CI script
+pnpm -F @jayt/ui test:e2e      # the run alone
+playwright install chromium firefox   # once on a new machine: downloads the two browsers
+```
+
+- Two projects run headless: Chromium and Firefox.
+- The page is loaded from `file://` of `apps/web/dist/index.html`.
+- `globalSetup` runs `pnpm -F web build` first, so the tests always see a fresh build.
+- Every test installs the `navigator.serial` mock with no port. No radio and no device is needed, and nothing is sent to a port.
+- The run is not part of the default, `--integration` or `--coverage` tiers of `tools/ci.sh`.
+
+## Layout
+
+- `tests/e2e/*.spec.ts`: the specs `start`, `radio`, `flow` and `refused`.
+- `tests/e2e/support/`: helpers shared by the specs, among them the `navigator.serial` mock.
+
+## Other browser checks
 
 - `packages/ui/tests/integration/flow.test.ts` drives the same R15 flow through the logic layer (`Session`) for every fixture:
   open, check findings, edit one channel and one setting, export, build, compare against the core.

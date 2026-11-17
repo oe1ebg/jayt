@@ -46,6 +46,9 @@ node_modules/
 dist/
 site/
 coverage/
+# Playwright (packages/ui end-to-end tier) reports and traces
+test-results/
+playwright-report/
 *.wasm
 .venv/
 __pycache__/
@@ -56,6 +59,7 @@ __pycache__/
 apps/desktop/src-tauri/gen/
 # JavaScript package: the WebAssembly build (wasm-pack) and the types generated from spec/schema/
 packages/jayt-js/wasm-pkg/
+packages/jayt-js/wasm-pkg-web/
 packages/jayt-js/src/generated/
 # Shared front end: the settings model generated from the menu dictionaries
 packages/ui/src/generated/

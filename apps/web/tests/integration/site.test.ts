@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, '../..');
-const wasmFile = path.resolve(appDir, '../../packages/jayt-js/wasm-pkg/jayt_wasm_bg.wasm');
+const wasmFile = path.resolve(appDir, '../../packages/jayt-js/wasm-pkg-web/jayt_wasm_bg.wasm'); // the no-write module (ADR 0017)
 const viteBin = path.join(path.dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin/vite.js');
 
 let work = '';
@@ -79,7 +79,7 @@ describe('the built site', () => {
     expect(tags).not.toMatch(/\bcrossorigin\b/);
   });
 
-  it('carries the WebAssembly module inside the page, byte for byte the one of the jayt package', () => {
+  it('carries the WebAssembly module inside the page, byte for byte the no-write one of the jayt package', () => {
     const html = readFileSync(path.join(outA(), 'index.html'), 'utf-8');
     const found = [...html.matchAll(/data:application\/wasm;base64,([A-Za-z0-9+/=]+)/g)];
     expect(found).toHaveLength(1);

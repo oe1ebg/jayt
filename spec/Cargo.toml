@@ -1,0 +1,28 @@
+[package]
+name = "jayt-spec"
+description = "The jayt spec files (dictionary and schema), embedded as constants; internal crate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+# Exactly the files the crate embeds; the unit test in src/lib.rs keeps this list and the include_str! calls equal.
+# Entries are relative to this directory and never contain `..` (maturin rejects that in an sdist).
+include = [
+    "Cargo.toml",
+    "src/lib.rs",
+    "dictionary/binding_api.json",
+    "dictionary/check.json",
+    "dictionary/enums.json",
+    "dictionary/fields.json",
+    "dictionary/menu_ft3185.json",
+    "dictionary/menu_ftx1.json",
+    "dictionary/normalisation.json",
+    "dictionary/protocol_ft3185.json",
+    "dictionary/protocol_ftx1.json",
+    "dictionary/undecoded.json",
+    "dictionary/version.json",
+    "schema/radio.schema.json",
+]
+
+[lints]
+workspace = true

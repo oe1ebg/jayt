@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Runs what CI runs. Unit tier by default; --integration adds the integration tier; --coverage adds coverage.
+# --coverage measures Python, Rust and JavaScript (v8 provider) and enforces tools/coverage_floors.json.
+# --e2e adds the browser end-to-end tier of packages/ui (Playwright: Chromium and Firefox, builds apps/web first; runs `pnpm -F @jayt/ui test:e2e`); it is not part of --coverage.
 # Every step is skipped with a note while the component it tests does not exist yet (bootstrap phase).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-INTEGRATION=0; COVERAGE=0
+INTEGRATION=0; COVERAGE=0; E2E=0
 for a in "$@"; do
   case "$a" in
     --integration) INTEGRATION=1 ;;
     --coverage) COVERAGE=1 ;;
-    *) echo "usage: tools/ci.sh [--integration] [--coverage]" >&2; exit 2 ;;
+    --e2e) E2E=1 ;;
+    *) echo "usage: tools/ci.sh [--integration] [--coverage] [--e2e]" >&2; exit 2 ;;
   esac
 done
 
@@ -66,6 +69,9 @@ step "rust"
 if [ -f Cargo.toml ]; then
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets -- -D warnings
+  # jayt-wasm without its default feature `write` (the build the web page uses, ADR 0017): clippy and unit tests
+  cargo clippy -p jayt-wasm --all-targets --no-default-features -- -D warnings
+  cargo test -p jayt-wasm --no-default-features
   if [ "$COVERAGE" = 1 ]; then
     # one measured run over the selected tiers (unit, plus integration when asked) -> one lcov; floors: tools/coverage_floors.json
     mkdir -p coverage; rm -f coverage/rust.lcov
@@ -101,13 +107,41 @@ if [ ! -f pnpm-workspace.yaml ]; then skip "no pnpm workspace yet"
 elif ! command -v pnpm >/dev/null || ! command -v wasm-pack >/dev/null; then
   # the build of packages/jayt-js runs wasm-pack on crates/jayt-wasm; CI installs both (docs/DEVELOPMENT.md)
   skip "pnpm or wasm-pack not installed (just dev-tools; CI installs the pinned versions)"
+  if [ "$COVERAGE" = 1 ]; then echo "   JavaScript coverage was not measured"; fi
 else
   pnpm install --frozen-lockfile
   # build first: the lint of packages/ui and apps/web type-checks the components against the built jayt package
   pnpm -r build
   pnpm -r lint
-  pnpm -r test
-  if [ "$INTEGRATION" = 1 ]; then pnpm -r test:integration; fi
+  if [ "$E2E" = 1 ]; then
+    # browser tier: its global setup rebuilds apps/web; needs the Playwright browsers (pnpm -F @jayt/ui exec playwright install chromium firefox)
+    pnpm -F @jayt/ui test:e2e
+  fi
+  if [ "$COVERAGE" = 1 ]; then
+    # one measured vitest run per package over the selected tiers -> coverage/js-<package>.lcov; floors: tools/coverage_floors.json
+    # (the reports directory is relative to the package, so it works the same on Windows and Linux)
+    mkdir -p coverage; rm -f coverage/js-*.lcov; rm -rf coverage/js-tmp
+    if [ "$INTEGRATION" = 1 ]; then PROJ=(--project unit --project integration); else PROJ=(--project unit); fi
+    pnpm -F jayt run typecheck   # prerequisites of the package scripts `test`
+    pnpm -F @jayt/ui run gen:menu
+    for pkg in "jayt:jayt-js" "@jayt/ui:ui" "web:web"; do
+      IFS=: read -r name short <<<"$pkg"
+      pnpm -F "$name" exec vitest run "${PROJ[@]}" --coverage --coverage.reportsDirectory="../../coverage/js-tmp/$short"
+      mv "coverage/js-tmp/$short/lcov.info" "coverage/js-$short.lcov"
+    done
+    rm -rf coverage/js-tmp
+    uv run --group dev tools/check_coverage.py --js
+    # apps/desktop is not measured (no floor): run its tests as `pnpm -r test` would
+    pnpm -F desktop test
+    if [ "$INTEGRATION" = 1 ]; then pnpm -F desktop test:integration; fi
+  else
+    pnpm -r test
+    if [ "$INTEGRATION" = 1 ]; then pnpm -r test:integration; fi
+  fi
+  if [ "$INTEGRATION" = 1 ]; then
+    # the production bundle of apps/web must hold no protocol dictionary (the USB ids come from the core)
+    uv run tools/check_web_bundle.py
+  fi
 fi
 
 step "third-party licences (tools/third_party.py --check; the policy is deny.toml)"

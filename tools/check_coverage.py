@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Combine the coverage data of a test run, write the reports and enforce the floors.
 
-Usage: uv run --group dev tools/check_coverage.py [--python] [--rust] [--floors tools/coverage_floors.json]
+Usage: uv run --group dev tools/check_coverage.py [--python] [--rust] [--js] [--floors tools/coverage_floors.json]
 
 --python (the default when neither flag is given): reads the parallel data files written under coverage/ by
 `coverage run`, writes coverage/python.xml, coverage/html/ and coverage/python.json, prints a table for the files
 named in the floors file and exits 1 when any floor is missed.
 --rust: reads the lcov file `cargo llvm-cov` wrote (coverage/rust.lcov, one run over the unit and the integration
 tier), sums the line coverage of each group in the "rust" section of the floors file and exits 1 when a group is
-below its floor, matches no file, or the lcov file is missing. The floors live in tools/coverage_floors.json (SPEC R22).
+below its floor, matches no file, or the lcov file is missing.
+--js: reads the lcov file of each group in the "js" section of the floors file (coverage/js-<package>.lcov, written by
+vitest --coverage in tools/ci.sh --coverage; SF paths are relative to the package, the group's root is put in front),
+sums the line coverage of the files matching the group's include and exclude patterns and exits 1 when a group is below
+its floor (exactly at the floor passes), matches no file, or its lcov file is missing or empty.
+The flags combine; the exit code is the highest of the modes run. The floors live in tools/coverage_floors.json (SPEC R22).
 """
 import argparse
 import fnmatch
@@ -121,20 +126,86 @@ def run_rust(floors, lcov_path):
     return 1 if failures else 0
 
 
+def _is_absolute(path):
+    return path.startswith("/") or (len(path) > 1 and path[1] == ":")
+
+
+def evaluate_js(files, group, root=None):
+    """Return (row, failures) for parse_lcov's result and one group of the "js" section of the floors file.
+
+    Relative SF paths are relative to the package: the group's "root" is put in front of them before the include and
+    exclude patterns (repository-relative, like the Rust ones) are applied. Absolute paths under the repository root are
+    made relative to it.
+    """
+    root = (root or ROOT).as_posix().rstrip("/") + "/"
+    pkg = group["root"].replace("\\", "/").strip("/") + "/"
+    rel_files = {}
+    for name, counts in files.items():
+        if name.startswith(root):
+            rel = name[len(root):]
+        elif _is_absolute(name):
+            rel = name
+        else:
+            rel = pkg + name[2:] if name.startswith("./") else pkg + name
+        rel_files[rel] = counts
+    matched = sorted(
+        f for f in rel_files
+        if _matches(f, group["include"]) and not _matches(f, group.get("exclude", []))
+    )
+    if not matched:
+        return None, [f"{group['name']}: no measured file matches {group['include']} (lcov paths wrong, or not run?)"]
+    covered = sum(rel_files[f][0] for f in matched)
+    total = sum(rel_files[f][1] for f in matched)
+    got = percent(covered, total)
+    ok = got >= group["min"]
+    row = (group["name"], len(matched), covered, total, got, group["min"], ok)
+    return row, ([] if ok else [f"{group['name']}: line coverage {got:.2f} % < floor {group['min']} %"])
+
+
+def run_js(floors, root=None):
+    root = root or ROOT
+    print(f"{'group':12} {'files':>5} {'lines':>11} {'got %':>7} {'floor %':>8}")
+    failed = False
+    for group in floors["js"]["floors"]:
+        lcov_path = root / group["lcov"]
+        if not lcov_path.exists():
+            print(f"check_coverage: {lcov_path} is missing (run tools/ci.sh --coverage so vitest writes it)", file=sys.stderr)
+            failed = True
+            continue
+        files = parse_lcov(lcov_path.read_text(encoding="utf-8"))
+        if not files:
+            print(f"check_coverage: {lcov_path} holds no records", file=sys.stderr)
+            failed = True
+            continue
+        row, failures = evaluate_js(files, group, root)
+        if row:
+            name, n, cov_, tot, got, mn, ok = row
+            print(f"{name:12} {n:5} {cov_:5}/{tot:<5} {got:7.2f} {mn:8} {'ok' if ok else 'MISSED'}")
+        for f in failures:
+            print(f"FAIL {f}", file=sys.stderr)
+        failed = failed or bool(failures)
+    return 1 if failed else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--floors", default=str(ROOT / "tools" / "coverage_floors.json"))
     ap.add_argument("--python", action="store_true", help="check the Python floors (default)")
     ap.add_argument("--rust", action="store_true", help="check the Rust floors from the lcov file")
+    ap.add_argument("--js", action="store_true", help="check the JavaScript floors from the vitest lcov files")
     ap.add_argument("--lcov", default=str(ROOT / "coverage" / "rust.lcov"))
     args = ap.parse_args(argv)
     floors = json.loads(Path(args.floors).read_text(encoding="utf-8"))
-    if args.rust and not args.python:
-        return run_rust(floors, Path(args.lcov))
+    if not (args.python or args.rust or args.js):
+        args.python = True
+    rc = 0
     if args.rust:
-        rc = run_rust(floors, Path(args.lcov))
-        return max(rc, main_python(floors))
-    return main_python(floors)
+        rc = max(rc, run_rust(floors, Path(args.lcov)))
+    if args.js:
+        rc = max(rc, run_js(floors))
+    if args.python:
+        rc = max(rc, main_python(floors))
+    return rc
 
 
 def main_python(floors):

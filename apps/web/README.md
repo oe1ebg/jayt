@@ -70,5 +70,5 @@ pnpm -F web test:integration   # builds the site twice; checks one self-containe
                                # if Chrome/Chromium is installed (or JAYT_BROWSER points to one) opens it from file:// headless
 ```
 
-A scripted end-to-end run of the R15 flow in a browser needs a browser-automation dependency that is not approved yet
-(`packages/ui/tests/e2e/README.md`).
+The scripted end-to-end run of the web tool in Chromium and Firefox uses Playwright: `tools/ci.sh --e2e` or
+`pnpm -F @jayt/ui test:e2e` (`packages/ui/tests/e2e/README.md`).

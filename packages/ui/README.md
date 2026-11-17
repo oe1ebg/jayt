@@ -22,5 +22,5 @@ pnpm -F @jayt/ui test:integration   # the R15 flow over every fixture of conform
 pnpm -F @jayt/ui lint               # eslint + svelte-check
 ```
 
-`pnpm -F jayt build` first: the tests and the type check use the built `jayt` package. Component tests and a browser
-end-to-end run are open points: `tests/e2e/README.md`.
+`pnpm -F jayt build` first: the tests and the type check use the built `jayt` package. Browser end-to-end tests
+(Playwright) run with `pnpm -F @jayt/ui test:e2e` or `tools/ci.sh --e2e`: `tests/e2e/README.md`.

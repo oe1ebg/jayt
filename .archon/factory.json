@@ -83,5 +83,16 @@
       ],
       "timeout_seconds": 3600
     }
+  ],
+  "evidence_checks": [
+    {
+      "id": "coverage",
+      "argv": [
+        "tools/ci.sh",
+        "--integration",
+        "--coverage"
+      ],
+      "timeout_seconds": 3600
+    }
   ]
 }

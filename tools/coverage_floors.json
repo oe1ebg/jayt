@@ -1,5 +1,5 @@
 {
-  "comment": "Coverage floors for the Python tooling and the pure-Python package of crates/jayt-py (SPEC R22). Patterns are relative to the repository root with '/' separators. kind 'branch': percent of statements plus branches covered (100 means no missed line or branch); kind 'line': percent of statements covered.",
+  "comment": "The only source of the coverage floors (SPEC R22); floors are only ever raised. The top-level 'floors' are the Python ones, for the Python tooling and the pure-Python package of crates/jayt-py; the 'rust' and 'js' sections hold the line floors of the Rust and JavaScript code. Patterns are relative to the repository root with '/' separators. kind 'branch': percent of statements plus branches covered (100 means no missed line or branch); kind 'line': percent of statements covered.",
   "floors": [
     {
       "pattern": "tools/protocol_gate.py",
@@ -135,6 +135,41 @@
           "*/tests.rs"
         ],
         "min": 90
+      }
+    ]
+  },
+  "js": {
+    "comment": "Line-coverage floors for the JavaScript packages from the lcov of one vitest --coverage run per package over the unit and the integration tier (SPEC R22); only src/** counts, tests do not. lcov is the file under the repository root; root is the package path put in front of the package-relative SF paths. Measured 2026-11-17: jayt-js 97.3 % (325/334), ui 96.19 % (682/709), web 91.25 % (73/80). Rule: the floor is the measured value rounded down to a whole percent. Floors are only ever raised, never lowered.",
+    "floors": [
+      {
+        "name": "jayt-js",
+        "lcov": "coverage/js-jayt-js.lcov",
+        "root": "packages/jayt-js",
+        "include": [
+          "packages/jayt-js/src/**"
+        ],
+        "exclude": [],
+        "min": 97
+      },
+      {
+        "name": "ui",
+        "lcov": "coverage/js-ui.lcov",
+        "root": "packages/ui",
+        "include": [
+          "packages/ui/src/**"
+        ],
+        "exclude": [],
+        "min": 96
+      },
+      {
+        "name": "web",
+        "lcov": "coverage/js-web.lcov",
+        "root": "apps/web",
+        "include": [
+          "apps/web/src/**"
+        ],
+        "exclude": [],
+        "min": 91
       }
     ]
   }

@@ -305,11 +305,9 @@ fn auto_step_and_bell_are_stored_by_the_image_and_fixed_by_the_rt_file() {
     }
 }
 
-/// OWNER DECISION pending: what should an edit of `auto_step`/`bell` of an RT FT-3185 record do, given that the RT file
-/// cannot store them? Options: (A) leave it (the build drops it silently; today); (B) the build reports a note per
-/// dropped value; (C) `channels_set` refuses a key the document's source format cannot store. This test states B.
+/// Owner decision of 2026-11-17, option B: the RT file has no place for `auto_step` and `bell`, so the build reports one
+/// note per value it drops. `channels_set` stays unchanged and accepts the edit.
 #[test]
-#[ignore = "owner decision: auto_step/bell of an RT FT-3185 record cannot be stored; silent drop (A), build note (B) or refusal (C)"]
 fn a_value_the_rt_file_cannot_store_is_reported_by_the_build() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/files");
     let bytes = fs::read(dir.join("synthetic_ft3185_rt_basic.FT3185")).unwrap();
@@ -326,5 +324,10 @@ fn a_value_the_rt_file_cannot_store_is_reported_by_the_build() {
         },
     )
     .unwrap();
-    assert!(notes.iter().any(|n| n.contains("bell")), "{notes:?}");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n == "pmg.channels[0]: bell=2 not stored by the RT file"),
+        "{notes:?}"
+    );
 }

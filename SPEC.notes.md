@@ -486,3 +486,101 @@ The owner delegated the decision on the open point of 2026-11-09 ("OPEN, for the
 - The `jayt-desktop command layer` group (`apps/desktop/src-tauri/src/commands.rs`) was at 480/551 lines (87.1 %), below the 90 % floor. Tests only: a sibling unit test module `commands_tests.rs` for the helpers and error branches, and `tests/replay_refusals.rs` (integration tier) for the requests the read commands refuse before any port is opened, on the scripted radio.
 - After: the coverage table of `tools/ci.sh --integration --coverage` printed 532/551 (96.6 %) for the group at the commit that held the unit tests. The integration file was added after that measurement, so the final figure is whatever the next run prints.
 - No production code, command list, permission, gate, allowlist, `LIVE_WRITE_RADIOS` or coverage floor changed; no dependency added.
+
+## 2026-11-17 — `usb_ids` in `link_settings`: closes M6 web phase 2, builder decision (2)
+
+- `link_settings(radio)` (core, wasm/JS, Python) gains `usb_ids`: `{vid, pid}`, two plain integers taken from `link.transport` of the radio's protocol dictionary (shape `$UsbIds` in `spec/dictionary/binding_api.json`, `$LinkSettings.usb_ids`). The other keys are unchanged; no new binding function.
+- `apps/web/src/webRadio.ts` builds the dialog filters (`radioUsbFilters()`, still synchronous, FTX-1 then FT-3185) from `linkSettings(...).usb_ids` and no longer imports `spec/dictionary/protocol_*.json`, which closes the open point of the 2026-11-09 entry. `packages/ui/scripts/gen-menu.mjs` still reads the dictionaries at build time but writes only extracts (`radio-facts.json`).
+- `tools/check_web_bundle.py` (run by `tools/ci.sh --integration`) builds `apps/web` and fails when the output holds dictionary content (`protocol_ftx1`, `protocol_ft3185`, `read_allowlist`, `write_set`).
+- No allowlist, `write_set`, `LIVE_WRITE_RADIOS`, gate or protected file changed; no dependency added.
+
+## 2026-11-17 — RT build notes for `auto_step` and `bell`; the two fix-RT open points closed (R6, owner decision)
+
+- The owner chose B on point 2 of the 2026-11-09 fix-RT entry. The RT build reports one note for each edited `auto_step` or `bell` value it cannot store. This holds in every list: `channels`, `pms`, `vfo`, `home` and `pmg.channels`.
+- The note rule compares the document value with the stored value (`auto_step` true, false on HOME; `bell` 0). It does not track edits. A document converted from an image format (`auto_step` false, `bell` non-zero) therefore gets notes too.
+- The owner answered point 1 as no: `channels_set` does not write the standard offset into the document. No code change follows from this answer.
+- Both OPEN points of the 2026-11-09 fix-RT entry are closed. That entry stays as history and is not edited.
+- The "Still open" list in the 2026-11-17 enum-setting decision entry is partly resolved. The two fix-RT open questions are closed. The other observed points stay open: the RT VFO/PMG `offset_hz` after a frequency edit (an observation) and a stale `tx_hz`/`tx_derived_by`.
+- `spec/dictionary/normalisation.json`, rule `ft3185_rt_channel_fields`: the `write` text of the `auto_step` and `bell` rows now says that a differing document value is dropped and the build reports a note. Wording only; evidence marks and all other fields are unchanged.
+- The bytes the RT build writes do not change.
+- No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS` or deny-list entry changed.
+
+Addendum (same day, appended; the text above is unchanged):
+
+- Point 1 of the 2026-11-09 fix-RT entry is closed: `channels_set` writes no standard offset into the document, and nothing changes. Point 2 is closed by option B above.
+- Precision on "The bytes the RT build writes do not change": the build writes the same bytes as commit 511065f for the same document. It does not mean that an edited document builds to the bytes of the unedited one; an edit of `auto_step` or `bell` can still change the output, because the vendor part of an entry applies only while the entry has its `radio_digest`, and that digest covers the edited keys.
+- Observation for the owner, no fix and out of scope: at 511065f, a `bell` or `auto_step` edit of `pmg.channels[0]` of `synthetic_ft3185_rt_basic` is reported to flip byte 0x101cc from 0x00 to 0x01. **Unverified:** no test or other evidence in the tree shows this, and it was not re-derived. The owner decides whether it needs a follow-up.
+- Open: reference bytes or hashes of a 511065f build (unedited and edited `synthetic_ft3185_rt_basic`) are not in the tree, so the byte identity to 511065f is not covered by a test yet.
+
+Addendum (2026-11-17, appended; the text above is unchanged):
+
+- The "Open" line above is closed. The byte identity of the RT FT-3185 build to the build at commit 511065f is now covered by tests:
+  - unit tier: `crates/jayt-core/tests/rt_build_identity.rs`;
+  - integration tier: `crates/jayt-core/tests/integration_rt_build_identity.rs` (feature `integration`).
+- The reference hashes are the bytes of the build at commit 511065f.
+- Covered cases:
+  - the unedited document: 74113 bytes, equal to the synthetic fixture;
+  - `pmg.channels[0]` with `bell` = 2;
+  - `pmg.channels[0]` with `auto_step` = false;
+  - `pmg.channels[0]` with both edits.
+- Each edited build differs from the unedited output in exactly one byte.
+- The 0x101cc observation above is now verified at 511065f: a `bell` or `auto_step` edit of `pmg.channels[0]` changes byte 0x101cc from 0x00 to 0x01. The "Unverified" mark no longer applies.
+- It stays an observation for the owner. No fix; out of scope.
+
+## 2026-11-17 — Web bundle without write machines: a Cargo feature replaces the Vite plugin (R18, ADR 0017)
+
+- The build mechanism changed; the decision of ADR 0017 (option A: the production web page reads and never writes) did not. The Vite plugin `stripWriteFromGlue`, which cut the write classes out of the wasm glue with regular expressions, is gone. `crates/jayt-wasm` has a Cargo feature `write`, on by default, that gates `Ftx1Write`, `Ft3185Write`, their option structs and helpers.
+- `packages/jayt-js` builds two packages of the same layout: `wasm-pkg/` (default features, published, used by Node, tests and the desktop app) and `wasm-pkg-web/` (`--no-default-features`, git-ignored, not published). `vite build` of `apps/web` aliases the glue of `jayt` to `wasm-pkg-web/`; vitest does not.
+- The bundle check in `apps/web/tests/integration/site.test.ts` keeps all its needles; its wasm comparison now reads the no-write module.
+- Size of `apps/web/dist/index.html`: 15,032,404 bytes before (commit ce4686b) and 14,835,270 bytes after (commit e0f7cad, this branch). The reduction is 197,134 bytes (1.3 %). The operator measured this with `pnpm install --frozen-lockfile && pnpm -r build`; the numbers are the operator's. The operator's measurement found none of the forbidden strings in either bundle, and the bundle check in `apps/web/tests/integration/site.test.ts` passes. That check looks for these needles: `Ftx1Write`, `Ft3185Write`, `writeHarness`, `writeHost`, `jayt-test-only-write-seam`.
+- No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`, gate or protected file changed; no dependency added.
+
+## 2026-11-17 — JavaScript coverage floors (R22)
+
+- R22 now measures the JavaScript packages too. `tools/ci.sh --coverage` runs one vitest run per package (`packages/jayt-js`, `packages/ui`, `apps/web`) over the selected tiers with the v8 provider; each writes an lcov of `src/**/*.{ts,js}` only (see the correction below) to `coverage/js-<package>.lcov`. `tools/check_coverage.py --js` reads the `js` section of `tools/coverage_floors.json` (line coverage, same group semantics as the Rust section). `apps/desktop` has no floor and runs unmeasured.
+- Measured: jayt-js 97.3 % (325/334 lines), ui 96.19 % (682/709), web 91.25 % (73/80). Floors, the measured value rounded down to a whole percent: 97, 96, 91. They only rise; the R22 floor of 90 % was the starting point.
+- The owner approved `@vitest/coverage-v8` 5.1.0 as a dev dependency.
+- No `.github/` change is needed. `.github/workflows/integration.yml` already runs `bash tools/ci.sh --integration --coverage` (line 96) and uploads `coverage/` (lines 103-104), so the JavaScript floors are enforced there. The unit-only jobs of `ci.yml` (lines 80 and 122) run without `--coverage` and stay unmeasured.
+- Correction, same day: `coverage.include` is now `src/**/*.{ts,js}` in the three configs (`packages/jayt-js`, `packages/ui`, `apps/web`), not `src/**`. The v8 provider cannot remap `.svelte` files, and counting them produced 11 parse errors in `packages/ui`. `.svelte` files are therefore not measured; the lines above come from `.ts` and `.js` files only. The 96.19 % (682/709) above also counted `.svelte` files and is superseded. Measured with the new pattern by `tools/ci.sh --integration --coverage`: jayt-js 97.31 % (325/334 lines), ui 96.16 % (676/703), web 91.25 % (73/80); the run has no parse errors. The floors stay 97, 96, 91; the ui margin is 0.16 points. The `js` comment in `tools/coverage_floors.json` still quotes the older measurement and `src/**`; it is not edited because no floor rises.
+
+## 2026-11-17 — eslint lints the Svelte components (R-LINT-1, R-LINT-3, R-LINT-4, R-LINT-5)
+
+- Owner decision: `.svelte` files are linted with `eslint-plugin-svelte` 3.23.1, which was already in `packages/ui/package.json` and the lockfile. No dependency was added and no `package.json` or lockfile changed.
+- Config change (`packages/ui/eslint.config.js`): `**/*.svelte` is no longer ignored; `svelte.configs['flat/recommended']` is spread after the typescript-eslint config; a block for `**/*.svelte`, `**/*.svelte.ts` and `**/*.svelte.js` sets `parserOptions.parser` to the typescript-eslint parser. `no-explicit-any` and `consistent-type-imports` stay at `error` with no `files` restriction, so they apply to `.svelte` files. The ignores for `dist/`, `src/generated/` and `node_modules/` and the `scripts/**/*.mjs` globals block are unchanged. The stale comment that no Svelte plugin is a dependency is replaced.
+- Findings fixed: **not measured.** The worker that made this change had no shell and could not run eslint, so the count and the rule list come from reading the 11 components, not from eslint output. One finding was predicted and handled: `svelte/no-at-html-tags` in `App.svelte`. The operator's run of `pnpm -F @jayt/ui lint` is the evidence; if it reports more, they are fixed in a later round.
+- Per-line disables: one. `App.svelte`, `svelte/no-at-html-tags` on the `{@html}` that writes the byte-map colours as a `<style>` element into the head. The string comes from `kindCss()` in `bytemap.ts` and is built from constants, with no user input. A fix would change how the styles are emitted.
+- Correction: the 2026-11-09 entry "M4: the shared front end `packages/ui` and the web viewer" (line 292) lists `eslint-plugin-svelte` under "Not added (open points for the owner)" and says "eslint covers the TypeScript only". Both statements are outdated. `eslint-plugin-svelte` is now added and used, and eslint covers the components too. The 2026-11-09 entries stay as history.
+- Update after the first lint run (round 1): eslint reported 2 errors in the components, both fixed. `no-undef` for `DragEvent` in `App.svelte`: the browser global is declared inline (`globals: { DragEvent: 'readonly' }`) in the Svelte block of `packages/ui/eslint.config.js`, with no new dependency. `svelte/no-useless-mustaches` for `{' '}` in the hex dump of `BytesView.svelte`: one per-line disable above the `<pre>`, because the mustache keeps the space between bytes (Svelte trims literal whitespace at the end of an each block, which would change the dump). So the per-line disables are now two: this one and the `no-at-html-tags` one above.
+
+## 2026-11-17 — jsdom component tests for the 11 Svelte components (R15, R22)
+
+- Owner decision: add component tests for the 11 components of `packages/ui` (App, BytesView, ChannelGrid, ConvertPanel, DiffView, ExportImport, FileBar, FindingsTable, Overview, RadioPanel, SettingsForm) in both tiers, unit and integration. The owner approved `jsdom` 30.1.3 and `@testing-library/svelte` 5.4.2 as dev dependencies. Only the built-in queries of `@testing-library/svelte` are used; `user-event`, `jest-dom` and `happy-dom` are not added.
+- Test layout: files are named `*.component.test.ts` and sit in `packages/ui/tests/unit` (made-up data only) and `packages/ui/tests/integration` (conformance fixtures, `tests/support/*` and the simulated transport). The suffix selects them; there is no new folder and no third vitest project. The existing include globs already match the suffix.
+- Vitest configuration (`packages/ui/vitest.config.ts`): the Svelte vite plugin and the `browser` resolve condition so that Svelte 5 components mount; jsdom is chosen per file by the `*.component.test.ts` pattern inside the existing `unit` and `integration` projects. All other tests stay on node. The project names and the `pnpm test` / `pnpm test:integration` scripts are unchanged.
+- Coverage floor unchanged: the v8 provider cannot remap `.svelte` files (see the correction of the JavaScript coverage entry above), so `coverage.include` stays `src/**/*.{ts,js}` and the components stay unmeasured. The component tests cover wiring (props, events, accessible names), not counted lines.
+- Write flow: tests that need a write host use only `tests/support/writeHost.ts`. No production code path to inject a write host is added, and the write flow stays refused on every real port (ADR 0017). No test touches a real radio or port.
+- Defects found by the tests are recorded, not fixed: such a test uses `it.fails` with a comment naming the defect, and `packages/ui/src` does not change.
+- Defects exposed (recorded with `it.fails`, not fixed): (1) `ChannelGrid`: the error text of the "New entry in slot" form (`formError`) is rendered only inside the detail pane of a selected entry, so a refused slot shows no message while no entry is selected.
+- Test notes: the core keeps a raw number in an enum setting only where the document already holds a number (`settings_set` replaces a value by one of the same kind), so the raw-number test builds its document with the number in it. Under jsdom `TextEncoder` answers an array of another realm that the binding refuses; the component test helper copies it into the global `Uint8Array`.
+- Evidence (runner logs of `tools/ci.sh`, `tools/ci.sh --integration` and `tools/ci.sh --integration --coverage`, all exit 0): unit tier `packages/ui` 17 files, 191 passed and 1 expected fail; integration tier `packages/ui` 6 files, 357 passed and 1 expected fail (the one `ChannelGrid` defect in both tiers); `jayt-js`, `apps/web` and `apps/desktop` unchanged and green. Coverage floors unchanged and met: jayt-js 97.31 (floor 97), ui 96.16 (floor 96), web 91.25 (floor 91); coverage stays on `src/**/*.{ts,js}`. Deny list: 0 hits.
+- Correction: the 2026-11-09 entry "M4: the shared front end `packages/ui` and the web viewer" (line 292) lists `jsdom` (or `happy-dom`) and `@testing-library/svelte` under "Not added (open points for the owner)". Both are now added (jsdom, @testing-library/svelte; see above). The 2026-11-09 text stays as history.
+- Still open: `@playwright/test` (browser end-to-end, `packages/ui/tests/e2e/README.md` item 2) and the other earlier open points are unchanged by this entry.
+
+## 2026-11-17 — Playwright browser end-to-end tests (R15, R16, open point 2)
+
+- Open point 2 of `packages/ui/tests/e2e/README.md` is done: Playwright end-to-end tests open the built `apps/web/dist/index.html` from `file://` in Chromium and Firefox (headless). Every test installs the `navigator.serial` mock with no port; no radio or device is used.
+- Run: `tools/ci.sh --e2e` or `pnpm -F @jayt/ui test:e2e`. A new machine runs `playwright install chromium firefox` once. The run is outside the default, `--integration` and `--coverage` tiers.
+- CI: the `playwright install` step is owner work. No `.github` file was changed.
+- Defined test counts (counts of tests written, not run results): start 1, radio 1, flow 2, refused 1 = 5 tests per browser project, 10 across the two projects (chromium, firefox).
+- Result: not recorded here. The operator adds the pass result of the browser run after running `tools/ci.sh --e2e`.
+- Product code is unchanged (`packages/ui/src` and `apps/web/src`).
+- The 2026-11-09 earlier text stays as history; the line "Still open: `@playwright/test`" above is outdated by this entry.
+
+## 2026-11-17 — Python sdist builds on its own: the internal crate `jayt-spec` (R5, R19, ADR 0018)
+
+- Closes OPEN point (1) of the entry "2026-11-09 — M6: release automation (R19), private targets only" (the Python sdist could not compile alone, because `jayt-core` embedded `spec/` from outside the crate). That entry stays as history.
+- Decision (owner, request of run ea8c3ff7): an internal workspace crate `jayt-spec` with package root `spec/`, `publish = false`, no dependencies and an explicit `include` list. It embeds the spec with `include_str!` and exposes one constant per file. `jayt-core` uses it. Details and rejected options: ADR 0018.
+- Reasons: (1) single source of truth (R5): the spec keeps one copy, in `spec/`; (2) no third-party dependency; (3) maturin 1.15 rejects `..` in `include`, so the old paths could not be packed.
+- Tests: a unit test checks that the `include` list and the embedded files agree. A marked integration test builds an sdist, unpacks it outside the repository, builds a wheel and imports it.
+- Adding the sdist step to `release.yml` is the owner's change. No `.github` file was changed. `docs/RELEASING.md` says so.
+- Not changed: `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`, the spec files.

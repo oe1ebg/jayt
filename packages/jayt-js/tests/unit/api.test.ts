@@ -1,4 +1,7 @@
 // Unit tier: every function on tiny synthetic inputs (a zero FTX-1 image, hand-written documents). No fixture files.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as jayt from '../../src/index.js';
 import { JaytError } from '../../src/index.js';
@@ -217,5 +220,15 @@ describe('the spec', () => {
     expect(jayt.linkSettings('ftx1')).toMatchObject({ default_baud: 38400, data_bits: 8, parity: 'none', assert_dtr_rts: false });
     expect(jayt.linkSettings('ft3185')).toMatchObject({ default_baud: 115200, stop_bits: 2, assert_dtr_rts: true });
     expect(thrown(() => jayt.linkSettings('ic7300' as 'ftx1')).kind).toBe('request');
+  });
+
+  it('usb ids of both radios are those of the protocol dictionaries', () => {
+    const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../../spec/dictionary');
+    for (const radio of ['ftx1', 'ft3185'] as const) {
+      const t = (JSON.parse(readFileSync(path.join(dir, `protocol_${radio}.json`), 'utf-8')) as {
+        link: { transport: { vid: string; pid: string } };
+      }).link.transport;
+      expect(jayt.linkSettings(radio).usb_ids).toEqual({ vid: parseInt(t.vid, 16), pid: parseInt(t.pid, 16) });
+    }
   });
 });

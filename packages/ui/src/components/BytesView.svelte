@@ -125,6 +125,7 @@
               <button type="button" onclick={() => (page = Math.min(pages - 1, page + 1))} disabled={page >= pages - 1}>Next</button>
             </div>
           {/if}
+          <!-- eslint-disable-next-line svelte/no-useless-mustaches -- {' '} keeps the space between bytes; Svelte trims literal whitespace at the end of an each block, which would change the hex dump -->
           <pre class="hex" aria-label="Hex dump of the region">{#each rows as r (r.offset)}<span class="off">{r.offset.toString(16).toUpperCase().padStart(6, '0')}</span>  {#each r.bytes as b (b.offset)}<span class={`k-${b.kind}-bg`}>{b.hex}</span>{' '}{/each}{'   '.repeat(BYTES_PER_ROW - r.bytes.length)} <span class="chars">{r.bytes.map((b) => b.char).join('')}</span>
 {/each}</pre>
         </div>

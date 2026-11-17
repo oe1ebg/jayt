@@ -154,7 +154,8 @@ describe('radio read', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Read from a radio…' }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Choose port…' }));
     expect(await screen.findByText((content) => content.startsWith(`${port0}:`))).toBeTruthy();
-    expect(screen.getByRole('option', optionOf(port0))).toBeTruthy();
+    // the port list follows the note once the refresh has finished
+    expect(await screen.findByRole('option', optionOf(port0))).toBeTruthy();
   });
 
   it.skipIf(radio0 !== 'ftx1')('identifies an FTX-1 and shows what it answered, or the error', async () => {

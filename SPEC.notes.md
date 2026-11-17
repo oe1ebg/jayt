@@ -450,6 +450,6 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 
 ## 2026-11-17 - shared write plan table (closes open point (c) of the desktop write entry)
 
-- Open point (c), the plan id helper that duplicated the MCP token helper, is closed: `jayt_serial::plans::PlanTable<P>` now holds the plans of both front ends (id generation, issue, take, peek, limit, expiry, poison recovery). Each front end keeps its own refusal texts, reason codes and constants.
+- Open point (c), the plan id helper that duplicated the MCP token helper, is closed: the plan helper is now shared in the jayt-serial crate, where `jayt_serial::plans::PlanTable<P>` holds the plans of both front ends (id generation, issue, take, peek, limit, expiry, poison recovery). Each front end keeps its own refusal texts, reason codes and constants.
 - No dependency was added (std only).
 - No safety list (`read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`) and no gate order of either write flow changed; the id format and the refusal texts are byte-identical.

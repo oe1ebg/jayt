@@ -134,8 +134,12 @@ export function coerceInput(def: FieldDef, input: string): Coerced {
     case 'enum': {
       const values = def.values ?? [];
       const hit = values.find((v) => String(v) === input);
-      if (hit === undefined) return { ok: false, error: `"${input}" is not one of ${values.map(String).join(', ')}` };
-      return { ok: true, value: hit };
+      if (hit !== undefined) return { ok: true, value: hit };
+      // a number is taken too: the core stores the name of the item for a number that is one of its codes, and keeps
+      // any other whole number as it is (a code the spec has no name for)
+      const text = input.trim();
+      if (/^\d+$/.test(text)) return { ok: true, value: Number(text) };
+      return { ok: false, error: `"${input}" is not one of ${values.map(String).join(', ')}, or a whole number` };
     }
     case 'text': {
       if (def.chars !== undefined && input.length > def.chars) return { ok: false, error: `at most ${def.chars} characters` };
@@ -157,8 +161,8 @@ export function coerceInput(def: FieldDef, input: string): Coerced {
 
 /**
  * An enum setting that holds a raw number instead of one of the dictionary's names (a value the spec has no name for yet, or
- * a file written by other software). The core's `settingsSet` takes a number for it, but a build refuses the number when it
- * is a named code, so the form shows it and leaves it alone.
+ * a file written by other software). The form edits it like any enum (a name replaces the number) and marks that the stored
+ * value has no name.
  */
 export function isRawEnum(def: FieldDef, value: unknown): boolean {
   return def.type === 'enum' && typeof value === 'number';

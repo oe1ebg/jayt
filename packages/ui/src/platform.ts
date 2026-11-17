@@ -144,6 +144,12 @@ export interface RadioPlatform {
    * unless it can write (never on a real port in this build), and it rejects with the reason.
    */
   write?(request: { planId: string; confirmation: string }, onProgress: (p: ProgressAction) => void): Promise<WriteResult>;
+  /**
+   * Optional, for a host that cannot choose a backup folder: provide the backup read before a write as a download. The host
+   * reads, offers the file to the user and answers with the name it offered, or `null` when the user cancels. The UI writes
+   * no file and names no path. Hosts with `chooseBackupDir` keep the folder step.
+   */
+  downloadBackup?(request: { planId: string }): Promise<string | null>;
 }
 
 export interface Platform {

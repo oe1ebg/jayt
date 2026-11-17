@@ -102,7 +102,12 @@ def test_settings_get_and_set(doc):
         jayt.settings_get(doc, "no_such_setting")
     assert e.value.kind == "request" and "below settings" in str(e.value)
     with pytest.raises(jayt.JaytError):
-        jayt.settings_set(doc, "apo", 5)  # a number for a text setting
+        jayt.settings_set(doc, "apo", 9999)  # a number that is no code of the item
+    with pytest.raises(jayt.JaytError):
+        jayt.settings_set(doc, "apo", True)  # another kind
+    # a number that is a code of the item is stored as the canonical name
+    coded = jayt.settings_set(doc, "apo", 5)
+    assert isinstance(coded["document"]["settings"]["apo"], str)
 
 
 def test_an_edited_document_builds_a_valid_file(doc):

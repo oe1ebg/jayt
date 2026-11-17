@@ -29,6 +29,20 @@ nothing extra.
 | wasm-pack | 0.15.0 | builds `crates/jayt-wasm` for `packages/jayt-js` | `cargo install --locked`, plus the rustup target `wasm32-unknown-unknown` |
 | pnpm | 12.15.0 | the JavaScript workspace | `npm install -g` |
 
+### The two WebAssembly packages
+
+`pnpm -F jayt build` (`packages/jayt-js/scripts/build-wasm.mjs`) runs wasm-pack twice on `crates/jayt-wasm`:
+
+- `wasm-pkg/`: default features, including the Cargo feature `write` (the write machines `Ftx1Write`, `Ft3185Write`). This is
+  the package that is published, and the one Node, vitest, the desktop app and every test use.
+- `wasm-pkg-web/`: `--no-default-features`, so no write machine exists in its glue or module. Git-ignored, never published,
+  not in `files` of `package.json`. `vite build` of `apps/web` aliases the glue of `jayt` to it (ADR 0017, option A);
+  vitest does not.
+
+Both are built whenever `jayt` is built (`pnpm -r build`, which `tools/ci.sh` runs before lint and tests): the web build
+and the unit test that checks the exports of both packages need `wasm-pkg-web/`. `tools/ci.sh` also runs clippy and the
+tests of `jayt-wasm` with and without `write` (`--no-default-features`).
+
 Download-only build dependencies (the Mermaid JS for the docs, the kaitai `.deb` in CI) are pinned by version and
 sha256 in the same file and fetched by `just deps` into the git-ignored `.cache/` (ADR 0012).
 

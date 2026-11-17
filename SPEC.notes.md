@@ -526,3 +526,11 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - Each edited build differs from the unedited output in exactly one byte.
 - The 0x101cc observation above is now verified at 511065f: a `bell` or `auto_step` edit of `pmg.channels[0]` changes byte 0x101cc from 0x00 to 0x01. The "Unverified" mark no longer applies.
 - It stays an observation for the owner. No fix; out of scope.
+
+## 2026-11-17 — Web bundle without write machines: a Cargo feature replaces the Vite plugin (R18, ADR 0017)
+
+- The build mechanism changed; the decision of ADR 0017 (option A: the production web page reads and never writes) did not. The Vite plugin `stripWriteFromGlue`, which cut the write classes out of the wasm glue with regular expressions, is gone. `crates/jayt-wasm` has a Cargo feature `write`, on by default, that gates `Ftx1Write`, `Ft3185Write`, their option structs and helpers.
+- `packages/jayt-js` builds two packages of the same layout: `wasm-pkg/` (default features, published, used by Node, tests and the desktop app) and `wasm-pkg-web/` (`--no-default-features`, git-ignored, not published). `vite build` of `apps/web` aliases the glue of `jayt` to `wasm-pkg-web/`; vitest does not.
+- The bundle check in `apps/web/tests/integration/site.test.ts` keeps all its needles; its wasm comparison now reads the no-write module.
+- Size of `apps/web/dist/index.html`: before (base ce4686b) and after are recorded in the delivery report of this change; the worker that wrote this entry had no shell and could not build, so no number is entered here (not estimated).
+- No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`, gate or protected file changed; no dependency added.

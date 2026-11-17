@@ -66,6 +66,9 @@ step "rust"
 if [ -f Cargo.toml ]; then
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets -- -D warnings
+  # jayt-wasm without its default feature `write` (the build the web page uses, ADR 0017): clippy and unit tests
+  cargo clippy -p jayt-wasm --all-targets --no-default-features -- -D warnings
+  cargo test -p jayt-wasm --no-default-features
   if [ "$COVERAGE" = 1 ]; then
     # one measured run over the selected tiers (unit, plus integration when asked) -> one lcov; floors: tools/coverage_floors.json
     mkdir -p coverage; rm -f coverage/rust.lcov

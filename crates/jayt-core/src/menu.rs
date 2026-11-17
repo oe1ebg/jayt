@@ -365,6 +365,17 @@ impl MenuItem {
         let v = self.value;
         // `other_values: raw` (FT-3185 menu): a number the menu cannot show is stored as it is
         let raw_other = v["other_values"] == "raw";
+        // the enum entry the value names: by name, or by a number that is one of its codes
+        let entry = if v["type"] == "enum" {
+            let list = || v["values"].as_array().into_iter().flatten();
+            list().find(|e| &e["value"] == value).or_else(|| {
+                value
+                    .as_i64()
+                    .and_then(|n| list().find(|e| e["code"].as_i64() == Some(n)))
+            })
+        } else {
+            None
+        };
         let x = match v["type"].as_str() {
             Some("int") | Some("code") => value
                 .as_i64()
@@ -375,11 +386,7 @@ impl MenuItem {
                         .map(|f| f as i64)
                 })
                 .ok_or_else(|| err(format!("{value} is not a whole number")))?,
-            Some("enum") => v["values"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|e| &e["value"] == value)
+            Some("enum") => entry
                 .and_then(|e| e["code"].as_i64())
                 .or_else(|| value.as_i64().filter(|_| raw_other))
                 .ok_or_else(|| err(format!("{value} is not a value of the item")))?,
@@ -424,11 +431,11 @@ impl MenuItem {
             }
         };
         let back = self.decode(&bytes);
-        let named = v["type"] == "enum"
-            && v["values"]
-                .as_array()
-                .is_some_and(|a| a.iter().any(|e| &e["value"] == value));
-        let expect = if named { value.clone() } else { Value::from(x) };
+        let named = entry.is_some();
+        let expect = match entry {
+            Some(e) => e["value"].clone(),
+            None => Value::from(x),
+        };
         let got = if named {
             back.value.clone()
         } else {
@@ -1135,6 +1142,53 @@ mod tests {
             real.decode(&raw).legacy["hex"].as_str().unwrap().len(),
             n * 2
         );
+    }
+
+    fn one_byte_enum(raw_other: bool) -> MenuItem {
+        let mut spec = json!({"type": "enum", "values": [{"code": 0, "value": "OFF"}, {"code": 3, "value": "ON"}]});
+        if raw_other {
+            spec["other_values"] = json!("raw");
+        }
+        let mut it = item(Encoding::BigEndian, 1, 0, spec);
+        it.cells.truncate(1);
+        it
+    }
+
+    #[test]
+    fn encode_accepts_a_number_that_names_a_code() {
+        for raw_other in [false, true] {
+            let it = one_byte_enum(raw_other);
+            for (number, name) in [(0, "OFF"), (3, "ON")] {
+                let bytes = it.encode(&json!(number)).unwrap();
+                assert_eq!(bytes, it.encode(&json!(name)).unwrap());
+                // read-back gives the canonical name, not the number
+                assert_eq!(it.decode(&bytes).value, json!(name));
+            }
+        }
+    }
+
+    #[test]
+    fn encode_keeps_a_number_that_names_no_code() {
+        let it = one_byte_enum(true);
+        let b = it.encode(&json!(9)).unwrap();
+        assert_eq!(b, vec![9]);
+        assert_eq!(it.decode(&b).value_or_number(), json!(9));
+        // a plain enum item refuses it
+        assert!(one_byte_enum(false).encode(&json!(9)).is_err());
+    }
+
+    #[test]
+    fn encode_still_refuses_bad_enum_input() {
+        for raw_other in [false, true] {
+            let it = one_byte_enum(raw_other);
+            let bads = [json!(-1), json!("MAYBE"), json!(true), json!([3]), json!(null)];
+            for bad in bads {
+                let e = it.encode(&bad).unwrap_err().to_string();
+                assert!(e.contains(it.doc_key), "{bad}: {e}");
+            }
+        }
+        assert!(one_byte_enum(true).encode(&json!(256)).is_err());
+        assert!(one_byte_enum(false).encode(&json!(256)).is_err());
     }
 
     #[test]

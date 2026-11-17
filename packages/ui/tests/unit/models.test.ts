@@ -140,10 +140,35 @@ describe('settings form model', () => {
     expect(coerceInput(def({ type: 'readonly' }), 'x').ok).toBe(false);
   });
 
-  it('knows an enum that holds a raw number', () => {
-    expect(isRawEnum(def({ type: 'enum', values: ['A'] }), 9)).toBe(true);
-    expect(isRawEnum(def({ type: 'enum', values: ['A'] }), 'A')).toBe(false);
+  it('takes a known name or a number for an enum', () => {
+    const en = def({ type: 'enum', values: ['OFF', 'LOW', 'HIGH'] });
+    expect(coerceInput(en, 'HIGH')).toEqual({ ok: true, value: 'HIGH' });
+    expect(coerceInput(en, '2')).toEqual({ ok: true, value: 2 });
+    expect(coerceInput(en, ' 7 ')).toEqual({ ok: true, value: 7 });
+    expect(coerceInput(en, 'NOPE').ok).toBe(false);
+    expect(coerceInput(en, '-1').ok).toBe(false);
+    expect(coerceInput(en, '1.5').ok).toBe(false);
+    expect(coerceInput(en, '').ok).toBe(false);
+  });
+
+  it('knows an enum that holds a raw number, which stays editable', () => {
+    const en = def({ type: 'enum', values: ['A'] });
+    expect(isRawEnum(en, 9)).toBe(true);
+    expect(isRawEnum(en, 'A')).toBe(false);
     expect(isRawEnum(def({ type: 'int' }), 9)).toBe(false);
+    expect(isRawEnum(def({ type: 'enum', values: ['A'] }), 'ZZ')).toBe(false);
+    // a name over the raw number is accepted as input for the field
+    expect(coerceInput(en, 'A')).toEqual({ ok: true, value: 'A' });
+  });
+
+  it('shows a raw-number enum of the fixture as a field with a value that has no name', () => {
+    const d = exportDocument(ft3185Image());
+    const apo = buildForm(d, 'FT-3185')
+      .groups.flatMap((g) => g.subgroups.flatMap((s) => s.fields))
+      .find((f) => f.def.key === 'apo');
+    expect(apo).toBeDefined();
+    expect(apo!.def.type).toBe('enum');
+    expect(isRawEnum(apo!.def, apo!.value)).toBe(typeof apo!.value === 'number');
   });
 
   it('explains codes and ranges', () => {

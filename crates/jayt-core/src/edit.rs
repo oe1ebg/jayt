@@ -449,13 +449,45 @@ pub fn settings_get(doc: &Value, path: Option<&str>) -> Result<Value> {
     Ok(at.clone())
 }
 
+/// The `value` description of the menu item behind the settings `path` of a document of `radio`, when the item is an
+/// enum (read from the menu dictionary through [`crate::menu`]).
+fn enum_item(radio: &str, path: &str) -> Option<&'static Value> {
+    let key = format!("settings.{path}");
+    let item = match radio {
+        "FTX-1" => crate::menu::ftx1_item(&key)?,
+        "FT-3185" => crate::menu::ft3185_items()
+            .ok()?
+            .iter()
+            .find(|i| i.doc_key == key)?,
+        _ => return None,
+    };
+    (item.value["type"] == "enum").then_some(item.value)
+}
+
+/// The canonical name of the enum entry `new` stands for: the name itself, or a number that is one of the codes.
+fn canonical_name(spec: &Value, new: &Value) -> Option<Value> {
+    let list = spec["values"].as_array()?;
+    let code = new.as_i64().or_else(|| {
+        new.as_f64()
+            .filter(|f| f.fract() == 0.0)
+            .map(|f| f as i64)
+    });
+    list.iter()
+        .find(|e| &e["value"] == new)
+        .or_else(|| code.and_then(|n| list.iter().find(|e| e["code"].as_i64() == Some(n))))
+        .map(|e| e["value"].clone())
+}
+
 /// Set the setting at `path` (see [`settings_get`]) to `value`; returns the old value. The path must lead to a single
-/// value (not a group) and the new value must be of the same kind.
+/// value (not a group) and the new value must be of the same kind. One exception: for an enum item of the menu (the
+/// FT-3185 settings the radio holds as a code, which the document keeps as a number when the menu has no name for it) a
+/// name of the item replaces a number, and a number that is a code of the item is stored as the canonical name.
 pub fn settings_set(doc: &mut Value, path: &str, value: &Value) -> Result<Value> {
     settings_ref(doc)?;
     if path.is_empty() {
         return Err(request("a setting path is needed"));
     }
+    let radio = radio_of(doc)?.to_owned();
     let mut at = doc
         .get_mut("settings")
         .ok_or_else(|| request("the document has no settings"))?;
@@ -476,6 +508,19 @@ pub fn settings_set(doc: &mut Value, path: &str, value: &Value) -> Result<Value>
         )));
     }
     let old = at.clone();
+    let spec = enum_item(&radio, path).filter(|_| old.is_number() || old.is_string());
+    if spec.is_some() && value.as_f64().is_some_and(|f| f.fract() != 0.0) {
+        return Err(request(format!(
+            "{walked}: the value must be a whole number or a name of the item (it is {value})"
+        )));
+    }
+    let canonical = spec.and_then(|s| canonical_name(s, value));
+    let value = canonical.as_ref().unwrap_or(value);
+    // a name over a number is only taken from the branch above: it is not a same-kind replacement
+    if old.is_number() && value.is_string() && canonical.is_some() {
+        *at = value.clone();
+        return Ok(old);
+    }
     let mut changed = Vec::new();
     replace_leaf(at, value, &walked, &mut changed)?;
     Ok(old)
@@ -912,5 +957,64 @@ mod tests {
         let mut none = json!({"radio": "FTX-1"});
         assert!(settings_get(&none, None).is_err());
         assert!(settings_set(&mut none, "a", &json!(1)).is_err());
+    }
+
+    fn ft3185_settings() -> Value {
+        json!({"radio": "FT-3185", "settings": {
+            "apo": 9, "beep": 1, "tot": "OFF", "other": {"dtmf_selection": 4}}})
+    }
+
+    #[test]
+    fn a_name_of_the_item_replaces_a_raw_number() {
+        let mut d = ft3185_settings();
+        let old = settings_set(&mut d, "apo", &json!("3.0H")).unwrap();
+        assert_eq!(old, 9);
+        assert_eq!(d["settings"]["apo"], "3.0H");
+        // a name over a name is the same-kind replacement it always was
+        settings_set(&mut d, "tot", &json!("2MIN")).unwrap();
+        assert_eq!(d["settings"]["tot"], "2MIN");
+    }
+
+    #[test]
+    fn a_number_that_names_a_code_is_stored_as_the_canonical_name() {
+        let mut d = ft3185_settings();
+        // `beep` has `other_values: raw`; code 2 is HIGH
+        settings_set(&mut d, "beep", &json!(2)).unwrap();
+        assert_eq!(d["settings"]["beep"], "HIGH");
+        // a number that names no code stays a number
+        settings_set(&mut d, "apo", &json!(12)).unwrap();
+        assert_eq!(d["settings"]["apo"], 12);
+        settings_set(&mut d, "apo", &json!(3)).unwrap();
+        assert_eq!(d["settings"]["apo"], "3.0H");
+    }
+
+    #[test]
+    fn settings_set_refuses_what_is_no_name_or_code_of_the_item() {
+        let mut d = ft3185_settings();
+        let before = d.clone();
+        let e = settings_set(&mut d, "apo", &json!("NOPE"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("must be a number"), "{e}");
+        for bad in [json!(true), json!({"a": 1}), json!([3]), json!(1.5)] {
+            assert!(settings_set(&mut d, "apo", &bad).is_err(), "{bad}");
+        }
+        // a name for an item that is not an enum
+        let e = settings_set(&mut d, "other.dtmf_selection", &json!("OFF"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("must be a number"), "{e}");
+        assert_eq!(d, before);
+    }
+
+    #[test]
+    fn replace_leaf_keeps_the_same_kind_rule() {
+        let mut changed = Vec::new();
+        let mut old = json!(9);
+        assert!(replace_leaf(&mut old, &json!("3.0H"), "apo", &mut changed).is_err());
+        assert_eq!(old, 9);
+        assert!(changed.is_empty());
+        replace_leaf(&mut old, &json!(3), "apo", &mut changed).unwrap();
+        assert_eq!((old, changed), (json!(3), vec!["apo".to_owned()]));
     }
 }

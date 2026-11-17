@@ -447,3 +447,18 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 - **`jayt capture decode --target FILE`** (FT-3185 write): the target is detected by content and must be an FT-3185 image. Without it the clone data frames are reported as "not checkable without --target" (JSON verdict `not_checkable`), not as refused, and do not count as problems.
 - **Safety status.** The live-write conditions are met for both radios (docs/SAFETY.md, 2026-11-12); the switch in the code stays off. A separate PR enables the FT-3185; the FTX-1 is the owner's next decision.
 - No dependency added; no safety list changed.
+
+## 2026-11-17 — Enum settings that hold a raw number: both fixes (R-D1, owner decision delegated)
+
+The owner delegated the decision on the open point of 2026-11-09 ("OPEN, for the owner: an enum setting that holds a raw number") and took the recommendation, A and B.
+
+- **(A) `settings_set` replaces a raw number by an enum name.** The menu item knows the names of its codes. A name that belongs to the item replaces the number and the canonical name is stored.
+- **(B) `MenuItem::encode_width` accepts a number that names a known code.** It stores the same byte as the name. Read-back gives the canonical name. A number that names no code stays a number (the raw-number fallback of the decoder is unchanged).
+- **`replace_leaf` keeps the strict same-kind rule.** The enum case is handled where the menu item is known, not in the generic leaf replacement.
+- **`packages/ui` edits raw-enum settings** (fixture `synthetic_ft3185_image_settings_raw`: `apo`, `beep`, `prg_p1`, `tot`) instead of showing them read-only (`isRawEnum`).
+- **Bindings:** Python and JavaScript expose the same behaviour with no API change (`settings_set` keeps its signature; `binding_api.json` is unchanged).
+- **Unchanged:** stored bytes, the conformance fixtures and the `pag_cdr`/`pag_cdt` handling. No dependency, safety list, allowlist or protected path changed.
+- **Outdated earlier text** (kept as history): point (d) of "Facts the UI needed that the binding API does not give" in the entry "M4: the shared front end `packages/ui` and the web viewer" and the OPEN point of the entry "M4: binding API gaps found by the UI" ("Behaviour is unchanged; `packages/ui` leaves such a setting as it is") describe the behaviour before this decision.
+- **`docs/ARCHITECTURE.md`** has no text on the old behaviour. Its only match, "enums with the raw number as fallback", describes decoding and is still true, so the file is not changed.
+- **Still open, not part of this decision:** the three observed points of the 2026-11-09 binding API entry (RT VFO/PMG `offset_hz` after a frequency edit, `auto_step`/`bell` dropped by the RT build, stale `tx_hz`/`tx_derived_by` until the next build) and the two OPEN questions of the fix-RT entry (standard offset in the document; reporting values the RT file cannot store).
+- Evidence: tests added in this slice (names recorded in the PR description). Nothing was run when this entry was written.

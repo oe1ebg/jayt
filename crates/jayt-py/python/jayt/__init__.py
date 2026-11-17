@@ -245,6 +245,6 @@ def channel_lists(radio: str) -> Dict[str, Any]:
 
 def link_settings(radio: str) -> Dict[str, Any]:
     """The serial settings of ``"ftx1"`` or ``"ft3185"`` from the spec: ``default_baud``, ``allowed_bauds``, ``data_bits``,
-    ``parity``, ``stop_bits``, ``flow_control`` and ``assert_dtr_rts``."""
+    ``parity``, ``stop_bits``, ``flow_control``, ``assert_dtr_rts`` and ``usb_ids`` (``{"vid": int, "pid": int}``)."""
     return _jayt.link_settings(radio)
 

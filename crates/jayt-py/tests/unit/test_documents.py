@@ -1,5 +1,7 @@
 """Document edits and look-ups of the spec, on a tiny synthetic FT-3185 document."""
 import copy
+import json
+from pathlib import Path
 
 import pytest
 
@@ -150,6 +152,15 @@ def test_link_settings_come_from_the_spec():
     with pytest.raises(jayt.JaytError) as e:
         jayt.link_settings("ft991")
     assert e.value.kind == "request"
+
+
+def test_link_settings_usb_ids_come_from_the_dictionary():
+    dictionaries = Path(__file__).resolve().parents[4] / "spec" / "dictionary"
+    for radio in ("ftx1", "ft3185"):
+        text = (dictionaries / f"protocol_{radio}.json").read_text(encoding="utf-8")
+        transport = json.loads(text)["link"]["transport"]
+        want = {"vid": int(transport["vid"], 16), "pid": int(transport["pid"], 16)}
+        assert jayt.link_settings(radio)["usb_ids"] == want
 
 
 def test_classify_ports_is_pure_and_uses_the_spec():

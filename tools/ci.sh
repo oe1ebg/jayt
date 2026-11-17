@@ -107,7 +107,11 @@ else
   pnpm -r build
   pnpm -r lint
   pnpm -r test
-  if [ "$INTEGRATION" = 1 ]; then pnpm -r test:integration; fi
+  if [ "$INTEGRATION" = 1 ]; then
+    pnpm -r test:integration
+    # the production bundle of apps/web must hold no protocol dictionary (the USB ids come from the core)
+    uv run tools/check_web_bundle.py
+  fi
 fi
 
 step "third-party licences (tools/third_party.py --check; the policy is deny.toml)"

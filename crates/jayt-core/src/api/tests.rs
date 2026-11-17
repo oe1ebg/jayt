@@ -381,6 +381,31 @@ fn link_settings_come_from_the_spec() {
 }
 
 #[test]
+fn link_settings_usb_ids_come_from_the_dictionary() {
+    let dictionaries = [
+        (
+            "ftx1",
+            include_str!("../../../../spec/dictionary/protocol_ftx1.json"),
+        ),
+        (
+            "ft3185",
+            include_str!("../../../../spec/dictionary/protocol_ft3185.json"),
+        ),
+    ];
+    for (radio, text) in dictionaries {
+        let dict: serde_json::Value = serde_json::from_str(text).unwrap();
+        let hex = |k: &str| {
+            let s = dict["link"]["transport"][k].as_str().unwrap();
+            u64::from_str_radix(s.trim_start_matches("0x"), 16).unwrap()
+        };
+        let ids = &link_settings(radio).unwrap()["usb_ids"];
+        assert_eq!(ids["vid"].as_u64().unwrap(), hex("vid"), "{radio} vid");
+        assert_eq!(ids["pid"].as_u64().unwrap(), hex("pid"), "{radio} pid");
+        assert_eq!(ids.as_object().unwrap().len(), 2);
+    }
+}
+
+#[test]
 fn a_build_template_is_a_file_or_a_document() {
     let lossless = export_document(&image(), true, None).unwrap();
     for template in [

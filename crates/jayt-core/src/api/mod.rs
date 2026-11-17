@@ -500,7 +500,7 @@ pub fn radio_of(key: &str) -> ApiResult<Radio> {
 }
 
 /// `link_settings(radio)`: the serial settings of a radio from `link.serial` of its protocol dictionary, which a
-/// transport needs to open a port.
+/// transport needs to open a port, and `usb_ids` (`{vid, pid}`, from `link.transport`) to filter a port dialog by.
 pub fn link_settings(radio: &str) -> ApiResult<Value> {
     let r = radio_of(radio)?;
     let l = Link::for_radio(r)?;
@@ -514,6 +514,7 @@ pub fn link_settings(radio: &str) -> ApiResult<Value> {
         "stop_bits": l.stop_bits,
         "flow_control": l.flow_control.key(),
         "assert_dtr_rts": l.assert_dtr_rts,
+        "usb_ids": {"vid": l.vid, "pid": l.pid},
     }))
 }
 

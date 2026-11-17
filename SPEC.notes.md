@@ -486,3 +486,10 @@ The owner delegated the decision on the open point of 2026-11-09 ("OPEN, for the
 - The `jayt-desktop command layer` group (`apps/desktop/src-tauri/src/commands.rs`) was at 480/551 lines (87.1 %), below the 90 % floor. Tests only: a sibling unit test module `commands_tests.rs` for the helpers and error branches, and `tests/replay_refusals.rs` (integration tier) for the requests the read commands refuse before any port is opened, on the scripted radio.
 - After: the coverage table of `tools/ci.sh --integration --coverage` printed 532/551 (96.6 %) for the group at the commit that held the unit tests. The integration file was added after that measurement, so the final figure is whatever the next run prints.
 - No production code, command list, permission, gate, allowlist, `LIVE_WRITE_RADIOS` or coverage floor changed; no dependency added.
+
+## 2026-11-17 — `usb_ids` in `link_settings`: closes M6 web phase 2, builder decision (2)
+
+- `link_settings(radio)` (core, wasm/JS, Python) gains `usb_ids`: `{vid, pid}`, two plain integers taken from `link.transport` of the radio's protocol dictionary (shape `$UsbIds` in `spec/dictionary/binding_api.json`, `$LinkSettings.usb_ids`). The other keys are unchanged; no new binding function.
+- `apps/web/src/webRadio.ts` builds the dialog filters (`radioUsbFilters()`, still synchronous, FTX-1 then FT-3185) from `linkSettings(...).usb_ids` and no longer imports `spec/dictionary/protocol_*.json`, which closes the open point of the 2026-11-09 entry. `packages/ui/scripts/gen-menu.mjs` still reads the dictionaries at build time but writes only extracts (`radio-facts.json`).
+- `tools/check_web_bundle.py` (run by `tools/ci.sh --integration`) builds `apps/web` and fails when the output holds dictionary content (`protocol_ftx1`, `protocol_ft3185`, `read_allowlist`, `write_set`).
+- No allowlist, `write_set`, `LIVE_WRITE_RADIOS`, gate or protected file changed; no dependency added.

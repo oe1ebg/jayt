@@ -6,14 +6,12 @@
 // package has no write machine, and its driver refuses a write-path machine on a transport that reaches a radio; this module
 // also refuses to start anything whose `path` is not `read`.
 //
-// The USB ids the dialog is filtered by are read from the protocol dictionaries (the spec), not copied.
+// The USB ids the dialog is filtered by come from `linkSettings` (the spec, through the core), not from a copy.
 import { Ft3185Read, Ftx1Identify, Ftx1Read, JaytError, Recorder, linkSettings, runMachine } from 'jayt';
 import type { Action, CaptureMeta, End, Machine, PortDescription, RadioKey } from 'jayt';
 import { WebSerialTransport } from 'jayt/webserial';
 import type { WebSerialPortLike } from 'jayt/webserial';
 import type { RadioPlatform, ReadCapture, ReadRequest, ReadResult } from '@jayt/ui';
-import ft3185Protocol from '../../../spec/dictionary/protocol_ft3185.json';
-import ftx1Protocol from '../../../spec/dictionary/protocol_ftx1.json';
 
 /** The part of a WebSerial `SerialPort` that is used: the transport's view plus `getInfo`. */
 export interface BrowserSerialPort extends WebSerialPortLike {
@@ -67,14 +65,12 @@ interface UsbFilter {
   usbProductId: number;
 }
 
-/** The USB ids of both radios, from the `link.transport` of their protocol dictionaries. */
+/** The USB ids of both radios (FTX-1, then FT-3185), from `usb_ids` of `linkSettings`. Synchronous, so the user gesture holds. */
 export function radioUsbFilters(): UsbFilter[] {
-  const out: UsbFilter[] = [];
-  for (const dictionary of [ftx1Protocol, ft3185Protocol]) {
-    const t = dictionary.link.transport;
-    out.push({ usbVendorId: Number.parseInt(t.vid, 16), usbProductId: Number.parseInt(t.pid, 16) });
-  }
-  return out;
+  return (['ftx1', 'ft3185'] as const).map((radio) => {
+    const { vid, pid } = linkSettings(radio).usb_ids;
+    return { usbVendorId: vid, usbProductId: pid };
+  });
 }
 
 /** A sequence that ended `failed` (aborted, refused by the gate): the machine's own ending is kept. */

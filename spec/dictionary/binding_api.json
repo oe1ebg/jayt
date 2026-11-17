@@ -126,7 +126,11 @@
     },
     "LinkSettings": {
       "doc": "The serial settings of a radio (`link.serial` of its protocol dictionary), which a transport needs to open a port.",
-      "keys": {"radio": "enum:ftx1|ft3185", "radio_name": "string", "default_baud": "int", "allowed_bauds": "int[]", "data_bits": "int", "parity": "enum:none|even|odd", "stop_bits": "int", "flow_control": "enum:none|software|hardware", "assert_dtr_rts": "bool"}
+      "keys": {"radio": "enum:ftx1|ft3185", "radio_name": "string", "default_baud": "int", "allowed_bauds": "int[]", "data_bits": "int", "parity": "enum:none|even|odd", "stop_bits": "int", "flow_control": "enum:none|software|hardware", "assert_dtr_rts": "bool", "usb_ids": "$UsbIds"}
+    },
+    "UsbIds": {
+      "doc": "The USB vendor and product id of a radio's programming port (`link.transport` of its protocol dictionary), as plain integers; a port dialog can be filtered by them.",
+      "keys": {"vid": "int", "pid": "int"}
     },
     "PortDescription": {
       "doc": "A serial port as the operating system describes it (the argument of classify_ports); only `name` is required.",

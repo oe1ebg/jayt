@@ -480,3 +480,9 @@ The owner delegated the decision on the open point of 2026-11-09 ("OPEN, for the
   - bindings: `crates/jayt-py/tests/integration/test_settings_enum.py`, `packages/jayt-js/tests/integration/settings-enum.test.ts`;
   - UI: `models.test.ts` (raw-number enum field), `flow.test.ts` (edits `apo`, `beep`, `prg_p1`, `tot`, rebuilds with force, re-reads the names).
 - **Check results** (run by the Factory test runner on the 2026-11-17 source commit, round 3): `tools/ci.sh` exit 0 and `tools/ci.sh --integration` exit 0 (clippy `-D warnings`, fmt, svelte-check 0 errors, JS integration 660 passed, UI integration 249 passed, licences, deny list 0 hits). A separate QA run of the built JavaScript binding on the fixture passed 24 of 24 cases. `tools/make_fixtures.py` output and `conformance/MANIFEST.json` are unchanged.
+
+## 2026-11-17 - coverage of the desktop command layer back above the floor (R22)
+
+- The `jayt-desktop command layer` group (`apps/desktop/src-tauri/src/commands.rs`) was at 480/551 lines (87.1 %), below the 90 % floor. Tests only: a sibling unit test module `commands_tests.rs` for the helpers and error branches, and `tests/replay_refusals.rs` (integration tier) for the requests the read commands refuse before any port is opened, on the scripted radio.
+- After: the coverage table of `tools/ci.sh --integration --coverage` printed 532/551 (96.6 %) for the group at the commit that held the unit tests. The integration file was added after that measurement, so the final figure is whatever the next run prints.
+- No production code, command list, permission, gate, allowlist, `LIVE_WRITE_RADIOS` or coverage floor changed; no dependency added.

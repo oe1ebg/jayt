@@ -14,7 +14,7 @@ export function stripWriteMachines(code: string): string {
   let out = code;
   for (const name of WRITE_CLASSES) {
     const parts: [string, RegExp][] = [
-      ['class', new RegExp(`^export class ${name} \\{[\\s\\S]*?^\\}\\n`, 'm')],
+      ['class', new RegExp(`^(?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?export class ${name} \\{[\\s\\S]*?^\\}\\n`, 'm')],
       ['dispose line', new RegExp(`^if \\(Symbol\\.dispose\\) ${name}\\.prototype\\[Symbol\\.dispose\\] = [^\\n]*\\n`, 'm')],
       ['finalization registry', new RegExp(`^const ${name}Finalization = [\\s\\S]*?;\\n`, 'm')],
     ];

@@ -1,6 +1,6 @@
 # 17. Test-only injection of write-capable hosts
 
-**Status:** proposed
+**Status:** accepted
 **Date:** 2026-11-17
 
 ## Context

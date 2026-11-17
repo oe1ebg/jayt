@@ -105,8 +105,7 @@ fn the_serial_radio_refuses_a_bad_request_before_it_opens_a_port() {
     let mut progress = |_: &Progress| {};
     let e = SerialRadios
         .run(&refused_request(), "/dev/jayt-no-such-port", &mut progress)
-        .err()
-        .expect("a refused request is an error");
+        .expect_err("a refused request is an error");
     assert!(!e.to_string().is_empty());
     let mut backup = |_: &Backup| Ok(());
     let e = SerialRadios
@@ -116,8 +115,7 @@ fn the_serial_radio_refuses_a_bad_request_before_it_opens_a_port() {
             &mut backup,
             &mut progress,
         )
-        .err()
-        .expect("a refused request is an error");
+        .expect_err("a refused request is an error");
     assert!(!e.to_string().is_empty());
 }
 

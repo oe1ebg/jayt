@@ -467,11 +467,9 @@ fn enum_item(radio: &str, path: &str) -> Option<&'static Value> {
 /// The canonical name of the enum entry `new` stands for: the name itself, or a number that is one of the codes.
 fn canonical_name(spec: &Value, new: &Value) -> Option<Value> {
     let list = spec["values"].as_array()?;
-    let code = new.as_i64().or_else(|| {
-        new.as_f64()
-            .filter(|f| f.fract() == 0.0)
-            .map(|f| f as i64)
-    });
+    let code = new
+        .as_i64()
+        .or_else(|| new.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64));
     list.iter()
         .find(|e| &e["value"] == new)
         .or_else(|| code.and_then(|n| list.iter().find(|e| e["code"].as_i64() == Some(n))))

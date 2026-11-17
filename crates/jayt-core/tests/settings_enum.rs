@@ -51,7 +51,11 @@ fn stored(bytes: &[u8], setting: &str) -> Vec<u8> {
 fn the_fixture_holds_raw_numbers() {
     let doc = document_of(&fixture()).unwrap();
     for (k, _, _) in CASES {
-        assert!(doc["settings"][k].is_number(), "{k}: {}", doc["settings"][k]);
+        assert!(
+            doc["settings"][k].is_number(),
+            "{k}: {}",
+            doc["settings"][k]
+        );
     }
 }
 

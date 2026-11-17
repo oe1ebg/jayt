@@ -1181,7 +1181,13 @@ mod tests {
     fn encode_still_refuses_bad_enum_input() {
         for raw_other in [false, true] {
             let it = one_byte_enum(raw_other);
-            let bads = [json!(-1), json!("MAYBE"), json!(true), json!([3]), json!(null)];
+            let bads = [
+                json!(-1),
+                json!("MAYBE"),
+                json!(true),
+                json!([3]),
+                json!(null),
+            ];
             for bad in bads {
                 let e = it.encode(&bad).unwrap_err().to_string();
                 assert!(e.contains(it.doc_key), "{bad}: {e}");

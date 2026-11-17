@@ -534,3 +534,10 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - The bundle check in `apps/web/tests/integration/site.test.ts` keeps all its needles; its wasm comparison now reads the no-write module.
 - Size of `apps/web/dist/index.html`: 15,032,404 bytes before (commit ce4686b) and 14,835,270 bytes after (commit e0f7cad, this branch). The reduction is 197,134 bytes (1.3 %). The operator measured this with `pnpm install --frozen-lockfile && pnpm -r build`; the numbers are the operator's. The operator's measurement found none of the forbidden strings in either bundle, and the bundle check in `apps/web/tests/integration/site.test.ts` passes. That check looks for these needles: `Ftx1Write`, `Ft3185Write`, `writeHarness`, `writeHost`, `jayt-test-only-write-seam`.
 - No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`, gate or protected file changed; no dependency added.
+
+## 2026-11-17 — JavaScript coverage floors (R22)
+
+- R22 now measures the JavaScript packages too. `tools/ci.sh --coverage` runs one vitest run per package (`packages/jayt-js`, `packages/ui`, `apps/web`) over the selected tiers with the v8 provider; each writes an lcov of `src/**` only to `coverage/js-<package>.lcov`. `tools/check_coverage.py --js` reads the `js` section of `tools/coverage_floors.json` (line coverage, same group semantics as the Rust section). `apps/desktop` has no floor and runs unmeasured.
+- Measured: jayt-js 97.3 % (325/334 lines), ui 96.19 % (682/709), web 91.25 % (73/80). Floors, the measured value rounded down to a whole percent: 97, 96, 91. They only rise; the R22 floor of 90 % was the starting point.
+- The owner approved `@vitest/coverage-v8` 5.1.0 as a dev dependency.
+- No `.github/` change is needed. `.github/workflows/integration.yml` already runs `bash tools/ci.sh --integration --coverage` (line 96) and uploads `coverage/` (lines 103-104), so the JavaScript floors are enforced there. The unit-only jobs of `ci.yml` (lines 80 and 122) run without `--coverage` and stay unmeasured.

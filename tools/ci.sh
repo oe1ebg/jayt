@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs what CI runs. Unit tier by default; --integration adds the integration tier; --coverage adds coverage.
+# --coverage measures Python, Rust and JavaScript (vitest, v8) and enforces tools/coverage_floors.json.
 # Every step is skipped with a note while the component it tests does not exist yet (bootstrap phase).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -104,14 +105,34 @@ if [ ! -f pnpm-workspace.yaml ]; then skip "no pnpm workspace yet"
 elif ! command -v pnpm >/dev/null || ! command -v wasm-pack >/dev/null; then
   # the build of packages/jayt-js runs wasm-pack on crates/jayt-wasm; CI installs both (docs/DEVELOPMENT.md)
   skip "pnpm or wasm-pack not installed (just dev-tools; CI installs the pinned versions)"
+  if [ "$COVERAGE" = 1 ]; then echo "   JavaScript coverage was not measured"; fi
 else
   pnpm install --frozen-lockfile
   # build first: the lint of packages/ui and apps/web type-checks the components against the built jayt package
   pnpm -r build
   pnpm -r lint
-  pnpm -r test
+  if [ "$COVERAGE" = 1 ]; then
+    # one measured vitest run per package over the selected tiers -> coverage/js-<package>.lcov; floors: tools/coverage_floors.json
+    # (the reports directory is relative to the package, so it works the same on Windows and Linux)
+    mkdir -p coverage; rm -f coverage/js-*.lcov; rm -rf coverage/js-tmp
+    if [ "$INTEGRATION" = 1 ]; then PROJ=(--project unit --project integration); else PROJ=(--project unit); fi
+    pnpm -F jayt run typecheck   # prerequisites of the package scripts `test`
+    pnpm -F @jayt/ui run gen:menu
+    for pkg in "jayt:jayt-js" "@jayt/ui:ui" "web:web"; do
+      IFS=: read -r name short <<<"$pkg"
+      pnpm -F "$name" exec vitest run "${PROJ[@]}" --coverage --coverage.reportsDirectory="../../coverage/js-tmp/$short"
+      mv "coverage/js-tmp/$short/lcov.info" "coverage/js-$short.lcov"
+    done
+    rm -rf coverage/js-tmp
+    uv run --group dev tools/check_coverage.py --js
+    # apps/desktop is not measured (no floor): run its tests as `pnpm -r test` would
+    pnpm -F desktop test
+    if [ "$INTEGRATION" = 1 ]; then pnpm -F desktop test:integration; fi
+  else
+    pnpm -r test
+    if [ "$INTEGRATION" = 1 ]; then pnpm -r test:integration; fi
+  fi
   if [ "$INTEGRATION" = 1 ]; then
-    pnpm -r test:integration
     # the production bundle of apps/web must hold no protocol dictionary (the USB ids come from the core)
     uv run tools/check_web_bundle.py
   fi

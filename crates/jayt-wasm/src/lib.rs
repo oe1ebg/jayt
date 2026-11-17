@@ -688,6 +688,6 @@ mod tests {
     #[cfg(not(feature = "write"))]
     #[test]
     fn write_items_are_absent_without_the_write_feature() {
-        assert!(!cfg!(feature = "write"));
+        const { assert!(!cfg!(feature = "write")) };
     }
 }

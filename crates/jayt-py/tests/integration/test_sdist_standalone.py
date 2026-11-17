@@ -69,7 +69,11 @@ def test_sdist_builds_and_imports_on_its_own(sdist):
     unpacked = work / "unpacked"
     unpacked.mkdir()
     with tarfile.open(archive, "r:gz") as tar:
-        tar.extractall(unpacked, filter="data")
+        # The member paths were checked in the previous test; `filter` exists only on newer Python patch releases.
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(unpacked, filter="data")
+        else:
+            tar.extractall(unpacked)
     (root,) = [p for p in unpacked.iterdir() if p.is_dir()]
 
     env = dict(os.environ)

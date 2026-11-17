@@ -448,6 +448,12 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 - **Safety status.** The live-write conditions are met for both radios (docs/SAFETY.md, 2026-11-12); the switch in the code stays off. A separate PR enables the FT-3185; the FTX-1 is the owner's next decision.
 - No dependency added; no safety list changed.
 
+## 2026-11-17 — Web write flow: test-only injection of write hosts (R18, ADR 0017)
+
+- Owner decisions: (a) **ADR 0017 is accepted** (2026-11-17). (b) **Option A:** the production web host has no write member, and the write flow of the web UI is delivered as test code only; the web tool still refuses every write on a real WebSerial port. (c) **The built web bundle must hold none of these strings:** `Ftx1Write`, `Ft3185Write`, the test harness file and export name (`writeHarness`, `writeHarness.ts`) and the seam marker `jayt-test-only-write-seam`.
+- The write switch stays `LIVE_WRITE_RADIOS` in the comms library; front ends have no switch of their own.
+- No dependency added; no safety list changed.
+
 ## 2026-11-17 - shared write plan table (closes open point (c) of the desktop write entry)
 
 - Open point (c), the plan id helper that duplicated the MCP token helper, is closed: the plan helper is now shared in the jayt-serial crate, where `jayt_serial::plans::PlanTable<P>` holds the plans of both front ends (id generation, issue, take, peek, limit, expiry, poison recovery). Each front end keeps its own refusal texts, reason codes and constants.

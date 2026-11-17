@@ -1,30 +1,33 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { ClassifiedPort, RadioKey } from 'jayt';
-  import type { Platform, ProgressAction, WritePlan, WriteResult } from '../platform.js';
+  import type { Platform, ProgressAction } from '../platform.js';
   import {
     chooseBackupFolder,
     chosenPort,
     describePlan,
-    describeWriteResult,
+    downloadBackupFile,
+    flowBackup,
+    flowPlan,
+    flowReadiness,
+    flowTyped,
     hasWriteFlow,
     identifyRadio,
-    isWritablePlan,
     offeredPorts,
     operatorHints,
     planImageWrite,
     planOperatorHints,
-    planRefusalText,
     progressView,
     radioOfPort,
     readIntoSession,
     readOptIns,
     saveLastImage,
     saveLastRecording,
-    writeReadiness,
+    writeFlowTransition,
     writeToRadio,
+    writeUnavailableState,
   } from '../radio.js';
-  import type { Identity, ProgressView } from '../radio.js';
+  import type { Identity, ProgressView, WriteFlowEvent, WriteFlowState } from '../radio.js';
   import type { LastRead, Session } from '../session.js';
 
   interface Props {
@@ -64,15 +67,22 @@
 
   // the write flow (desktop only): plan an image, choose the backup folder, type the radio's name, write
   const writeFlow = $derived(hasWriteFlow(platform));
-  let plan: WritePlan | null = $state(null);
-  let backupDir: string | null = $state(null);
-  let typed = $state('');
-  let written: WriteResult | null = $state(null);
+  // the state of the flow (radio.ts): plan shown, typed confirmation, backup download, writing, verified, failed, refused
+  let flow: WriteFlowState | null = $state(null);
   let writeMessage = $state('');
-  const readiness = $derived(writeReadiness(plan, backupDir, typed, busy));
+  // a radio host without the write flow (the web tool) shows the refused state instead of hiding the section
+  const unavailableWrite = $derived(writeUnavailableState(platform));
+  const plan = $derived(flowPlan(flow));
+  const typed = $derived(flowTyped(flow));
+  const backup = $derived(flowBackup(flow));
+  const folderStep = $derived(typeof platform.radio?.chooseBackupDir === 'function');
+  const readiness = $derived(flowReadiness(flow, busy));
   const writeHints = $derived(planOperatorHints(plan));
   const onProgress = (_text: string, action: ProgressAction): void => {
     progress = progressView(action);
+  };
+  const step = (event: WriteFlowEvent): void => {
+    flow = writeFlowTransition(flow, event);
   };
 
   $effect(() => {
@@ -142,44 +152,55 @@
     busy = true;
     progress = null;
     writeMessage = '';
-    written = null;
-    typed = '';
     const r = await planImageWrite(platform, port);
     busy = false;
     if (!r.ok) {
-      plan = null;
+      flow = null;
       writeMessage = r.error;
-    } else if (r.value) {
-      plan = r.value;
-      if (!isWritablePlan(r.value)) writeMessage = planRefusalText(r.value);
-    }
+    } else if (r.value) step({ type: 'planned', plan: r.value });
   }
 
   async function chooseBackup(): Promise<void> {
     const r = await chooseBackupFolder(platform);
     if (!r.ok) writeMessage = r.error;
     else if (r.value) {
-      backupDir = r.value;
+      step({ type: 'backup-done', backup: r.value });
       writeMessage = '';
     }
   }
 
+  async function downloadBackup(): Promise<void> {
+    if (!plan) return;
+    writeMessage = '';
+    step({ type: 'backup-start' });
+    busy = true;
+    const r = await downloadBackupFile(platform, plan);
+    busy = false;
+    if (r.ok && r.value) step({ type: 'backup-done', backup: r.value });
+    else {
+      step({ type: 'backup-failed' });
+      if (!r.ok) writeMessage = r.error;
+    }
+  }
+
   async function writeRadio(): Promise<void> {
-    if (!plan || !readiness.ready) return;
+    const current = plan;
+    const text = typed;
+    if (!current || !readiness.ready) return;
+    const before = flow;
+    step({ type: 'start' });
+    if (flow === before) return;
     busy = true;
     progress = null;
     writeMessage = '';
-    written = null;
-    const r = await writeToRadio(platform, plan, typed, onProgress);
+    const r = await writeToRadio(platform, current, text, (t, action) => {
+      onProgress(t, action);
+      step({ type: 'progress', text: t, progress: progressView(action).percent });
+    });
     busy = false;
     progress = null;
-    // a plan is single use: whatever came back, the user plans again for the next attempt
-    plan = null;
-    typed = '';
-    if (r.ok) {
-      written = r.value;
-      writeMessage = describeWriteResult(r.value);
-    } else writeMessage = r.error;
+    // a plan is single use: whatever came back, the state is an ending and the user plans again for the next attempt
+    step(r.ok ? { type: 'result', result: r.value } : { type: 'rejected', message: r.error });
   }
 
   async function save(): Promise<void> {
@@ -261,39 +282,73 @@
       </p>
       <div class="row wrap">
         <button type="button" onclick={planWrite} disabled={busy || !port}>Choose image and show plan…</button>
-        <button type="button" onclick={chooseBackup} disabled={busy}>Choose backup folder…</button>
+        {#if folderStep}
+          <button type="button" onclick={chooseBackup} disabled={busy}>Choose backup folder…</button>
+        {:else}
+          <button type="button" onclick={downloadBackup} disabled={busy || !plan || flow?.kind === 'writing'}>Download backup…</button>
+        {/if}
       </div>
-      {#if backupDir}<p class="muted">Backup folder: {backupDir}</p>{/if}
+      {#if backup}<p class="muted">{folderStep ? 'Backup folder' : 'Backup downloaded'}: {backup}</p>{/if}
+      {#if flow?.kind === 'backup-download'}<p role="status">Providing the backup…</p>{/if}
       {#if plan}
         <dl class="facts">
           {#each describePlan(plan) as [label, value] (label)}<dt>{label}</dt><dd>{value}</dd>{/each}
         </dl>
-        {#if isWritablePlan(plan)}
-          <ol class="muted">
-            {#each plan.steps as step (step)}<li>{step}</li>{/each}
-          </ol>
-          {#each writeHints as hint (hint)}<p class="operator-hint" role="note">{hint}</p>{/each}
-          {#if !plan.liveWritesEnabled}
-            <p role="status">
-              Live writes to a radio are not enabled in this build: pressing Write ends with a refusal, and nothing is opened or sent.
-              Use your existing tools to change the radio.
-            </p>
-          {/if}
-          <div class="row wrap">
-            <label>
-              Type {plan.confirmation} to confirm
-              <input type="text" bind:value={typed} disabled={busy} autocomplete="off" spellcheck="false" />
-            </label>
-            <button type="button" class="primary" onclick={writeRadio} disabled={!readiness.ready}>Write to radio</button>
-          </div>
-          {#if !readiness.ready}<p class="muted">Still needed: {readiness.missing}.</p>{/if}
-        {/if}
       {/if}
-      {#if written}<p class="muted">Frames: {written.frames}.</p>{/if}
-      {#if writeMessage}<p class={written?.status === 'completed' ? '' : 'error-text'} role="alert">{writeMessage}</p>{/if}
+      {#if flow && (flow.kind === 'plan-shown' || flow.kind === 'typed-confirmation' || flow.kind === 'backup-download' || flow.kind === 'writing')}
+        <ol class="muted">
+          {#each flow.plan.steps as planStep (planStep)}<li>{planStep}</li>{/each}
+        </ol>
+        {#each writeHints as hint (hint)}<p class="operator-hint" role="note">{hint}</p>{/each}
+        {#if !flow.plan.liveWritesEnabled}
+          <p role="status">
+            Live writes to a radio are not enabled in this build: pressing Write ends with a refusal, and nothing is opened or sent.
+            Use your existing tools to change the radio.
+          </p>
+        {/if}
+        <div class="row wrap">
+          <label>
+            Type {flow.plan.confirmation} to confirm
+            <input
+              type="text"
+              value={typed}
+              oninput={(e) => step({ type: 'type', text: e.currentTarget.value })}
+              disabled={busy}
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <button type="button" class="primary" onclick={writeRadio} disabled={!readiness.ready}>Write to radio</button>
+        </div>
+        {#if !readiness.ready}<p class="muted">Still needed: {readiness.missing}.</p>{/if}
+      {/if}
+      {#if flow?.kind === 'writing'}
+        <div class="progress-row" role="group" aria-label="Write progress">
+          <label for="write-progress">{flow.text || 'write: starting'}</label>
+          {#if flow.progress !== null}
+            <progress id="write-progress" value={flow.progress} max="100">{flow.progress} %</progress>
+            <span class="progress-percent">{flow.progress} %</span>
+          {:else}
+            <progress id="write-progress"></progress>
+          {/if}
+        </div>
+      {/if}
+      {#if flow?.kind === 'verified'}
+        <p role="status">{flow.message}</p>
+        <p class="muted">Frames: {flow.result.frames}.</p>
+      {/if}
+      {#if flow?.kind === 'failed'}
+        <p class="error-text" role="alert">{flow.message}</p>
+        {#if flow.result}<p class="muted">Frames: {flow.result.frames}.</p>{/if}
+      {/if}
+      {#if flow?.kind === 'refused'}<p class="error-text" role="alert">{flow.message}</p>{/if}
+      {#if writeMessage}<p class="error-text" role="alert">{writeMessage}</p>{/if}
+    {:else if unavailableWrite?.kind === 'refused'}
+      <h2>Write an image to the radio</h2>
+      <p class="error-text" role="alert">{unavailableWrite.message}</p>
     {/if}
   {/if}
-  {#if progress}
+  {#if progress && flow?.kind !== 'writing'}
     <div class="progress-row" role="group" aria-label="Progress">
       <label for="radio-progress">{progress.label}</label>
       {#if progress.percent !== null}

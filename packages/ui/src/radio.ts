@@ -254,10 +254,23 @@ export async function saveLastRecording(platform: Platform, session: Session): P
 
 // ---- the write flow (desktop) ----------------------------------------------------------------------------------------
 
-/** Does the host offer the write flow (the three members)? The web platform does not. */
+/** Does the host offer the write flow (plan, write, and a backup step: a folder or a download)? The web platform does not. */
 export function hasWriteFlow(platform: Platform): boolean {
   const r = platform.radio;
-  return !!r && typeof r.planWrite === 'function' && typeof r.chooseBackupDir === 'function' && typeof r.write === 'function';
+  const backup = !!r && (typeof r.chooseBackupDir === 'function' || typeof r.downloadBackup === 'function');
+  return !!r && typeof r.planWrite === 'function' && backup && typeof r.write === 'function';
+}
+
+/** Let the host provide the backup as a download; `null` value: cancelled. Else the name the host offered. */
+export async function downloadBackupFile(platform: Platform, plan: WritePlan): Promise<Outcome<string | null>> {
+  const download = platform.radio?.downloadBackup;
+  if (!platform.radio || !download) return { ok: false, error: 'this host cannot provide a backup download' };
+  if (!isWritablePlan(plan)) return { ok: false, error: 'the plan was refused; there is nothing to write' };
+  try {
+    return { ok: true, value: await download.call(platform.radio, { planId: plan.planId }) };
+  } catch (e) {
+    return { ok: false, error: describeError(e) };
+  }
 }
 
 /** Ask the host to plan a write: the user picks the image in the host's dialog. `null` value: the user cancelled. */
@@ -367,4 +380,129 @@ export function describeWriteResult(r: WriteResult): string {
     default:
       return `The write ended as ${r.status}${r.reason ? ` (${r.reason})` : ''}.${backup}`;
   }
+}
+
+// ---- the states of the write flow ------------------------------------------------------------------------------------
+//
+// The write section of the Radio tab as a pure state machine. Seven states and no others; the panel only shows the state it is
+// in and feeds the host's answers back as events. Nothing here talks to a host, builds a frame or names a path.
+
+/** The write flow is in one of these seven states (before a plan there is none: `null`). */
+export type WriteFlowState =
+  /** A writable plan is shown; no text typed yet. `backup`: what the backup step gave (folder or download name), or `null`. */
+  | { kind: 'plan-shown'; plan: WritePlan; backup: string | null }
+  /** The user has typed some text (right or not yet right). */
+  | { kind: 'typed-confirmation'; plan: WritePlan; backup: string | null; typed: string }
+  /** The host is providing the backup (a download on the web, in this state). `backup` is an earlier answer, if any. */
+  | { kind: 'backup-download'; plan: WritePlan; backup: string | null; typed: string }
+  /** The write runs. `text` is the progress line, `progress` the percentage (`null` while unknown). */
+  | { kind: 'writing'; plan: WritePlan; text: string; progress: number | null }
+  /** Written and the read-back matches (`WriteResult.status` `completed`). */
+  | { kind: 'verified'; result: WriteResult; message: string }
+  /** Ended without a verified write: `written_different`, `aborted`, any other ending, or a rejected call (`result` `null`). */
+  | { kind: 'failed'; result: WriteResult | null; message: string }
+  /** Nothing was written: the plan or the write was refused, or the host has no write flow. `plan` is the refused plan, if any. */
+  | { kind: 'refused'; message: string; plan: WritePlan | null };
+
+export type WriteFlowKind = WriteFlowState['kind'];
+
+export type WriteFlowEvent =
+  | { type: 'planned'; plan: WritePlan }
+  | { type: 'type'; text: string }
+  | { type: 'backup-start' }
+  | { type: 'backup-done'; backup: string }
+  | { type: 'backup-failed' }
+  | { type: 'start' }
+  | { type: 'progress'; text: string; progress: number | null }
+  | { type: 'result'; result: WriteResult }
+  | { type: 'rejected'; message: string };
+
+/** The plan the state holds, if it holds one. */
+export function flowPlan(s: WriteFlowState | null): WritePlan | null {
+  if (!s) return null;
+  return s.kind === 'verified' || s.kind === 'failed' ? null : s.plan;
+}
+
+export function flowTyped(s: WriteFlowState | null): string {
+  return s?.kind === 'typed-confirmation' || s?.kind === 'backup-download' ? s.typed : '';
+}
+
+export function flowBackup(s: WriteFlowState | null): string | null {
+  return s?.kind === 'plan-shown' || s?.kind === 'typed-confirmation' || s?.kind === 'backup-download' ? s.backup : null;
+}
+
+/** How a write that reached its ending maps to a state: `completed` verified, `refused` refused, every other ending failed. */
+export function writeResultState(result: WriteResult): WriteFlowState {
+  const message = describeWriteResult(result);
+  if (result.status === 'completed') return { kind: 'verified', result, message };
+  if (result.status === 'refused') return { kind: 'refused', message, plan: null };
+  return { kind: 'failed', result, message };
+}
+
+const idle = (plan: WritePlan, backup: string | null, typed: string): WriteFlowState =>
+  typed === '' ? { kind: 'plan-shown', plan, backup } : { kind: 'typed-confirmation', plan, backup, typed };
+
+type OpenState = Extract<WriteFlowState, { kind: 'plan-shown' | 'typed-confirmation' }>;
+const isOpen = (s: WriteFlowState | null): s is OpenState => s?.kind === 'plan-shown' || s?.kind === 'typed-confirmation';
+
+/** The next state, or `null` when the event is not legal in this state. */
+function nextState(s: WriteFlowState | null, e: WriteFlowEvent): WriteFlowState | null {
+  switch (e.type) {
+    case 'planned':
+      // a new plan is welcome everywhere but while a write runs (a plan is single use: the user plans again after an ending)
+      if (s?.kind === 'writing') return null;
+      return isWritablePlan(e.plan) ? { kind: 'plan-shown', plan: e.plan, backup: null } : { kind: 'refused', message: planRefusalText(e.plan), plan: e.plan };
+    case 'type':
+      if (s?.kind === 'plan-shown' || s?.kind === 'typed-confirmation') return idle(s.plan, s.backup, e.text);
+      if (s?.kind === 'backup-download') return { ...s, typed: e.text };
+      return null;
+    case 'backup-start':
+      return isOpen(s) ? { kind: 'backup-download', plan: s.plan, backup: s.backup, typed: flowTyped(s) } : null;
+    case 'backup-done':
+      // the folder step of the desktop (from an open state) and the end of a download (from backup-download)
+      if (isOpen(s) || s?.kind === 'backup-download') return idle(s.plan, e.backup, flowTyped(s));
+      return null;
+    case 'backup-failed':
+      return s?.kind === 'backup-download' ? idle(s.plan, s.backup, s.typed) : null;
+    case 'start':
+      // write stays disabled until the plan is writable, the backup step is done and the typed text is exactly the confirmation
+      if (!isOpen(s) || !writeReadiness(s.plan, s.backup, flowTyped(s), false).ready) return null;
+      return { kind: 'writing', plan: s.plan, text: '', progress: null };
+    case 'progress':
+      return s?.kind === 'writing' ? { ...s, text: e.text, progress: e.progress } : null;
+    case 'result':
+      return s?.kind === 'writing' ? writeResultState(e.result) : null;
+    case 'rejected':
+      return s?.kind === 'writing' ? { kind: 'failed', result: null, message: e.message } : null;
+  }
+}
+
+/** Is the event legal in this state? */
+export function isLegalWriteFlowEvent(s: WriteFlowState | null, e: WriteFlowEvent): boolean {
+  return nextState(s, e) !== null;
+}
+
+/**
+ * The transition function. An event that is not legal in the state (a write before the backup, a second plan while writing,
+ * progress outside a write, ...) changes nothing: the same state object comes back and nothing reaches a host.
+ */
+export function writeFlowTransition(s: WriteFlowState | null, e: WriteFlowEvent): WriteFlowState | null {
+  return nextState(s, e) ?? s;
+}
+
+/** The Write button for the state: ready only in an open state with a writable plan, a finished backup step and the exact text. */
+export function flowReadiness(s: WriteFlowState | null, busy: boolean): WriteReadiness {
+  if (s?.kind === 'backup-download') return { ready: false, missing: 'the backup is being provided' };
+  if (s?.kind === 'writing') return { ready: false, missing: 'a radio operation is running' };
+  return writeReadiness(isOpen(s) ? s.plan : null, flowBackup(s), flowTyped(s), busy);
+}
+
+/** The words shown when the host offers a radio but no write flow: the web tool reads only. */
+export const WRITE_UNAVAILABLE_TEXT =
+  'Writing to a radio is not available in the web tool. Nothing was opened or sent. Use the desktop app or the jayt command-line tool to write.';
+
+/** A radio host without the write flow is a refused state of the panel, not a hidden button; `null` when the host has the flow. */
+export function writeUnavailableState(platform: Platform): WriteFlowState | null {
+  if (!platform.radio || hasWriteFlow(platform)) return null;
+  return { kind: 'refused', message: WRITE_UNAVAILABLE_TEXT, plan: null };
 }

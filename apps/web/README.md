@@ -4,7 +4,8 @@ A static page: `packages/ui` (Svelte) over the `jayt` package (the Rust core as 
 FTX-1 or FT-3185 (the format is found by content), shows the `check` findings first, lets you edit channels and settings,
 compare two files, export and import the radio document (JSON, YAML), build a file, and convert to the other radio. All of it
 happens in the page; nothing is uploaded, and nothing is written to a radio (SPEC R15, R16). Reading from a radio over
-WebSerial is the web tool's read side (R18 phase 2, see "Reading from a radio" below); writing comes later.
+WebSerial is the web tool's read side (R18 phase 2, see "Reading from a radio" below). The write flow is visible and refused on every real port in this build: nothing is
+opened or sent. A web write path is deferred.
 
 ## Build and open
 

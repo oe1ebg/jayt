@@ -459,3 +459,24 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 - Open point (c), the plan id helper that duplicated the MCP token helper, is closed: the plan helper is now shared in the jayt-serial crate, where `jayt_serial::plans::PlanTable<P>` holds the plans of both front ends (id generation, issue, take, peek, limit, expiry, poison recovery). Each front end keeps its own refusal texts, reason codes and constants.
 - No dependency was added (std only).
 - No safety list (`read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`) and no gate order of either write flow changed; the id format and the refusal texts are byte-identical.
+
+## 2026-11-17 — Enum settings that hold a raw number: both fixes (R-D1, owner decision delegated)
+
+The owner delegated the decision on the open point of 2026-11-09 ("OPEN, for the owner: an enum setting that holds a raw number") and took the recommendation, A and B.
+
+- **(A) `settings_set` replaces a raw number by an enum name.** The menu item knows the names of its codes. A name that belongs to the item replaces the number and the canonical name is stored.
+- **(B) `MenuItem::encode_width` accepts a number that names a known code.** It stores the same byte as the name. Read-back gives the canonical name. A number that names no code stays a number (the raw-number fallback of the decoder is unchanged).
+- **`replace_leaf` keeps the strict same-kind rule.** The enum case is handled where the menu item is known, not in the generic leaf replacement.
+- **`packages/ui` edits raw-enum settings** (fixture `synthetic_ft3185_image_settings_raw`: `apo`, `beep`, `prg_p1`, `tot`) instead of showing them read-only (`isRawEnum`).
+- **Bindings:** Python and JavaScript expose the same behaviour with no API change (`settings_set` keeps its signature; `binding_api.json` is unchanged).
+- **Unchanged:** stored bytes, the conformance fixtures and the `pag_cdr`/`pag_cdt` handling. No dependency, safety list, allowlist or protected path changed.
+- **Outdated earlier text** (kept as history): point (d) of "Facts the UI needed that the binding API does not give" in the entry "M4: the shared front end `packages/ui` and the web viewer" and the OPEN point of the entry "M4: binding API gaps found by the UI" ("Behaviour is unchanged; `packages/ui` leaves such a setting as it is") describe the behaviour before this decision.
+- **`docs/ARCHITECTURE.md`** has no text on the old behaviour. Its only match, "enums with the raw number as fallback", describes decoding and is still true, so the file is not changed.
+- **Still open, not part of this decision:** the three observed points of the 2026-11-09 binding API entry (RT VFO/PMG `offset_hz` after a frequency edit, `auto_step`/`bell` dropped by the RT build, stale `tx_hz`/`tx_derived_by` until the next build) and the two OPEN questions of the fix-RT entry (standard offset in the document; reporting values the RT file cannot store).
+- **Evidence.** Tests added in this slice:
+  - core unit (`menu.rs`): `encode_accepts_a_number_that_names_a_code`, `encode_keeps_a_number_that_names_no_code`, `encode_still_refuses_bad_enum_input`;
+  - core unit (`edit.rs`): `a_name_of_the_item_replaces_a_raw_number`, `a_number_that_names_a_code_is_stored_as_the_canonical_name`, `settings_set_refuses_what_is_no_name_or_code_of_the_item`, `replace_leaf_keeps_the_same_kind_rule`;
+  - core integration (`crates/jayt-core/tests/settings_enum.rs`): `a_number_that_names_a_code_builds_the_bytes_of_its_name`, `set_by_name_over_a_raw_number_builds_and_reads_back_the_name`, `a_number_that_names_no_code_and_an_unknown_name_keep_their_behaviour`;
+  - bindings: `crates/jayt-py/tests/integration/test_settings_enum.py`, `packages/jayt-js/tests/integration/settings-enum.test.ts`;
+  - UI: `models.test.ts` (raw-number enum field), `flow.test.ts` (edits `apo`, `beep`, `prg_p1`, `tot`, rebuilds with force, re-reads the names).
+- **Check results** (run by the Factory test runner on the 2026-11-17 source commit, round 3): `tools/ci.sh` exit 0 and `tools/ci.sh --integration` exit 0 (clippy `-D warnings`, fmt, svelte-check 0 errors, JS integration 660 passed, UI integration 249 passed, licences, deny list 0 hits). A separate QA run of the built JavaScript binding on the fixture passed 24 of 24 cases. `tools/make_fixtures.py` output and `conformance/MANIFEST.json` are unchanged.

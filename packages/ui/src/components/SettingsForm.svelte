@@ -60,10 +60,9 @@
                   {f.def.name}
                   <span class="key" title={`dictionary key ${f.def.key}; evidence ${f.def.evidence}`}>{f.def.key}</span>
                 </label>
-                {#if isRawEnum(f.def, f.value)}
-                  <code class="json" id={`s-${f.def.path}`}>raw value {String(f.value)}</code>
-                {:else if f.def.type === 'enum'}
+                {#if f.def.type === 'enum'}
                   <select id={`s-${f.def.path}`} value={String(f.value)} onchange={(e) => commit(f, e.currentTarget.value)}>
+                    {#if isRawEnum(f.def, f.value)}<option value={String(f.value)}>{String(f.value)} (no name)</option>{/if}
                     {#each f.def.values ?? [] as v (String(v))}<option value={String(v)}>{String(v)}</option>{/each}
                   </select>
                 {:else if f.def.type === 'readonly'}
@@ -72,7 +71,7 @@
                   <input id={`s-${f.def.path}`} type="text" inputmode={f.def.type === 'text' ? 'text' : 'numeric'} value={String(f.value)} onchange={(e) => commit(f, e.currentTarget.value)} />
                 {/if}
                 <span class="hint">
-                  {#if isRawEnum(f.def, f.value)}The file holds a value that has no name in the spec; it is kept as it is.{/if}
+                  {#if isRawEnum(f.def, f.value)}The stored value {String(f.value)} has no name in the spec; pick a name to replace it.{/if}
                   {rangeHint(f.def)}{#if f.def.type === 'code'} {codeMeaning(f.def, f.value) ?? ''}{/if}
                 </span>
                 {#if errors[f.def.path]}<span class="error-text" role="alert">{errors[f.def.path]}</span>{/if}

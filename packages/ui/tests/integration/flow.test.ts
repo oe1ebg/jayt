@@ -47,7 +47,6 @@ function pickSetting(doc: RadioDocument): { path: string; value: string | number
               ? [String((def.min ?? 0) + (def.step ?? 1)), String(def.min ?? 0)]
               : [];
         for (const c of candidates) {
-          if (isRawEnum(def, f.value)) continue; // kept as it is, see settingsForm.ts
           const coerced = coerceInput(def, c);
           if (coerced.ok && coerced.value !== f.value) return { path: def.path, value: coerced.value };
         }
@@ -206,6 +205,34 @@ describe('R15 flow over conformance/files', () => {
       expect(await s.saveConverted(p, 'json')).toBe(true);
       expect(documentFromYaml(p.saved[0]?.data as string)).toEqual(r.value.document);
     });
+  });
+
+  it('edits the raw-number enum settings of settings_raw by name, rebuilds (force) and reads the names back', () => {
+    const name = 'synthetic_ft3185_image_settings_raw.bin';
+    const s = createSession();
+    expect(s.open(name, readBytes('files', name), {})).toBe(true);
+    const doc0 = s.state.document!;
+    const form = buildForm(doc0, 'FT-3185');
+    const fields = form.groups.flatMap((g) => g.subgroups.flatMap((sg) => sg.fields));
+    const keys = ['apo', 'beep', 'prg_p1', 'tot'];
+    for (const key of keys) {
+      const f = fields.find((x) => x.def.key === key)!;
+      expect(isRawEnum(f.def, f.value), key).toBe(true);
+      // the first name of the item that is not the number
+      const coerced = coerceInput(f.def, String(f.def.values![1]));
+      expect(coerced.ok, key).toBe(true);
+      if (!coerced.ok) return;
+      expect(s.setSetting(f.def.path, coerced.value), `${key}: ${s.state.error}`).toBe(true);
+      expect(getPath(asRec(s.state.document!)['settings'], f.def.path)).toBe(coerced.value);
+    }
+    const built = s.build({ force: true });
+    expect(built.ok, built.ok ? '' : built.error).toBe(true);
+    if (!built.ok) return;
+    const reread = exportDocument(built.value.data, { lossless: true });
+    for (const key of keys) {
+      const def = fields.find((x) => x.def.key === key)!.def;
+      expect(getPath(asRec(reread)['settings'], def.path), key).toBe(def.values![1]);
+    }
   });
 
   it('(after the fixtures) has edited, rebuilt and re-read an entry of every list jayt names for either radio', () => {

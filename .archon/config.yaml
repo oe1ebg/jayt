@@ -1,0 +1,14 @@
+# Archon project settings. Machine settings (binary paths, concurrency) belong in ~/.archon/config.yaml.
+assistant: claude
+assistants:
+  claude:
+    model: sonnet
+    settingSources: [project, user]
+worktree:
+  baseBranch: main
+  remote: origin
+  initSubmodules: false
+defaults:
+  loadDefaultCommands: false
+  loadDefaultWorkflows: false
+recommendedWorkflows: [factory-v1, factory-assess]

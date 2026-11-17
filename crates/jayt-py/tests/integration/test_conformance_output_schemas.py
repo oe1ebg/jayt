@@ -27,7 +27,9 @@ def test_outputs_validate(path):
         try:
             decoded = jayt.dump(data, r["key"], decoded=True)
         except jayt.JaytError as e:
-            assert e.kind == "request"  # a region without decoded fields
+            # a region without decoded fields ("request"), or one the decoder cannot read on its own, such as
+            # the ADMS prefix ("parse"); the next region is tried
+            assert e.kind in ("request", "parse")
             continue
         assert validate_file(decoded, "dump.schema.json", "region_decoded") == []
         break

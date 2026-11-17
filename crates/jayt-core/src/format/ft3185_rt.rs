@@ -2798,7 +2798,10 @@ mod tests {
         let (bytes, mut doc) = blank();
         doc["vfo"][0]["bell"] = json!(1);
         let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
-        assert_eq!(notes, ["vfo[0]: bell=1 not stored by the RT file".to_owned()]);
+        assert_eq!(
+            notes,
+            ["vfo[0]: bell=1 not stored by the RT file".to_owned()]
+        );
     }
 
     #[test]

@@ -28,8 +28,9 @@ def test_outputs_validate(path):
             decoded = jayt.dump(data, r["key"], decoded=True)
         except jayt.JaytError as e:
             # a region without decoded fields ("request"), or one the decoder cannot read on its own, such as
-            # the ADMS prefix ("parse"); the next region is tried
-            assert e.kind in ("request", "parse")
+            # the ADMS prefix ("parse"), or the ADMS trailer, whose record body is a variable-size element the
+            # decoder cannot read on its own ("spec: record field without element"); the next region is tried
+            assert e.kind in ("request", "parse") or "record field without element" in str(e)
             continue
         assert validate_file(decoded, "dump.schema.json", "region_decoded") == []
         break

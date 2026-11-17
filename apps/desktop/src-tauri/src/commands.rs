@@ -928,3 +928,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "commands_tests.rs"]
+mod commands_tests;

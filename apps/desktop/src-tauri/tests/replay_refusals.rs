@@ -100,7 +100,10 @@ fn bad_requests_are_refused_before_any_port_is_opened() {
             &mut |_| {},
         )
         .unwrap_err();
-    assert!(matches!(unknown_baud, CommandError::Request(_)), "{unknown_baud}");
+    assert!(
+        matches!(unknown_baud, CommandError::Request(_)),
+        "{unknown_baud}"
+    );
     assert!(radios.opened().is_empty(), "no port was opened");
 }
 

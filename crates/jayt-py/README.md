@@ -23,7 +23,9 @@ uv run --project crates/jayt-py pytest crates/jayt-py/tests -m "not integration"
 ## Files and documents
 
 Everything is plain data: files are `bytes`, radio documents are `dict` / `list` / scalars (see
-`spec/schema/radio.schema.json`), results have the shape of `jayt <command> --json`. Errors raise `jayt.JaytError` with
+`spec/schema/radio.schema.json`), results have the shapes of the schemas in `spec/schema/`: `detect.schema.json`
+(`detect`), `check_report.schema.json` (`check`), `diff.schema.json` (`diff`), `dump.schema.json` (`dump`),
+`info.schema.json` (`info`) and `build_result.schema.json` (`build`). Errors raise `jayt.JaytError` with
 `kind`, `message`, `offset` and `region`; check findings are data. (The values below are made up.)
 
 ```python

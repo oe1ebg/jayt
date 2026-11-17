@@ -108,6 +108,46 @@ def load_schemas(root, rep):
     return Registry().with_resources(resources), schemas
 
 
+# The schemas of the JSON that the commands and bindings emit (detect, check, diff, dump, info, build/import).
+OUTPUT_SCHEMAS = ('detect', 'check_report', 'diff', 'dump', 'info', 'build_result')
+SCHEMA_ID_PREFIX = 'https://jayt.invalid/spec/schema/'
+
+
+def _refs(node):
+    """Every "$ref" string below a schema node."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == '$ref' and isinstance(v, str):
+                yield v
+            else:
+                yield from _refs(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _refs(v)
+
+
+def check_schema_refs(schemas, registry, rep):
+    """Every $ref of every schema resolves through the registry; the output schemas exist, carry the id of their
+    file and have at least one named definition."""
+    for name, s in sorted(schemas.items()):
+        base = s.get('$id', name)
+        for ref in sorted(set(_refs(s))):
+            try:
+                registry.resolver(base_uri=base).lookup(ref)
+            except Exception as e:  # referencing.exceptions.Unresolvable and friends
+                rep.error('schema/' + name, '$ref %r does not resolve: %s' % (ref, getattr(e, 'ref', e) or e))
+    for stem in OUTPUT_SCHEMAS:
+        name = stem + '.schema.json'
+        s = schemas.get(name)
+        if s is None:
+            rep.error('schema/' + name, 'output schema is missing')
+            continue
+        if s.get('$id') != SCHEMA_ID_PREFIX + name:
+            rep.error('schema/' + name, '$id must be %s%s' % (SCHEMA_ID_PREFIX, name))
+        if not s.get('$defs'):
+            rep.error('schema/' + name, 'output schema has no named definitions ($defs)')
+
+
 def schema_name(path, doc):
     ref = doc.get('$schema') if isinstance(doc, dict) else None
     if ref:
@@ -2248,6 +2288,7 @@ def check(root, kaitai=False, quiet=False, compile=True):
     root = pathlib.Path(root)
     rep = Report(quiet)
     registry, schemas = load_schemas(root, rep)
+    check_schema_refs(schemas, registry, rep)
     docs = check_dictionaries(root, rep, registry, schemas)
     allowed = ((schemas.get('common.schema.json') or {}).get('$defs', {}).get('source') or {}).get('enum') or []
     check_keys(docs, rep)

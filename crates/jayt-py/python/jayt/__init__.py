@@ -1,8 +1,9 @@
 """jayt: Yaesu FTX-1 and FT-3185 codeplug files and radio protocols (SPEC R13, ADR 0015).
 
 Everything is plain data: files are ``bytes``, radio documents are ``dict`` / ``list`` / ``str`` / ``int`` / ``float`` /
-``bool`` / ``None`` as described by ``spec/schema/radio.schema.json``, and every result has the shape the ``jayt`` command
-line tool prints with ``--json``. All work is done by the Rust core from the spec embedded in the package; this module
+``bool`` / ``None`` as described by ``spec/schema/radio.schema.json``, and the results of ``detect``, ``check``, ``diff``,
+``dump``, ``info`` and ``build`` have the shapes of ``spec/schema/detect.schema.json``, ``check_report.schema.json``,
+``diff.schema.json``, ``dump.schema.json``, ``info.schema.json`` and ``build_result.schema.json``. All work is done by the Rust core from the spec embedded in the package; this module
 adds docstrings and type hints. Failures raise :class:`JaytError`; check findings are data.
 
 >>> import jayt

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/build_result.schema.json",
+  "title": "Output of `build` / `import`: the facts of a built file",
+  "description": "A built file with the facts of its check (SPEC R9, R10). `build_result` is the value of the bindings (spec/dictionary/binding_api.json shape BuildResult); `data` is the file as bytes, which JSON has no type for: it is written as a list of integers 0 to 255 here, and a harness converts the `bytes` / `Uint8Array` of Python and JavaScript before validating. `build_facts` is the same value without `data`, what the Rust core returns (`api::Built::facts`). `build_result_cli` is the value of `jayt import --json`: the file is written to `output`, so there is no `data`, and the findings are not listed (they go to stderr), only their counts.",
+  "anyOf": [
+    {"$ref": "#/$defs/build_result"},
+    {"$ref": "#/$defs/build_facts"},
+    {"$ref": "#/$defs/build_result_cli"}
+  ],
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0},
+    "notes": {"type": "array", "items": {"type": "string"}, "description": "What the builder changed or defaulted."},
+    "findings": {"type": "array", "items": {"$ref": "findings.schema.json#/$defs/finding"}},
+    "build_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "bytes", "errors", "warnings", "notes", "findings"],
+      "properties": {
+        "data": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "description": "The built file."},
+        "bytes": {"$ref": "#/$defs/count", "description": "The number of bytes of `data`."},
+        "errors": {"$ref": "#/$defs/count", "description": "Error findings of the check of the built file; a check that could not run counts as one."},
+        "warnings": {"$ref": "#/$defs/count"},
+        "notes": {"$ref": "#/$defs/notes"},
+        "findings": {"$ref": "#/$defs/findings"},
+        "check_failed": {"type": "string", "description": "Why the check could not run (only with force)."}
+      }
+    },
+    "build_facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bytes", "errors", "warnings", "notes", "findings"],
+      "properties": {
+        "bytes": {"$ref": "#/$defs/count"},
+        "errors": {"$ref": "#/$defs/count"},
+        "warnings": {"$ref": "#/$defs/count"},
+        "notes": {"$ref": "#/$defs/notes"},
+        "findings": {"$ref": "#/$defs/findings"},
+        "check_failed": {"type": "string"}
+      }
+    },
+    "build_result_cli": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output", "bytes", "errors", "warnings", "notes"],
+      "properties": {
+        "output": {"type": "string", "description": "The path the file was written to."},
+        "bytes": {"$ref": "#/$defs/count"},
+        "errors": {"$ref": "#/$defs/count"},
+        "warnings": {"$ref": "#/$defs/count"},
+        "notes": {"$ref": "#/$defs/notes"},
+        "check_failed": {"type": "string"}
+      }
+    }
+  }
+}

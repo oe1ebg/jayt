@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "max_workers": 3,
+  "max_repairs": 3,
+  "target_branch": "main",
+  "target_remote": "origin",
+  "required_env": [
+    "JAYT_DENY_LIST"
+  ],
+  "required_tools": [
+    "just",
+    "uv",
+    "cargo",
+    "pnpm"
+  ],
+  "checks": [
+    {
+      "id": "unit",
+      "argv": [
+        "tools/ci.sh"
+      ],
+      "timeout_seconds": 3600
+    }
+  ],
+  "allow_device_access": false,
+  "publication": "pull-request",
+  "merge": "human-only",
+  "signing": "factory-automation-only",
+  "qa_allowed_executables": [
+    "python3",
+    "uv",
+    "cargo",
+    "pnpm",
+    "just",
+    "node"
+  ],
+  "protected_paths": [
+    "spec/dictionary/protocol_ftx1.json",
+    "spec/dictionary/protocol_ft3185.json",
+    "crates/jayt-core/src/protocol/gate.rs",
+    "crates/jayt-core/src/protocol/mod.rs",
+    "tools/check_deny_list.py",
+    "tools/check_no_radio_data.py",
+    ".pre-commit-config.yaml",
+    ".github/*"
+  ],
+  "qa_setup": [
+    {
+      "id": "js-deps",
+      "argv": [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ],
+      "timeout_seconds": 900
+    },
+    {
+      "id": "js-build",
+      "argv": [
+        "pnpm",
+        "-r",
+        "build"
+      ],
+      "timeout_seconds": 1800
+    },
+    {
+      "id": "py-deps",
+      "argv": [
+        "uv",
+        "sync",
+        "--group",
+        "dev"
+      ],
+      "timeout_seconds": 900
+    }
+  ],
+  "verification_checks": [
+    {
+      "id": "integration",
+      "argv": [
+        "tools/ci.sh",
+        "--integration"
+      ],
+      "timeout_seconds": 3600
+    }
+  ]
+}

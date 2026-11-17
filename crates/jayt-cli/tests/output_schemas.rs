@@ -133,10 +133,16 @@ fn validate(value: &Value, schema: &Value, file: &str, at: &str) -> Vec<String> 
         }
     }
     if let Some(n) = value.as_f64() {
-        if s.get("minimum").and_then(Value::as_f64).is_some_and(|m| n < m) {
+        if s.get("minimum")
+            .and_then(Value::as_f64)
+            .is_some_and(|m| n < m)
+        {
             errors.push(format!("{at}: below the minimum"));
         }
-        if s.get("maximum").and_then(Value::as_f64).is_some_and(|m| n > m) {
+        if s.get("maximum")
+            .and_then(Value::as_f64)
+            .is_some_and(|m| n > m)
+        {
             errors.push(format!("{at}: above the maximum"));
         }
     }
@@ -159,7 +165,10 @@ fn validate(value: &Value, schema: &Value, file: &str, at: &str) -> Vec<String> 
             }
         }
         for (key, v) in obj {
-            match (props.and_then(|p| p.get(key)), s.get("additionalProperties")) {
+            match (
+                props.and_then(|p| p.get(key)),
+                s.get("additionalProperties"),
+            ) {
                 (Some(p), _) => errors.extend(validate(v, p, file, &format!("{at}.{key}"))),
                 (None, Some(Value::Bool(false))) => {
                     errors.push(format!("{at}: unexpected key {key}"));
@@ -179,16 +188,30 @@ fn validate(value: &Value, schema: &Value, file: &str, at: &str) -> Vec<String> 
     if let Some(Value::Array(any)) = s.get("anyOf") {
         let branches: Vec<Vec<String>> = any.iter().map(|b| validate(value, b, file, at)).collect();
         if !branches.iter().any(Vec::is_empty) {
-            let first: Vec<&str> = branches.iter().filter_map(|b| b.first()).map(String::as_str).collect();
-            errors.push(format!("{at}: matches none of the alternatives: {}", first.join(" | ")));
+            let first: Vec<&str> = branches
+                .iter()
+                .filter_map(|b| b.first())
+                .map(String::as_str)
+                .collect();
+            errors.push(format!(
+                "{at}: matches none of the alternatives: {}",
+                first.join(" | ")
+            ));
         }
     }
     if let Some(Value::Array(one)) = s.get("oneOf") {
         let branches: Vec<Vec<String>> = one.iter().map(|b| validate(value, b, file, at)).collect();
         let hits = branches.iter().filter(|b| b.is_empty()).count();
         if hits != 1 {
-            let first: Vec<&str> = branches.iter().filter_map(|b| b.first()).map(String::as_str).collect();
-            errors.push(format!("{at}: matches {hits} of the alternatives, not one: {}", first.join(" | ")));
+            let first: Vec<&str> = branches
+                .iter()
+                .filter_map(|b| b.first())
+                .map(String::as_str)
+                .collect();
+            errors.push(format!(
+                "{at}: matches {hits} of the alternatives, not one: {}",
+                first.join(" | ")
+            ));
         }
     }
     errors
@@ -217,7 +240,8 @@ fn json_of(args: &[&str]) -> Value {
 
 /// A zero FTX-1 memory image in a fresh temporary directory (the smallest file that detects and parses).
 fn zero_image(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("jayt-output-schemas-{tag}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("jayt-output-schemas-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("zero.bin");
     std::fs::write(&path, vec![0u8; 129_011]).unwrap();
@@ -228,7 +252,10 @@ fn zero_image(tag: &str) -> PathBuf {
 fn the_validator_refuses_a_missing_required_key_and_an_extra_key() {
     let detected = json!({"format": "ftx1_image", "layout": "new", "radio": "FTX-1", "size": 3,
         "image_state": null, "sd_kind": null, "notes": []});
-    assert_eq!(check_against(&detected, "detect.schema.json", Some("detected")), Vec::<String>::new());
+    assert_eq!(
+        check_against(&detected, "detect.schema.json", Some("detected")),
+        Vec::<String>::new()
+    );
     assert!(!check_against(&without(&detected, "size"), "detect.schema.json", None).is_empty());
     let mut extra = detected.clone();
     extra["surprise"] = json!(1);
@@ -243,24 +270,54 @@ fn the_cli_json_of_a_zero_image_validates_for_every_output_schema() {
     let f = path.to_str().unwrap();
 
     let detect = json_of(&["--json", "detect", f]);
-    assert_eq!(check_against(&detect, "detect.schema.json", None), Vec::<String>::new());
-    assert!(!check_against(&without(&detect, "file"), "detect.schema.json", Some("detected_cli")).is_empty());
+    assert_eq!(
+        check_against(&detect, "detect.schema.json", None),
+        Vec::<String>::new()
+    );
+    assert!(!check_against(
+        &without(&detect, "file"),
+        "detect.schema.json",
+        Some("detected_cli")
+    )
+    .is_empty());
 
     let check = json_of(&["--json", "check", f]);
-    assert_eq!(check_against(&check, "check_report.schema.json", None), Vec::<String>::new());
-    assert!(!check_against(&without(&check, "findings"), "check_report.schema.json", None).is_empty());
+    assert_eq!(
+        check_against(&check, "check_report.schema.json", None),
+        Vec::<String>::new()
+    );
+    assert!(!check_against(
+        &without(&check, "findings"),
+        "check_report.schema.json",
+        None
+    )
+    .is_empty());
 
     let info = json_of(&["--json", "info", f]);
-    assert_eq!(check_against(&info, "info.schema.json", None), Vec::<String>::new());
+    assert_eq!(
+        check_against(&info, "info.schema.json", None),
+        Vec::<String>::new()
+    );
     assert!(!check_against(&without(&info, "file_size"), "info.schema.json", None).is_empty());
 
     let diff = json_of(&["--json", "diff", f, f]);
-    assert_eq!(check_against(&diff, "diff.schema.json", None), Vec::<String>::new());
+    assert_eq!(
+        check_against(&diff, "diff.schema.json", None),
+        Vec::<String>::new()
+    );
     assert!(!check_against(&without(&diff, "differs"), "diff.schema.json", None).is_empty());
 
     let dump = json_of(&["--json", "dump", f, "ftx1_image.model_select"]);
-    assert_eq!(check_against(&dump, "dump.schema.json", Some("region_dump")), Vec::<String>::new());
-    assert!(!check_against(&without(&dump, "hex"), "dump.schema.json", Some("region_dump")).is_empty());
+    assert_eq!(
+        check_against(&dump, "dump.schema.json", Some("region_dump")),
+        Vec::<String>::new()
+    );
+    assert!(!check_against(
+        &without(&dump, "hex"),
+        "dump.schema.json",
+        Some("region_dump")
+    )
+    .is_empty());
 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
@@ -297,10 +354,18 @@ mod replay {
             ] {
                 let v = json_of(&["--json", cmd, f]);
                 let def = (!def.is_empty()).then_some(def);
-                assert_eq!(check_against(&v, file, def), Vec::<String>::new(), "{n} {cmd}");
+                assert_eq!(
+                    check_against(&v, file, def),
+                    Vec::<String>::new(),
+                    "{n} {cmd}"
+                );
             }
             let d = json_of(&["--json", "diff", f, f]);
-            assert_eq!(check_against(&d, "diff.schema.json", Some("diff_report_cli")), Vec::<String>::new(), "{n} diff");
+            assert_eq!(
+                check_against(&d, "diff.schema.json", Some("diff_report_cli")),
+                Vec::<String>::new(),
+                "{n} diff"
+            );
         }
     }
 
@@ -312,25 +377,52 @@ mod replay {
         } else {
             fixtures()
                 .into_iter()
-                .find(|p| p.file_name().unwrap().to_string_lossy().starts_with("synthetic_ftx1_adms_basic."))
+                .find(|p| {
+                    p.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with("synthetic_ftx1_adms_basic.")
+                })
                 .expect("the synthetic ADMS-19 fixture")
         };
         let f = adms.to_str().unwrap();
         let hex = json_of(&["--json", "dump", f, "ftx1_adms.prefix"]);
-        assert_eq!(check_against(&hex, "dump.schema.json", Some("region_dump")), Vec::<String>::new());
+        assert_eq!(
+            check_against(&hex, "dump.schema.json", Some("region_dump")),
+            Vec::<String>::new()
+        );
         let decoded = json_of(&["--json", "dump", f, "ftx1_image.home", "--decoded"]);
-        assert_eq!(check_against(&decoded, "dump.schema.json", Some("region_decoded")), Vec::<String>::new());
+        assert_eq!(
+            check_against(&decoded, "dump.schema.json", Some("region_decoded")),
+            Vec::<String>::new()
+        );
 
         // import --json: the build facts of the command line (no `data`, no findings)
-        let dir = std::env::temp_dir().join(format!("jayt-output-schemas-import-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("jayt-output-schemas-import-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let doc = dir.join("doc.json");
         let out = dir.join("out.FTX-1");
         let (code, _, err) = jayt(&["export", f, "--lossless", "-o", doc.to_str().unwrap()]);
         assert_eq!(code, 0, "{err}");
-        let built = json_of(&["--json", "import", doc.to_str().unwrap(), "-o", out.to_str().unwrap(), "--force"]);
-        assert_eq!(check_against(&built, "build_result.schema.json", Some("build_result_cli")), Vec::<String>::new());
-        assert!(!check_against(&without(&built, "output"), "build_result.schema.json", Some("build_result_cli")).is_empty());
+        let built = json_of(&[
+            "--json",
+            "import",
+            doc.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+            "--force",
+        ]);
+        assert_eq!(
+            check_against(&built, "build_result.schema.json", Some("build_result_cli")),
+            Vec::<String>::new()
+        );
+        assert!(!check_against(
+            &without(&built, "output"),
+            "build_result.schema.json",
+            Some("build_result_cli")
+        )
+        .is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

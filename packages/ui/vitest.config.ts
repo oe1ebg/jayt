@@ -10,7 +10,7 @@ import { defineConfig } from 'vitest/config';
 // Vitest 4 and later have no `environmentMatchGlobs`, and the project names `unit` and `integration` are fixed by the scripts, so
 // a per-file docblock is the one selection that works for both tiers without a third project.
 // Coverage (v8, lcov of src/**/*.{ts,js} only; v8 cannot remap .svelte files) is measured only with `--coverage`
-// (tools/ci.sh --coverage). A browser end-to-end run is an open point (tests/e2e/README.md).
+// (tools/ci.sh --coverage). The browser end-to-end run is separate (Playwright, tests/e2e/README.md).
 export default defineConfig({
   // svelteTesting adds the `browser` condition and keeps svelte inlined for vite; the cleanup is called by the tests (node tests share it)
   plugins: [svelte(), svelteTesting({ autoCleanup: false })],

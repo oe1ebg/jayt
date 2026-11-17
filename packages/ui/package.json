@@ -29,7 +29,8 @@
     "lint": "eslint . && pnpm run gen:menu && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "pnpm run gen:menu && vitest run --project unit",
-    "test:integration": "pnpm run gen:menu && vitest run --project integration"
+    "test:integration": "pnpm run gen:menu && vitest run --project integration",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "jayt": "workspace:*"

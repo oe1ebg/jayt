@@ -565,3 +565,13 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - Evidence (runner logs of `tools/ci.sh`, `tools/ci.sh --integration` and `tools/ci.sh --integration --coverage`, all exit 0): unit tier `packages/ui` 17 files, 191 passed and 1 expected fail; integration tier `packages/ui` 6 files, 357 passed and 1 expected fail (the one `ChannelGrid` defect in both tiers); `jayt-js`, `apps/web` and `apps/desktop` unchanged and green. Coverage floors unchanged and met: jayt-js 97.31 (floor 97), ui 96.16 (floor 96), web 91.25 (floor 91); coverage stays on `src/**/*.{ts,js}`. Deny list: 0 hits.
 - Correction: the 2026-11-09 entry "M4: the shared front end `packages/ui` and the web viewer" (line 292) lists `jsdom` (or `happy-dom`) and `@testing-library/svelte` under "Not added (open points for the owner)". Both are now added (jsdom, @testing-library/svelte; see above). The 2026-11-09 text stays as history.
 - Still open: `@playwright/test` (browser end-to-end, `packages/ui/tests/e2e/README.md` item 2) and the other earlier open points are unchanged by this entry.
+
+## 2026-11-17 — Playwright browser end-to-end tests (R15, R16, open point 2)
+
+- Open point 2 of `packages/ui/tests/e2e/README.md` is done: Playwright end-to-end tests open the built `apps/web/dist/index.html` from `file://` in Chromium and Firefox (headless). Every test installs the `navigator.serial` mock with no port; no radio or device is used.
+- Run: `tools/ci.sh --e2e` or `pnpm -F @jayt/ui test:e2e`. A new machine runs `playwright install chromium firefox` once. The run is outside the default, `--integration` and `--coverage` tiers.
+- CI: the `playwright install` step is owner work. No `.github` file was changed.
+- Defined test counts (counts of tests written, not run results): start 1, radio 1, flow 2, refused 1 = 5 tests per browser project, 10 across the two projects (chromium, firefox).
+- Result: not recorded here. The operator adds the pass result of the browser run after running `tools/ci.sh --e2e`.
+- Product code is unchanged (`packages/ui/src` and `apps/web/src`).
+- The 2026-11-09 earlier text stays as history; the line "Still open: `@playwright/test`" above is outdated by this entry.

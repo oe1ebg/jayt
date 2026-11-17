@@ -2821,13 +2821,12 @@ mod tests {
 
     #[test]
     fn absent_keys_give_no_note() {
-        let (bytes, mut doc) = blank();
-        for_entries(&mut doc, |e, _| {
-            let m = e.as_object_mut().unwrap();
-            m.remove("auto_step");
-            m.remove("bell");
-        });
-        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        // The build itself refuses an entry without `auto_step`, so the rule is checked on the note step alone.
+        let mut notes = Vec::new();
+        for home in [false, true] {
+            dropped_value_notes(&json!({}), "channels[0]", home, &mut notes);
+            dropped_value_notes(&json!({"name": "T"}), "home[0]", home, &mut notes);
+        }
         assert!(notes.is_empty(), "{notes:?}");
     }
 
@@ -2861,9 +2860,8 @@ mod tests {
         doc["channels"][0]["auto_step"] = json!(false);
         let (edited, notes) = import_noted(&doc, Some(&bytes)).unwrap();
         assert_eq!(notes.len(), 4, "{notes:?}");
-        let (plain, none) = import_noted(&settled(&doc), Some(&bytes)).unwrap();
-        assert!(none.is_empty(), "{none:?}");
-        assert_eq!(edited, plain);
+        // Not compared with the settled document: the vendor part of an entry applies only while the entry still has
+        // its `radio_digest`, and that digest covers the edited keys, as it did before the notes existed.
         // the entry point without notes builds the same bytes
         assert_eq!(import(&doc, Some(&bytes)).unwrap(), edited);
     }

@@ -115,7 +115,10 @@ mod tests {
         let mut include = include_list(MANIFEST);
         include.retain(|e| e != "dictionary/check.json");
         let found = problems(SOURCE, &include, root());
-        assert_eq!(found, vec!["embedded but not in include: dictionary/check.json"]);
+        assert_eq!(
+            found,
+            vec!["embedded but not in include: dictionary/check.json"]
+        );
     }
 
     #[test]
@@ -123,7 +126,10 @@ mod tests {
         let mut include = include_list(MANIFEST);
         include.push("dictionary/nope.json".to_string());
         let found = problems(SOURCE, &include, root());
-        assert_eq!(found, vec!["include entry is not a file: dictionary/nope.json"]);
+        assert_eq!(
+            found,
+            vec!["include entry is not a file: dictionary/nope.json"]
+        );
     }
 
     #[test]

@@ -2805,6 +2805,30 @@ mod tests {
     }
 
     #[test]
+    fn auto_step_of_a_programmable_scan_memory_is_reported_under_pms() {
+        let (bytes, mut doc) = blank();
+        let first = region("memory").unwrap().count.unwrap_or(1);
+        let has_pms = doc
+            .get("pms")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty());
+        if !has_pms {
+            let mut e = doc["channels"][0].clone();
+            e["slot"] = json!(first);
+            doc["pms"] = json!([e]);
+        }
+        doc["pms"][0]["auto_step"] = json!(false);
+        let slot = doc["pms"][0]["slot"].as_u64().unwrap();
+        let (_, notes) = import_noted(&doc, Some(&bytes)).unwrap();
+        assert_eq!(
+            notes,
+            [note(&format!("pms[{slot}]"), "auto_step", json!(false))]
+        );
+        doc["pms"][0]["auto_step"] = json!(true);
+        assert!(import_noted(&doc, Some(&bytes)).unwrap().1.is_empty());
+    }
+
+    #[test]
     fn both_keys_of_an_entry_give_two_notes_auto_step_first() {
         let (bytes, mut doc) = blank();
         doc["pmg"]["channels"][1]["bell"] = json!(3);

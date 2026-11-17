@@ -504,3 +504,10 @@ The owner delegated the decision on the open point of 2026-11-09 ("OPEN, for the
 - `spec/dictionary/normalisation.json`, rule `ft3185_rt_channel_fields`: the `write` text of the `auto_step` and `bell` rows now says that a differing document value is dropped and the build reports a note. Wording only; evidence marks and all other fields are unchanged.
 - The bytes the RT build writes do not change.
 - No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS` or deny-list entry changed.
+
+Addendum (same day, appended; the text above is unchanged):
+
+- Point 1 of the 2026-11-09 fix-RT entry is closed: `channels_set` writes no standard offset into the document, and nothing changes. Point 2 is closed by option B above.
+- Precision on "The bytes the RT build writes do not change": the build writes the same bytes as commit 511065f for the same document. It does not mean that an edited document builds to the bytes of the unedited one; an edit of `auto_step` or `bell` can still change the output, because the vendor part of an entry applies only while the entry has its `radio_digest`, and that digest covers the edited keys.
+- Observation for the owner, no fix and out of scope: at 511065f, a `bell` or `auto_step` edit of `pmg.channels[0]` of `synthetic_ft3185_rt_basic` is reported to flip byte 0x101cc from 0x00 to 0x01. **Unverified:** no test or other evidence in the tree shows this, and it was not re-derived. The owner decides whether it needs a follow-up.
+- Open: reference bytes or hashes of a 511065f build (unedited and edited `synthetic_ft3185_rt_basic`) are not in the tree, so the byte identity to 511065f is not covered by a test yet.

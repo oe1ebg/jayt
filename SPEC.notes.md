@@ -447,3 +447,9 @@ Each was reproduced first on unchanged code (`crates/jayt-core/tests/edit_lists.
 - **`jayt capture decode --target FILE`** (FT-3185 write): the target is detected by content and must be an FT-3185 image. Without it the clone data frames are reported as "not checkable without --target" (JSON verdict `not_checkable`), not as refused, and do not count as problems.
 - **Safety status.** The live-write conditions are met for both radios (docs/SAFETY.md, 2026-11-12); the switch in the code stays off. A separate PR enables the FT-3185; the FTX-1 is the owner's next decision.
 - No dependency added; no safety list changed.
+
+## 2026-11-17 - coverage of the desktop command layer back above the floor (R22)
+
+- The `jayt-desktop command layer` group (`apps/desktop/src-tauri/src/commands.rs`) was at 480/551 lines (87.1 %), below the 90 % floor. Tests only: a sibling unit test module `commands_tests.rs` for the helpers and error branches, and `tests/replay_refusals.rs` (integration tier) for the requests the read commands refuse before any port is opened, on the scripted radio.
+- After: the coverage table of `tools/ci.sh --integration --coverage` printed 532/551 (96.6 %) for the group at the commit that held the unit tests. The integration file was added after that measurement, so the final figure is whatever the next run prints.
+- No production code, command list, permission, gate, allowlist, `LIVE_WRITE_RADIOS` or coverage floor changed; no dependency added.

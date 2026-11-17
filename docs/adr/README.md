@@ -22,3 +22,4 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0015](0015-binding-api-shape.md) | Binding API shape: plain data in and out, the core's sans-IO machines exposed as objects | proposed | 2026-11-08 |
 | [0016](0016-actions-lockfile-and-zizmor.md) | Workflow lockfile (gh-actions-lock) next to SHA pins, and the zizmor workflow linter | accepted | 2026-11-12 |
 | [0017](0017-test-only-injection-of-write-hosts.md) | Test-only injection of write-capable hosts: a factory under tests/support, no production path | accepted | 2026-11-17 |
+| [0018](0018-internal-spec-crate-jayt-spec.md) | An internal crate `jayt-spec` embeds the spec | accepted | 2026-11-17 |

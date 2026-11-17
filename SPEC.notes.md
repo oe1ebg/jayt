@@ -575,3 +575,12 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - Result: not recorded here. The operator adds the pass result of the browser run after running `tools/ci.sh --e2e`.
 - Product code is unchanged (`packages/ui/src` and `apps/web/src`).
 - The 2026-11-09 earlier text stays as history; the line "Still open: `@playwright/test`" above is outdated by this entry.
+
+## 2026-11-17 — Python sdist builds on its own: the internal crate `jayt-spec` (R5, R19, ADR 0018)
+
+- Closes OPEN point (1) of the entry "2026-11-09 — M6: release automation (R19), private targets only" (the Python sdist could not compile alone, because `jayt-core` embedded `spec/` from outside the crate). That entry stays as history.
+- Decision (owner, request of run ea8c3ff7): an internal workspace crate `jayt-spec` with package root `spec/`, `publish = false`, no dependencies and an explicit `include` list. It embeds the spec with `include_str!` and exposes one constant per file. `jayt-core` uses it. Details and rejected options: ADR 0018.
+- Reasons: (1) single source of truth (R5): the spec keeps one copy, in `spec/`; (2) no third-party dependency; (3) maturin 1.15 rejects `..` in `include`, so the old paths could not be packed.
+- Tests: a unit test checks that the `include` list and the embedded files agree. A marked integration test builds an sdist, unpacks it outside the repository, builds a wheel and imports it.
+- Adding the sdist step to `release.yml` is the owner's change. No `.github` file was changed. `docs/RELEASING.md` says so.
+- Not changed: `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS`, the spec files.

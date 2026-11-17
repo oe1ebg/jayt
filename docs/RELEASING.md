@@ -81,9 +81,9 @@ actions stays as it is.
   (renames the installers, writes the `.sha256`). macOS Gatekeeper and Windows SmartScreen warn on first start; the
   `SHA256SUMS` of the release is the check. Signing needs certificates and a decision of the owner (ADR). The `desktop` job
   of `integration.yml` still builds the same bundles for PRs and on demand, as workflow artifacts only.
-- **Python sdist**: `maturin sdist` works, but the archive cannot be built on its own because `jayt-core` embeds
-  `spec/` with `include_str!` from outside the crate. Once the spec is vendored into the sdist (a maturin `include`
-  plus a path the code can use) the step is added (`TODO(sdist)`). Wheels are complete.
+- **Python sdist**: the sdist builds on its own now. The internal crate `jayt-spec` (package root `spec/`, ADR 0018)
+  embeds the spec, so the archive holds every file it needs. The sdist step in `release.yml` is still missing
+  (`TODO(sdist)`). Adding it is the owner's change. Wheels are complete.
 - **Other targets**: Linux arm64 and macOS x86_64 binaries and wheels are not built (runners: x86_64 Linux, arm64 macOS,
   x86_64 Windows).
 

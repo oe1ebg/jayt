@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs what CI runs. Unit tier by default; --integration adds the integration tier; --coverage adds coverage.
 # --coverage measures Python, Rust and JavaScript (v8 provider) and enforces tools/coverage_floors.json.
-# --e2e adds the browser end-to-end tier of packages/ui (Playwright: Chromium and Firefox, builds apps/web first; runs `pnpm -F @jayt/ui test:e2e`) and the browser tier of packages/jayt-js (the conformance harness in Chromium and Firefox against wasm-pkg-web; runs `pnpm -F jayt test:browser`); it is not part of --coverage.
+# --e2e adds the browser end-to-end tier of packages/ui (Playwright: Chromium and Firefox, builds apps/web first; runs `pnpm -F @jayt/ui test:e2e`) and the browser tier of packages/jayt-js (the conformance harness in Chromium and Firefox against wasm-pkg-web; runs the `test:browser` script of jayt); it is not part of --coverage.
 # Every step is skipped with a note while the component it tests does not exist yet (bootstrap phase).
 set -euo pipefail
 cd "$(dirname "$0")/.."

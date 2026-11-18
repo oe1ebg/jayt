@@ -51,8 +51,6 @@ export default defineConfig({
         },
       },
       {
-        // the Node build is `../wasm-pkg/jayt_wasm.js` in src/wasm.ts; this project loads the web build instead
-        resolve: { alias: [{ find: /^\.\.\/wasm-pkg\/jayt_wasm\.js$/, replacement: webGlue }] },
         test: {
           name: 'browser',
           include: ['tests/browser/**/*.test.ts'],
@@ -65,6 +63,8 @@ export default defineConfig({
             commands: corpusCommands,
           },
         },
+        // the Node build is `../wasm-pkg/jayt_wasm.js` in src/wasm.ts; this project loads the web build instead
+        resolve: { alias: [{ find: /^\.\.\/wasm-pkg\/jayt_wasm\.js$/, replacement: webGlue }] },
       },
     ],
   },

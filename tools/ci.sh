@@ -111,6 +111,8 @@ elif ! command -v pnpm >/dev/null || ! command -v wasm-pack >/dev/null; then
 else
   pnpm install --frozen-lockfile
   # build first: the lint of packages/ui and apps/web type-checks the components against the built jayt package
+  # the wasm build runs the pinned wasm-opt (binaryen) from .cache/build-deps/
+  uv run -q tools/fetch_build_deps.py
   pnpm -r build
   pnpm -r lint
   if [ "$E2E" = 1 ]; then

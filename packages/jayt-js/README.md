@@ -13,6 +13,7 @@ pnpm -F jayt test:integration   # the shared conformance corpus
 ```
 
 Build needs `wasm-pack` and the rustup target `wasm32-unknown-unknown` (`just dev-tools`, `docs/DEVELOPMENT.md`).
+binaryen (`wasm-opt`) is a pinned build dependency, fetched by `uv run tools/fetch_build_deps.py` into `.cache/build-deps/`; the build fails without it.
 
 ## Files
 

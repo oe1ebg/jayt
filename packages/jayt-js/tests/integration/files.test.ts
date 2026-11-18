@@ -4,7 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import * as jayt from '../../src/index.js';
 import type { Finding } from '../../src/index.js';
-import { buildCountry, byteFixtures, exportCountry, readBytes, readJson, stem } from '../support/conformance.js';
+import { byteFixtures, exportCountry, readBytes, readJson, stem } from '../support/conformance.js';
+import { expectChecked, expectDetected, expectInfo, expectLosslessRoundTrip } from '../support/shared-files.js';
+import type { FileCase } from '../support/shared-files.js';
 
 const fixtures = byteFixtures('files');
 
@@ -16,26 +18,23 @@ describe('conformance/files', () => {
   describe.each(fixtures)('%s', (name) => {
     const bytes = readBytes('files', name);
     const expected = readJson<{ source: { format: string } }>('files', `${stem(name)}.json`);
+    const fixture: FileCase = {
+      name,
+      bytes,
+      expected,
+      info: readJson<Record<string, unknown>>('files', `${stem(name)}.info.json`),
+    };
 
     it('is detected by content', () => {
-      const d = jayt.detect(bytes);
-      expect(d.format).toBe(expected.source.format);
-      expect(d.size).toBe(bytes.length);
-      expect(d.notes).toEqual([]);
-      const info = readJson<Record<string, unknown>>('files', `${stem(name)}.info.json`);
-      if (d.format === 'ftx1_rt') expect(d.layout).toBe(info['layout']);
-      if (d.format === 'ftx1_sd') expect(d.layout).toBe(info['kind']);
-      if (d.format === 'ftx1_rt' || d.format === 'ft3185_rt') expect(d.image_state).toBe(info['image_state']);
+      expectDetected(fixture);
     });
 
     it('has the expected info', () => {
-      expect(jayt.info(bytes)).toEqual(readJson('files', `${stem(name)}.info.json`));
+      expectInfo(fixture);
     });
 
     it('is checked as its own format (some fixtures hold odd values on purpose, so findings are allowed)', () => {
-      const report = jayt.check(bytes);
-      expect(report.format).toBe(expected.source.format);
-      expect(report.ok).toBe(report.findings.every((f) => f.severity !== 'error'));
+      expectChecked(fixture);
     });
 
     it('exports the expected plain and lossless documents', () => {
@@ -48,22 +47,7 @@ describe('conformance/files', () => {
 
     for (const withTemplate of [false, true]) {
       it(`builds back byte for byte from the lossless document${withTemplate ? ' with the file as template' : ''}`, () => {
-        const country = exportCountry(name);
-        const lossless = jayt.exportDocument(bytes, { lossless: true, ...(country === undefined ? {} : { country }) });
-        const to = lossless.source?.format;
-        const buildWith = buildCountry(name);
-        // `force`: a fixture with out-of-range values on purpose is built and reported, not refused
-        const built = jayt.build(lossless, {
-          force: true,
-          ...(withTemplate ? { template: bytes } : {}),
-          ...(to === undefined ? {} : { to }),
-          ...(buildWith === undefined ? {} : { country: buildWith }),
-        });
-        expect(Buffer.from(built.data).equals(Buffer.from(bytes))).toBe(true);
-        // the file is the same bytes, so the check of the build finds what the check of the fixture finds
-        const own = jayt.check(bytes).findings;
-        expect(built.errors).toBe(own.filter((f) => f.severity === 'error').length);
-        expect(built.warnings).toBe(own.filter((f) => f.severity === 'warning').length);
+        expectLosslessRoundTrip(fixture, withTemplate);
       });
     }
 

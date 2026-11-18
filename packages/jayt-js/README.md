@@ -118,3 +118,19 @@ const transport2 = await NodeSerialTransport.open('/dev/ttyUSB0', jayt.linkSetti
 ```
 
 A real radio needs the owner's go (docs/SAFETY.md): never run these against a radio you did not mean to talk to.
+
+## Browser tier
+
+The `browser` vitest project runs the conformance harness in headless Chromium and Firefox. It loads the web build
+(`wasm-pkg-web/`), which has no write machines. It covers detect, info, check and the lossless round trip of every
+fixture in `conformance/files`, and the replay of every read transcript, the gated one included.
+
+```sh
+pnpm -F jayt build            # produces wasm-pkg and wasm-pkg-web
+pnpm -F @jayt/ui exec playwright install chromium firefox   # once per machine
+pnpm -F jayt test:browser
+```
+
+`tools/ci.sh --e2e` runs it too. The tests read the fixtures from `conformance/` through vitest commands; nothing is
+copied into the package. The write machines are not covered in the browser: replay the write transcripts with
+`pnpm -F jayt test:integration` (Node).

@@ -40,7 +40,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "pnpm run typecheck && vitest run --project unit",
-    "test:integration": "vitest run --project integration"
+    "test:integration": "vitest run --project integration",
+    "test:browser": "vitest run --project browser"
   },
   "peerDependencies": {
     "serialport": ">=12"

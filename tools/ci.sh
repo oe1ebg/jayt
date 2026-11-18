@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs what CI runs. Unit tier by default; --integration adds the integration tier; --coverage adds coverage.
 # --coverage measures Python, Rust and JavaScript (v8 provider) and enforces tools/coverage_floors.json.
-# --e2e adds the browser end-to-end tier of packages/ui (Playwright: Chromium and Firefox, builds apps/web first; runs `pnpm -F @jayt/ui test:e2e`); it is not part of --coverage.
+# --e2e adds the browser end-to-end tier of packages/ui (Playwright: Chromium and Firefox, builds apps/web first; runs `pnpm -F @jayt/ui test:e2e`) and the browser tier of packages/jayt-js (the conformance harness in Chromium and Firefox against wasm-pkg-web; runs `pnpm -F jayt test:browser`); it is not part of --coverage.
 # Every step is skipped with a note while the component it tests does not exist yet (bootstrap phase).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -116,8 +116,9 @@ else
   pnpm -r build
   pnpm -r lint
   if [ "$E2E" = 1 ]; then
-    # browser tier: its global setup rebuilds apps/web; needs the Playwright browsers (pnpm -F @jayt/ui exec playwright install chromium firefox)
+    # browser tiers: the e2e global setup rebuilds apps/web; the jayt-js browser project needs the wasm-pkg-web built above; both need the Playwright browsers (pnpm -F @jayt/ui exec playwright install chromium firefox)
     pnpm -F @jayt/ui test:e2e
+    pnpm -F jayt test:browser
   fi
   if [ "$COVERAGE" = 1 ]; then
     # one measured vitest run per package over the selected tiers -> coverage/js-<package>.lcov; floors: tools/coverage_floors.json

@@ -5,18 +5,25 @@ import { describe, expect, it } from 'vitest';
 import { loadReplayEnv, readJson, transcriptNames } from '../support/browser-corpus.js';
 import type { Transcript } from '../support/replay-core.js';
 import type { ReplayEnv } from '../support/shared-replay.js';
-import { expectFrameDigests, expectGatedRead, expectNoBackup, expectReadReplay } from '../support/shared-replay.js';
+import {
+  expectFrameDigests,
+  expectGatedRead,
+  expectNoBackup,
+  expectReadCorpus,
+  expectReadReplay,
+  readTranscriptsOf,
+} from '../support/shared-replay.js';
 
 // loaded up front (files and Web Crypto are async), so the assertions run on preloaded data
 const all = await Promise.all((await transcriptNames()).map(async (n) => [n, await readJson<Transcript>('protocol', n)] as const));
-const reads = all.filter(([, t]) => t.path === 'read');
+const reads = readTranscriptsOf(all);
 const loaded = await Promise.all(reads.map(async ([n, t]) => [n, t, await loadReplayEnv(t)] as const));
 const envs = new Map<string, ReplayEnv>(loaded.map(([n, , env]) => [n, env]));
 const GATED = 'ftx1_read_p105_gated.transcript.json';
 
 describe('conformance/protocol in the browser', () => {
   it('has the corpus', () => {
-    expect(reads.length).toBe(15);
+    expectReadCorpus(all);
   });
 
   describe.each(loaded.map(([n, t, env]) => [n, t, env] as const))('%s', (_name, t, env) => {

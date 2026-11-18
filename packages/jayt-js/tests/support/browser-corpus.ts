@@ -4,6 +4,7 @@
 import { commands } from 'vitest/browser';
 import { blockRulesFrom, collectImages } from './replay-core.js';
 import type { Transcript } from './replay-core.js';
+import { transcriptFileNames } from './shared-replay.js';
 import type { ReplayEnv } from './shared-replay.js';
 
 interface CorpusCommands {
@@ -30,7 +31,7 @@ export async function byteFixtures(dir: string): Promise<string[]> {
 }
 
 export async function transcriptNames(): Promise<string[]> {
-  return (await server.conformanceList('protocol')).filter((n) => n.endsWith('.transcript.json')).sort();
+  return transcriptFileNames(await server.conformanceList('protocol'));
 }
 
 export async function sha256(bytes: Uint8Array): Promise<string> {

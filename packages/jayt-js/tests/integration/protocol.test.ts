@@ -22,18 +22,24 @@ import {
   TranscriptRadio,
   writeMachineFor,
 } from '../support/replay.js';
-import { expectFrameDigests, expectGatedRead, expectNoBackup, expectReadReplay } from '../support/shared-replay.js';
+import {
+  expectFrameDigests,
+  expectGatedRead,
+  expectNoBackup,
+  expectReadCorpus,
+  expectReadReplay,
+  readTranscriptsOf,
+  transcriptFileNames,
+} from '../support/shared-replay.js';
 
-const names = readdirSync(path.join(conformanceDir, 'protocol'))
-  .filter((n) => n.endsWith('.transcript.json'))
-  .sort();
+const names = transcriptFileNames(readdirSync(path.join(conformanceDir, 'protocol')));
 const transcripts = names.map((n) => [n, readTranscript(n)] as const);
-const reads = transcripts.filter(([, t]) => t.path === 'read');
+const reads = readTranscriptsOf(transcripts);
 const writes = transcripts.filter(([, t]) => t.path === 'write');
 
 describe('conformance/protocol', () => {
   it('has the corpus', () => {
-    expect(reads.length).toBe(15);
+    expectReadCorpus(transcripts);
     expect(writes.length).toBe(20);
   });
 

@@ -14,6 +14,22 @@ export interface ReplayEnv {
   sha256: Hasher;
 }
 
+/** The one rule that picks the transcript files of `conformance/protocol`, for both tiers. */
+export function transcriptFileNames(listing: readonly string[]): string[] {
+  return listing.filter((n) => n.endsWith('.transcript.json')).sort();
+}
+
+/** The read transcripts among the loaded ones, for both tiers (the web build has no write machine). */
+export function readTranscriptsOf<T extends Transcript>(all: ReadonlyArray<readonly [string, T]>): Array<readonly [string, T]> {
+  return all.filter(([, t]) => t.path === 'read');
+}
+
+/** The corpus guard: no empty set, and the read set has the size the corpus documents. */
+export function expectReadCorpus(all: ReadonlyArray<readonly [string, Transcript]>): void {
+  expect(all.length).toBeGreaterThan(0);
+  expect(readTranscriptsOf(all).length).toBe(15);
+}
+
 function replayRead(t: Transcript, env: ReplayEnv): Replayed {
   return replayBytes(readMachineFor(t), t, eventBytesFrom(t, env.images, env.rules));
 }

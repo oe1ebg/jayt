@@ -1,13 +1,12 @@
 // Desktop WebDriver tier, flow 1: the file flow of packages/ui/tests/e2e in the real window. The e2e build's open_file ignores
 // the web view and hands over a fixed synthetic FTX-1 fixture; save_file writes into a temp dir of the app.
-import type { Browser } from 'webdriverio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { channelField, clickButton, startApp, stopApp } from './helpers.ts';
 
 const NEW_NAME = 'EDIT';
 
 describe('desktop e2e: open, edit, export', () => {
-  let browser: Browser;
+  let browser: WebdriverIO.Browser;
 
   beforeAll(async () => {
     browser = await startApp();

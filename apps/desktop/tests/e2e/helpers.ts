@@ -3,8 +3,11 @@
 // stock tauri-driver is not used because it has no macOS support. The e2e build has a scripted radio: no real port is touched.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, createTauriCapabilities, init } from '@wdio/tauri-service';
-import type { Browser } from 'webdriverio';
+import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from '@wdio/tauri-service';
+
+type Browser = WebdriverIO.Browser;
+
+let session: Browser | undefined;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -20,12 +23,17 @@ export function appBinary(): string {
 
 /** Start the e2e build of the app and open a WebDriver session on its window. */
 export async function startApp(): Promise<Browser> {
-  return (await init(createTauriCapabilities(appBinary(), { driverProvider: 'embedded' }))) as Browser;
+  session = await startWdioSession(createTauriCapabilities(appBinary(), { driverProvider: 'embedded' }));
+  return session;
 }
 
 /** End the session and stop the app; safe to call when the session never started. */
 export async function stopApp(): Promise<void> {
-  await cleanup();
+  const current = session;
+  session = undefined;
+  if (current) {
+    await cleanupWdioSession(current);
+  }
 }
 
 /** Click a button by its exact visible text. */

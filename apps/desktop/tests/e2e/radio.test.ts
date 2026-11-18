@@ -1,11 +1,10 @@
 // Desktop WebDriver tier, flows 2 and 3: the Radio panel over the scripted radio of the e2e build (no real port exists or is
 // opened), and the write flow, which ends at the refusal of this build.
-import type { Browser } from 'webdriverio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { clickButton, startApp, stopApp } from './helpers.ts';
 
 describe('desktop e2e: Radio panel', () => {
-  let browser: Browser;
+  let browser: WebdriverIO.Browser;
 
   beforeAll(async () => {
     browser = await startApp();
@@ -21,8 +20,9 @@ describe('desktop e2e: Radio panel', () => {
 
     // the desktop has no port dialog: ports are listed on demand (nothing is listed at start-up)
     await clickButton(browser, 'Find ports');
-    const port = browser.$('//label[normalize-space(text())="Port"]//select');
-    await browser.waitUntil(async () => (await port.$$('option')).length > 0, { timeoutMsg: 'the scripted radio offers no port' });
+    await browser.waitUntil(async () => (await browser.$$('//label[normalize-space(text())="Port"]//select/option')).length > 0, {
+      timeoutMsg: 'the scripted radio offers no port',
+    });
 
     const read = browser.$('button=Read');
     await browser.waitUntil(async () => read.isEnabled(), { timeoutMsg: 'Read stays disabled' });

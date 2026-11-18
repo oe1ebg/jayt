@@ -55,6 +55,16 @@
       "timeout_seconds": 900
     },
     {
+      "id": "build-deps",
+      "argv": [
+        "uv",
+        "run",
+        "-q",
+        "tools/fetch_build_deps.py"
+      ],
+      "timeout_seconds": 600
+    },
+    {
       "id": "js-build",
       "argv": [
         "pnpm",

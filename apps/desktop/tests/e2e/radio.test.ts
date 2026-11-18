@@ -44,6 +44,13 @@ describe('desktop e2e: Radio panel', () => {
     await clickButton(browser, 'Radio');
     await waitFor(browser, 'h2=Write an image to the radio', 'displayed');
 
+    // the panel was unmounted while the file view showed: its port list is empty again, so list the ports before planning
+    await clickButton(browser, 'Find ports');
+    await browser.waitUntil(
+      async () => (await findAll(browser, '//label[normalize-space(text())="Port"]//select/option')).length > 0,
+      { timeoutMsg: 'the scripted radio offers no port' },
+    );
+
     // write_plan: the scripted radio plans the image, and the panel asks for the backup folder
     await clickButton(browser, 'Choose image and show plan…');
     const confirm = await waitFor(browser, '//label[starts-with(normalize-space(text()), "Type ")]//input', 'displayed');

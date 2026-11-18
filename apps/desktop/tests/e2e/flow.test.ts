@@ -24,7 +24,7 @@ describe('desktop e2e: open, edit, export', () => {
     expect((await filename.getText()).length).toBeGreaterThan(0);
     const chips = await findAll(browser, '.filebar .chip');
     expect(chips.length).toBeGreaterThanOrEqual(2);
-    expect(await chips[1]?.getText()).toBe('ftx1');
+    expect(await chips[1]?.getText()).toBe('FTX-1');
     await waitFor(browser, 'nav[aria-label="Views"]', 'displayed');
 
     // one channel: select the first row, change the name, apply

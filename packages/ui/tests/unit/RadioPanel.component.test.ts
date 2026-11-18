@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import RadioPanel from '../../src/components/RadioPanel.svelte';
 import type { Platform, ReadRequest } from '../../src/platform.js';
+import type * as RadioApi from '../../src/radio.js';
 import { WRITE_UNAVAILABLE_TEXT } from '../../src/radio.js';
 import { createSession } from '../../src/session.js';
 import { fakePlatform, ftx1Image } from '../support/samples.js';
@@ -29,7 +30,7 @@ const stub = vi.hoisted(() => {
   return { plans, keys, options: [] as Record<string, unknown>[] };
 });
 vi.mock('../../src/radio.js', async (orig) => {
-  const real = await orig<typeof import('../../src/radio.js')>();
+  const real = await orig<typeof RadioApi>();
   return {
     ...real,
     READ_PLANS: stub.plans,

@@ -93,6 +93,14 @@
         "--coverage"
       ],
       "timeout_seconds": 3600
+    },
+    {
+      "id": "e2e",
+      "argv": [
+        "tools/ci.sh",
+        "--e2e"
+      ],
+      "timeout_seconds": 3600
     }
   ]
 }

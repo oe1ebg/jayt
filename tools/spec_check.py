@@ -109,7 +109,7 @@ def load_schemas(root, rep):
 
 
 # The schemas of the JSON that the commands and bindings emit (detect, check, diff, dump, info, build/import).
-OUTPUT_SCHEMAS = ('detect', 'check_report', 'diff', 'dump', 'info', 'build_result')
+OUTPUT_SCHEMAS = ('detect', 'check_report', 'diff', 'dump', 'info', 'build_result', 'convert', 'mcp_results', 'machine_results')
 SCHEMA_ID_PREFIX = 'https://jayt.invalid/spec/schema/'
 
 

@@ -1229,7 +1229,7 @@ class Site:
         self.write(page, self.page(page, 'Relationships', ''.join(body), nav=''.join(nav)))
 
     # -- JSON Schemas
-    OUTPUT_SCHEMAS = ('detect', 'check_report', 'diff', 'dump', 'info', 'build_result')
+    OUTPUT_SCHEMAS = ('detect', 'check_report', 'diff', 'dump', 'info', 'build_result', 'convert', 'mcp_results', 'machine_results')
 
     def schemas_page(self):
         """Every JSON Schema of spec/schema/: first those of the JSON the commands and bindings emit, then those of

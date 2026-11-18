@@ -152,7 +152,7 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 ## Open questions
 
 - **Q1** ~~Names~~ decided: `jayt` (A3).
-- **Q2** Should `radio_set_channels` be allowed to use per-channel CAT set commands (would widen `write_set`), or stay with partial image block writes (default)?
+- **Q2** ~~Should `radio_set_channels` be allowed to use per-channel CAT set commands (would widen `write_set`), or stay with partial image block writes (default)?~~ Owner decision 2026-11-18: allowed in principle. Nothing changes yet: the deny entry D3 (`M[WTR].*`) and `write_set` stay as they are, and `radio_set_channels` keeps the block writes, until the parameter layout of `MW`/`MT` is verified from the CAT manual and checked in a live session with the owner. That later change widens `write_set` and narrows D3 in one reviewed PR.
 - **Q3** Is the operate tier wanted at all, and with which allowlist?
 - **Q4** Svelte or React.
 

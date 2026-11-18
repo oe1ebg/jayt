@@ -115,6 +115,10 @@ else
   # the wasm build runs the pinned wasm-opt (binaryen) from .cache/build-deps/
   uv run -q tools/fetch_build_deps.py
   pnpm -r build
+  if [ "$INTEGRATION" = 1 ]; then
+    # the wasm modules exist only now; the run of the tool tests above skipped this test (each spec text occurs once in them)
+    uv run --group dev pytest tools/tests/test_wasm_embeds_once.py -q -W error::EncodingWarning -m integration
+  fi
   pnpm -r lint
   if [ "$E2E" = 1 ]; then
     # browser tier: its global setup rebuilds apps/web; needs the Playwright browsers (pnpm -F @jayt/ui exec playwright install chromium firefox)

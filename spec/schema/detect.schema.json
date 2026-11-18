@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/detect.schema.json",
+  "title": "Output of `detect`",
+  "description": "What `detect` reports about a file: `detected` is the value of the bindings (spec/dictionary/binding_api.json shape Detected, the `detect` function of the Rust core), `detected_cli` is one line of `jayt detect --json`, which adds the `file` the line is about. The optional keys of the record are present and null when they do not apply.",
+  "anyOf": [
+    {"$ref": "#/$defs/detected"},
+    {"$ref": "#/$defs/detected_cli"}
+  ],
+  "$defs": {
+    "detected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "layout", "radio", "size", "image_state", "sd_kind", "notes"],
+      "properties": {
+        "format": {"type": "string", "description": "Format key of fields.json."},
+        "layout": {"type": "string", "description": "Layout name within the format."},
+        "radio": {"$ref": "common.schema.json#/$defs/radio"},
+        "size": {"type": "integer", "minimum": 0, "description": "Size of the input in bytes."},
+        "image_state": {"type": ["string", "null"], "description": "RT Systems documents: the image-state marker found, when it is a known one."},
+        "sd_kind": {"type": ["string", "null"], "description": "microSD files: the kind named by the banner."},
+        "notes": {"type": "array", "items": {"type": "string"}, "description": "Deviations from the full detection rule that do not stop identification."}
+      }
+    },
+    "detected_cli": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "layout", "radio", "size", "image_state", "sd_kind", "notes", "file"],
+      "properties": {
+        "format": {"type": "string"},
+        "layout": {"type": "string"},
+        "radio": {"$ref": "common.schema.json#/$defs/radio"},
+        "size": {"type": "integer", "minimum": 0},
+        "image_state": {"type": ["string", "null"]},
+        "sd_kind": {"type": ["string", "null"]},
+        "notes": {"type": "array", "items": {"type": "string"}},
+        "file": {"type": "string", "description": "The path as given on the command line."}
+      }
+    }
+  }
+}

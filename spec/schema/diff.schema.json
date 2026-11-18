@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/diff.schema.json",
+  "title": "Output of `diff`",
+  "description": "The result of `diff` (SPEC R11): `diff_report` is the value of the bindings (spec/dictionary/binding_api.json shape DiffReport); `diff_report_cli` is the value of `jayt diff --json`, which adds the two paths `old` and `new`.",
+  "anyOf": [
+    {"$ref": "#/$defs/diff_report"},
+    {"$ref": "#/$defs/diff_report_cli"}
+  ],
+  "$defs": {
+    "difference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "old", "new"],
+      "properties": {
+        "path": {"type": "string", "description": "Path in the radio document."},
+        "old": {"description": "The value in the old file; null when absent there."},
+        "new": {"description": "The value in the new file; null when absent there."}
+      }
+    },
+    "byte_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offset", "length", "region"],
+      "properties": {
+        "offset": {"type": "integer", "minimum": 0},
+        "length": {"type": "integer", "minimum": 1},
+        "region": {"type": "string"}
+      }
+    },
+    "diff_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radio", "named", "ranges", "bytes_skipped", "differs"],
+      "properties": {
+        "radio": {"$ref": "common.schema.json#/$defs/radio"},
+        "named": {"type": "array", "items": {"$ref": "#/$defs/difference"}},
+        "ranges": {"type": "array", "items": {"$ref": "#/$defs/byte_range"}},
+        "bytes_skipped": {"type": ["string", "null"], "description": "Why the byte comparison was not made (different formats or layouts), if so."},
+        "differs": {"type": "boolean"}
+      }
+    },
+    "diff_report_cli": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radio", "named", "ranges", "bytes_skipped", "differs", "old", "new"],
+      "properties": {
+        "radio": {"$ref": "common.schema.json#/$defs/radio"},
+        "named": {"type": "array", "items": {"$ref": "#/$defs/difference"}},
+        "ranges": {"type": "array", "items": {"$ref": "#/$defs/byte_range"}},
+        "bytes_skipped": {"type": ["string", "null"]},
+        "differs": {"type": "boolean"},
+        "old": {"type": "string", "description": "The path of the old file as given on the command line."},
+        "new": {"type": "string", "description": "The path of the new file as given on the command line."}
+      }
+    }
+  }
+}

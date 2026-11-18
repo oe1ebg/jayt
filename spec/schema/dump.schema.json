@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/dump.schema.json",
+  "title": "Output of `dump`",
+  "description": "The result of `dump` (SPEC R11) in its two forms. `region_dump` is the hex form (spec/dictionary/binding_api.json shape RegionDump; also `jayt dump --json`); `region_decoded` is the decoded form (`decoded` of the bindings, `jayt dump --decoded`): the decoded record of the region, a list of records for a region of several, or an object of its sub-regions. CLI and bindings emit the same value in both forms.",
+  "anyOf": [
+    {"$ref": "#/$defs/region_dump"},
+    {"$ref": "#/$defs/region_decoded"}
+  ],
+  "$defs": {
+    "region_dump": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["region", "name", "kind", "format", "offset", "size", "note", "hex"],
+      "properties": {
+        "region": {"type": "string", "description": "Region key of fields.json."},
+        "name": {"type": "string"},
+        "kind": {"enum": ["structure", "decoded", "unused", "zero", "unknown"]},
+        "format": {"type": "string", "description": "Format key of fields.json."},
+        "offset": {"type": "integer", "minimum": 0},
+        "size": {"type": "integer", "minimum": 0},
+        "note": {"type": ["string", "null"], "description": "What the offset is relative to when that is not the plain file."},
+        "hex": {"type": "string", "description": "The bytes of the region as one hex string."}
+      }
+    },
+    "region_decoded": {
+      "type": ["object", "array"],
+      "description": "Decoded values; the keys are those of the records of fields.json, so they are not listed here."
+    }
+  }
+}

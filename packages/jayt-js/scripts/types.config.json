@@ -8,6 +8,12 @@
     { "file": "radio.schema.json", "name": "RadioDocumentBase", "out": "radio.ts" },
     { "file": "findings.schema.json", "name": "FindingsCase", "out": "findings.ts" },
     { "file": "version.schema.json", "name": "SpecVersion", "out": "version.ts" },
-    { "file": "protocol_transcript.schema.json", "name": "ProtocolTranscript", "out": "transcript.ts" }
+    { "file": "protocol_transcript.schema.json", "name": "ProtocolTranscript", "out": "transcript.ts" },
+    { "file": "detect.schema.json", "name": "DetectOutput", "out": "detect.ts" },
+    { "file": "check_report.schema.json", "name": "CheckReportOutput", "out": "check_report.ts" },
+    { "file": "diff.schema.json", "name": "DiffOutput", "out": "diff.ts" },
+    { "file": "dump.schema.json", "name": "DumpOutput", "out": "dump.ts" },
+    { "file": "info.schema.json", "name": "InfoOutput", "out": "info.ts" },
+    { "file": "build_result.schema.json", "name": "BuildResultOutput", "out": "build_result.ts" }
   ]
 }

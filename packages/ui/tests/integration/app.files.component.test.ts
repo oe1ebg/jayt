@@ -194,14 +194,32 @@ describe('edit a channel', () => {
     expect(session.state.dirty).toBe(true);
   });
 
-  // Defect (SPEC.notes.md, 2026-11-17, ChannelGrid): the error text of the "New entry in slot" form is rendered only inside the
-  // detail pane of a selected entry, so a refused slot shows no message while no entry is selected.
-  it.fails('shows why a slot that is no number is refused, also while no entry is selected', async () => {
+  // The slot error belongs to the "New entry in slot" form, so it shows while no entry is selected, too.
+  it('shows why a slot that is no number is refused, also while no entry is selected', async () => {
     const session = await openChannels();
     await fireEvent.input(screen.getByLabelText('New entry in slot'), { target: { value: 'abc' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(session.state.dirty).toBe(false);
-    expect(textOf(screen.getByRole('alert'))).toBe('enter a slot number (a whole number)');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(textOf(screen.getByRole('alert', { name: 'Slot error' }))).toBe('enter a slot number (a whole number)');
+  });
+
+  it.skipIf(!channelsList?.create)('clears the slot error and its marks after a valid entry', async () => {
+    const session = await openChannels();
+    const slot = screen.getByLabelText('New entry in slot') as HTMLInputElement;
+    await fireEvent.input(slot, { target: { value: 'abc' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(slot.getAttribute('aria-invalid')).toBe('true');
+
+    await fireEvent.input(slot, { target: { value: '5' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(session.state.dirty).toBe(true);
+    // named query: under jsdom the re-check of the new bytes can add a report alert of its own, which says nothing about the slot form
+    expect(screen.queryByRole('alert', { name: 'Slot error' })).toBeNull();
+    expect(slot.hasAttribute('aria-invalid')).toBe(false);
+    expect(slot.hasAttribute('aria-describedby')).toBe(false);
+    expect(slot.value).toBe('');
   });
 
   it.skipIf(!channelsList?.create)('creates an entry in a free slot and changes nothing for a slot that is no number', async () => {

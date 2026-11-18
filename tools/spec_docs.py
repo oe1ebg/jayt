@@ -484,6 +484,7 @@ class Site:
             s.append('<a href="%snormalisation.html"%s>Conversion rules</a>' % (prefix, ' class="cur"' if path == 'normalisation.html' else ''))
         if self.m.check:
             s.append('<a href="%scheck.html"%s>Check codes</a>' % (prefix, ' class="cur"' if path == 'check.html' else ''))
+        s.append('<a href="%sschemas.html"%s>JSON Schemas</a>' % (prefix, ' class="cur"' if path == 'schemas.html' else ''))
         s.append('</nav>')
         return ''.join(s)
 
@@ -1227,6 +1228,39 @@ class Site:
                     % (len(idx), len(rest), head, ''.join(key_row(k) for k in rest)))
         self.write(page, self.page(page, 'Relationships', ''.join(body), nav=''.join(nav)))
 
+    # -- JSON Schemas
+    OUTPUT_SCHEMAS = ('detect', 'check_report', 'diff', 'dump', 'info', 'build_result')
+
+    def schemas_page(self):
+        """Every JSON Schema of spec/schema/: first those of the JSON the commands and bindings emit, then those of
+        the dictionaries and documents, each with its named definitions."""
+        page = 'schemas.html'
+        loaded = {}
+        for p in sorted((SPEC / 'schema').glob('*.schema.json')):
+            loaded[p.name[:-len('.schema.json')]] = json.loads(p.read_text(encoding='utf-8'))
+        groups = [('outputs', 'Output schemas', 'The JSON that <code>jayt</code> and the bindings emit. Where the command line and the bindings '
+                   'differ, the schema has one named definition for each.', [k for k in self.OUTPUT_SCHEMAS if k in loaded]),
+                  ('documents', 'Document and dictionary schemas', 'The shapes of the radio document, the dictionaries and the conformance data.',
+                   [k for k in sorted(loaded) if k not in self.OUTPUT_SCHEMAS])]
+        nav = ['<nav class="nav"><h4>Schemas</h4>']
+        body = ['<h1>JSON Schemas</h1>',
+                '<p class="lead">The files of <code>spec/schema/</code> (JSON Schema draft 2020-12). The types of the JavaScript package are generated from them.</p>']
+        for gid, title, intro, keys in groups:
+            nav.append('<a href="#%s">%s</a>' % (gid, esc(title)))
+            body.append('<h2 id="%s">%s</h2><p>%s</p>' % (gid, esc(title), intro))
+            for k in keys:
+                s = loaded[k]
+                nav.append('<a class="sub" href="#schema-%s">%s</a>' % (esc(k), esc(k)))
+                body.append('<h3 id="schema-%s"><code>%s.schema.json</code></h3>' % (esc(k), esc(k)))
+                body.append('<p><b>%s</b></p>' % esc(s.get('title', '')))
+                if s.get('description'):
+                    body.append('<p>%s</p>' % esc(s['description']))
+                defs = sorted(s.get('$defs', {}))
+                if defs:
+                    body.append('<p>Definitions: %s</p>' % ', '.join('<code>%s</code>' % esc(d) for d in defs))
+        nav.append('</nav>')
+        self.write(page, self.page(page, 'JSON Schemas', ''.join(body), nav=''.join(nav)))
+
     # -- search index
     def search_index(self):
         """Compact index for the client-side search: [label, kind, href relative to the site root, extra words]."""
@@ -1238,6 +1272,7 @@ class Site:
         add('Overview', 'page', 'index.html')
         add('Relationships', 'page', 'relationships.html', 'file image document radio shared fields cross')
         add('Enums', 'page', 'enums.html')
+        add('JSON Schemas', 'page', 'schemas.html', 'detect check diff dump info build output schema')
         if m.norm:
             add('Conversion rules', 'page', 'normalisation.html')
         if m.check:
@@ -1285,6 +1320,7 @@ class Site:
         self.mermaid = mermaid_available(self.out, self.mermaid_src)
         self.index()
         self.enums_page()
+        self.schemas_page()
         if self.m.norm:
             self.normalisation_page()
         if self.m.check:

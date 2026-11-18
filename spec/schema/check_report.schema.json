@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/check_report.schema.json",
+  "title": "Output of `check`",
+  "description": "The result of `check` (SPEC R10): `check_report` is the value of the bindings (spec/dictionary/binding_api.json shape CheckReport), which adds `ok`; `check_report_cli` is one line of `jayt check --json`, which adds the `file` and has no `ok` (the exit code says it). The findings are those of findings.schema.json.",
+  "anyOf": [
+    {"$ref": "#/$defs/check_report"},
+    {"$ref": "#/$defs/check_report_cli"}
+  ],
+  "$defs": {
+    "check_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "findings", "notes", "ok"],
+      "properties": {
+        "format": {"type": ["string", "null"], "description": "The format key the input was identified as; null for a document."},
+        "findings": {"type": "array", "items": {"$ref": "findings.schema.json#/$defs/finding"}},
+        "notes": {"type": "array", "items": {"type": "string"}, "description": "Rules that were not evaluated, with the reason."},
+        "ok": {"type": "boolean", "description": "No error finding; with strict, no finding at all."}
+      }
+    },
+    "check_report_cli": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "findings", "notes", "file"],
+      "properties": {
+        "format": {"type": ["string", "null"]},
+        "findings": {"type": "array", "items": {"$ref": "findings.schema.json#/$defs/finding"}},
+        "notes": {"type": "array", "items": {"type": "string"}},
+        "file": {"type": "string", "description": "The path as given on the command line."}
+      }
+    }
+  }
+}

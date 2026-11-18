@@ -19,6 +19,8 @@
   let draft: Record<string, string | boolean> = $state({});
   let formError = $state('');
   let newSlot = $state('');
+  let newSlotError = $state('');
+  const newSlotErrorId = 'new-slot-error';
 
   const entry = $derived(cat && selected !== null ? cat.entries[selected] : undefined);
   const fields: EntryField[] = $derived(entry ? entryFields(entry) : []);
@@ -26,6 +28,7 @@
   function select(i: number): void {
     selected = i;
     formError = '';
+    newSlotError = '';
     const e = cat?.entries[i];
     const d: Record<string, string | boolean> = {};
     if (e) for (const f of entryFields(e)) if (f.kind === 'text' || f.kind === 'number') d[f.key] = String(f.value);
@@ -38,6 +41,7 @@
     selected = null;
     draft = {};
     formError = '';
+    newSlotError = '';
   }
 
   function apply(): void {
@@ -76,10 +80,10 @@
     if (!cat || !cat.list || !cat.list.create) return;
     const n = Number(newSlot);
     if (newSlot.trim() === '' || !Number.isInteger(n) || n < 0) {
-      formError = 'enter a slot number (a whole number)';
+      newSlotError = 'enter a slot number (a whole number)';
       return;
     }
-    formError = '';
+    newSlotError = '';
     if (session.setChannel(cat.list.list, n, {})) newSlot = '';
   }
 </script>
@@ -175,10 +179,19 @@
     <div class="row addrow">
       <label>
         New entry in slot
-        <input type="text" inputmode="numeric" bind:value={newSlot} placeholder="e.g. 40" />
+        <input
+          type="text"
+          inputmode="numeric"
+          bind:value={newSlot}
+          oninput={() => (newSlotError = '')}
+          placeholder="e.g. 40"
+          aria-invalid={newSlotError ? 'true' : undefined}
+          aria-describedby={newSlotError ? newSlotErrorId : undefined}
+        />
       </label>
       <button type="button" onclick={create}>Create</button>
       <span class="muted">The core fills a new entry with its defaults.</span>
+      {#if newSlotError}<p class="error-text" role="alert" id={newSlotErrorId} aria-label="Slot error">{newSlotError}</p>{/if}
     </div>
   {/if}
 </section>

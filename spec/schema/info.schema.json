@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/info.schema.json",
+  "title": "Output of `info`",
+  "description": "The facts `info` reports about a file (SPEC R11; `info` of the bindings and `jayt info --json` emit the same value). Every file has the core `format`, `radio` and `file_size`; the rest depends on the format, one named definition per format key of fields.json, told apart by `format`. Keys whose value the emitters take from the decoded document without a fixed type are left without a `type` (marked in their description); the maps of counts per category (`slots_used` and the like) are open in their keys.",
+  "oneOf": [
+    {"$ref": "#/$defs/ftx1_image"},
+    {"$ref": "#/$defs/ftx1_adms"},
+    {"$ref": "#/$defs/ftx1_sd"},
+    {"$ref": "#/$defs/ftx1_rt"},
+    {"$ref": "#/$defs/ft3185_image"},
+    {"$ref": "#/$defs/ft3185_wire"},
+    {"$ref": "#/$defs/ft3185_rt"}
+  ],
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0},
+    "counts": {
+      "type": "object",
+      "description": "A count per category; the categories come from the layout, so the keys are open.",
+      "additionalProperties": {"$ref": "#/$defs/count"}
+    },
+    "ftx1_image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "radio", "layout", "file_size", "slots_used", "home_count"],
+      "properties": {
+        "format": {"const": "ftx1_image"},
+        "radio": {"const": "FTX-1"},
+        "layout": {"type": "string"},
+        "file_size": {"$ref": "#/$defs/count"},
+        "slots_used": {"$ref": "#/$defs/counts"},
+        "home_count": {"$ref": "#/$defs/count"}
+      }
+    },
+    "ftx1_adms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "radio", "layout", "model_code", "file_size", "image_offset", "image_length", "slots_used", "home_count", "comments_non_empty"],
+      "properties": {
+        "format": {"const": "ftx1_adms"},
+        "radio": {"const": "FTX-1"},
+        "layout": {"type": "string"},
+        "model_code": {"type": "string"},
+        "file_size": {"$ref": "#/$defs/count"},
+        "image_offset": {"$ref": "#/$defs/count"},
+        "image_length": {"$ref": "#/$defs/count"},
+        "slots_used": {"$ref": "#/$defs/counts"},
+        "home_count": {"$ref": "#/$defs/count"},
+        "comments_non_empty": {"$ref": "#/$defs/count"}
+      }
+    },
+    "ftx1_sd": {
+      "type": "object",
+      "description": "A microSD file. `slots_used`, `used_bits_without_record` and `pad_zero` belong to a MemList file, `items_shown`, `items_raw` and `tail_zero` to a Menu file; a file has the keys of its kind only.",
+      "additionalProperties": false,
+      "required": ["format", "radio", "kind", "file_size", "banner", "body"],
+      "properties": {
+        "format": {"const": "ftx1_sd"},
+        "radio": {"const": "FTX-1"},
+        "kind": {"type": "string", "description": "The layout name of the kind of file."},
+        "file_size": {"$ref": "#/$defs/count"},
+        "banner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version", "checksum"],
+          "properties": {
+            "name": {"description": "No fixed type: taken from the banner line."},
+            "version": {"description": "No fixed type: taken from the banner line."},
+            "checksum": {"type": "string", "description": "Eight upper-case hex digits."}
+          }
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["offset", "length", "type", "version"],
+          "properties": {
+            "offset": {"$ref": "#/$defs/count"},
+            "length": {"$ref": "#/$defs/count"},
+            "type": {"description": "No fixed type: the type word of the body."},
+            "version": {"description": "No fixed type: the version word of the body."}
+          }
+        },
+        "slots_used": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["normal", "pms"],
+          "properties": {"normal": {"$ref": "#/$defs/count"}, "pms": {"$ref": "#/$defs/count"}}
+        },
+        "used_bits_without_record": {"description": "No fixed type: taken from the decoder."},
+        "pad_zero": {"type": "boolean"},
+        "items_shown": {"$ref": "#/$defs/count"},
+        "items_raw": {"$ref": "#/$defs/count"},
+        "tail_zero": {"type": "boolean"}
+      }
+    },
+    "ftx1_rt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "radio", "layout", "file_size", "image_state", "radio_specific_offset", "radio_specific_size", "image_offset", "image_length", "tail_length", "slots_used", "vfo_used", "home_count", "image_slots_used"],
+      "properties": {
+        "format": {"const": "ftx1_rt"},
+        "radio": {"const": "FTX-1"},
+        "layout": {"type": "string"},
+        "file_size": {"$ref": "#/$defs/count"},
+        "image_state": {"type": "string", "description": "The image-state marker of the file, as text."},
+        "radio_specific_offset": {"$ref": "#/$defs/count"},
+        "radio_specific_size": {"$ref": "#/$defs/count"},
+        "image_offset": {"$ref": "#/$defs/count"},
+        "image_length": {"$ref": "#/$defs/count"},
+        "tail_length": {"$ref": "#/$defs/count"},
+        "slots_used": {"$ref": "#/$defs/counts"},
+        "vfo_used": {"$ref": "#/$defs/count"},
+        "home_count": {"$ref": "#/$defs/count"},
+        "image_slots_used": {"$ref": "#/$defs/counts"}
+      }
+    },
+    "ft3185_image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "radio", "model_code", "file_size", "slots_used", "home_used"],
+      "properties": {
+        "format": {"const": "ft3185_image"},
+        "radio": {"const": "FT-3185"},
+        "model_code": {"description": "No fixed type: taken from the decoded document."},
+        "file_size": {"$ref": "#/$defs/count"},
+        "slots_used": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["channels", "pms"],
+          "properties": {"channels": {"$ref": "#/$defs/count"}, "pms": {"$ref": "#/$defs/count"}}
+        },
+        "home_used": {"description": "No fixed type: taken from the decoded document."}
+      }
+    },
+    "ft3185_wire": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "radio", "model_code", "file_size", "frames", "data_bytes"],
+      "properties": {
+        "format": {"const": "ft3185_wire"},
+        "radio": {"const": "FT-3185"},
+        "model_code": {"description": "No fixed type: taken from the decoded document."},
+        "file_size": {"$ref": "#/$defs/count"},
+        "frames": {"$ref": "#/$defs/count"},
+        "data_bytes": {"$ref": "#/$defs/count"}
+      }
+    },
+    "ft3185_rt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "radio", "file_size", "image_state", "model_code", "slots_used", "pmg_count", "vendor_entries"],
+      "properties": {
+        "format": {"const": "ft3185_rt"},
+        "radio": {"const": "FT-3185"},
+        "file_size": {"$ref": "#/$defs/count"},
+        "image_state": {"description": "No fixed type: taken from the decoded document."},
+        "model_code": {"type": "string"},
+        "slots_used": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["channels", "pms"],
+          "properties": {"channels": {"$ref": "#/$defs/count"}, "pms": {"$ref": "#/$defs/count"}}
+        },
+        "pmg_count": {"description": "No fixed type: taken from the decoded document."},
+        "vendor_entries": {"$ref": "#/$defs/count"}
+      }
+    }
+  }
+}

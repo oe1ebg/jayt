@@ -639,3 +639,11 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Build:** `packages/jayt-js/scripts/build-wasm.mjs` runs `wasm-opt -Oz` in place on `wasm-pkg` and `wasm-pkg-web`. The feature flags come from the produced module's target features; a fixed set is used when the section is absent. `wasm-opt = false` stays in `crates/jayt-wasm/Cargo.toml`, so wasm-pack never downloads an unpinned binaryen. The build fails with a message naming `uv run tools/fetch_build_deps.py` when wasm-opt is missing.
 - **CI:** `tools/ci.sh` fetches the build dependencies before `pnpm -r build`. The Factory QA setup runs the same fetch (owner decision 2026-11-18). The `.github` CI step that fetches build dependencies is owner work and is not done here.
 - **Sizes:** TODO(operator): size of jayt_wasm_bg.wasm and web bundle before/after. No check prints sizes.
+
+## 2026-11-18 — desktop end-to-end tier over WebDriver (R17, G6, R22)
+
+- **Owner dependency decision (commit d5871ff):** `@wdio/tauri-service` 1.5.1 and `webdriverio` 9.33.1 as devDependencies of `apps/desktop`, and the crate `tauri-plugin-wdio-webdriver` `=1.5.1` behind the cargo feature `e2e`. `allowBuilds` is false for `edgedriver`, `esbuild` and `geckodriver` in `pnpm-workspace.yaml`. No other test runner (no `@wdio/cli`, local runner or mocha): the tests are vitest files that call webdriverio standalone.
+- **Embedded provider.** The tests use `driverProvider: 'embedded'`: the e2e build carries its own WebDriver server. Stock `tauri-driver` is not used because it has no macOS support (no WebDriver for the macOS WKWebView).
+- **Closes open point (a)** of the 2026-11-10 desktop entry (the Tauri-driver end-to-end test of R17) and the "Not yet" item of `apps/desktop/README.md`. The vitest project `e2e` (`tests/e2e`) runs through `pnpm -F desktop test:e2e` and `tools/ci.sh --e2e` (after the Playwright tier); `tools/ci.sh` and `--integration` run no e2e tooling and `--coverage` does not include it.
+- **Tests:** open the synthetic fixture, edit a channel, export; read through the Radio panel on the scripted radio; the write flow ends at "live writes are not enabled in this build". No real port is touched.
+- **Evidence:** the e2e result comes from the gate (`tools/ci.sh --e2e`), not from the builders, who cannot run a window.

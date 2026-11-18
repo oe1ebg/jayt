@@ -39,6 +39,7 @@ SCHEMA_DIR = ROOT / "spec" / "schema"
 CONFORMANCE_FILES = ROOT / "conformance" / "files"
 SCHEMA_ID_PREFIX = "https://jayt.invalid/spec/schema/"
 STALE_LOCK_SECONDS = 3600
+OUTPUT_STEMS = ("detect", "check_report", "info", "diff", "dump", "build_result", "convert")
 
 # ---------------------------------------------------------------- the real validator over the whole schema directory
 
@@ -461,13 +462,14 @@ def corpus_binding_outputs(work_root):
 
 
 def test_the_schema_directory_loads_and_the_output_schemas_are_valid_draft_2020_12():
-    for stem in ("detect", "check_report", "info", "diff", "dump", "build_result"):
+    for stem in OUTPUT_STEMS:
         validator_for(stem, None)
         assert SCHEMAS[stem + ".schema.json"]["$id"] == SCHEMA_ID_PREFIX + stem + ".schema.json"
     for stem, definition in (
         ("detect", "detected"), ("detect", "detected_cli"), ("check_report", "check_report"), ("check_report", "check_report_cli"),
         ("diff", "diff_report"), ("diff", "diff_report_cli"), ("dump", "region_dump"), ("dump", "region_decoded"),
         ("build_result", "build_result"), ("build_result", "build_result_cli"), ("info", "ftx1_image"),
+        ("convert", "convert_result"),
     ):
         assert definition in SCHEMAS[stem + ".schema.json"]["$defs"], "%s.schema.json has no $defs/%s" % (stem, definition)
         validator_for(stem, definition)
@@ -475,13 +477,212 @@ def test_the_schema_directory_loads_and_the_output_schemas_are_valid_draft_2020_
 
 def test_every_object_definition_with_properties_is_closed():
     """additionalProperties is false on every definition that lists properties, so an extra key is refused (the only open
-    definitions are the maps without `properties`: info `counts`, whose keys are categories, and dump `region_decoded`)."""
+    definition is the map without `properties`, dump `region_decoded`; info `counts` is closed to the slot categories)."""
     open_defs = []
-    for stem in ("detect", "check_report", "info", "diff", "dump", "build_result"):
+    for stem in OUTPUT_STEMS:
         for name, d in SCHEMAS[stem + ".schema.json"]["$defs"].items():
             if "properties" in d and d.get("additionalProperties") is not False:
                 open_defs.append("%s#%s" % (stem, name))
+            elif name == "counts" and d.get("additionalProperties") is not False:
+                open_defs.append("%s#%s" % (stem, name))
     assert open_defs == [], "definitions that allow extra keys: %s" % open_defs
+    # dump#region_decoded is the one open definition: it lists no properties
+    assert "properties" not in SCHEMAS["dump.schema.json"]["$defs"]["region_decoded"]
+    counts = SCHEMAS["info.schema.json"]["$defs"]["counts"]
+    assert counts["additionalProperties"] is False and "open" not in counts["description"]
+
+
+def test_no_info_key_is_left_without_a_type():
+    text = (SCHEMA_DIR / "info.schema.json").read_text(encoding="utf-8")
+    assert "No fixed type" not in text and "without a `type`" not in text
+
+
+def test_the_info_slot_categories_are_the_categories_of_the_dictionary():
+    """The closed `counts` of info.schema.json lists the slot categories of the FTX-1 layouts: the labels of the
+    `rt_document_slots` rule of the normalisation dictionary."""
+    norm = json.loads((ROOT / "spec" / "dictionary" / "normalisation.json").read_text(encoding="utf-8"))
+    rules = [r for r in _walk_rules(norm) if r.get("key") == "rt_document_slots"]
+    assert len(rules) == 1
+    labels = set(rules[0]["params"]["labels"])
+    assert labels == set(SCHEMAS["info.schema.json"]["$defs"]["counts"]["properties"])
+
+
+def _walk_rules(node):
+    if isinstance(node, dict):
+        if "key" in node and "params" in node:
+            yield node
+        for v in node.values():
+            yield from _walk_rules(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk_rules(v)
+
+
+# ---------------------------------------------------------------- info: types, slot categories, kinds (unit tier)
+
+SD_MEMLIST = {
+    "format": "ftx1_sd", "radio": "FTX-1", "kind": "memlist", "file_size": 101592,
+    "banner": {"name": "MemList", "version": 80, "checksum": "1200E83C"},
+    "body": {"offset": 576, "length": 101016, "type": 0, "version": 80},
+    "slots_used": {"normal": 65, "pms": 0}, "used_bits_without_record": 0, "pad_zero": True,
+}
+SD_MENU = {
+    "format": "ftx1_sd", "radio": "FTX-1", "kind": "menu", "file_size": 101592,
+    "banner": {"name": "Menu", "version": 80, "checksum": "2F973F7F"},
+    "body": {"offset": 576, "length": 101016, "type": 1, "version": 80},
+    "items_shown": 398, "items_raw": 5, "tail_zero": False,
+}
+FT_IMAGE = {
+    "format": "ft3185_image", "radio": "FT-3185", "model_code": "AH087N", "file_size": 6356,
+    "slots_used": {"channels": 1, "pms": 0}, "home_used": False,
+}
+FT_WIRE = {
+    "format": "ft3185_wire", "radio": "FT-3185", "model_code": "AH087N", "file_size": 100, "frames": 3, "data_bytes": 90,
+}
+FT_RT = {
+    "format": "ft3185_rt", "radio": "FT-3185", "file_size": 74113, "image_state": "READIMAGE", "model_code": "AH087N",
+    "slots_used": {"channels": 1, "pms": 0}, "pmg_count": 3, "vendor_entries": 1,
+}
+FTX_RT = {
+    "format": "ftx1_rt", "radio": "FTX-1", "layout": "new", "file_size": 559460, "image_state": "READIMAGE",
+    "radio_specific_offset": 352934, "radio_specific_size": 77493, "image_offset": 430436, "image_length": 129011,
+    "tail_length": 0, "slots_used": {"normal": 119, "pms": 0, "five_mhz": 3, "emg": 0}, "vfo_used": 0, "home_count": 5,
+    "image_slots_used": {"normal": 0, "pms": 0, "five_mhz": 0, "emg": 0, "wx": 3},
+}
+FTX_IMAGE = {
+    "format": "ftx1_image", "radio": "FTX-1", "layout": "new", "file_size": 129011,
+    "slots_used": {"normal": 2, "pms": 4, "five_mhz": 2, "emg": 1, "wx": 2}, "home_count": 5,
+}
+FTX_ADMS = {
+    "format": "ftx1_adms", "radio": "FTX-1", "layout": "new", "model_code": "AH084M", "file_size": 136969,
+    "image_offset": 541, "image_length": 129011,
+    "slots_used": {"normal": 2, "pms": 4, "five_mhz": 2, "emg": 1, "wx": 2}, "home_count": 5, "comments_non_empty": 0,
+}
+ALL_INFO = (SD_MEMLIST, SD_MENU, FT_IMAGE, FT_WIRE, FT_RT, FTX_RT, FTX_IMAGE, FTX_ADMS)
+
+
+def changed(doc, path, value=None, remove=False):
+    out = json.loads(json.dumps(doc))
+    node = out
+    for part in path[:-1]:
+        node = node[part]
+    if remove:
+        del node[path[-1]]
+    else:
+        node[path[-1]] = value
+    return out
+
+
+def test_info_accepts_a_synthetic_document_of_every_format():
+    for doc in ALL_INFO:
+        assert errors_of("info", doc["format"], doc) == [], doc["format"]
+        assert errors_of("info", None, doc) == [], doc["format"]
+
+
+@pytest.mark.parametrize(
+    "doc, path, bad",
+    [
+        (SD_MEMLIST, ("banner", "name"), 7),
+        (SD_MEMLIST, ("banner", "version"), "80"),
+        (SD_MEMLIST, ("body", "type"), 0.5),
+        (SD_MEMLIST, ("body", "type"), "0"),
+        (SD_MEMLIST, ("body", "version"), "80"),
+        (SD_MEMLIST, ("used_bits_without_record", ), "0"),
+        (SD_MEMLIST, ("used_bits_without_record", ), -1),
+        (FT_IMAGE, ("model_code", ), 7),
+        (FT_IMAGE, ("home_used", ), "false"),
+        (FT_WIRE, ("model_code", ), None),
+        (FT_RT, ("image_state", ), 1),
+        (FT_RT, ("pmg_count", ), "3"),
+        (FT_RT, ("pmg_count", ), -1),
+    ],
+)
+def test_info_refuses_a_wrong_type_for_every_tightened_key(doc, path, bad):
+    assert errors_of("info", doc["format"], changed(doc, path, bad)), "%s %s accepted %r" % (doc["format"], path, bad)
+
+
+@pytest.mark.parametrize(
+    "doc, key",
+    [
+        (FTX_IMAGE, "slots_used"), (FTX_ADMS, "slots_used"), (FTX_RT, "slots_used"), (FTX_RT, "image_slots_used"),
+        (SD_MEMLIST, "slots_used"), (FT_IMAGE, "slots_used"), (FT_RT, "slots_used"),
+    ],
+)
+def test_info_refuses_an_unknown_slot_category_and_a_bad_count(doc, key):
+    errors = errors_of("info", doc["format"], changed(doc, (key, "bogus"), 1))
+    assert any("'bogus'" in e.message for e in errors), describe(errors)
+    first = next(iter(doc[key]))
+    for bad in (-1, "1", 1.5):
+        assert errors_of("info", doc["format"], changed(doc, (key, first), bad)), bad
+
+
+def test_info_of_a_microsd_file_has_the_keys_of_its_kind_only():
+    sd = "ftx1_sd"
+    for key, value in (("items_shown", 1), ("items_raw", 1), ("tail_zero", True)):
+        assert errors_of("info", sd, changed(SD_MEMLIST, (key,), value)), "%s on a MEM LIST file" % key
+    for key, value in (("slots_used", {"normal": 1, "pms": 0}), ("used_bits_without_record", 0), ("pad_zero", True)):
+        assert errors_of("info", sd, changed(SD_MENU, (key,), value)), "%s on a MENU file" % key
+    for key in ("slots_used", "used_bits_without_record", "pad_zero"):
+        assert errors_of("info", sd, changed(SD_MEMLIST, (key,), remove=True)), key
+    for key in ("items_shown", "items_raw", "tail_zero"):
+        assert errors_of("info", sd, changed(SD_MENU, (key,), remove=True)), key
+    for kind in ("other", "MemList", "Menu", "", None):
+        for doc in (SD_MEMLIST, SD_MENU):
+            assert errors_of("info", sd, changed(doc, ("kind",), kind)), kind
+    assert errors_of("info", sd, changed(SD_MENU, ("kind",), remove=True))
+
+
+# ---------------------------------------------------------------- convert (unit tier)
+
+CONVERT_DOC = '{"radio":"FTX-1","channels":[{"slot":0,"name":"abc","freq_hz":145600000,"mode":"FM","rpt":"-"}]}'
+
+
+def test_convert_accepts_both_shapes_and_refuses_damaged_ones():
+    plain = {"output": "out.json", "notes": ["a note"]}
+    built = {"output": "out.bin", "bytes": 6356, "errors": 0, "warnings": 1, "notes": ["n"]}
+    assert errors_of("convert", None, plain) == []
+    assert errors_of("convert", "convert_result", plain) == []
+    assert errors_of("convert", None, {"output": "o", "notes": []}) == []
+    assert errors_of("convert", None, built) == []
+    assert errors_of("convert", None, dict(built, check_failed="why")) == []
+    assert errors_of("build_result", "build_result_cli", built) == []
+    for bad in (
+        {"notes": []},
+        {"output": 7, "notes": []},
+        {"output": "o", "notes": "text"},
+        {"output": "o", "notes": [1]},
+        {"output": "o"},
+        {"output": "o", "notes": [], "surprise_key": 1},
+        dict(built, surprise_key=1),
+        dict(built, bytes="6356"),
+        [],
+    ):
+        assert errors_of("convert", None, bad), bad
+    errors = errors_of("convert", "convert_result", {"notes": []})
+    assert any("'output' is a required property" in e.message for e in errors), describe(errors)
+    errors = errors_of("convert", "convert_result", dict(plain, surprise_key=1))
+    assert any("'surprise_key'" in e.message for e in errors), describe(errors)
+
+
+def convert_run(binary, args):
+    done = subprocess.run(
+        [str(binary), "--json", "convert"] + [str(a) for a in args],
+        cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    )
+    assert done.returncode == 0, "jayt convert %s: exit %d: %s" % (args, done.returncode, done.stderr[-500:])
+    return json.loads(done.stdout.strip())
+
+
+def test_a_real_convert_result_validates_in_both_forms(jayt_binary, work_root):
+    doc = work_root / "convert-in.json"
+    doc.write_text(CONVERT_DOC, encoding="utf-8")
+    out = work_root / "convert-out"
+    plain = convert_run(jayt_binary, [doc, "--to-radio", "FT-3185", "-o", out])
+    assert errors_of("convert", None, plain) == [] and errors_of("convert", "convert_result", plain) == []
+    assert errors_of("build_result", "build_result_cli", plain)  # the document form is the other branch
+    built = convert_run(jayt_binary, [doc, "--to-radio", "FT-3185", "--to", "ft3185_image", "--region", "USA", "-o", out])
+    assert errors_of("convert", None, built) == [] and errors_of("build_result", "build_result_cli", built) == []
+    assert errors_of("convert", "convert_result", built)
 
 
 def test_unit_cli_outputs_validate(unit_cli_outputs):
@@ -568,3 +769,25 @@ def test_binding_outputs_of_every_fixture_validate(path, corpus_binding_outputs)
         if out.command in ("detect", "check", "info"):
             assert_refused_without_key(out)
             assert_refused_with_extra_key(out)
+
+
+@pytest.mark.integration
+def test_every_conversion_of_the_corpus_validates_against_the_convert_schema(jayt_binary, work_root):
+    """The conversions the corpus and the CLI tests drive: a conformance document of each radio to the other (document
+    form) and a document to the three FT-3185 file formats (`--to` form)."""
+    out = work_root / "corpus-converted"
+    seen = 0
+    for stem, to_radio in (("synthetic_ft3185_image_basic", "FTX-1"), ("synthetic_ftx1_image_basic", "FT-3185")):
+        doc = CONFORMANCE_FILES / (stem + ".json")
+        result = convert_run(jayt_binary, [doc, "--to-radio", to_radio, "-o", out])
+        assert errors_of("convert", None, result) == [], stem
+        assert errors_of("convert", "convert_result", result) == [], stem
+        seen += 1
+    doc = work_root / "corpus-convert-in.json"
+    doc.write_text(CONVERT_DOC, encoding="utf-8")
+    for to in ("ft3185_image", "ft3185_wire", "ft3185_rt"):
+        result = convert_run(jayt_binary, [doc, "--to-radio", "FT-3185", "--to", to, "--region", "Europe", "-o", out])
+        assert errors_of("convert", None, result) == [], to
+        assert errors_of("build_result", "build_result_cli", result) == [], to
+        seen += 1
+    assert seen == 5

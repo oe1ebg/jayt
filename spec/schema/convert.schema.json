@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/convert.schema.json",
+  "title": "Output of `convert --json`",
+  "description": "What `jayt convert --json` prints on stdout (SPEC R9). Without `--to` the converted document is written to `output` and the value is `convert_result`: the path and the notes of the conversion. With `--to FORMAT` the converted document is built into a file of that format and checked like `import`; the value is then `build_result_cli` of build_result.schema.json (path, byte count, error and warning counts, notes, and `check_failed` with --force). The machine and MCP outputs of the conversion are not covered here.",
+  "anyOf": [
+    {"$ref": "#/$defs/convert_result"},
+    {"$ref": "build_result.schema.json#/$defs/build_result_cli"}
+  ],
+  "$defs": {
+    "convert_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output", "notes"],
+      "properties": {
+        "output": {"type": "string", "description": "The path the converted document was written to."},
+        "notes": {"type": "array", "items": {"type": "string"}, "description": "What the conversion changed, dropped or defaulted."}
+      }
+    }
+  }
+}

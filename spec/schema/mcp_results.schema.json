@@ -1,0 +1,522 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/mcp_results.schema.json",
+  "title": "Results of the tools of `jayt mcp`",
+  "description": "What a tool of the local MCP server returns (SPEC R12): one definition per tool, named like the tool, and `error_result` for a failed call. A successful call returns one text content block whose text is the JSON of the value described here; a failed call returns `error_result` itself (`isError` true, the message as text). The tools that run a command of the command-line tool (`detect`, `check`, `info`, `export`, `import`, `diff`, `dump`, `convert`, `ports`, `identify`, `read`) add a `stderr` string when the command wrote to stderr; the definitions that are a plain `$ref` to the schema of the command do not list it. `file_detect`, `file_info`, `file_diff`, `file_dump` and `spec_version` are plain aliases: their schema is the one they reference. The write tools (`radio_write_plan`, `radio_write`, `radio_set_setting`) exist only on a server started with `--allow-write --backup-dir`.",
+  "$defs": {
+    "error_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content", "isError"],
+      "properties": {
+        "content": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "text"],
+            "properties": {
+              "type": {"const": "text"},
+              "text": {"type": "string", "description": "The message of the tool."}
+            }
+          }
+        },
+        "isError": {"const": true}
+      }
+    },
+    "file_detect": {"$ref": "detect.schema.json#/$defs/detected_cli"},
+    "file_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "findings", "notes", "file", "ok"],
+      "properties": {
+        "format": {"type": ["string", "null"]},
+        "findings": {"type": "array", "items": {"$ref": "findings.schema.json#/$defs/finding"}},
+        "notes": {"type": "array", "items": {"type": "string"}},
+        "file": {"type": "string", "description": "The path as given to the tool."},
+        "ok": {"type": "boolean", "description": "No error finding; with `strict`, no finding at all. Added by the tool from the exit code."}
+      }
+    },
+    "file_info": {"$ref": "info.schema.json"},
+    "file_export": {
+      "description": "Without `output`: the radio document (JSON), or with format yaml `{format, text}`; with `output`: `{output, bytes}` of the new file.",
+      "anyOf": [
+        {"required": ["radio"], "$ref": "radio.schema.json"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["format", "text"],
+          "properties": {
+            "format": {"const": "yaml"},
+            "text": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["output", "bytes"],
+          "properties": {
+            "output": {"type": "string"},
+            "bytes": {"$ref": "build_result.schema.json#/$defs/count"}
+          }
+        }
+      ]
+    },
+    "file_import": {
+      "description": "The build result of the command, plus `stderr` when the command wrote to stderr (for example the check findings accepted with `ignore_check_errors`). Each key is the one of build_result_cli.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output", "bytes", "errors", "warnings", "notes"],
+      "properties": {
+        "output": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/output"},
+        "bytes": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/bytes"},
+        "errors": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/errors"},
+        "warnings": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/warnings"},
+        "notes": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/notes"},
+        "check_failed": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/check_failed"},
+        "stderr": {"type": "string"}
+      }
+    },
+    "file_diff": {"$ref": "diff.schema.json#/$defs/diff_report_cli"},
+    "file_dump": {"$ref": "dump.schema.json"},
+    "channels_get": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radio", "list", "count", "entries"],
+      "properties": {
+        "radio": {"$ref": "common.schema.json#/$defs/radio"},
+        "list": {"type": "string"},
+        "count": {"$ref": "build_result.schema.json#/$defs/count"},
+        "entries": {"type": "array", "items": {"type": "object"}, "description": "Entries of the radio document list; their keys are those of radio.schema.json."}
+      }
+    },
+    "channels_set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["list", "slot", "created", "changed", "output", "bytes", "errors", "warnings", "notes"],
+      "properties": {
+        "list": {"type": "string"},
+        "slot": {"type": "integer"},
+        "created": {"type": "boolean", "description": "The slot had no entry and a new one was made."},
+        "changed": {"type": "array", "items": {"type": "string"}, "description": "Dotted paths whose value changed."},
+        "output": {"type": "string"},
+        "bytes": {"$ref": "build_result.schema.json#/$defs/count"},
+        "errors": {"const": 0, "description": "A result with check errors is not written, so this is always 0."},
+        "warnings": {"$ref": "build_result.schema.json#/$defs/count"},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "channels_delete": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["list", "removed", "slots", "output", "bytes", "errors", "warnings", "notes"],
+      "properties": {
+        "list": {"type": "string"},
+        "removed": {"$ref": "build_result.schema.json#/$defs/count"},
+        "slots": {"type": "array", "items": {"type": "integer"}},
+        "output": {"type": "string"},
+        "bytes": {"$ref": "build_result.schema.json#/$defs/count"},
+        "errors": {"const": 0},
+        "warnings": {"$ref": "build_result.schema.json#/$defs/count"},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "settings_get": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radio", "setting", "value"],
+      "properties": {
+        "radio": {"$ref": "common.schema.json#/$defs/radio"},
+        "setting": {"type": ["string", "null"], "description": "The dotted path asked for; null for all settings."},
+        "value": {"description": "A setting, a group of settings or all settings."}
+      }
+    },
+    "settings_set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["setting", "old", "new", "output", "bytes", "errors", "warnings", "notes"],
+      "properties": {
+        "setting": {"type": "string"},
+        "old": {"description": "The value before."},
+        "new": {"description": "The value after."},
+        "output": {"type": "string"},
+        "bytes": {"$ref": "build_result.schema.json#/$defs/count"},
+        "errors": {"const": 0},
+        "warnings": {"$ref": "build_result.schema.json#/$defs/count"},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "convert": {
+      "description": "A converted document written to `output` (`{output, notes}`), or with `to` the built file (the result of file_import).",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["output", "notes"],
+          "properties": {
+            "output": {"type": "string"},
+            "notes": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        {"$ref": "build_result.schema.json#/$defs/build_result_cli"}
+      ]
+    },
+    "dict_lookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "entries"],
+      "properties": {
+        "count": {"$ref": "build_result.schema.json#/$defs/count"},
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["dictionary", "section", "entry"],
+            "properties": {
+              "dictionary": {"type": "string", "description": "File name of the dictionary."},
+              "section": {"type": "string"},
+              "entry": {"description": "The dictionary entry as it is in the file."}
+            }
+          }
+        }
+      }
+    },
+    "dict_search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "shown", "hits"],
+      "properties": {
+        "total": {"$ref": "build_result.schema.json#/$defs/count", "description": "How many entries match in all."},
+        "shown": {"$ref": "build_result.schema.json#/$defs/count"},
+        "hits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["dictionary", "section", "key", "name"],
+            "properties": {
+              "dictionary": {"type": "string"},
+              "section": {"type": "string"},
+              "key": {"type": ["string", "null"]},
+              "name": {"description": "The name of the entry; null when it has none."}
+            }
+          }
+        }
+      }
+    },
+    "cat_describe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radio", "code", "command"],
+      "properties": {
+        "radio": {"enum": ["ftx1", "ft3185"]},
+        "code": {"type": "string", "description": "The command code, upper case."},
+        "command": {"type": ["object", "null"], "description": "The entry of the protocol dictionary; null when there is none."},
+        "read_path": {
+          "description": "Only for a frame: what the read gate says about it.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["admitted", "entry"],
+              "properties": {"admitted": {"const": true}, "entry": {"type": "string"}}
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["admitted", "reason"],
+              "properties": {"admitted": {"const": false}, "reason": {"type": "string"}}
+            }
+          ]
+        },
+        "write_path": {"$ref": "#/$defs/cat_describe/properties/read_path", "description": "Only for a frame: what the write gate says about it (no opt-in open)."},
+        "note": {"type": "string", "description": "Only when the dictionary has no such command."}
+      }
+    },
+    "tones": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tone_modes"],
+      "properties": {
+        "ctcss_hz": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enum", "radios", "values"],
+          "properties": {
+            "enum": {"type": "string"},
+            "radios": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/radio"}},
+            "values": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "dcs": {"$ref": "#/$defs/tones/properties/ctcss_hz"},
+        "tone_modes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "FTX-1": {"type": "array", "items": {"type": "string"}},
+            "FT-3185": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "spec_version": {"$ref": "version.schema.json"},
+    "radio_list_ports": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ports"],
+      "properties": {
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "class", "offered", "reason", "radio", "radio_name", "role", "kind", "vid", "pid", "interface", "manufacturer", "product", "radios"],
+            "properties": {
+              "name": {"type": "string"},
+              "class": {"enum": ["candidate", "interface_unknown", "not_programming", "other"]},
+              "offered": {"type": "boolean"},
+              "reason": {"type": "string"},
+              "radio": {"enum": ["ftx1", "ft3185", null]},
+              "radio_name": {"type": ["string", "null"]},
+              "role": {"type": ["string", "null"]},
+              "kind": {"type": "string"},
+              "vid": {"type": ["string", "null"], "description": "Four hex digits."},
+              "pid": {"type": ["string", "null"], "description": "Four hex digits."},
+              "interface": {"type": ["integer", "null"]},
+              "manufacturer": {"type": ["string", "null"]},
+              "product": {"type": ["string", "null"]},
+              "radios": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
+        "stderr": {"type": "string"}
+      }
+    },
+    "radio_identify": {
+      "description": "With `port`: the identity of the radio on it. Without: one probe for each offered port.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command", "radio", "status", "reason", "details", "frames", "capture", "display"],
+          "properties": {
+            "command": {"const": "identify"},
+            "radio": {"enum": ["ftx1", "ft3185"]},
+            "status": {"type": "string"},
+            "reason": {"type": ["string", "null"]},
+            "details": {"type": "object", "description": "Facts of the run (id, model, variant, ve, baud); the keys are those of the identify sequence."},
+            "frames": {"$ref": "build_result.schema.json#/$defs/count"},
+            "capture": {"type": ["string", "null"]},
+            "display": {"type": ["string", "null"], "description": "The one-line display of the radio."},
+            "stderr": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command", "probes", "identified"],
+          "properties": {
+            "command": {"const": "identify"},
+            "probes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["port", "radio", "role", "note", "status"],
+                "properties": {
+                  "port": {"type": "string"},
+                  "radio": {"enum": ["ftx1", "ft3185"]},
+                  "role": {"type": "string"},
+                  "note": {"type": ["string", "null"]},
+                  "status": {"enum": ["identified", "no_radio", "could_not_open", "not_probed"]},
+                  "display": {"type": ["string", "null"]},
+                  "details": {"type": "object"},
+                  "read_command": {"type": "string"},
+                  "reason": {"type": "string"},
+                  "hint": {"type": "string"}
+                }
+              }
+            },
+            "identified": {"$ref": "build_result.schema.json#/$defs/count"},
+            "stderr": {"type": "string"}
+          }
+        }
+      ]
+    },
+    "radio_read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "radio", "status", "reason", "details", "frames", "capture"],
+      "properties": {
+        "command": {"const": "read"},
+        "radio": {"enum": ["ftx1", "ft3185"]},
+        "status": {"type": "string"},
+        "reason": {"type": ["string", "null"]},
+        "details": {"type": "object"},
+        "frames": {"$ref": "build_result.schema.json#/$defs/count"},
+        "capture": {"type": ["string", "null"]},
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "bytes", "sha256", "container", "format", "layout"],
+          "properties": {
+            "path": {"type": "string", "description": "The file written; `base64` when the image is in `image_base64`."},
+            "bytes": {"$ref": "build_result.schema.json#/$defs/count"},
+            "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "container": {"type": "string"},
+            "format": {"type": ["string", "null"]},
+            "layout": {"type": ["string", "null"]}
+          }
+        },
+        "image_base64": {"type": "string"},
+        "stderr": {"type": "string"}
+      }
+    },
+    "radio_get_setting": {
+      "description": "An FTX-1 setting is one EX read; an FT-3185 setting is decoded from the clone image.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["radio", "setting", "name", "ex_key", "answer", "value", "read"],
+          "properties": {
+            "radio": {"const": "FTX-1"},
+            "setting": {"type": "string"},
+            "name": {"type": ["string", "null"]},
+            "ex_key": {"type": "string"},
+            "answer": {"type": "string", "description": "The raw answer of the radio."},
+            "value": {"description": "The answer decoded by the value rule of the item."},
+            "read": {"const": "EX read"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["radio", "setting", "value", "read"],
+          "properties": {
+            "radio": {"const": "FT-3185"},
+            "setting": {"type": "string"},
+            "value": {},
+            "read": {"const": "clone image"}
+          }
+        }
+      ]
+    },
+    "radio_get_channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radio", "list", "slot", "entry"],
+      "properties": {
+        "radio": {"$ref": "common.schema.json#/$defs/radio"},
+        "list": {"type": "string"},
+        "slot": {"type": "integer"},
+        "entry": {"type": "object"}
+      }
+    },
+    "radio_write_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "radio", "status", "reason", "details", "frames", "capture", "target_format", "target_bytes", "target_sha256", "ranges", "gate", "note", "dry_run", "plan_token", "token_valid_seconds", "file", "file_sha256", "port", "bound_to", "live_writes"],
+      "properties": {
+        "command": {"const": "write"},
+        "radio": {"enum": ["ftx1", "ft3185"]},
+        "status": {"const": "dry_run"},
+        "reason": {"type": "null"},
+        "details": {"type": "object"},
+        "frames": {"$ref": "build_result.schema.json#/$defs/count"},
+        "capture": {"type": ["string", "null"]},
+        "target_format": {"type": "string"},
+        "target_bytes": {"$ref": "build_result.schema.json#/$defs/count"},
+        "target_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "ranges": {"type": "array", "items": {"type": "string"}, "description": "Planned address ranges, such as 0x1000-0x1fff."},
+        "gate": {"type": "string"},
+        "note": {"type": "string"},
+        "operator_hint": {"type": "string"},
+        "dry_run": {"type": "string"},
+        "plan_token": {"type": "string", "description": "Single use; needed by radio_write."},
+        "token_valid_seconds": {"type": "integer", "minimum": 1},
+        "file": {"type": "string"},
+        "file_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "port": {"type": "string"},
+        "bound_to": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["port", "radio", "file_sha256", "all_blocks", "ex", "cat", "opt_ins"],
+          "properties": {
+            "port": {"type": "string"},
+            "radio": {"enum": ["ftx1", "ft3185"]},
+            "file_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "all_blocks": {"type": "boolean"},
+            "ex": {"type": "object", "additionalProperties": {"type": "string"}, "description": "EX items to set: PP-QQ-RR to value. The keys are the items, so the key set is dynamic."},
+            "cat": {"type": "array", "items": {"type": "string"}},
+            "opt_ins": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "live_writes": {"type": "string"}
+      }
+    },
+    "radio_write": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "radio", "status", "reason", "details", "frames", "capture", "target_format", "target_bytes", "target_sha256", "ranges", "backup", "file", "file_sha256", "token"],
+      "properties": {
+        "command": {"const": "write"},
+        "radio": {"enum": ["ftx1", "ft3185"]},
+        "status": {"type": "string"},
+        "reason": {"type": ["string", "null"]},
+        "details": {"type": "object"},
+        "frames": {"$ref": "build_result.schema.json#/$defs/count"},
+        "capture": {"type": ["string", "null"]},
+        "target_format": {"type": "string"},
+        "target_bytes": {"$ref": "build_result.schema.json#/$defs/count"},
+        "target_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "ranges": {"type": "array", "items": {"type": "string"}},
+        "backup": {"type": ["string", "null"], "description": "The backup file the live flow stored in the backup directory of the server."},
+        "file": {"type": "string"},
+        "file_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "token": {"const": "used"}
+      }
+    },
+    "radio_set_setting": {
+      "description": "The plan of radio_write_plan for one EX item, with `setting`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "radio", "status", "reason", "details", "frames", "capture", "target_format", "target_bytes", "target_sha256", "ranges", "gate", "note", "dry_run", "plan_token", "token_valid_seconds", "file", "file_sha256", "port", "bound_to", "live_writes", "setting"],
+      "properties": {
+        "command": {"$ref": "#/$defs/radio_write_plan/properties/command"},
+        "radio": {"$ref": "#/$defs/radio_write_plan/properties/radio"},
+        "status": {"$ref": "#/$defs/radio_write_plan/properties/status"},
+        "reason": {"$ref": "#/$defs/radio_write_plan/properties/reason"},
+        "details": {"$ref": "#/$defs/radio_write_plan/properties/details"},
+        "frames": {"$ref": "#/$defs/radio_write_plan/properties/frames"},
+        "capture": {"$ref": "#/$defs/radio_write_plan/properties/capture"},
+        "target_format": {"$ref": "#/$defs/radio_write_plan/properties/target_format"},
+        "target_bytes": {"$ref": "#/$defs/radio_write_plan/properties/target_bytes"},
+        "target_sha256": {"$ref": "#/$defs/radio_write_plan/properties/target_sha256"},
+        "ranges": {"$ref": "#/$defs/radio_write_plan/properties/ranges"},
+        "gate": {"$ref": "#/$defs/radio_write_plan/properties/gate"},
+        "note": {"$ref": "#/$defs/radio_write_plan/properties/note"},
+        "operator_hint": {"$ref": "#/$defs/radio_write_plan/properties/operator_hint"},
+        "dry_run": {"$ref": "#/$defs/radio_write_plan/properties/dry_run"},
+        "plan_token": {"$ref": "#/$defs/radio_write_plan/properties/plan_token"},
+        "token_valid_seconds": {"$ref": "#/$defs/radio_write_plan/properties/token_valid_seconds"},
+        "file": {"$ref": "#/$defs/radio_write_plan/properties/file"},
+        "file_sha256": {"$ref": "#/$defs/radio_write_plan/properties/file_sha256"},
+        "port": {"$ref": "#/$defs/radio_write_plan/properties/port"},
+        "bound_to": {"$ref": "#/$defs/radio_write_plan/properties/bound_to"},
+        "live_writes": {"$ref": "#/$defs/radio_write_plan/properties/live_writes"},
+        "setting": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ex_key", "value"],
+          "properties": {
+            "ex_key": {"type": "string"},
+            "value": {"type": "string"}
+          }
+        }
+      }
+    }
+  }
+}

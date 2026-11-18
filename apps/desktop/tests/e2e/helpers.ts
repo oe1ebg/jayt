@@ -21,10 +21,87 @@ export function appBinary(): string {
   return path.join(target, 'debug', process.platform === 'win32' ? 'jayt-desktop.exe' : 'jayt-desktop');
 }
 
+/** The most characters of the page source that a failed lookup puts into its error message. */
+export const PAGE_SOURCE_MAX_CHARS = 4000;
+
+/** How long startApp waits for the app root to render: 30000 ms (30 s). */
+export const APP_ROOT_TIMEOUT_MS = 30_000;
+
+/** The first child of `<div id="app">`: mount() of packages/ui renders the Svelte App into that target, so this fails on an empty page. */
+const APP_ROOT_SELECTOR = '#app > *';
+
+type Element = WebdriverIO.Element;
+type Elements = Awaited<ReturnType<Browser['$$']>>;
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Run a lookup or wait; on failure rethrow with the original message and the (cut) page source, the original error as `cause`. */
+export async function withPageSource<T>(browser: Browser, action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (original) {
+    let page: string;
+    try {
+      const source = await browser.getPageSource();
+      page = source.length > PAGE_SOURCE_MAX_CHARS ? `${source.slice(0, PAGE_SOURCE_MAX_CHARS)}… (cut)` : source;
+    } catch (sourceError) {
+      page = `(page source not available: ${messageOf(sourceError)})`;
+    }
+    throw new Error(`${messageOf(original)}\nPage source:\n${page}`, { cause: original });
+  }
+}
+
+/** Look up one element (`browser.$`); a failure carries the page source. */
+export function find(browser: Browser, selector: string): Promise<Element> {
+  return withPageSource(browser, async () => await browser.$(selector));
+}
+
+/** Look up all matching elements (`browser.$$`); a failure carries the page source. */
+export function findAll(browser: Browser, selector: string): Promise<Elements> {
+  return withPageSource(browser, async () => await browser.$$(selector));
+}
+
+/** Wait until the element matching `selector` is in the given state and return it; a failure carries the page source. */
+export function waitFor(
+  browser: Browser,
+  selector: string,
+  state: 'exist' | 'displayed' | 'clickable' | 'enabled',
+  options: { timeout?: number } = {},
+): Promise<Element> {
+  return withPageSource(browser, async () => {
+    const element = await browser.$(selector);
+    switch (state) {
+      case 'exist':
+        await element.waitForExist(options);
+        break;
+      case 'displayed':
+        await element.waitForDisplayed(options);
+        break;
+      case 'clickable':
+        await element.waitForClickable(options);
+        break;
+      case 'enabled':
+        await element.waitForEnabled(options);
+        break;
+    }
+    return element;
+  });
+}
+
 /** Start the e2e build of the app and open a WebDriver session on its window. */
 export async function startApp(): Promise<Browser> {
-  session = await startWdioSession(createTauriCapabilities(appBinary(), { driverProvider: 'embedded' }));
-  return session;
+  const started = await startWdioSession(createTauriCapabilities(appBinary(), { driverProvider: 'embedded' }));
+  session = started;
+  try {
+    await waitFor(started, APP_ROOT_SELECTOR, 'exist', { timeout: APP_ROOT_TIMEOUT_MS });
+  } catch (error) {
+    // no app process may outlive a failed start
+    await stopApp();
+    throw error;
+  }
+  return started;
 }
 
 /** End the session and stop the app; safe to call when the session never started. */
@@ -38,12 +115,11 @@ export async function stopApp(): Promise<void> {
 
 /** Click a button by its exact visible text. */
 export async function clickButton(browser: Browser, text: string): Promise<void> {
-  const button = browser.$(`button=${text}`);
-  await button.waitForClickable();
-  await button.click();
+  const button = await waitFor(browser, `button=${text}`, 'clickable');
+  await withPageSource(browser, () => button.click());
 }
 
 /** The text input of a channel form field (`<label class="field"><span class="label">key</span><input></label>`). */
-export function channelField(browser: Browser, key: string) {
-  return browser.$(`//label[contains(@class,'field')][span[@class='label' and normalize-space()='${key}']]/input`);
+export function channelField(browser: Browser, key: string): Promise<Element> {
+  return find(browser, `//label[contains(@class,'field')][span[@class='label' and normalize-space()='${key}']]/input`);
 }

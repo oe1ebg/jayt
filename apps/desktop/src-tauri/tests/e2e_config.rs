@@ -1,7 +1,8 @@
 //! The end-to-end test hook must not reach a bundle (SPEC R22; data-free, unit tier, plain `cargo test`, no features): the
-//! `e2e` and `integration` features are in no default feature, not in `custom-protocol` (which `tauri build` turns on),
-//! not in the Tauri configuration files, and the capability file of the main window is untouched. The plugin is not
-//! needed to compile this file: it reads the manifest and the configuration as text.
+//! `e2e` and `integration` features are in no default feature, not in `custom-protocol`, not in the Tauri configuration
+//! files, and the capability file of the main window is untouched. The e2e command line adds `custom-protocol` by hand: it
+//! is passed only on the e2e build command line (package.json `build:e2e`) and is never part of `default` or of `e2e`.
+//! The plugin is not needed to compile this file: it reads the manifest and the configuration as text.
 
 use std::path::Path;
 
@@ -32,6 +33,7 @@ fn names_a_test_feature(text: &str) -> bool {
 #[test]
 fn no_default_feature_and_not_custom_protocol_turns_the_test_hook_on() {
     let features = features();
+    // `custom-protocol` is added to the e2e build by hand (package.json `build:e2e`), never through `default` or `e2e`
     // control: the parser sees the three features this crate has
     for name in ["custom-protocol", "integration", "e2e"] {
         assert!(features.iter().any(|(k, _)| k == name), "{name} not found");
@@ -60,6 +62,31 @@ fn no_default_feature_and_not_custom_protocol_turns_the_test_hook_on() {
         .find(|l| l.starts_with("tauri-plugin-wdio-webdriver"))
         .expect("the plugin dependency");
     assert!(dep.contains("optional = true"), "{dep}");
+}
+
+/// The e2e binary must serve `frontendDist`, not `devUrl`: only the e2e build command line carries `custom-protocol`.
+#[test]
+fn the_e2e_build_command_adds_custom_protocol_and_no_feature_does() {
+    let package = file("../package.json");
+    let script = package
+        .lines()
+        .find(|l| l.contains("\"build:e2e\""))
+        .expect("the build:e2e script");
+    assert!(script.contains("custom-protocol"), "{script}");
+    for (name, value) in features() {
+        if name == "e2e" {
+            assert!(
+                !value.contains("custom-protocol"),
+                "{name} = {value} names custom-protocol"
+            );
+        }
+        if name == "default" {
+            assert!(
+                !value.contains("custom-protocol"),
+                "{name} = {value} names custom-protocol"
+            );
+        }
+    }
 }
 
 #[test]

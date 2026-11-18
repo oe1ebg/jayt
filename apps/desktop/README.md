@@ -82,7 +82,9 @@ pnpm -F desktop test:e2e     # builds the front end and the e2e build, then runs
 tools/ci.sh --e2e            # the same, after the Playwright tier of packages/ui, inside the CI script
 ```
 
-`build:e2e` runs the front end build and a debug `cargo build -p jayt-desktop --features e2e,integration`. Only that build
+`build:e2e` runs the front end build and a debug `cargo build -p jayt-desktop --features e2e,integration,custom-protocol`.
+The e2e binary is built with `custom-protocol`, so it serves `frontendDist` (`../dist`) and needs no dev server; without it
+the binary would load `devUrl` and show an empty page. Only that build
 embeds a WebDriver server (`tauri-plugin-wdio-webdriver`, granted by `src-tauri/capabilities/e2e.json`, which default builds
 do not load); the tests start it through `@wdio/tauri-service` with the `embedded` driver provider and drive it with
 `webdriverio`. Stock `tauri-driver` is not used: it has no macOS support. The e2e build runs on the **scripted radio**
@@ -91,7 +93,8 @@ ends at "live writes are not enabled in this build". `open_file` hands over a fi
 into a temp directory.
 
 The tests (`tests/e2e`): open the fixture, edit a channel and export; read through the Radio panel; the write flow and its
-refusal. On macOS the run is meant to be headless from a terminal session; if a window still shows, that is expected. The
+refusal. The helper (`tests/e2e/helpers.ts`) waits for the app root with an explicit timeout and attaches the page source
+to a failed lookup. A window may show on macOS while the e2e tier runs; headless operation is not proven. The
 tier needs a WebView (macOS, Linux with a display or `xvfb-run`, Windows); `tools/ci.sh --e2e` skips it with a note
 elsewhere. The result of this tier comes from the gate (`tools/ci.sh --e2e`).
 

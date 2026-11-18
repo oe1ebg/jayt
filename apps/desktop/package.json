@@ -15,7 +15,7 @@
     "lint": "eslint . && tsc -p tsconfig.json --noEmit",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "build:e2e": "vite build && cargo build -p jayt-desktop --features e2e,integration",
+    "build:e2e": "vite build && cargo build -p jayt-desktop --features e2e,integration,custom-protocol",
     "test:e2e": "pnpm run build:e2e && vitest run --project e2e"
   },
   "dependencies": {

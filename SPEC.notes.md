@@ -647,3 +647,10 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Closes open point (a)** of the 2026-11-10 desktop entry (the Tauri-driver end-to-end test of R17) and the "Not yet" item of `apps/desktop/README.md`. The vitest project `e2e` (`tests/e2e`) runs through `pnpm -F desktop test:e2e` and `tools/ci.sh --e2e` (after the Playwright tier); `tools/ci.sh` and `--integration` run no e2e tooling and `--coverage` does not include it.
 - **Tests:** open the synthetic fixture, edit a channel, export; read through the Radio panel on the scripted radio; the write flow ends at "live writes are not enabled in this build". No real port is touched.
 - **Evidence:** the e2e result comes from the gate (`tools/ci.sh --e2e`), not from the builders, who cannot run a window.
+
+## 2026-11-18 — e2e binary built with `custom-protocol` (R17, R22)
+
+- **Closes open point (a)** of the 2026-11-10 desktop entry (the WebDriver end-to-end test of R17), together with the entry above: the tier now runs against a page that renders.
+- **Cause of the empty page:** the first e2e debug binary was built with `--features e2e,integration` only, so it loaded `devUrl` (`http://localhost:5174`) from `tauri.conf.json`, where no server runs. Fix: `build:e2e` adds `custom-protocol`, so the binary serves `frontendDist` (`../dist`, built by `vite build` just before). Only the e2e command line changes; `custom-protocol` stays out of `default` and `e2e`, and `apps/desktop/src-tauri/tests/e2e_config.rs` checks that.
+- **Test side:** `startApp` waits for the app root with an explicit timeout and stops the session if it never renders; element lookups report the page source on failure.
+- **Evidence:** the e2e result comes from the gate (`tools/ci.sh --e2e`). A window may show on macOS during the run; headless operation is not proven.

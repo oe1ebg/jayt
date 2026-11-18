@@ -30,7 +30,7 @@ def spec_files():
 def test_every_spec_file_is_embedded_once(module):
     path = ROOT / module
     if not path.is_file():
-        pytest.skip(f'{module} is not built; `pnpm -r build` builds it')
+        pytest.skip(f'{module} is not built; `pnpm -r build` (or `pnpm -F jayt build`) builds it')
     wasm = path.read_bytes()
     for spec in spec_files():
         count = count_occurrences(wasm, spec.read_bytes())
@@ -52,6 +52,13 @@ def test_helper_searches_only_the_first_4096_bytes_of_the_needle():
     needle = b'a' * PROBE + b'b' * 100
     assert count_occurrences(b'a' * PROBE, needle) == 1
     assert count_occurrences(needle, needle) == 1
+
+
+def test_helper_probes_a_short_file_whole():
+    short = b'{"a": 1}'
+    assert len(short) < PROBE
+    assert count_occurrences(b'x' + short + b'y', short) == 1
+    assert count_occurrences(b'x' + short + short, short) == 2
 
 
 def test_helper_gives_zero_for_empty_haystack_and_empty_needle():

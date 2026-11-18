@@ -62,7 +62,7 @@
   let optIns: string[] = $state([]);
   let record = $state(false);
   // the read plan (FTX-1 only) and the EX keys to read one by one; the spec gates both, this panel only passes the choice on
-  let readPlan: ReadPlan = $state('rt');
+  let readPlan = $state<ReadPlan>('rt');
   const planInfo = $derived(readPlanInfo(readPlan));
   let exSelected: string[] = $state([]);
   let exFilter = $state('');

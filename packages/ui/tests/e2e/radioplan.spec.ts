@@ -11,7 +11,8 @@ test('the FTX-1 panel shows the read plan and the EX key picker, disabled withou
   await expect(page.getByLabel('Port', { exact: true }).locator('option')).toHaveCount(0);
 
   // the radio is the FTX-1 (no port to detect another one from)
-  await expect(page.getByLabel('Radio', { exact: true })).toHaveValue('ftx1');
+  // (the select sits in a label, so its accessible name carries the option texts too: match the start)
+  await expect(page.getByRole('combobox', { name: /^Radio\b/ })).toHaveValue('ftx1');
 
   // the read plan: one radio group, three options, none usable without a port
   const plan = page.getByRole('radiogroup', { name: 'Read plan' }).or(page.getByRole('group', { name: 'Read plan' }));

@@ -126,7 +126,8 @@ describe('the read plans over the web Platform (mock WebSerial port)', () => {
     expect(r.ok).toBe(true);
     const exFrames = port.written.map((w) => Buffer.from(w).toString('latin1')).filter((s) => s.startsWith('EX'));
     expect(exFrames).toEqual(exKeysOf(t).map((k) => `EX${k.replaceAll('-', '')};`));
-    if (r.ok) expect(Object.keys((r.value.details['ex'] ?? {}) as object)).toEqual(exKeysOf(t));
+    // the details object is keyed by EX key; its key order is not part of the contract, the frames above carry the order
+    if (r.ok) expect(Object.keys((r.value.details['ex'] ?? {}) as object).sort()).toEqual([...exKeysOf(t)].sort());
   });
 
   it('refuses an EX key outside the allowlist through the existing error path, before any frame for it', async () => {

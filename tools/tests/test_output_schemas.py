@@ -245,9 +245,11 @@ def of_file(data, country):
     return out
 
 
-def of_wire():
+def of_wire(out_path):
     built = jayt.build({"radio": "FT-3185", "source": {"format": "ft3185_wire"}}, region="USA")
     data = built["data"]
+    if out_path:  # the same stream, for the command line tests
+        pathlib.Path(out_path).write_bytes(bytes(data))
     return {
         "detect": jayt.detect(data),
         "check": jayt.check(data),
@@ -271,7 +273,7 @@ def of_minimal(data):
 results = {}
 for entry in json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")):
     if entry["kind"] == "ft3185_wire":
-        results[entry["name"]] = of_wire()
+        results[entry["name"]] = of_wire(entry.get("out"))
     elif entry["kind"] == "minimal":
         results[entry["name"]] = of_minimal(pathlib.Path(entry["path"]).read_bytes())
     else:
@@ -408,17 +410,24 @@ def zero_image(work_root):
 
 
 @pytest.fixture(scope="session")
-def unit_cli_outputs(jayt_binary, zero_image, work_root):
-    return cli_outputs(jayt_binary, zero_image, work_root)
+def wire_file(work_root):
+    return work_root / "wire.bin"
 
 
 @pytest.fixture(scope="session")
-def unit_binding_outputs(zero_image, work_root):
+def unit_cli_outputs(jayt_binary, zero_image, wire_file, unit_binding_outputs, work_root):
+    # the FT-3185 stream is written by the binding helper (unit_binding_outputs), so it exists here
+    assert wire_file.is_file(), "the binding helper wrote no FT-3185 stream to %s" % wire_file
+    return cli_outputs(jayt_binary, zero_image, work_root) + cli_outputs(jayt_binary, wire_file, work_root, with_import=True)
+
+
+@pytest.fixture(scope="session")
+def unit_binding_outputs(zero_image, wire_file, work_root):
     produced = binding_outputs(
         work_root / "binding-unit",
         [
             {"kind": "minimal", "name": "zero", "path": str(zero_image)},
-            {"kind": "ft3185_wire", "name": "wire"},
+            {"kind": "ft3185_wire", "name": "wire", "out": str(wire_file)},
         ],
     )
     return binding_list("binding:zero", produced["zero"]) + binding_list("binding:ft3185_wire", produced["wire"])
@@ -476,8 +485,10 @@ def test_every_object_definition_with_properties_is_closed():
 
 
 def test_unit_cli_outputs_validate(unit_cli_outputs):
-    commands = {o.command.split(" ")[0] + (" --decoded" if "--decoded" in o.command else "") for o in unit_cli_outputs}
-    assert {"detect", "check", "info", "diff", "dump"} <= commands
+    for source in ("cli:zero.bin", "cli:wire.bin"):
+        commands = {o.command.split(" ")[0] for o in unit_cli_outputs if o.source == source}
+        assert {"detect", "check", "info", "diff", "dump"} <= commands, "%s: %s" % (source, sorted(commands))
+    assert any(o.source == "cli:wire.bin" and o.command == "import" for o in unit_cli_outputs)
     for out in unit_cli_outputs:
         assert_valid(out)
 

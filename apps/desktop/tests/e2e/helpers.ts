@@ -31,7 +31,7 @@ export const APP_ROOT_TIMEOUT_MS = 30_000;
 const APP_ROOT_SELECTOR = '#app > *';
 
 type Element = WebdriverIO.Element;
-type Elements = Awaited<ReturnType<Browser['$$']>>;
+type Elements = Element[];
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -55,12 +55,13 @@ export async function withPageSource<T>(browser: Browser, action: () => Promise<
 
 /** Look up one element (`browser.$`); a failure carries the page source. */
 export function find(browser: Browser, selector: string): Promise<Element> {
-  return withPageSource(browser, async () => await browser.$(selector));
+  // awaiting the chainable returned by `$` yields the resolved element; its static type is the chainable, hence the cast
+  return withPageSource(browser, async () => (await browser.$(selector)) as unknown as Element);
 }
 
 /** Look up all matching elements (`browser.$$`); a failure carries the page source. */
 export function findAll(browser: Browser, selector: string): Promise<Elements> {
-  return withPageSource(browser, async () => await browser.$$(selector));
+  return withPageSource(browser, async () => [...(await browser.$$(selector))] as unknown as Elements);
 }
 
 /** Wait until the element matching `selector` is in the given state and return it; a failure carries the page source. */
@@ -71,7 +72,7 @@ export function waitFor(
   options: { timeout?: number } = {},
 ): Promise<Element> {
   return withPageSource(browser, async () => {
-    const element = await browser.$(selector);
+    const element = (await browser.$(selector)) as unknown as Element;
     switch (state) {
       case 'exist':
         await element.waitForExist(options);

@@ -84,7 +84,8 @@ impl E2eRadios {
         let path = restricted(&conformance_root()?.join(TRANSCRIPT))?;
         let transcript =
             Transcript::from_file(&path, false).map_err(|e| format!("{TRANSCRIPT}: {e:?}"))?;
-        let link = Link::for_radio(Radio::Ftx1).ok_or("no link description for the FTX-1")?;
+        let link = Link::for_radio(Radio::Ftx1)
+            .map_err(|e| format!("no link description for the FTX-1: {e}"))?;
         let port = PortInfo {
             name: PORT.into(),
             kind: "usb",

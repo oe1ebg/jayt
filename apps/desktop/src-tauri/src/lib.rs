@@ -44,9 +44,11 @@ use serde_json::Value;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
+#[cfg(not(all(feature = "e2e", feature = "integration")))]
+use commands::SerialRadios;
 use commands::{
-    IdentifyArgs, IdentifyOutcome, ProgressEvent, ReadArgs, ReadOutcome, SerialRadios, Service,
-    WriteArgs, WriteOutcome, WritePlan, WritePlanArgs,
+    IdentifyArgs, IdentifyOutcome, ProgressEvent, ReadArgs, ReadOutcome, Service, WriteArgs,
+    WriteOutcome, WritePlan, WritePlanArgs,
 };
 
 /// The largest file `open_file` hands to the web view: codeplug images are a few megabytes.

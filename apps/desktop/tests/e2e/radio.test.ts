@@ -20,9 +20,13 @@ describe('desktop e2e: Radio panel', () => {
 
     // the desktop has no port dialog: ports are listed on demand (nothing is listed at start-up)
     await clickButton(browser, 'Find ports');
-    await browser.waitUntil(async () => (await browser.$$('//label[normalize-space(text())="Port"]//select/option')).length > 0, {
-      timeoutMsg: 'the scripted radio offers no port',
-    });
+    await browser.waitUntil(
+      async () => {
+        const options = await browser.$$('//label[normalize-space(text())="Port"]//select/option');
+        return options.length > 0;
+      },
+      { timeoutMsg: 'the scripted radio offers no port' },
+    );
 
     const read = browser.$('button=Read');
     await browser.waitUntil(async () => read.isEnabled(), { timeoutMsg: 'Read stays disabled' });

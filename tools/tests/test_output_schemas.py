@@ -1157,7 +1157,11 @@ def test_mcp_file_tools_of_every_fixture_validate(path, mcp_read, work_root):
     mcp_try(mcp_read, "file_export", path=p, format="yaml", **with_country)
     lossless = fresh(work_root, path.name + ".lossless.json")
     mcp_ok(mcp_read, "file_export", path=p, output=lossless, lossless=True, **with_country)
-    mcp_ok(mcp_read, "file_import", document=lossless, output=fresh(work_root, "out-" + path.name), template=p, **with_country)
+    # some fixtures carry unknown bits and out-of-range values on purpose; the build check would refuse them
+    mcp_ok(
+        mcp_read, "file_import", document=lossless, output=fresh(work_root, "out-" + path.name), template=p,
+        ignore_check_errors=True, **with_country,
+    )
 
     channels = mcp_try(mcp_read, "channels_get", path=p)
     slot = channels["entries"][0].get("slot") if channels and channels["entries"] else None

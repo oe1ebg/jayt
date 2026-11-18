@@ -79,5 +79,48 @@
       }
     },
     "doc": "Locks and verifies the actions of every workflow: .github/workflows/actions.lock (ADR 0016). A release binary per platform, fetched by tools/fetch_build_deps.py (not `gh extension install`, which checks no checksum) and run through tools/check_action_lock.py with --no-narrow. The sha256 values are the digests GitHub publishes on the release assets, re-computed from the downloads."
+  },
+  "binaryen": {
+    "version": "version_133",
+    "archive": "tar.gz",
+    "platforms": {
+      "darwin-arm64": {
+        "file": "binaryen-version_133-arm64-macos.tar.gz",
+        "url": "https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-arm64-macos.tar.gz",
+        "sha256": "ad66da82ac13f163e424b1643f16c6dfcccc98b5966296b43e52d3cab04f84a8",
+        "executable": "binaryen-version_133/bin/wasm-opt"
+      },
+      "darwin-amd64": {
+        "file": "binaryen-version_133-x86_64-macos.tar.gz",
+        "url": "https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-macos.tar.gz",
+        "sha256": "13a9b90be775c6389ce3d1f879cb8627bea56708ba8c122983941d53a8199b95",
+        "executable": "binaryen-version_133/bin/wasm-opt"
+      },
+      "linux-amd64": {
+        "file": "binaryen-version_133-x86_64-linux.tar.gz",
+        "url": "https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz",
+        "sha256": "2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489",
+        "executable": "binaryen-version_133/bin/wasm-opt"
+      },
+      "linux-arm64": {
+        "file": "binaryen-version_133-aarch64-linux.tar.gz",
+        "url": "https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-aarch64-linux.tar.gz",
+        "sha256": "89c07ea56faf38d0fbecf36ca8ec0721756716185f265b568e133d427f299bf8",
+        "executable": "binaryen-version_133/bin/wasm-opt"
+      },
+      "windows-amd64": {
+        "file": "binaryen-version_133-x86_64-windows.tar.gz",
+        "url": "https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-windows.tar.gz",
+        "sha256": "17a2cbeac6b5693c5fbafab3838d3c65fd9c1eb38b05f5baec6c657e8c84995b",
+        "executable": "binaryen-version_133/bin/wasm-opt.exe"
+      },
+      "windows-arm64": {
+        "file": "binaryen-version_133-arm64-windows.tar.gz",
+        "url": "https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-arm64-windows.tar.gz",
+        "sha256": "492a8e1847a0be1554bb9a7f384227981d60bc013aedc02d8ba1372c3943178c",
+        "executable": "binaryen-version_133/bin/wasm-opt.exe"
+      }
+    },
+    "doc": "Pinned binaryen wasm-opt, run by packages/jayt-js/scripts/build-wasm.mjs on both wasm packages. A release archive per platform, fetched by tools/fetch_build_deps.py (sha256 verified before any member is read) and unpacked to .cache/build-deps/binaryen-version_133/. The sha256 values were checked by the operator against the .sha256 files published on the release."
   }
 }

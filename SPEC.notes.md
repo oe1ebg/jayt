@@ -630,3 +630,12 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Tests.** Integration: `packages/ui/tests/integration/radioplan.test.ts` plays `ftx1_read_ok`, `ftx1_read_resync` and `ftx1_read_p105` through the web Platform (mock WebSerial port) and the desktop Platform (bridge for the Rust side), and refuses an EX key outside the allowlist. Browser: `packages/ui/tests/e2e/radioplan.spec.ts`.
 - **Still open, separate:** the transcript gap of the `adms` plan (open point (2) of the entry of 2026-11-08): no transcript in `conformance/protocol` covers it, so no replay does either.
 - No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS` or deny-list entry and no protected path changed.
+
+## 2026-11-18 — wasm-opt on the jayt wasm module, binaryen pinned (R14, R19, ADR 0012)
+
+- **Owner decision of 2026-11-17:** run wasm-opt on the jayt wasm module. This closes the open point of the 2026-11-10 binding entry about the module size (10.1 MB, 1.7 MB gzipped; the figures are quoted from that entry, not re-measured).
+- **Pin:** binaryen `version_133`, one release archive per platform in `tools/build_deps.json` (`binaryen`). The sha256 values were checked by the operator against the published files.
+- **Fetch:** `tools/fetch_build_deps.py` downloads the archive, verifies the sha256 before reading any member, vets every tar member (no path outside the target directory, no links or special files) and unpacks into `.cache/build-deps/binaryen-version_133/` through a temporary sibling directory. `--path binaryen` prints the executable.
+- **Build:** `packages/jayt-js/scripts/build-wasm.mjs` runs `wasm-opt -Oz` in place on `wasm-pkg` and `wasm-pkg-web`. The feature flags come from the produced module's target features; a fixed set is used when the section is absent. `wasm-opt = false` stays in `crates/jayt-wasm/Cargo.toml`, so wasm-pack never downloads an unpinned binaryen. The build fails with a message naming `uv run tools/fetch_build_deps.py` when wasm-opt is missing.
+- **CI:** `tools/ci.sh` fetches the build dependencies before `pnpm -r build`. The Factory QA setup runs the same fetch (owner decision 2026-11-18). The `.github` CI step that fetches build dependencies is owner work and is not done here.
+- **Sizes:** TODO(operator): size of jayt_wasm_bg.wasm and web bundle before/after. No check prints sizes.

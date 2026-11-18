@@ -31,6 +31,8 @@ nothing extra.
 
 ### The two WebAssembly packages
 
+binaryen (`wasm-opt`) is a pinned build dependency, fetched by `uv run tools/fetch_build_deps.py` into `.cache/build-deps/`. The wasm build (`pnpm -F jayt build`) fails without it.
+
 `pnpm -F jayt build` (`packages/jayt-js/scripts/build-wasm.mjs`) runs wasm-pack twice on `crates/jayt-wasm`:
 
 - `wasm-pkg/`: default features, including the Cargo feature `write` (the write machines `Ftx1Write`, `Ft3185Write`). This is
@@ -43,7 +45,7 @@ Both are built whenever `jayt` is built (`pnpm -r build`, which `tools/ci.sh` ru
 and the unit test that checks the exports of both packages need `wasm-pkg-web/`. `tools/ci.sh` also runs clippy and the
 tests of `jayt-wasm` with and without `write` (`--no-default-features`).
 
-Download-only build dependencies (the Mermaid JS for the docs, the kaitai `.deb` in CI) are pinned by version and
+Download-only build dependencies (the Mermaid JS for the docs, binaryen for the wasm build, the kaitai `.deb` in CI) are pinned by version and
 sha256 in the same file and fetched by `just deps` into the git-ignored `.cache/` (ADR 0012).
 
 ## Workflow tools (ADR 0016)

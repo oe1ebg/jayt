@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://jayt.invalid/spec/schema/mcp_results.schema.json",
   "title": "Results of the tools of `jayt mcp`",
-  "description": "What a tool of the local MCP server returns (SPEC R12): one definition per tool, named like the tool, and `error_result` for a failed call. A successful call returns one text content block whose text is the JSON of the value described here; a failed call returns `error_result` itself (`isError` true, the message as text). The tools that run a command of the command-line tool (`detect`, `check`, `info`, `export`, `import`, `diff`, `dump`, `convert`, `ports`, `identify`, `read`) add a `stderr` string when the command wrote to stderr; the definitions that are a plain `$ref` to the schema of the command do not list it. `file_detect`, `file_info`, `file_import`, `file_diff`, `file_dump` and `spec_version` are plain aliases: their schema is the one they reference. The write tools (`radio_write_plan`, `radio_write`, `radio_set_setting`) exist only on a server started with `--allow-write --backup-dir`.",
+  "description": "What a tool of the local MCP server returns (SPEC R12): one definition per tool, named like the tool, and `error_result` for a failed call. A successful call returns one text content block whose text is the JSON of the value described here; a failed call returns `error_result` itself (`isError` true, the message as text). The tools that run a command of the command-line tool (`detect`, `check`, `info`, `export`, `import`, `diff`, `dump`, `convert`, `ports`, `identify`, `read`) add a `stderr` string when the command wrote to stderr; the definitions that are a plain `$ref` to the schema of the command do not list it. `file_detect`, `file_info`, `file_diff`, `file_dump` and `spec_version` are plain aliases: their schema is the one they reference. The write tools (`radio_write_plan`, `radio_write`, `radio_set_setting`) exist only on a server started with `--allow-write --backup-dir`.",
   "$defs": {
     "error_result": {
       "type": "object",
@@ -63,7 +63,21 @@
         }
       ]
     },
-    "file_import": {"$ref": "build_result.schema.json#/$defs/build_result_cli"},
+    "file_import": {
+      "description": "The build result of the command, plus `stderr` when the command wrote to stderr (for example the check findings accepted with `ignore_check_errors`). Each key is the one of build_result_cli.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output", "bytes", "errors", "warnings", "notes"],
+      "properties": {
+        "output": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/output"},
+        "bytes": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/bytes"},
+        "errors": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/errors"},
+        "warnings": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/warnings"},
+        "notes": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/notes"},
+        "check_failed": {"$ref": "build_result.schema.json#/$defs/build_result_cli/properties/check_failed"},
+        "stderr": {"type": "string"}
+      }
+    },
     "file_diff": {"$ref": "diff.schema.json#/$defs/diff_report_cli"},
     "file_dump": {"$ref": "dump.schema.json"},
     "channels_get": {

@@ -931,6 +931,7 @@ MCP_SAMPLES = {
     "error_result": {"content": [{"type": "text", "text": "missing argument `path`"}], "isError": True},
     "file_check": {"format": "ftx1_image", "findings": [], "notes": [], "file": "a.bin", "ok": True},
     "file_export": {"output": "out.json", "bytes": 10},
+    "file_import": {"output": "out.bin", "bytes": 4, "errors": 0, "warnings": 0, "notes": [], "stderr": "made up"},
     "channels_get": {"radio": "FTX-1", "list": "channels", "count": 1, "entries": [{"slot": 1}]},
     "channels_set": dict(EDIT, list="channels", slot=1, created=False, changed=["name"]),
     "channels_delete": dict(EDIT, list="channels", removed=1, slots=[1]),
@@ -971,7 +972,7 @@ MCP_SAMPLES = {
     "radio_set_setting": dict(PLAN, setting={"ex_key": "01-01-01", "value": "+05"}),
 }
 # a plain `$ref` to the schema of the command: that schema's own failure cases cover it (the unit and integration tests above)
-MCP_ALIASES = {"file_detect", "file_info", "file_import", "file_diff", "file_dump", "spec_version"}
+MCP_ALIASES = {"file_detect", "file_info", "file_diff", "file_dump", "spec_version"}
 # definitions with no `required` of their own (a union): the key whose removal no branch accepts
 MCP_REMOVE = {"file_export": "output", "convert": "output", "radio_identify": "display", "radio_get_setting": "read"}
 

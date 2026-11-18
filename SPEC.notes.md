@@ -639,3 +639,12 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Build:** `packages/jayt-js/scripts/build-wasm.mjs` runs `wasm-opt -Oz` in place on `wasm-pkg` and `wasm-pkg-web`. The feature flags come from the produced module's target features; a fixed set is used when the section is absent. `wasm-opt = false` stays in `crates/jayt-wasm/Cargo.toml`, so wasm-pack never downloads an unpinned binaryen. The build fails with a message naming `uv run tools/fetch_build_deps.py` when wasm-opt is missing.
 - **CI:** `tools/ci.sh` fetches the build dependencies before `pnpm -r build`. The Factory QA setup runs the same fetch (owner decision 2026-11-18). The `.github` CI step that fetches build dependencies is owner work and is not done here.
 - **Sizes:** TODO(operator): size of jayt_wasm_bg.wasm and web bundle before/after. No check prints sizes.
+
+## 2026-11-18 — Each spec text is embedded once: statics instead of consts (R14, ADR 0018)
+
+- **Cause.** In `spec/src/lib.rs` the texts and `DICTIONARY_FILES` were `pub const`. A const is inlined at each use, and `DICTIONARY_FILES` is a const array that names the text consts, so the bytes were copied into the wasm module more than once. The operator measured on main fa5a7ed (`wasm-pack --release --no-opt`, target web): `jayt_wasm_bg.wasm` 11,073,710 B, data section about 7.4 MB, every `spec/dictionary/*.json` three times (three copies of 2,086,438 B of dictionary), `radio.schema.json` once. These figures are the operator's measurement, quoted as such.
+- **Fix.** `DICTIONARY_FILES`, `RADIO_SCHEMA` and the 11 texts are `pub static`. Names, types, order and file names are unchanged, and no spec file changed. ADR 0018 has an amendment of this date.
+- **Tests.** Rust: in `jayt-spec` each `DICTIONARY_FILES` entry has the pointer of its named static, and a heap copy shows that the check can tell a copy; in `jayt-core` `jayt_core::spec::DICTIONARY_FILES` and `jayt_spec::DICTIONARY_FILES` are the same object and `RADIO_SCHEMA` has the same pointer. Python: `tools/tests/test_wasm_embeds_once.py` (integration tier) counts the first 4096 bytes of every dictionary file and of the schema in both built wasm modules and requires exactly one occurrence; its unit-tier self-test covers the counting helper with synthetic bytes.
+- **Size.** The operator measures the new size. No new size is stated here.
+- **Still open:** the point "wasm module size" stays open for wasm-opt (PR #79).
+- No `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS` or deny-list entry and no protected path changed.

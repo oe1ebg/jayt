@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ClassifiedPort } from 'jayt';
 import { describe, expect, it } from 'vitest';
-import type { Platform, ProgressAction, ReadCapture, WriteResult } from '../../src/platform.js';
+import type { Platform, ProgressAction, ReadCapture, ReadRequest, WriteResult } from '../../src/platform.js';
 import {
   WRITE_UNAVAILABLE_TEXT,
   describeWriteResult,
@@ -311,5 +311,54 @@ describe('the last read', () => {
     expect(r.ok).toBe(false);
     expect(session.lastRead.get()?.image).toBeNull();
     expect(await saveLastImage(platform, session)).toBe(false);
+  });
+});
+
+describe('the read plan and the EX keys in the request of a read into the session', () => {
+  /** The requests the host received for reads started with `options`. */
+  async function requestsFor(...optionSets: Parameters<typeof readIntoSession>[5][]): Promise<ReadRequest[]> {
+    const requests: ReadRequest[] = [];
+    const platform: Platform = {
+      ...fakePlatform(),
+      radio: {
+        async listPorts() {
+          return [];
+        },
+        async identify() {
+          return {};
+        },
+        async read(request) {
+          requests.push(request);
+          return { image: ftx1Image(), details: {} };
+        },
+      },
+    };
+    for (const options of optionSets) await readIntoSession(platform, createSession(), 'P', 'ftx1', undefined, options);
+    return requests;
+  }
+
+  it('leaves the default request as it was: no plan, no EX keys', async () => {
+    const requests = await requestsFor(undefined, {}, { plan: 'rt' }, { exKeys: [] }, { plan: 'rt', exKeys: [] });
+    expect(requests).toHaveLength(5);
+    for (const r of requests) expect(r).toEqual({ port: 'P', radio: 'ftx1' });
+  });
+
+  it('sends the plan adms or none', async () => {
+    expect(await requestsFor({ plan: 'adms' }, { plan: 'none' })).toEqual([
+      { port: 'P', radio: 'ftx1', plan: 'adms' },
+      { port: 'P', radio: 'ftx1', plan: 'none' },
+    ]);
+  });
+
+  it('sends the chosen EX keys as a copy of the list', async () => {
+    const keys = ['01-01-01', '01-02-03'];
+    const [request] = await requestsFor({ exKeys: keys });
+    expect(request).toEqual({ port: 'P', radio: 'ftx1', exKeys: ['01-01-01', '01-02-03'] });
+    expect(request?.exKeys).not.toBe(keys);
+  });
+
+  it('sends plan, EX keys and opt-ins together, and nothing else', async () => {
+    const [request] = await requestsFor({ plan: 'none', exKeys: ['01-01-01'], optIns: ['p105'], baud: 'auto' });
+    expect(request).toEqual({ port: 'P', radio: 'ftx1', baud: 'auto', plan: 'none', exKeys: ['01-01-01'], optIns: ['p105'] });
   });
 });

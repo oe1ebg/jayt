@@ -19,15 +19,19 @@
     planOperatorHints,
     progressView,
     radioOfPort,
+    READ_PLANS,
+    exKeyChoices,
+    filterExKeys,
     readIntoSession,
     readOptIns,
+    readPlanInfo,
     saveLastImage,
     saveLastRecording,
     writeFlowTransition,
     writeToRadio,
     writeUnavailableState,
   } from '../radio.js';
-  import type { Identity, ProgressView, WriteFlowEvent, WriteFlowState } from '../radio.js';
+  import type { Identity, ProgressView, ReadPlan, WriteFlowEvent, WriteFlowState } from '../radio.js';
   import type { LastRead, Session } from '../session.js';
 
   interface Props {
@@ -57,6 +61,18 @@
   const optInChoices = $derived(readOptIns(radio));
   let optIns: string[] = $state([]);
   let record = $state(false);
+  // the read plan (FTX-1 only) and the EX keys to read one by one; the spec gates both, this panel only passes the choice on
+  let readPlan: ReadPlan = $state('rt');
+  const planInfo = $derived(readPlanInfo(readPlan));
+  let exSelected: string[] = $state([]);
+  let exFilter = $state('');
+  const exChoices = $derived(exKeyChoices(radio));
+  const exFiltered = $derived(filterExKeys(exChoices, exFilter));
+  // a long menu is cut to this many rows; the filter reaches the rest
+  const EX_VISIBLE_CAP = 50;
+  const exShown = $derived(exFiltered.slice(0, EX_VISIBLE_CAP));
+  const exMore = $derived(exFiltered.length - EX_VISIBLE_CAP);
+  const nothingToRead = $derived(readPlan === 'none' && exSelected.length === 0 && optIns.length === 0);
   // the last read lives in the session: this panel is unmounted whenever another tab is shown
   let last = $state<LastRead | null>(untrack(() => session.lastRead.get()));
   $effect(() => session.lastRead.subscribe((v) => (last = v)));
@@ -91,8 +107,21 @@
     if (optIns.some((k) => !keys.has(k))) optIns = optIns.filter((k) => keys.has(k));
   });
 
+  $effect(() => {
+    // the plan and the EX keys exist for the FTX-1 only: the FT-3185 shows neither and keeps no choice of them
+    if (radio !== 'ftx1') {
+      if (readPlan !== 'rt') readPlan = 'rt';
+      if (exSelected.length > 0) exSelected = [];
+      if (exFilter !== '') exFilter = '';
+    }
+  });
+
   function toggle(key: string, on: boolean): void {
     optIns = on ? [...optIns.filter((k) => k !== key), key] : optIns.filter((k) => k !== key);
+  }
+
+  function toggleEx(key: string, on: boolean): void {
+    exSelected = on ? [...exSelected.filter((k) => k !== key), key] : exSelected.filter((k) => k !== key);
   }
 
   async function refresh(): Promise<void> {
@@ -137,6 +166,8 @@
       ...(search && radio === 'ftx1' ? { baud: 'auto' as const } : {}),
       optIns,
       capture: record,
+      ...(radio === 'ftx1' && readPlan !== 'rt' ? { plan: readPlan } : {}),
+      ...(radio === 'ftx1' && exSelected.length > 0 ? { exKeys: [...exSelected] } : {}),
     });
     busy = false;
     progress = null;
@@ -266,6 +297,41 @@
     {#each optInChoices as o (o.key)}
       {#if optIns.includes(o.key)}<p class="muted">{o.label}: {o.doc}</p>{/if}
     {/each}
+    {#if radio === 'ftx1'}
+      <div class="row wrap" role="radiogroup" aria-label="Read plan">
+        {#each READ_PLANS as p (p.id)}
+          <label title={p.meaning}>
+            <input type="radio" name="read-plan" value={p.id} checked={readPlan === p.id} onchange={() => (readPlan = p.id)} disabled={busy || !port} />
+            {p.label}
+          </label>
+        {/each}
+      </div>
+      <p class="muted">{planInfo.label}: {planInfo.meaning}</p>
+      <!-- the fixed text stands in for the spec: protocol_ftx1.json only describes the plan; SPEC.notes.md, entry 2026-11-08, open point (2) -->
+      {#if readPlan === 'adms'}
+        <p class="muted" role="note">No recorded transcript covers the ADMS channels plan yet.</p>
+      {/if}
+      {#if nothingToRead}
+        <p class="muted" role="note">Nothing will be read: no image, no EX key and no extra read is selected.</p>
+      {/if}
+      <label>
+        EX key filter
+        <input type="text" bind:value={exFilter} disabled={busy || !port} autocomplete="off" spellcheck="false" />
+      </label>
+      <div class="row wrap">
+        <span>{exSelected.length} selected</span>
+        <button type="button" onclick={() => (exSelected = [])} disabled={busy || !port || exSelected.length === 0}>Clear</button>
+      </div>
+      <div role="group" aria-label="EX keys" style="max-height: 12rem; overflow-y: auto">
+        {#each exShown as c (c.key)}
+          <label style="display: block">
+            <input type="checkbox" checked={exSelected.includes(c.key)} onchange={(e) => toggleEx(c.key, e.currentTarget.checked)} disabled={busy || !port} />
+            {c.key} {c.name}
+          </label>
+        {/each}
+      </div>
+      {#if exMore > 0}<p class="muted">{exMore} more, refine the filter</p>{/if}
+    {/if}
     {#each readHints as hint (hint)}<p class="operator-hint" role="note">{hint}</p>{/each}
     {#if note}<p class="muted">{note}</p>{/if}
     {#if identity}

@@ -171,9 +171,51 @@ export async function identifyRadio(platform: Platform, port: string, radio: Rad
   }
 }
 
+/** An EX key the FTX-1 read can take after the plan, as the picker lists it (generated from the spec, menu order). */
+export interface ExKeyChoice {
+  /** `PP-QQ-RR`, what goes to the core. */
+  key: string;
+  /** The menu item's name. */
+  name: string;
+}
+
+/** The EX keys to offer: the `ex_read` entry R5 of the read allowlist that the menu has (generated); the FT-3185 has none. */
+export function exKeyChoices(radio: 'ftx1' | 'ft3185' | string): ExKeyChoice[] {
+  return radio === 'ftx1' ? facts.ftx1.ex_keys.map((k) => ({ ...k })) : [];
+}
+
+/** The choices whose key or name contains `filter`, ignoring case; an empty or blank filter keeps them all. */
+export function filterExKeys(choices: ExKeyChoice[], filter: string): ExKeyChoice[] {
+  const needle = filter.trim().toLowerCase();
+  if (needle === '') return choices;
+  return choices.filter((c) => c.key.toLowerCase().includes(needle) || c.name.toLowerCase().includes(needle));
+}
+
+/** What an FTX-1 read reads: the whole image, the channel memory areas, or no image at all. */
+export type ReadPlan = 'rt' | 'adms' | 'none';
+
+export interface ReadPlanInfo {
+  id: ReadPlan;
+  label: string;
+  meaning: string;
+}
+
+export const READ_PLANS: ReadonlyArray<ReadPlanInfo> = [
+  { id: 'rt', label: 'Whole image (RT)', meaning: 'whole image (126 blocks of 1024 bytes)' },
+  { id: 'adms', label: 'ADMS channels', meaning: 'channel memory areas only (102 requests over MEM-CH, MEM-CH INFO and HOME)' },
+  { id: 'none', label: 'No image', meaning: 'no image, only the chosen extras' },
+];
+
+export function readPlanInfo(plan: ReadPlan): ReadPlanInfo {
+  return READ_PLANS.find((p) => p.id === plan) ?? (READ_PLANS[0] as ReadPlanInfo);
+}
+
 export interface ReadOptions {
   baud?: 'auto' | number;
-  plan?: 'rt' | 'adms';
+  /** `rt` (or none given) is the default and adds nothing to the request. */
+  plan?: ReadPlan;
+  /** EX keys to read after the plan (`exKeyChoices` lists the ones to offer); passed on as given, the core checks them. */
+  exKeys?: string[];
   /** Read opt-ins by key (`readOptIns(radio)` lists the ones to offer); passed on as given, the core checks them. */
   optIns?: string[];
   /** Record the exchange; `onCapture` receives the recording when the read has ended, whatever the outcome. */
@@ -198,7 +240,8 @@ export async function readFromRadio(
   if (!platform.radio) return { ok: false, error: 'this host cannot talk to a radio' };
   const request: ReadRequest = { port, radio };
   if (options.baud !== undefined) request.baud = options.baud;
-  if (options.plan !== undefined) request.plan = options.plan;
+  if (options.plan !== undefined && options.plan !== 'rt') request.plan = options.plan;
+  if (options.exKeys !== undefined && options.exKeys.length > 0) request.exKeys = [...options.exKeys];
   // the keys go to the host as given, never filtered or turned into frames here: the core refuses a key the read path lacks
   if (options.optIns !== undefined && options.optIns.length > 0) request.optIns = [...options.optIns];
   if (options.capture) request.capture = true;

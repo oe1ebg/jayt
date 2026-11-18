@@ -6,7 +6,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Platform, ReadCapture, ReadRequest } from '../../src/platform.js';
-import { describeIdentity, identifyRadio, identityLine, readFromRadio, readOptIns, saveCapture } from '../../src/radio.js';
+import {
+  READ_PLANS,
+  describeIdentity,
+  exKeyChoices,
+  filterExKeys,
+  identifyRadio,
+  identityLine,
+  readFromRadio,
+  readOptIns,
+  readPlanInfo,
+  saveCapture,
+} from '../../src/radio.js';
 import { fakePlatform } from '../support/samples.js';
 
 const protocol = JSON.parse(
@@ -143,6 +154,58 @@ describe('the request a read sends to the platform', () => {
     const rec: ReadCapture = { kind: 'document', name: 'ftx1-read-capture.json', text: '{}' };
     await readFromRadio(radioPlatform(async () => ({}), [], rec), 'P', 'ftx1', undefined, { capture: true, onCapture: (c) => got.push(c) });
     expect(got).toEqual([rec]);
+  });
+});
+
+describe('the EX keys offered', () => {
+  const choices = [
+    { key: '01-01-01', name: 'Dimmer' },
+    { key: '01-02-03', name: 'Key Beep Level' },
+    { key: '04-02-05', name: 'Squelch' },
+  ];
+
+  it('are the generated list for the FTX-1 (key and name, each given) and none for the FT-3185', () => {
+    const ftx1 = exKeyChoices('ftx1');
+    expect(ftx1.length).toBeGreaterThan(0);
+    for (const c of ftx1) {
+      expect(c.key).toMatch(/^\d\d-\d\d-\d\d$/);
+      expect(c.name).not.toBe('');
+    }
+    expect(exKeyChoices('ft3185')).toEqual([]);
+    expect(exKeyChoices('other')).toEqual([]);
+  });
+
+  it('hands out copies', () => {
+    exKeyChoices('ftx1')[0]!.key = 'changed';
+    expect(exKeyChoices('ftx1')[0]!.key).not.toBe('changed');
+  });
+
+  it('are all kept by an empty or blank filter', () => {
+    expect(filterExKeys(choices, '')).toEqual(choices);
+    expect(filterExKeys(choices, '   ')).toEqual(choices);
+  });
+
+  it('are filtered by key, by name and in any case', () => {
+    expect(filterExKeys(choices, '04-02')).toEqual([choices[2]]);
+    expect(filterExKeys(choices, 'beep')).toEqual([choices[1]]);
+    expect(filterExKeys(choices, 'KEY BEEP')).toEqual([choices[1]]);
+    expect(filterExKeys(choices, 'dIMmer')).toEqual([choices[0]]);
+    expect(filterExKeys(choices, '01-0')).toEqual([choices[0], choices[1]]);
+  });
+
+  it('are none when nothing matches', () => {
+    expect(filterExKeys(choices, 'no such key')).toEqual([]);
+  });
+});
+
+describe('the read plans', () => {
+  it('are rt, adms and none, with their labels and meanings', () => {
+    expect(READ_PLANS.map((p) => [p.id, p.label, p.meaning])).toEqual([
+      ['rt', 'Whole image (RT)', 'whole image (126 blocks of 1024 bytes)'],
+      ['adms', 'ADMS channels', 'channel memory areas only (102 requests over MEM-CH, MEM-CH INFO and HOME)'],
+      ['none', 'No image', 'no image, only the chosen extras'],
+    ]);
+    for (const p of READ_PLANS) expect(readPlanInfo(p.id)).toEqual(p);
   });
 });
 

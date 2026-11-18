@@ -1,7 +1,7 @@
 // Browser tier: every read transcript of conformance/protocol replayed through the read machines of the web build, in
 // headless Chromium and Firefox, with the assertions of tests/integration/protocol.test.ts. The write transcripts are not
 // replayed here: the web build has no write machine. Nothing here opens a port.
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 import { loadReplayEnv, readJson, transcriptNames } from '../support/browser-corpus.js';
 import type { Transcript } from '../support/replay-core.js';
 import type { ReplayEnv } from '../support/shared-replay.js';

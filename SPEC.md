@@ -178,7 +178,7 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 - G2: the docs build (offline reading preferred), every link resolves, the owner signs off on readability.
 - G3/G4: the conformance harness is green in Rust, Python and JavaScript on three OSes; byte-identical round trips on every fixture and on the owner's real files (run locally, results reported as counts only).
 - G5: `jayt check` refuses every check fixture with the expected findings; `jayt mcp` tool-gating tests pass.
-- G6: the end-to-end UI test runs on the web build and in the desktop app on all three OSes.
+- G6: the end-to-end UI test runs on the web build (Playwright) and in the desktop app (WebDriver, scripted radio) on all three OSes.
 - G7: allowlist and gate tests pass in every implementation; live checks happen only with the owner present and are recorded in `docs/SAFETY.md` as dates and outcomes.
 - R21: every structural decision has an accepted ADR before its code is merged.
 - R22: both test tiers green on three OSes; coverage floors met; every action SHA-pinned (CI job).

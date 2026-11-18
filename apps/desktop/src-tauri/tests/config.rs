@@ -235,13 +235,15 @@ fn the_capability_grants_the_main_window_these_commands_and_nothing_else() {
             "{p}: no core or plugin permission is granted"
         );
     }
-    // exactly one capability file
+    // two capability files: `main.json` and the end-to-end one, which `build.rs` embeds only with the `e2e` feature
+    // (`tests/e2e_config.rs` proves that part)
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
-    let files: Vec<_> = std::fs::read_dir(dir)
+    let mut files: Vec<_> = std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(files, ["main.json"]);
+    files.sort();
+    assert_eq!(files, ["e2e.json", "main.json"]);
     // the dialog plugin is registered for Rust's own use; the file-system plugin is not used at all
     let manifest = file("Cargo.toml");
     assert!(manifest.contains("tauri-plugin-dialog"));

@@ -16,64 +16,46 @@ import {
   eventBytes,
   images,
   machineFor,
+  nodeEnv,
   readTranscript,
   replay,
   TranscriptRadio,
   writeMachineFor,
 } from '../support/replay.js';
+import {
+  expectFrameDigests,
+  expectGatedRead,
+  expectNoBackup,
+  expectReadCorpus,
+  expectReadReplay,
+  readTranscriptsOf,
+  transcriptFileNames,
+} from '../support/shared-replay.js';
 
-const names = readdirSync(path.join(conformanceDir, 'protocol'))
-  .filter((n) => n.endsWith('.transcript.json'))
-  .sort();
+const names = transcriptFileNames(readdirSync(path.join(conformanceDir, 'protocol')));
 const transcripts = names.map((n) => [n, readTranscript(n)] as const);
-const reads = transcripts.filter(([, t]) => t.path === 'read');
+const reads = readTranscriptsOf(transcripts);
 const writes = transcripts.filter(([, t]) => t.path === 'write');
 
 describe('conformance/protocol', () => {
   it('has the corpus', () => {
-    expect(reads.length).toBe(15);
+    expectReadCorpus(transcripts);
     expect(writes.length).toBe(20);
   });
 
   describe.each(reads)('%s', (_name, t) => {
-    it('replays byte for byte and ends the way the transcript says', () => {
-      const r = replay(machineFor(t), t);
-      const o = t.outcome;
-      expect(r.end.status).toBe(o.status);
-      if (r.end.type === 'done') {
-        expect(r.end.image === null ? null : sha256(r.end.image)).toBe(o.image_sha256);
-        expect(r.end.details).toEqual(o.details);
-      } else {
-        expect(r.end.reason).toBe(o.reason);
-        // the reference gate words its refusals itself
-        const details = Object.fromEntries(Object.entries(o.details).filter(([k]) => k !== 'gate'));
-        expect(r.end.details).toEqual(details);
-      }
-      expect(r.leftHost).toBe(0);
-      if (r.end.type === 'done') expect(r.left).toBe(0);
-      expect(r.sent).toBe(t.events.filter((e) => e.dir === 'h2r').length);
+    it('replays byte for byte and ends the way the transcript says', async () => {
+      await expectReadReplay(t, nodeEnv(t));
     });
 
-    it('has recorded frames that hash to the digests of the transcript', () => {
-      // the radio frames (blocks rebuilt here) and the host frames, each in event order
-      const bytes = eventBytes(t);
-      const h2r = concat(bytes.filter((_, i) => t.events[i]?.dir === 'h2r'));
-      const r2h = concat(bytes.filter((_, i) => t.events[i]?.dir === 'r2h'));
-      expect(sha256(h2r)).toBe(t.frames_sha256.h2r);
-      expect(sha256(r2h)).toBe(t.frames_sha256.r2h);
+    it('has recorded frames that hash to the digests of the transcript', async () => {
+      await expectFrameDigests(t, nodeEnv(t));
     });
   });
 
   it('replays the gated read: the opt-in is not open, the gate refuses the frame the transcript records', () => {
     const t = readTranscript('ftx1_read_p105_gated.transcript.json');
-    expect(t.opt_ins).toEqual([]);
-    expect(t.outcome).toMatchObject({ status: 'refused', reason: 'not_admitted' });
-    const r = replay(machineFor(t), t);
-    expect(r.end).toMatchObject({ type: 'failed', status: 'refused', reason: 'not_admitted' });
-    expect(r.end.type === 'failed' && r.end.gate).toBeTruthy();
-    // it stopped at the recorded frame: everything the transcript has was consumed, nothing was sent beyond it
-    expect(r.leftHost).toBe(0);
-    expect(r.sent).toBe(t.events.filter((e) => e.dir === 'h2r').length);
+    expectGatedRead(t, nodeEnv(t));
   });
 
   it('every action the replays produced is a record of the contract, and every record occurs', () => {
@@ -88,7 +70,7 @@ describe('conformance/protocol', () => {
   });
 
   it('a read machine never asks for a backup', () => {
-    for (const [, t] of reads) expect(replay(machineFor(t), t).backups).toEqual([]);
+    for (const [, t] of reads) expectNoBackup(t, nodeEnv(t));
   });
 
   it('the only write names of the package are the two gated write machines', () => {

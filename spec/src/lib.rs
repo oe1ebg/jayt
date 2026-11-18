@@ -4,7 +4,7 @@
 
 /// Every file of `spec/dictionary/` as (file name, text). A test in jayt-core fails when the directory holds a file
 /// that is not listed.
-pub const DICTIONARY_FILES: &[(&str, &str)] = &[
+pub static DICTIONARY_FILES: &[(&str, &str)] = &[
     ("binding_api.json", BINDING_API),
     ("check.json", CHECK),
     ("enums.json", ENUMS),
@@ -19,19 +19,20 @@ pub const DICTIONARY_FILES: &[(&str, &str)] = &[
 ];
 
 /// The JSON Schema of the radio document.
-pub const RADIO_SCHEMA: &str = include_str!("../schema/radio.schema.json");
+pub static RADIO_SCHEMA: &str = include_str!("../schema/radio.schema.json");
 
-pub const BINDING_API: &str = include_str!("../dictionary/binding_api.json");
-pub const CHECK: &str = include_str!("../dictionary/check.json");
-pub const ENUMS: &str = include_str!("../dictionary/enums.json");
-pub const FIELDS: &str = include_str!("../dictionary/fields.json");
-pub const MENU_FT3185: &str = include_str!("../dictionary/menu_ft3185.json");
-pub const MENU_FTX1: &str = include_str!("../dictionary/menu_ftx1.json");
-pub const NORMALISATION: &str = include_str!("../dictionary/normalisation.json");
-pub const PROTOCOL_FT3185: &str = include_str!("../dictionary/protocol_ft3185.json");
-pub const PROTOCOL_FTX1: &str = include_str!("../dictionary/protocol_ftx1.json");
-pub const UNDECODED: &str = include_str!("../dictionary/undecoded.json");
-pub const VERSION: &str = include_str!("../dictionary/version.json");
+// Statics, not consts: a const is inlined at each use and would copy the text into the build several times.
+pub static BINDING_API: &str = include_str!("../dictionary/binding_api.json");
+pub static CHECK: &str = include_str!("../dictionary/check.json");
+pub static ENUMS: &str = include_str!("../dictionary/enums.json");
+pub static FIELDS: &str = include_str!("../dictionary/fields.json");
+pub static MENU_FT3185: &str = include_str!("../dictionary/menu_ft3185.json");
+pub static MENU_FTX1: &str = include_str!("../dictionary/menu_ftx1.json");
+pub static NORMALISATION: &str = include_str!("../dictionary/normalisation.json");
+pub static PROTOCOL_FT3185: &str = include_str!("../dictionary/protocol_ft3185.json");
+pub static PROTOCOL_FTX1: &str = include_str!("../dictionary/protocol_ftx1.json");
+pub static UNDECODED: &str = include_str!("../dictionary/undecoded.json");
+pub static VERSION: &str = include_str!("../dictionary/version.json");
 
 #[cfg(test)]
 mod tests {
@@ -130,6 +131,43 @@ mod tests {
             found,
             vec!["include entry is not a file: dictionary/nope.json"]
         );
+    }
+
+    /// The named static of each dictionary file, in `DICTIONARY_FILES` order.
+    fn named_statics() -> Vec<(&'static str, &'static str)> {
+        vec![
+            ("binding_api.json", crate::BINDING_API),
+            ("check.json", crate::CHECK),
+            ("enums.json", crate::ENUMS),
+            ("fields.json", crate::FIELDS),
+            ("menu_ft3185.json", crate::MENU_FT3185),
+            ("menu_ftx1.json", crate::MENU_FTX1),
+            ("normalisation.json", crate::NORMALISATION),
+            ("protocol_ft3185.json", crate::PROTOCOL_FT3185),
+            ("protocol_ftx1.json", crate::PROTOCOL_FTX1),
+            ("undecoded.json", crate::UNDECODED),
+            ("version.json", crate::VERSION),
+        ]
+    }
+
+    #[test]
+    fn table_entries_share_the_address_of_the_static() {
+        let named = named_statics();
+        assert_eq!(named.len(), crate::DICTIONARY_FILES.len());
+        for ((name, text), (table_name, table_text)) in named.iter().zip(crate::DICTIONARY_FILES) {
+            assert_eq!(name, table_name);
+            assert_eq!(text.as_ptr(), table_text.as_ptr(), "{name} is copied");
+        }
+    }
+
+    #[test]
+    fn a_separate_copy_has_another_address() {
+        let copy: &str = include_str!("../dictionary/check.json");
+        assert_eq!(copy, crate::CHECK);
+        // the pointer test must tell a table entry holding its own copy from the static; a local copy of the
+        // same bytes is not guaranteed another address, so compare a heap copy
+        let owned = crate::CHECK.to_string();
+        assert_ne!(owned.as_ptr(), crate::CHECK.as_ptr());
     }
 
     #[test]

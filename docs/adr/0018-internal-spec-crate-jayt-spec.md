@@ -39,3 +39,8 @@ Option 5.
 - Bad: a new embedded file needs an entry in two places in `spec/` (the constant and the `include` list). The unit test catches a missing entry.
 - Bad: `spec/` now holds a `Cargo.toml` and `src/`, which tools that scan `spec/` must tolerate.
 - Not changed: `read_allowlist`, `write_set`, `LIVE_WRITE_RADIOS` and the spec files themselves.
+
+## Amendment 2026-11-18
+Each text and `DICTIONARY_FILES` are now `pub static`, not `pub const`. Names and types stay the same.
+
+A const is inlined at each use, so the wasm module held several copies of each text. A static has one address, so the module holds each text once.

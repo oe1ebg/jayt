@@ -9,7 +9,7 @@ import model from './generated/settings-model.json';
 export type FieldType = 'int' | 'code' | 'enum' | 'text' | 'readonly';
 
 export interface FieldDef {
-  /** The dictionary key of the item (`01-01-01`, `apo`, ...). */
+  /** The dictionary key of the item (a numbered menu key, `apo`, ...). */
   key: string;
   name: string;
   /** `menu`, `function` or `other`: which list of the dictionary the item is from. */

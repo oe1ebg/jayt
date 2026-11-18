@@ -19,6 +19,8 @@ path = "src/main.rs"
 custom-protocol = ["tauri/custom-protocol"]
 # integration tier (SPEC R22): the scripted radio and the transcript replays. Never part of a bundle.
 integration = ["jayt-core/integration", "jayt-serial/integration"]
+# desktop end-to-end tests only (WebdriverIO embedded WebDriver server). Never part of a bundle.
+e2e = ["dep:tauri-plugin-wdio-webdriver"]
 
 [build-dependencies]
 tauri-build.workspace = true
@@ -32,6 +34,7 @@ serde.workspace = true
 serde_json.workspace = true
 base64.workspace = true
 thiserror.workspace = true
+tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }
 
 [dev-dependencies]
 sha2.workspace = true

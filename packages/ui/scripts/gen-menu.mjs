@@ -1,5 +1,6 @@
 // Also generates src/generated/radio-facts.json from spec/dictionary/protocol_ftx1.json: the opt-ins of the read path (key,
-// label and text of the read_allowlist entries they open) and the identity naming (variants, firmware form) that the Radio
+// label and text of the read_allowlist entries they open), the EX keys the read can take (the `ex_read` entry R5 intersected
+// with the menu: key and name) and the identity naming (variants, firmware form) that the Radio
 // tab shows; nothing is typed in by hand.
 //
 // Generates src/generated/settings-model.json from the menu dictionaries (spec/dictionary/menu_ftx1.json and
@@ -84,6 +85,13 @@ for (const entry of protocol.read_allowlist) {
   if (typeof key !== 'string' || readOptIns.some((o) => o.key === key)) continue;
   readOptIns.push({ key, label: entry.label, doc: entry.doc });
 }
+// The EX keys the picker offers: the keys of the `ex_read` entry R5 of `read_allowlist` that the FTX-1 menu has, in menu order
+// (menu items, then function items), with the menu item's name. The core checks every key against the allowlist again.
+const exAllowed = new Set(protocol.read_allowlist.find((e) => e.id === 'R5' && e.match?.kind === 'ex_read')?.match.keys ?? []);
+const exKeys = [];
+for (const item of [...ftx1.items, ...ftx1.function_items]) {
+  if (exAllowed.has(item.key) && !exKeys.some((k) => k.key === item.key)) exKeys.push({ key: item.key, name: item.name });
+}
 // The operator hints of the FT-3185 sequences (what the person at the radio does): the `operator_hints` entries the read and
 // the write sequence of protocol_ft3185.json name, in the spec's words.
 const protocol3185 = readJson('protocol_ft3185.json');
@@ -96,10 +104,11 @@ const facts = {
   ftx1: {
     radio: protocol.radio,
     read_opt_ins: readOptIns,
+    ex_keys: exKeys,
     identity: { variants: protocol.identity.variants.map((v) => ({ key: v.key, name: v.name })), version: protocol.identity.version },
   },
   ft3185: { radio: protocol3185.radio, operator_hints: { read: operatorHints('read'), write: operatorHints('write') } },
 };
 const factsFile = path.join(root, 'src/generated/radio-facts.json');
 writeFileSync(factsFile, JSON.stringify(facts, null, 1) + '\n', 'utf-8');
-console.log(`radio-facts.json (read opt-ins: ${readOptIns.map((o) => o.key).join(', ')})`);
+console.log(`radio-facts.json (read opt-ins: ${readOptIns.map((o) => o.key).join(', ')}; EX keys: ${exKeys.length})`);

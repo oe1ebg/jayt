@@ -26,6 +26,14 @@
 //! port list. The application does nothing at start-up: it opens no port and sends nothing until the user presses a button.
 
 pub mod commands;
+#[cfg(not(all(feature = "e2e", feature = "integration")))]
+mod dialogs;
+/// Test hook of the end-to-end tests: compiled with `integration`, used (instead of `dialogs` and `SerialRadios`) only
+/// when `e2e` is on as well.
+#[cfg(feature = "integration")]
+pub mod e2e_hook;
+#[cfg(all(feature = "e2e", feature = "integration"))]
+use e2e_hook as dialogs;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -35,11 +43,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
-use tauri_plugin_dialog::DialogExt;
 
+#[cfg(not(all(feature = "e2e", feature = "integration")))]
+use commands::SerialRadios;
 use commands::{
-    IdentifyArgs, IdentifyOutcome, ProgressEvent, ReadArgs, ReadOutcome, SerialRadios, Service,
-    WriteArgs, WriteOutcome, WritePlan, WritePlanArgs,
+    IdentifyArgs, IdentifyOutcome, ProgressEvent, ReadArgs, ReadOutcome, Service, WriteArgs,
+    WriteOutcome, WritePlan, WritePlanArgs,
 };
 
 /// The largest file `open_file` hands to the web view: codeplug images are a few megabytes.
@@ -120,15 +129,10 @@ async fn write_plan<R: Runtime>(
 ) -> Result<Option<WritePlan>, String> {
     let service = service.inner().clone();
     blocking(move || {
-        let Some(chosen) = app
-            .dialog()
-            .file()
-            .set_title("Choose the radio image to write")
-            .blocking_pick_file()
+        let Some(path) = dialogs::pick_file(&app, Some("Choose the radio image to write".into()))?
         else {
             return Ok(None);
         };
-        let path = chosen.into_path().map_err(|e| e.to_string())?;
         let size = std::fs::metadata(&path)
             .map_err(|e| format!("{}: {e}", path.display()))?
             .len();
@@ -159,15 +163,9 @@ async fn choose_backup_dir<R: Runtime>(
 ) -> Result<Option<String>, String> {
     let service = service.inner().clone();
     blocking(move || {
-        let Some(chosen) = app
-            .dialog()
-            .file()
-            .set_title("Choose the folder for the backups")
-            .blocking_pick_folder()
-        else {
+        let Some(dir) = dialogs::pick_folder(&app, "Choose the folder for the backups")? else {
             return Ok(None);
         };
-        let dir = chosen.into_path().map_err(|e| e.to_string())?;
         service
             .set_backup_dir(&dir)
             .map(Some)
@@ -223,14 +221,9 @@ async fn open_file<R: Runtime>(
     request: OpenRequest,
 ) -> Result<Option<OpenedFile>, String> {
     blocking(move || {
-        let mut dialog = app.dialog().file();
-        if let Some(title) = request.title {
-            dialog = dialog.set_title(title);
-        }
-        let Some(chosen) = dialog.blocking_pick_file() else {
+        let Some(path) = dialogs::pick_file(&app, request.title)? else {
             return Ok(None);
         };
-        let path = chosen.into_path().map_err(|e| e.to_string())?;
         let size = std::fs::metadata(&path)
             .map_err(|e| format!("{}: {e}", path.display()))?
             .len();
@@ -260,15 +253,9 @@ async fn save_with_dialog<R: Runtime>(
 ) -> Result<Option<PathBuf>, String> {
     let app = app.clone();
     blocking(move || {
-        let Some(chosen) = app
-            .dialog()
-            .file()
-            .set_file_name(suggested_name)
-            .blocking_save_file()
-        else {
+        let Some(path) = dialogs::pick_save(&app, &suggested_name)? else {
             return Ok(None);
         };
-        let path = chosen.into_path().map_err(|e| e.to_string())?;
         std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(Some(path))
     })
@@ -285,12 +272,35 @@ async fn save_file<R: Runtime>(app: AppHandle<R>, request: SaveRequest) -> Resul
         .is_some())
 }
 
-/// Start the application. The only radio in a release build is the serial one (`SerialRadios`); the scripted radio of
-/// the tests does not exist outside test builds.
+/// The commands' service: the serial radio, the only one in a release build; the scripted radio of the tests does not
+/// exist outside test builds.
+#[cfg(not(all(feature = "e2e", feature = "integration")))]
+fn app_service() -> Service {
+    Service::new(Box::new(SerialRadios))
+}
+
+/// The end-to-end build (`e2e` and `integration`): the scripted radio over the conformance transcript, no real port.
+#[cfg(all(feature = "e2e", feature = "integration"))]
+fn app_service() -> Service {
+    e2e_hook::service().expect("the end-to-end test service")
+}
+
+/// The WebDriver plugin of the desktop end-to-end tests; the `e2e` feature only.
+#[cfg(feature = "e2e")]
+fn with_e2e_plugin(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder.plugin(tauri_plugin_wdio_webdriver::init())
+}
+
+#[cfg(not(feature = "e2e"))]
+fn with_e2e_plugin(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder
+}
+
+/// Start the application.
 pub fn run() {
-    tauri::Builder::default()
+    with_e2e_plugin(tauri::Builder::default())
         .plugin(tauri_plugin_dialog::init())
-        .manage(Arc::new(Service::new(Box::new(SerialRadios))))
+        .manage(Arc::new(app_service()))
         .invoke_handler(tauri::generate_handler![
             list_ports,
             identify,

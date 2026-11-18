@@ -82,8 +82,8 @@ pub struct E2eRadios {
 impl E2eRadios {
     pub fn new() -> Result<E2eRadios, String> {
         let path = restricted(&conformance_root()?.join(TRANSCRIPT))?;
-        let transcript = Transcript::from_file(&path, false)
-            .map_err(|e| format!("{TRANSCRIPT}: {e:?}"))?;
+        let transcript =
+            Transcript::from_file(&path, false).map_err(|e| format!("{TRANSCRIPT}: {e:?}"))?;
         let link = Link::for_radio(Radio::Ftx1).ok_or("no link description for the FTX-1")?;
         let port = PortInfo {
             name: PORT.into(),

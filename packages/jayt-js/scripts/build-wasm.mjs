@@ -14,7 +14,8 @@
 // guessed. rustc/LLVM record the features the module uses in its `target_features` custom section, and this script maps
 // each `+feature` there to the wasm-opt flag. A module without that section gets the fixed set the stable rustc enables
 // for wasm32-unknown-unknown by default (sign-ext, mutable-globals, multivalue, reference-types, bulk-memory,
-// nontrapping-fptoint). The repository sets no RUSTFLAGS or target-feature options (rust-toolchain.toml only pins the channel).
+// nontrapping-fptoint). Newer rustc records `bulk-memory-opt` (memory.copy and memory.fill only) and
+// `call-indirect-overlong` as separate features; binaryen 133 has a flag for each. The repository sets no RUSTFLAGS or target-feature options (rust-toolchain.toml only pins the channel).
 import { readFile, rename, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -37,6 +38,8 @@ const FEATURE_FLAGS = {
   multivalue: '--enable-multivalue',
   'reference-types': '--enable-reference-types',
   'bulk-memory': '--enable-bulk-memory',
+  'bulk-memory-opt': '--enable-bulk-memory-opt',
+  'call-indirect-overlong': '--enable-call-indirect-overlong',
   'nontrapping-fptoint': '--enable-nontrapping-float-to-int',
   simd128: '--enable-simd',
   atomics: '--enable-threads',

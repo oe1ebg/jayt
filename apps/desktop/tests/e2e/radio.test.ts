@@ -23,7 +23,7 @@ describe('desktop e2e: Radio panel', () => {
     await browser.waitUntil(
       async () => {
         const options = await browser.$$('//label[normalize-space(text())="Port"]//select/option');
-        return options.length > 0;
+        return (await options.length) > 0;
       },
       { timeoutMsg: 'the scripted radio offers no port' },
     );

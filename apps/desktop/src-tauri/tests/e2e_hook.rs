@@ -95,7 +95,10 @@ fn the_read_returns_the_data_of_the_transcript_and_opens_only_the_scripted_port(
     let (s, radios) = service();
     let out = s.read(&read_args(), &mut |_| {}).unwrap();
     assert_eq!(out.status, transcript["outcome"]["status"]);
-    assert_eq!(out.reason.as_deref(), transcript["outcome"]["reason"].as_str());
+    assert_eq!(
+        out.reason.as_deref(),
+        transcript["outcome"]["reason"].as_str()
+    );
     if out.status == "completed" {
         assert!(out.image_base64.is_some() && out.image_bytes.unwrap_or(0) > 0);
         assert!(out.format.is_some());
@@ -110,7 +113,12 @@ fn the_read_returns_the_data_of_the_transcript_and_opens_only_the_scripted_port(
         Err(CommandError::PortNotOffered(_))
     ));
     assert!(matches!(
-        s.identify(&IdentifyArgs { port: "COM1".into() }, &mut |_| {}),
+        s.identify(
+            &IdentifyArgs {
+                port: "COM1".into()
+            },
+            &mut |_| {}
+        ),
         Err(CommandError::PortNotOffered(_))
     ));
     assert_eq!(radios.opened(), [PORT]);
@@ -147,7 +155,8 @@ fn the_write_flow_is_refused_with_the_usual_message_and_opens_nothing() {
         )
         .unwrap_err();
     assert!(
-        e.to_string().contains("live writes are not enabled in this build"),
+        e.to_string()
+            .contains("live writes are not enabled in this build"),
         "{e}"
     );
     assert!(radios.opened().is_empty(), "{:?}", radios.opened());
@@ -196,8 +205,9 @@ fn a_path_outside_conformance_is_rejected() {
 /// The hook reaches no real port: its source names none of the functions that list, open or classify one.
 #[test]
 fn the_hook_source_calls_no_real_port_function() {
-    let source = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/e2e_hook.rs"))
-        .unwrap();
+    let source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/e2e_hook.rs"))
+            .unwrap();
     let code: String = source
         .lines()
         .filter(|l| !l.trim_start().starts_with("//"))

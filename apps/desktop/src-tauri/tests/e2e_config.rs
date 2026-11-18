@@ -125,7 +125,9 @@ fn build_rs_embeds_the_e2e_capability_only_for_the_e2e_feature() {
         .find("tauri_plugin_wdio_webdriver::init()")
         .expect("plugin registration");
     let before = &lib[..at];
-    let attr = before.rfind("#[cfg(").expect("a cfg before the registration");
+    let attr = before
+        .rfind("#[cfg(")
+        .expect("a cfg before the registration");
     assert!(
         before[attr..].starts_with("#[cfg(feature = \"e2e\")]"),
         "the plugin is registered outside #[cfg(feature = \"e2e\")]"
@@ -133,6 +135,7 @@ fn build_rs_embeds_the_e2e_capability_only_for_the_e2e_feature() {
     assert_eq!(lib.matches("tauri_plugin_wdio_webdriver").count(), 1);
     // the hook module and its use are gated by `integration` (and `e2e`)
     assert!(lib.contains("#[cfg(feature = \"integration\")]\npub mod e2e_hook;"));
-    let production = "#[cfg(not(all(feature = \"e2e\", feature = \"integration\")))]\nfn app_service()";
+    let production =
+        "#[cfg(not(all(feature = \"e2e\", feature = \"integration\")))]\nfn app_service()";
     assert!(lib.contains(production));
 }

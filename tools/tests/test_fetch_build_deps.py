@@ -118,7 +118,8 @@ def test_member_resolving_outside_refused(make_env, monkeypatch):
 
     def fake(self, *a, **k):
         r = real(self, *a, **k)
-        return r.parent.parent / 'outside' if self.name == 'wasm-opt' else r
+        # <base>/binaryen-version_133/bin/wasm-opt: parents[2] is the target, parents[3] is outside it
+        return r.parents[3] / 'outside' if self.name == 'wasm-opt' else r
 
     monkeypatch.setattr(pathlib.Path, 'resolve', fake)
     with pytest.raises(SystemExit) as e:

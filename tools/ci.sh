@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs what CI runs. Unit tier by default; --integration adds the integration tier; --coverage adds coverage.
 # --coverage measures Python, Rust and JavaScript (v8 provider) and enforces tools/coverage_floors.json.
-# --e2e adds the browser end-to-end tier of packages/ui (Playwright: Chromium and Firefox, builds apps/web first; runs `pnpm -F @jayt/ui test:e2e`) and the browser tier of packages/jayt-js (the conformance harness in Chromium and Firefox against wasm-pkg-web; runs the `test:browser` script of jayt); it is not part of --coverage.
+# --e2e adds the browser end-to-end tier of packages/ui (Playwright: Chromium and Firefox, builds apps/web first; runs `pnpm -F @jayt/ui test:e2e`),
+# the browser tier of packages/jayt-js (the conformance harness in Chromium and Firefox against wasm-pkg-web; runs the `test:browser` script of jayt)
+# and the desktop WebDriver tier (`pnpm -F desktop test:e2e`: the e2e build of apps/desktop with a scripted radio, driven through its embedded WebDriver server); it is not part of --coverage.
 # Every step is skipped with a note while the component it tests does not exist yet (bootstrap phase).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -114,11 +116,25 @@ else
   # the wasm build runs the pinned wasm-opt (binaryen) from .cache/build-deps/
   uv run -q tools/fetch_build_deps.py
   pnpm -r build
+  if [ "$INTEGRATION" = 1 ]; then
+    # the wasm modules exist only now; the run of the tool tests above skipped this test (each spec text occurs once in them)
+    uv run --group dev pytest tools/tests/test_wasm_embeds_once.py -q -W error::EncodingWarning -m integration
+  fi
   pnpm -r lint
   if [ "$E2E" = 1 ]; then
     # browser tiers: the e2e global setup rebuilds apps/web; the jayt-js browser project needs the wasm-pkg-web built above; both need the Playwright browsers (pnpm -F @jayt/ui exec playwright install chromium firefox)
     pnpm -F @jayt/ui test:e2e
     pnpm -F jayt test:browser
+    # desktop WebDriver tier: builds the e2e build of apps/desktop (scripted radio, embedded WebDriver server) and drives its window
+    case "$(uname -s)" in
+      Darwin | Linux | MINGW* | MSYS* | CYGWIN*)
+        if [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && ! command -v xvfb-run >/dev/null; then
+          echo "   (skipped: desktop WebDriver tier: Linux without a display; run under xvfb-run)"
+        else
+          pnpm -F desktop test:e2e
+        fi ;;
+      *) echo "   (skipped: desktop WebDriver tier: no supported WebView on $(uname -s))" ;;
+    esac
   fi
   if [ "$COVERAGE" = 1 ]; then
     # one measured vitest run per package over the selected tiers -> coverage/js-<package>.lcov; floors: tools/coverage_floors.json

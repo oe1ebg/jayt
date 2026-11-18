@@ -4,3 +4,9 @@ packages:
 # Optional peer dependencies (the `serialport` of packages/jayt-js, a native module) are not installed by the workspace;
 # the code that uses them is tested with fakes.
 autoInstallPeers: false
+# Install scripts that do not run: the WebdriverIO driver downloaders (the desktop e2e test uses the WebDriver server
+# embedded in the app) and esbuild's binary check (its platform package ships the binary).
+allowBuilds:
+  edgedriver: false
+  esbuild: false
+  geckodriver: false

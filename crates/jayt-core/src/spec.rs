@@ -576,6 +576,12 @@ mod tests {
     }
 
     #[test]
+    fn spec_texts_are_the_objects_of_jayt_spec() {
+        assert!(std::ptr::eq(DICTIONARY_FILES, jayt_spec::DICTIONARY_FILES));
+        assert_eq!(RADIO_SCHEMA.as_ptr(), jayt_spec::RADIO_SCHEMA.as_ptr());
+    }
+
+    #[test]
     fn unknown_keys_are_tolerated() {
         let r: Region = serde_json::from_str(
             r#"{"key":"a.b","format":"a","layouts":["x"],"offset":0,"size":1,"kind":"zero","name":"n","future":42}"#,

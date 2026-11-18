@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jayt.invalid/spec/schema/machine_results.schema.json",
+  "title": "Results of the protocol machines of the bindings",
+  "description": "What the protocol machines return (SPEC R8, ADR 0004, 0015): `Ftx1Identify`, `Ftx1Read`, `Ft3185Read`, `Ftx1Write` and `Ft3185Write` of the Python binding (crates/jayt-py), whose `start`, `feed`, `tick`, `disconnected` and `backup_saved` return lists of plain action records. The WebAssembly binding returns the same records (bytes as `Uint8Array`). A definition named after a machine is the list of every action that machine produced from `start` to its end: the last one is `done` or `failed`. The bytes of a record (`frame`, `image`) are written as lists of integers 0 to 255 here, which JSON has no type for; a harness converts the `bytes` of Python before validating. The write machines are validated only over simulated transports. Not exposed, so not described: no other machine exists in the bindings.",
+  "$defs": {
+    "bytes": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}},
+    "action_send": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "frame", "entry"],
+      "properties": {
+        "type": {"const": "send"},
+        "frame": {"$ref": "#/$defs/bytes", "description": "The bytes to write; the gate of the machine admitted them."},
+        "entry": {"type": "string", "description": "Id of the dictionary entry that admitted the frame."}
+      }
+    },
+    "action_wait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seconds"],
+      "properties": {
+        "type": {"const": "wait"},
+        "seconds": {"type": "number", "minimum": 0}
+      }
+    },
+    "action_set_baud": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "baud"],
+      "properties": {
+        "type": {"const": "set_baud"},
+        "baud": {"type": "integer", "minimum": 1}
+      }
+    },
+    "action_save_backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "image", "ex", "cat", "identity"],
+      "properties": {
+        "type": {"const": "save_backup"},
+        "image": {"$ref": "#/$defs/bytes", "description": "The radio's own image, read before the write."},
+        "ex": {"description": "The EX answers read with the image."},
+        "cat": {"description": "The CAT settings read with the image."},
+        "identity": {"type": "object", "description": "The identity of the radio."}
+      }
+    },
+    "action_progress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "phase", "unit", "done", "total"],
+      "properties": {
+        "type": {"const": "progress"},
+        "phase": {"type": "string"},
+        "unit": {"type": "string"},
+        "done": {"type": "integer", "minimum": 0},
+        "total": {"type": "integer", "minimum": 0}
+      }
+    },
+    "action_done": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "status", "image", "details"],
+      "properties": {
+        "type": {"const": "done"},
+        "status": {"enum": ["completed", "dry_run", "written_different"]},
+        "image": {"anyOf": [{"$ref": "#/$defs/bytes"}, {"type": "null"}], "description": "The image a read assembled, else null."},
+        "details": {"type": "object", "description": "Facts the machine reports (identity, variant, baud, EX answers, counts)."}
+      }
+    },
+    "action_failed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "status", "reason", "gate", "message", "details"],
+      "properties": {
+        "type": {"const": "failed"},
+        "status": {"enum": ["aborted", "refused"]},
+        "reason": {"type": "string"},
+        "gate": {"type": ["string", "null"], "description": "Why the gate refused a frame, if it did."},
+        "message": {"type": "string"},
+        "details": {"type": "object"}
+      }
+    },
+    "action": {
+      "oneOf": [
+        {"$ref": "#/$defs/action_send"},
+        {"$ref": "#/$defs/action_wait"},
+        {"$ref": "#/$defs/action_set_baud"},
+        {"$ref": "#/$defs/action_save_backup"},
+        {"$ref": "#/$defs/action_progress"},
+        {"$ref": "#/$defs/action_done"},
+        {"$ref": "#/$defs/action_failed"}
+      ]
+    },
+    "Ftx1Identify": {
+      "description": "Every action of an identify run. It never asks for a backup.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/action_send"},
+          {"$ref": "#/$defs/action_wait"},
+          {"$ref": "#/$defs/action_set_baud"},
+          {"$ref": "#/$defs/action_progress"},
+          {"$ref": "#/$defs/action_done"},
+          {"$ref": "#/$defs/action_failed"}
+        ]
+      }
+    },
+    "Ftx1Read": {
+      "description": "Every action of an FTX-1 read run (identity, image, optional reads). It never asks for a backup.",
+      "$ref": "#/$defs/Ftx1Identify"
+    },
+    "Ft3185Read": {
+      "description": "Every action of an FT-3185 clone receive. It never asks for a backup.",
+      "$ref": "#/$defs/Ftx1Identify"
+    },
+    "Ftx1Write": {
+      "description": "Every action of an FTX-1 write run: a dry run, or a live one over a simulated transport (it asks for one backup).",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/action"}
+    },
+    "Ft3185Write": {
+      "description": "Every action of an FT-3185 clone write run. Only the FTX-1 write machine asks for a backup.",
+      "$ref": "#/$defs/Ftx1Identify"
+    }
+  }
+}

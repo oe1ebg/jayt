@@ -152,7 +152,7 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 ## Open questions
 
 - **Q1** ~~Names~~ decided: `jayt` (A3).
-- **Q2** Should `radio_set_channels` be allowed to use per-channel CAT set commands (would widen `write_set`), or stay with partial image block writes (default)?
+- **Q2** ~~Should `radio_set_channels` be allowed to use per-channel CAT set commands (would widen `write_set`), or stay with partial image block writes (default)?~~ Owner decision 2026-11-18: allowed in principle. Nothing changes yet: the deny entry D3 (`M[WTR].*`) and `write_set` stay as they are, and `radio_set_channels` keeps the block writes, until the parameter layout of `MW`/`MT` is verified from the CAT manual and checked in a live session with the owner. That later change widens `write_set` and narrows D3 in one reviewed PR.
 - **Q3** Is the operate tier wanted at all, and with which allowlist?
 - **Q4** Svelte or React.
 
@@ -178,7 +178,7 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 - G2: the docs build (offline reading preferred), every link resolves, the owner signs off on readability.
 - G3/G4: the conformance harness is green in Rust, Python and JavaScript on three OSes; byte-identical round trips on every fixture and on the owner's real files (run locally, results reported as counts only).
 - G5: `jayt check` refuses every check fixture with the expected findings; `jayt mcp` tool-gating tests pass.
-- G6: the end-to-end UI test runs on the web build and in the desktop app on all three OSes.
+- G6: the end-to-end UI test runs on the web build (Playwright) and in the desktop app (WebDriver, scripted radio) on all three OSes.
 - G7: allowlist and gate tests pass in every implementation; live checks happen only with the owner present and are recorded in `docs/SAFETY.md` as dates and outcomes.
 - R21: every structural decision has an accepted ADR before its code is merged.
 - R22: both test tiers green on three OSes; coverage floors met; every action SHA-pinned (CI job).

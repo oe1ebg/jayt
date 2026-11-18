@@ -14,9 +14,21 @@ const COMMANDS: &[&str] = &[
     "write",
 ];
 
+/// Which capability files a build embeds. Tauri embeds every file it finds by the pattern, so the choice is made here,
+/// not in `tauri.conf.json`: a default build names `capabilities/main.json` only and never sees `capabilities/e2e.json`
+/// (its permission belongs to the WebDriver plugin, which only the `e2e` feature compiles in); the `e2e` feature adds it.
+fn capabilities_pattern() -> &'static str {
+    if std::env::var_os("CARGO_FEATURE_E2E").is_some() {
+        "./capabilities/*.json"
+    } else {
+        "./capabilities/main.json"
+    }
+}
+
 fn main() {
     tauri_build::try_build(
         tauri_build::Attributes::new()
+            .capabilities_path_pattern(capabilities_pattern())
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
     )
     .expect("tauri build configuration");

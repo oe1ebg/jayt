@@ -20,6 +20,7 @@ apps/desktop/
   src/tauriBridge.ts     the only file that imports @tauri-apps/api
   tests/unit             the Platform over a fake bridge
   tests/integration      the built front end (CSP-compatible, self-contained); the Radio tab logic over the Platform
+  tests/e2e              the e2e build driven through WebDriver (webdriverio, embedded provider): file flow, Radio panel, write refusal
   src-tauri/             the Rust side, a member of the Cargo workspace (crate jayt-desktop)
     tauri.conf.json      window, CSP, bundle settings
     build.rs             the permission manifest: the eight commands
@@ -72,15 +73,32 @@ a release decision (`docs/RELEASING.md`). CI builds them in the integration work
 `full-ci`) and uploads them as workflow artifacts; nothing is published.
 
 Tests: `pnpm -F desktop test` and `cargo test -p jayt-desktop` (unit); `pnpm -F desktop test:integration` and
-`cargo test -p jayt-desktop --features integration` (integration). Both are part of `tools/ci.sh`.
+`cargo test -p jayt-desktop --features integration` (integration). Both are part of `tools/ci.sh`. The WebDriver tier (`pnpm -F desktop test:e2e`) runs with `tools/ci.sh --e2e`.
+
+## End-to-end tests (WebDriver)
+
+```bash
+pnpm -F desktop test:e2e     # builds the front end and the e2e build, then runs the e2e vitest project
+tools/ci.sh --e2e            # the same, after the Playwright tier of packages/ui, inside the CI script
+```
+
+`build:e2e` runs the front end build and a debug `cargo build -p jayt-desktop --features e2e,integration,custom-protocol`.
+The e2e binary is built with `custom-protocol`, so it serves `frontendDist` (`../dist`) and needs no dev server; without it
+the binary would load `devUrl` and show an empty page. Only that build
+embeds a WebDriver server (`tauri-plugin-wdio-webdriver`, granted by `src-tauri/capabilities/e2e.json`, which default builds
+do not load); the tests start it through `@wdio/tauri-service` with the `embedded` driver provider and drive it with
+`webdriverio`. Stock `tauri-driver` is not used: it has no macOS support. The e2e build runs on the **scripted radio**
+(a conformance read transcript): no real serial port is listed, opened or probed, and live writes stay off, so the write flow
+ends at "live writes are not enabled in this build". `open_file` hands over a fixed synthetic fixture and `save_file` writes
+into a temp directory.
+
+The tests (`tests/e2e`): open the fixture, edit a channel and export; read through the Radio panel; the write flow and its
+refusal. The helper (`tests/e2e/helpers.ts`) waits for the app root with an explicit timeout and attaches the page source
+to a failed lookup. A window may show on macOS while the e2e tier runs; headless operation is not proven. The
+tier needs a WebView (macOS, Linux with a display or `xvfb-run`, Windows); `tools/ci.sh --e2e` skips it with a note
+elsewhere. The result of this tier comes from the gate (`tools/ci.sh --e2e`).
 
 ## Not yet
 
-- **Tauri driver end-to-end test** (R17: "a Tauri driver test runs the R15 flow"). It needs WebDriver tooling that is not
-  approved: `tauri-driver` (cargo-installed, pinned in `tools/build_deps.json` like `wasm-pack`), the platform drivers (WebKitWebDriver
-  on Linux, msedgedriver on Windows; there is no WebDriver for the macOS WKWebView, so it would run on Linux and Windows) and a
-  WebDriver client for the tests (for example `webdriverio`, devDependencies of this package). The test would start the app with
-  the scripted radio of an `integration` build (not a bundle), open every fixture, edit a channel and a setting, export, and read
-  the `check` findings, as `packages/ui/tests/integration/flow.test.ts` does through the logic layer.
 - A choice of EX keys is not offered in the UI (the `read` command takes them). The read opt-ins (CAT settings, P1 05, by key), the Identify button and the "Record the exchange" checkbox are in the Radio tab.
 - Signing, notarisation, an updater and an installer for the USB driver of the radio's bridge chip.

@@ -20,13 +20,16 @@ so the test passes on a clean tree and on a built one. No shared target director
 """
 import contextlib
 import hashlib
+import itertools
 import json
 import os
 import pathlib
+import queue
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import pytest
@@ -39,6 +42,7 @@ SCHEMA_DIR = ROOT / "spec" / "schema"
 CONFORMANCE_FILES = ROOT / "conformance" / "files"
 SCHEMA_ID_PREFIX = "https://jayt.invalid/spec/schema/"
 STALE_LOCK_SECONDS = 3600
+OUTPUT_STEMS = ("detect", "check_report", "info", "diff", "dump", "build_result", "convert")
 
 # ---------------------------------------------------------------- the real validator over the whole schema directory
 
@@ -270,9 +274,188 @@ def of_minimal(data):
     }
 
 
+def jsonable(value):
+    """The bytes of an action record as lists of integers (JSON has no bytes type)."""
+    if isinstance(value, (bytes, bytearray)):
+        return list(value)
+    if isinstance(value, dict):
+        return {k: jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [jsonable(v) for v in value]
+    return value
+
+
+class SimPort:
+    """A scripted fake port on a virtual clock: nothing here opens a serial port. Steps: ("host", bytes) the machine must
+    send next, ("host_lost", bytes) a send that fails, ("radio", bytes) the radio answers, ("gone",) the radio goes."""
+
+    def __init__(self, script):
+        self.script, self.pos, self.now, self.timeout, self.carry, self.gone = list(script), 0, 0.0, None, b"", False
+
+    def step(self):
+        return self.script[self.pos] if self.pos < len(self.script) else None
+
+    def write(self, data):
+        step = self.step()
+        if self.gone or step is None or step[0] not in ("host", "host_lost") or step[1] != bytes(data):
+            raise OSError("unexpected write")
+        self.pos += 1
+        if step[0] == "host_lost":
+            self.gone = True
+            raise OSError("the radio had gone")
+
+    def read(self, size):
+        if self.gone:
+            raise OSError("the radio had gone")
+        if not self.carry:
+            step = self.step()
+            if step is not None and step[0] == "radio":
+                self.carry, self.pos = step[1], self.pos + 1
+            elif step is not None and step[0] == "gone":
+                self.pos, self.gone = self.pos + 1, True
+                raise OSError("the radio had gone")
+            else:
+                self.now += self.timeout or 0.0
+                return b""
+        out, self.carry = self.carry[:size], self.carry[size:]
+        return out
+
+
+def drive(machine, script):
+    """Run a machine over a SimPort to its end; returns every action it produced, in order."""
+    from collections import deque
+
+    trace = []
+
+    def call(fn, *args):
+        out = fn(*args)
+        trace.extend(out)
+        return out
+
+    port = SimPort(script)
+    queue = deque(call(machine.start))
+    deadline, since = None, port.now
+    for _ in range(100000):
+        while queue:
+            action = queue.popleft()
+            kind = action["type"]
+            if kind == "send":
+                try:
+                    port.write(action["frame"])
+                except OSError:
+                    queue.clear()
+                    deadline = None
+                    queue.extend(call(machine.disconnected))
+            elif kind == "wait":
+                since = port.now
+                deadline = since + action["seconds"]
+            elif kind == "save_backup":
+                queue.extend(call(machine.backup_saved))
+            elif kind in ("done", "failed"):
+                return trace
+        if deadline is None:
+            return trace
+        limit, deadline = deadline, None
+        if port.now >= limit:
+            queue.extend(call(machine.tick, max(port.now - since, 0.0)))
+            continue
+        port.timeout = limit - port.now
+        try:
+            data = port.read(8192)
+        except OSError:
+            queue.clear()
+            queue.extend(call(machine.disconnected))
+            continue
+        if data:
+            queue.extend(call(machine.feed, data))
+        else:
+            deadline = limit
+    return trace
+
+
+def run_deaf(machine):
+    """A machine that has no radio: every wait runs out."""
+    actions = machine.start()
+    for _ in range(1000):
+        if actions and actions[-1]["type"] in ("done", "failed"):
+            break
+        waits = [a for a in actions if a["type"] == "wait"]
+        actions = actions + machine.tick(waits[-1]["seconds"] if waits else 1.0)
+    return actions
+
+
+def of_machines_unit():
+    """Made-up inputs only: all-zero images, no transport (a machine without a radio waits and times out)."""
+    return {
+        "Ftx1Identify": jsonable(run_deaf(jayt.Ftx1Identify())),
+        "Ftx1Read": jsonable(run_deaf(jayt.Ftx1Read())),
+        "Ft3185Read": jsonable(run_deaf(jayt.Ft3185Read())),
+        "Ftx1Write": jsonable(run_deaf(jayt.Ftx1Write(bytes(129011)))),
+        "Ft3185Write": jsonable(run_deaf(jayt.Ft3185Write(bytes(6356)))),
+    }
+
+
+def of_transcript(entry):
+    """Replay one recorded exchange of conformance/protocol over a SimPort (simulated transport only)."""
+    sys.path.insert(0, entry["tools"])
+    import protocol_fixtures as pf
+
+    conformance = pathlib.Path(entry["conformance"])
+    doc = json.loads(pathlib.Path(entry["path"]).read_text(encoding="utf-8"))
+    images = pf.load_images(doc["images"], conformance)
+    events = pf.decode_events(doc["events"], images)
+    script = []
+    for ev in events:
+        if ev["dir"] == "h2r":
+            script.append(("host_lost" if ev.get("lost") else "host", ev["data"]))
+        elif ev.get("event") == "disconnect":
+            script.append(("gone",))
+        else:
+            script.append(("radio", ev["data"]))
+    args = doc["host"]["args"]
+
+    def image(ref):
+        return images[ref["$image"]] if ref is not None else None
+
+    if doc["host"]["call"] == "read":
+        if doc["radio"] == "ft3185":
+            machine, name = jayt.Ft3185Read(), "Ft3185Read"
+        else:
+            machine, name = jayt.Ftx1Read(
+                baud=args.get("baud"), plan=args.get("plan", "rt"), ex_keys=args.get("ex_keys"), opt_ins=doc["opt_ins"],
+                cat=bool(args.get("cat")), p105=bool(args.get("p105")),
+            ), "Ftx1Read"
+    elif doc["radio"] == "ft3185":
+        machine = jayt.Ft3185Write(image(args["target"]), live=bool(args.get("live")), backup=image(args.get("backup")))
+        name = "Ft3185Write"
+    else:
+        keys, powered = [], False
+        for ev in events:
+            if ev["dir"] != "h2r" or "data" not in ev:
+                continue
+            if ev["data"].startswith(b"A0W"):
+                keys.append(ev["data"][3])
+            elif ev["label"] == "PS9":
+                powered = True
+            elif powered and ev["data"].startswith(b"A0R"):
+                keys.append(ev["data"][3])
+        machine = jayt.Ftx1Write(
+            image(args["target"]), live=bool(args.get("live")), backup_dir_given="backup_dir" in args,
+            all_blocks=bool(args.get("force")), opt_ins=doc["opt_ins"], ex_target=args.get("ex_target"),
+            cat_target=args.get("cat_target"), backup_ve0=args.get("backup_ve0"), restart_limit=args.get("restart_limit"),
+            keys=keys,
+        )
+        name = "Ftx1Write"
+    return {"machine": name, "path": doc["path"], "actions": jsonable(drive(machine, script))}
+
+
 results = {}
 for entry in json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")):
-    if entry["kind"] == "ft3185_wire":
+    if entry["kind"] == "machines_unit":
+        results[entry["name"]] = of_machines_unit()
+    elif entry["kind"] == "transcript":
+        results[entry["name"]] = of_transcript(entry)
+    elif entry["kind"] == "ft3185_wire":
         results[entry["name"]] = of_wire(entry.get("out"))
     elif entry["kind"] == "minimal":
         results[entry["name"]] = of_minimal(pathlib.Path(entry["path"]).read_bytes())
@@ -461,13 +644,14 @@ def corpus_binding_outputs(work_root):
 
 
 def test_the_schema_directory_loads_and_the_output_schemas_are_valid_draft_2020_12():
-    for stem in ("detect", "check_report", "info", "diff", "dump", "build_result"):
+    for stem in OUTPUT_STEMS:
         validator_for(stem, None)
         assert SCHEMAS[stem + ".schema.json"]["$id"] == SCHEMA_ID_PREFIX + stem + ".schema.json"
     for stem, definition in (
         ("detect", "detected"), ("detect", "detected_cli"), ("check_report", "check_report"), ("check_report", "check_report_cli"),
         ("diff", "diff_report"), ("diff", "diff_report_cli"), ("dump", "region_dump"), ("dump", "region_decoded"),
         ("build_result", "build_result"), ("build_result", "build_result_cli"), ("info", "ftx1_image"),
+        ("convert", "convert_result"),
     ):
         assert definition in SCHEMAS[stem + ".schema.json"]["$defs"], "%s.schema.json has no $defs/%s" % (stem, definition)
         validator_for(stem, definition)
@@ -475,13 +659,212 @@ def test_the_schema_directory_loads_and_the_output_schemas_are_valid_draft_2020_
 
 def test_every_object_definition_with_properties_is_closed():
     """additionalProperties is false on every definition that lists properties, so an extra key is refused (the only open
-    definitions are the maps without `properties`: info `counts`, whose keys are categories, and dump `region_decoded`)."""
+    definition is the map without `properties`, dump `region_decoded`; info `counts` is closed to the slot categories)."""
     open_defs = []
-    for stem in ("detect", "check_report", "info", "diff", "dump", "build_result"):
+    for stem in OUTPUT_STEMS:
         for name, d in SCHEMAS[stem + ".schema.json"]["$defs"].items():
             if "properties" in d and d.get("additionalProperties") is not False:
                 open_defs.append("%s#%s" % (stem, name))
+            elif name == "counts" and d.get("additionalProperties") is not False:
+                open_defs.append("%s#%s" % (stem, name))
     assert open_defs == [], "definitions that allow extra keys: %s" % open_defs
+    # dump#region_decoded is the one open definition: it lists no properties
+    assert "properties" not in SCHEMAS["dump.schema.json"]["$defs"]["region_decoded"]
+    counts = SCHEMAS["info.schema.json"]["$defs"]["counts"]
+    assert counts["additionalProperties"] is False and "open" not in counts["description"]
+
+
+def test_no_info_key_is_left_without_a_type():
+    text = (SCHEMA_DIR / "info.schema.json").read_text(encoding="utf-8")
+    assert "No fixed type" not in text and "without a `type`" not in text
+
+
+def test_the_info_slot_categories_are_the_categories_of_the_dictionary():
+    """The closed `counts` of info.schema.json lists the slot categories of the FTX-1 layouts: the labels of the
+    `rt_document_slots` rule of the normalisation dictionary."""
+    norm = json.loads((ROOT / "spec" / "dictionary" / "normalisation.json").read_text(encoding="utf-8"))
+    rules = [r for r in _walk_rules(norm) if r.get("key") == "rt_document_slots"]
+    assert len(rules) == 1
+    labels = set(rules[0]["params"]["labels"])
+    assert labels == set(SCHEMAS["info.schema.json"]["$defs"]["counts"]["properties"])
+
+
+def _walk_rules(node):
+    if isinstance(node, dict):
+        if "key" in node and "params" in node:
+            yield node
+        for v in node.values():
+            yield from _walk_rules(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk_rules(v)
+
+
+# ---------------------------------------------------------------- info: types, slot categories, kinds (unit tier)
+
+SD_MEMLIST = {
+    "format": "ftx1_sd", "radio": "FTX-1", "kind": "memlist", "file_size": 101592,
+    "banner": {"name": "MemList", "version": 80, "checksum": "1200E83C"},
+    "body": {"offset": 576, "length": 101016, "type": 0, "version": 80},
+    "slots_used": {"normal": 65, "pms": 0}, "used_bits_without_record": 0, "pad_zero": True,
+}
+SD_MENU = {
+    "format": "ftx1_sd", "radio": "FTX-1", "kind": "menu", "file_size": 101592,
+    "banner": {"name": "Menu", "version": 80, "checksum": "2F973F7F"},
+    "body": {"offset": 576, "length": 101016, "type": 1, "version": 80},
+    "items_shown": 398, "items_raw": 5, "tail_zero": False,
+}
+FT_IMAGE = {
+    "format": "ft3185_image", "radio": "FT-3185", "model_code": "AH087N", "file_size": 6356,
+    "slots_used": {"channels": 1, "pms": 0}, "home_used": False,
+}
+FT_WIRE = {
+    "format": "ft3185_wire", "radio": "FT-3185", "model_code": "AH087N", "file_size": 100, "frames": 3, "data_bytes": 90,
+}
+FT_RT = {
+    "format": "ft3185_rt", "radio": "FT-3185", "file_size": 74113, "image_state": "READIMAGE", "model_code": "AH087N",
+    "slots_used": {"channels": 1, "pms": 0}, "pmg_count": 3, "vendor_entries": 1,
+}
+FTX_RT = {
+    "format": "ftx1_rt", "radio": "FTX-1", "layout": "new", "file_size": 559460, "image_state": "READIMAGE",
+    "radio_specific_offset": 352934, "radio_specific_size": 77493, "image_offset": 430436, "image_length": 129011,
+    "tail_length": 0, "slots_used": {"normal": 119, "pms": 0, "five_mhz": 3, "emg": 0}, "vfo_used": 0, "home_count": 5,
+    "image_slots_used": {"normal": 0, "pms": 0, "five_mhz": 0, "emg": 0, "wx": 3},
+}
+FTX_IMAGE = {
+    "format": "ftx1_image", "radio": "FTX-1", "layout": "new", "file_size": 129011,
+    "slots_used": {"normal": 2, "pms": 4, "five_mhz": 2, "emg": 1, "wx": 2}, "home_count": 5,
+}
+FTX_ADMS = {
+    "format": "ftx1_adms", "radio": "FTX-1", "layout": "new", "model_code": "AH084M", "file_size": 136969,
+    "image_offset": 541, "image_length": 129011,
+    "slots_used": {"normal": 2, "pms": 4, "five_mhz": 2, "emg": 1, "wx": 2}, "home_count": 5, "comments_non_empty": 0,
+}
+ALL_INFO = (SD_MEMLIST, SD_MENU, FT_IMAGE, FT_WIRE, FT_RT, FTX_RT, FTX_IMAGE, FTX_ADMS)
+
+
+def changed(doc, path, value=None, remove=False):
+    out = json.loads(json.dumps(doc))
+    node = out
+    for part in path[:-1]:
+        node = node[part]
+    if remove:
+        del node[path[-1]]
+    else:
+        node[path[-1]] = value
+    return out
+
+
+def test_info_accepts_a_synthetic_document_of_every_format():
+    for doc in ALL_INFO:
+        assert errors_of("info", doc["format"], doc) == [], doc["format"]
+        assert errors_of("info", None, doc) == [], doc["format"]
+
+
+@pytest.mark.parametrize(
+    "doc, path, bad",
+    [
+        (SD_MEMLIST, ("banner", "name"), 7),
+        (SD_MEMLIST, ("banner", "version"), "80"),
+        (SD_MEMLIST, ("body", "type"), 0.5),
+        (SD_MEMLIST, ("body", "type"), "0"),
+        (SD_MEMLIST, ("body", "version"), "80"),
+        (SD_MEMLIST, ("used_bits_without_record", ), "0"),
+        (SD_MEMLIST, ("used_bits_without_record", ), -1),
+        (FT_IMAGE, ("model_code", ), 7),
+        (FT_IMAGE, ("home_used", ), "false"),
+        (FT_WIRE, ("model_code", ), None),
+        (FT_RT, ("image_state", ), 1),
+        (FT_RT, ("pmg_count", ), "3"),
+        (FT_RT, ("pmg_count", ), -1),
+    ],
+)
+def test_info_refuses_a_wrong_type_for_every_tightened_key(doc, path, bad):
+    assert errors_of("info", doc["format"], changed(doc, path, bad)), "%s %s accepted %r" % (doc["format"], path, bad)
+
+
+@pytest.mark.parametrize(
+    "doc, key",
+    [
+        (FTX_IMAGE, "slots_used"), (FTX_ADMS, "slots_used"), (FTX_RT, "slots_used"), (FTX_RT, "image_slots_used"),
+        (SD_MEMLIST, "slots_used"), (FT_IMAGE, "slots_used"), (FT_RT, "slots_used"),
+    ],
+)
+def test_info_refuses_an_unknown_slot_category_and_a_bad_count(doc, key):
+    errors = errors_of("info", doc["format"], changed(doc, (key, "bogus"), 1))
+    assert any("'bogus'" in e.message for e in errors), describe(errors)
+    first = next(iter(doc[key]))
+    for bad in (-1, "1", 1.5):
+        assert errors_of("info", doc["format"], changed(doc, (key, first), bad)), bad
+
+
+def test_info_of_a_microsd_file_has_the_keys_of_its_kind_only():
+    sd = "ftx1_sd"
+    for key, value in (("items_shown", 1), ("items_raw", 1), ("tail_zero", True)):
+        assert errors_of("info", sd, changed(SD_MEMLIST, (key,), value)), "%s on a MEM LIST file" % key
+    for key, value in (("slots_used", {"normal": 1, "pms": 0}), ("used_bits_without_record", 0), ("pad_zero", True)):
+        assert errors_of("info", sd, changed(SD_MENU, (key,), value)), "%s on a MENU file" % key
+    for key in ("slots_used", "used_bits_without_record", "pad_zero"):
+        assert errors_of("info", sd, changed(SD_MEMLIST, (key,), remove=True)), key
+    for key in ("items_shown", "items_raw", "tail_zero"):
+        assert errors_of("info", sd, changed(SD_MENU, (key,), remove=True)), key
+    for kind in ("other", "MemList", "Menu", "", None):
+        for doc in (SD_MEMLIST, SD_MENU):
+            assert errors_of("info", sd, changed(doc, ("kind",), kind)), kind
+    assert errors_of("info", sd, changed(SD_MENU, ("kind",), remove=True))
+
+
+# ---------------------------------------------------------------- convert (unit tier)
+
+CONVERT_DOC = '{"radio":"FTX-1","channels":[{"slot":0,"name":"abc","freq_hz":145600000,"mode":"FM","rpt":"-"}]}'
+
+
+def test_convert_accepts_both_shapes_and_refuses_damaged_ones():
+    plain = {"output": "out.json", "notes": ["a note"]}
+    built = {"output": "out.bin", "bytes": 6356, "errors": 0, "warnings": 1, "notes": ["n"]}
+    assert errors_of("convert", None, plain) == []
+    assert errors_of("convert", "convert_result", plain) == []
+    assert errors_of("convert", None, {"output": "o", "notes": []}) == []
+    assert errors_of("convert", None, built) == []
+    assert errors_of("convert", None, dict(built, check_failed="why")) == []
+    assert errors_of("build_result", "build_result_cli", built) == []
+    for bad in (
+        {"notes": []},
+        {"output": 7, "notes": []},
+        {"output": "o", "notes": "text"},
+        {"output": "o", "notes": [1]},
+        {"output": "o"},
+        {"output": "o", "notes": [], "surprise_key": 1},
+        dict(built, surprise_key=1),
+        dict(built, bytes="6356"),
+        [],
+    ):
+        assert errors_of("convert", None, bad), bad
+    errors = errors_of("convert", "convert_result", {"notes": []})
+    assert any("'output' is a required property" in e.message for e in errors), describe(errors)
+    errors = errors_of("convert", "convert_result", dict(plain, surprise_key=1))
+    assert any("'surprise_key'" in e.message for e in errors), describe(errors)
+
+
+def convert_run(binary, args):
+    done = subprocess.run(
+        [str(binary), "--json", "convert"] + [str(a) for a in args],
+        cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    )
+    assert done.returncode == 0, "jayt convert %s: exit %d: %s" % (args, done.returncode, done.stderr[-500:])
+    return json.loads(done.stdout.strip())
+
+
+def test_a_real_convert_result_validates_in_both_forms(jayt_binary, work_root):
+    doc = work_root / "convert-in.json"
+    doc.write_text(CONVERT_DOC, encoding="utf-8")
+    out = work_root / "convert-out"
+    plain = convert_run(jayt_binary, [doc, "--to-radio", "FT-3185", "-o", out])
+    assert errors_of("convert", None, plain) == [] and errors_of("convert", "convert_result", plain) == []
+    assert errors_of("build_result", "build_result_cli", plain)  # the document form is the other branch
+    built = convert_run(jayt_binary, [doc, "--to-radio", "FT-3185", "--to", "ft3185_image", "--region", "USA", "-o", out])
+    assert errors_of("convert", None, built) == [] and errors_of("build_result", "build_result_cli", built) == []
+    assert errors_of("convert", "convert_result", built)
 
 
 def test_unit_cli_outputs_validate(unit_cli_outputs):
@@ -568,3 +951,495 @@ def test_binding_outputs_of_every_fixture_validate(path, corpus_binding_outputs)
         if out.command in ("detect", "check", "info"):
             assert_refused_without_key(out)
             assert_refused_with_extra_key(out)
+
+
+@pytest.mark.integration
+def test_every_conversion_of_the_corpus_validates_against_the_convert_schema(jayt_binary, work_root):
+    """The conversions the corpus and the CLI tests drive: a conformance document of each radio to the other (document
+    form) and a document to the three FT-3185 file formats (`--to` form)."""
+    out = work_root / "corpus-converted"
+    seen = 0
+    for stem, to_radio in (("synthetic_ft3185_image_basic", "FTX-1"), ("synthetic_ftx1_image_basic", "FT-3185")):
+        doc = CONFORMANCE_FILES / (stem + ".json")
+        result = convert_run(jayt_binary, [doc, "--to-radio", to_radio, "-o", out])
+        assert errors_of("convert", None, result) == [], stem
+        assert errors_of("convert", "convert_result", result) == [], stem
+        seen += 1
+    doc = work_root / "corpus-convert-in.json"
+    doc.write_text(CONVERT_DOC, encoding="utf-8")
+    for to in ("ft3185_image", "ft3185_wire", "ft3185_rt"):
+        result = convert_run(jayt_binary, [doc, "--to-radio", "FT-3185", "--to", to, "--region", "Europe", "-o", out])
+        assert errors_of("convert", None, result) == [], to
+        assert errors_of("build_result", "build_result_cli", result) == [], to
+        seen += 1
+    assert seen == 5
+
+
+# ================================================================ MCP tool results and machine results
+#
+# mcp_results.schema.json: one definition per tool of `jayt mcp` (and `error_result`); machine_results.schema.json: the
+# action lists of the machines of the Python binding. The server is the built binary spoken to over stdio with JSON-RPC.
+
+MCP_SCHEMA = "mcp_results"
+MACHINE_SCHEMA = "machine_results"
+NEW_OUTPUT_SCHEMAS = (MCP_SCHEMA, MACHINE_SCHEMA)
+MCP_TIMEOUT = 120.0
+READ_TOOLS = (
+    "file_detect", "file_check", "file_info", "file_export", "file_import", "file_diff", "file_dump",
+    "channels_get", "channels_set", "channels_delete", "settings_get", "settings_set", "convert",
+    "dict_lookup", "dict_search", "cat_describe", "tones", "spec_version",
+    "radio_list_ports", "radio_identify", "radio_read", "radio_get_setting", "radio_get_channel",
+)
+WRITE_TOOLS = ("radio_write_plan", "radio_write", "radio_set_setting")
+CONFORMANCE_PROTOCOL = ROOT / "conformance" / "protocol"
+TRANSCRIPTS = sorted(CONFORMANCE_PROTOCOL.glob("*.transcript.json")) if CONFORMANCE_PROTOCOL.is_dir() else []
+_COUNTER = itertools.count()
+
+
+class McpClient:
+    """`jayt mcp` over stdio: newline-delimited JSON-RPC, every wait bounded by a timeout so a hang fails the test."""
+
+    def __init__(self, binary, extra=()):
+        self.proc = subprocess.Popen(
+            [str(binary), "mcp"] + [str(a) for a in extra], cwd=str(ROOT), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", bufsize=1,
+        )
+        self.lines = queue.Queue()
+        self.stderr = []
+        self.next_id = 1
+        threading.Thread(target=self._pump_out, daemon=True).start()
+        threading.Thread(target=self._pump_err, daemon=True).start()
+        started = self.request(
+            "initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "output-schemas", "version": "0"}}
+        )
+        assert "result" in started, "initialize failed: %s" % started
+        self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def _pump_out(self):
+        for line in self.proc.stdout:
+            self.lines.put(line)
+        self.lines.put(None)
+
+    def _pump_err(self):
+        for line in self.proc.stderr:
+            self.stderr.append(line)
+
+    def send(self, message):
+        self.proc.stdin.write(json.dumps(message) + "\n")
+        self.proc.stdin.flush()
+
+    def request(self, method, params=None):
+        mid = self.next_id
+        self.next_id += 1
+        self.send({"jsonrpc": "2.0", "id": mid, "method": method, "params": params or {}})
+        deadline = time.monotonic() + MCP_TIMEOUT
+        while True:
+            try:
+                line = self.lines.get(timeout=max(deadline - time.monotonic(), 0.01))
+            except queue.Empty:
+                raise AssertionError("jayt mcp: no answer to %s within %ss" % (method, MCP_TIMEOUT))
+            assert line is not None, "jayt mcp closed stdout (stderr: %s)" % "".join(self.stderr)[-500:]
+            message = json.loads(line)
+            if message.get("id") == mid and "method" not in message:
+                return message
+
+    def tools(self):
+        return [t["name"] for t in self.request("tools/list")["result"]["tools"]]
+
+    def call(self, name, **arguments):
+        return self.request("tools/call", {"name": name, "arguments": arguments})
+
+    def close(self):
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait(timeout=10)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def mcp_errors(definition, document):
+    return errors_of(MCP_SCHEMA, definition, document)
+
+
+def mcp_ok(client, tool, **arguments):
+    """Call a tool that must succeed; the text payload must satisfy the definition named like the tool."""
+    resp = client.call(tool, **arguments)
+    assert "result" in resp, "%s: %s" % (tool, resp)
+    result = resp["result"]
+    assert not result.get("isError"), "%s failed: %s" % (tool, result)
+    doc = json.loads(result["content"][0]["text"])
+    errors = mcp_errors(tool, doc)
+    assert not errors, "%s rejected by mcp_results.schema.json#%s: %s" % (tool, tool, describe(errors))
+    return doc
+
+
+def mcp_try(client, tool, **arguments):
+    """Call a tool that may refuse: a success is validated against its definition, a refusal against `error_result`."""
+    resp = client.call(tool, **arguments)
+    assert "result" in resp, "%s: %s" % (tool, resp)
+    result = resp["result"]
+    if result.get("isError"):
+        errors = mcp_errors("error_result", result)
+        assert not errors, "%s: error result rejected: %s" % (tool, describe(errors))
+        return None
+    doc = json.loads(result["content"][0]["text"])
+    errors = mcp_errors(tool, doc)
+    assert not errors, "%s rejected by mcp_results.schema.json#%s: %s" % (tool, tool, describe(errors))
+    return doc
+
+
+def mcp_error(client, tool, **arguments):
+    resp = client.call(tool, **arguments)
+    assert "result" in resp, "%s: %s" % (tool, resp)
+    result = resp["result"]
+    assert result.get("isError") is True, "%s did not fail: %s" % (tool, result)
+    errors = mcp_errors("error_result", result)
+    assert not errors, "error result rejected: %s" % describe(errors)
+    return result
+
+
+def fresh(work_dir, name):
+    """A path in the work directory that does not exist yet (the tools refuse to overwrite)."""
+    return str(work_dir / ("mcp-%d-%s" % (next(_COUNTER), name)))
+
+
+@pytest.fixture(scope="session")
+def mcp_read(jayt_binary):
+    with McpClient(jayt_binary) as client:
+        yield client
+
+
+@pytest.fixture(scope="session")
+def mcp_write(jayt_binary, tmp_path_factory):
+    backup = tmp_path_factory.mktemp("jayt-mcp-backup")
+    with McpClient(jayt_binary, ["--allow-write", "--backup-dir", backup]) as client:
+        yield client
+
+
+def first_dump(client, detected, **extra):
+    for key in region_candidates(detected)[:60]:
+        resp = client.call("file_dump", region=key, **extra)
+        if "result" in resp and not resp["result"].get("isError"):
+            doc = json.loads(resp["result"]["content"][0]["text"])
+            errors = mcp_errors("file_dump", doc)
+            assert not errors, "file_dump %s rejected: %s" % (key, describe(errors))
+            return doc
+    return None
+
+
+# ---------------------------------------------------------------- synthetic documents (made up) for the failure cases
+
+SHA = "0" * 64
+PLAN = {
+    "command": "write", "radio": "ftx1", "status": "dry_run", "reason": None, "details": {}, "frames": 0, "capture": None,
+    "target_format": "ftx1_image", "target_bytes": 4, "target_sha256": SHA, "ranges": ["0x1000-0x1fff"],
+    "gate": "every planned frame is admitted by the write set", "note": "made up", "dry_run": "nothing was sent",
+    "plan_token": "token-0", "token_valid_seconds": 600, "file": "a.bin", "file_sha256": SHA, "port": "PORT0",
+    "bound_to": {"port": "PORT0", "radio": "ftx1", "file_sha256": SHA, "all_blocks": False, "ex": {}, "cat": [], "opt_ins": []},
+    "live_writes": "made up",
+}
+EDIT = {"output": "o.bin", "bytes": 10, "errors": 0, "warnings": 0, "notes": []}
+CTCSS = {"enum": "ftx1.ctcss", "radios": ["FTX-1"], "values": ["67.0"]}
+MCP_SAMPLES = {
+    "error_result": {"content": [{"type": "text", "text": "missing argument `path`"}], "isError": True},
+    "file_check": {"format": "ftx1_image", "findings": [], "notes": [], "file": "a.bin", "ok": True},
+    "file_export": {"output": "out.json", "bytes": 10},
+    "file_import": {"output": "out.bin", "bytes": 4, "errors": 0, "warnings": 0, "notes": [], "stderr": "made up"},
+    "channels_get": {"radio": "FTX-1", "list": "channels", "count": 1, "entries": [{"slot": 1}]},
+    "channels_set": dict(EDIT, list="channels", slot=1, created=False, changed=["name"]),
+    "channels_delete": dict(EDIT, list="channels", removed=1, slots=[1]),
+    "settings_get": {"radio": "FT-3185", "setting": "apo", "value": "off"},
+    "settings_set": dict(EDIT, setting="apo", old="off", new="1h"),
+    "convert": {"output": "o.json", "notes": ["made up"]},
+    "dict_lookup": {"count": 1, "entries": [{"dictionary": "menu_ftx1.json", "section": "items", "entry": {"id": "01-01-01"}}]},
+    "dict_search": {"total": 1, "shown": 1, "hits": [{"dictionary": "x.json", "section": "items", "key": "apo", "name": "APO"}]},
+    "cat_describe": {
+        "radio": "ftx1", "code": "ID", "command": {"code": "ID"}, "read_path": {"admitted": True, "entry": "R1"},
+        "write_path": {"admitted": False, "reason": "not in the write set"},
+    },
+    "tones": {"ctcss_hz": CTCSS, "dcs": CTCSS, "tone_modes": {"FTX-1": ["off"]}},
+    "radio_list_ports": {"ports": [{
+        "name": "PORT0", "class": "candidate", "offered": True, "reason": "made up", "radio": "ftx1", "radio_name": "FTX-1",
+        "role": "CAT", "kind": "usb", "vid": "10c4", "pid": "ea70", "interface": 0, "manufacturer": None, "product": None,
+        "radios": ["ftx1"],
+    }]},
+    "radio_identify": {
+        "command": "identify", "radio": "ftx1", "status": "completed", "reason": None, "details": {"id": "0000"},
+        "frames": 3, "capture": None, "display": "FTX-1 on PORT0",
+    },
+    "radio_read": {
+        "command": "read", "radio": "ftx1", "status": "completed", "reason": None, "details": {}, "frames": 3, "capture": None,
+        "image": {"path": "base64", "bytes": 4, "sha256": SHA, "container": "raw", "format": "ftx1_image", "layout": "usage"},
+        "image_base64": "AAAAAA==",
+    },
+    "radio_get_setting": {
+        "radio": "FTX-1", "setting": "s", "name": "N", "ex_key": "01-01-01", "answer": "+05", "value": 5, "read": "EX read",
+    },
+    "radio_get_channel": {"radio": "FTX-1", "list": "channels", "slot": 1, "entry": {"slot": 1}},
+    "radio_write_plan": PLAN,
+    "radio_write": {
+        "command": "write", "radio": "ftx1", "status": "completed", "reason": None, "details": {}, "frames": 9, "capture": None,
+        "target_format": "ftx1_image", "target_bytes": 4, "target_sha256": SHA, "ranges": [], "backup": None, "file": "a.bin",
+        "file_sha256": SHA, "token": "used",
+    },
+    "radio_set_setting": dict(PLAN, setting={"ex_key": "01-01-01", "value": "+05"}),
+}
+# a plain `$ref` to the schema of the command: that schema's own failure cases cover it (the unit and integration tests above)
+MCP_ALIASES = {"file_detect", "file_info", "file_diff", "file_dump", "spec_version"}
+# definitions with no `required` of their own (a union): the key whose removal no branch accepts
+MCP_REMOVE = {"file_export": "output", "convert": "output", "radio_identify": "display", "radio_get_setting": "read"}
+
+SEND = {"type": "send", "frame": [73, 68, 59], "entry": "R1"}
+WAIT = {"type": "wait", "seconds": 1.5}
+BAUD = {"type": "set_baud", "baud": 38400}
+BACKUP = {"type": "save_backup", "image": [0, 1], "ex": {}, "cat": {}, "identity": {"id": "0000"}}
+PROGRESS = {"type": "progress", "phase": "read", "unit": "blocks", "done": 1, "total": 4}
+DONE = {"type": "done", "status": "completed", "image": None, "details": {}}
+FAILED = {"type": "failed", "status": "refused", "reason": "not_admitted", "gate": None, "message": "made up", "details": {}}
+MACHINE_SAMPLES = {
+    "action_send": SEND, "action_wait": WAIT, "action_set_baud": BAUD, "action_save_backup": BACKUP,
+    "action_progress": PROGRESS, "action_done": DONE, "action_failed": FAILED, "action": SEND,
+    "Ftx1Identify": [SEND, WAIT, DONE], "Ftx1Read": [SEND, PROGRESS, DONE], "Ft3185Read": [WAIT, FAILED],
+    "Ftx1Write": [BACKUP, SEND, DONE], "Ft3185Write": [SEND, DONE],
+}
+# `Ftx1Read`, `Ft3185Read` and `Ft3185Write` are plain `$ref`s to `Ftx1Identify`: its cases cover them; `bytes` is a list of
+# integers, so its two cases are an out-of-range and a non-integer element.
+MACHINE_ALIASES = {"Ftx1Read", "Ft3185Read", "Ft3185Write"}
+
+
+def case_documents(schema_name, definition, sample):
+    """The two failure documents of a definition: a required key removed, an extra key added."""
+    node = SCHEMAS[schema_name + ".schema.json"]["$defs"][definition]
+    if isinstance(sample, list):  # a list of actions: damage its last element (`done` or `failed`, both have `details`)
+        last = sample[-1]
+        return sample[:-1] + [{k: v for k, v in last.items() if k != "details"}], sample[:-1] + [dict(last, surprise_key=1)]
+    key = node["required"][-1] if "required" in node else dict(MCP_REMOVE, action="entry")[definition]
+    assert key in sample, "%s: the sample has no key %s" % (definition, key)
+    return {k: v for k, v in sample.items() if k != key}, dict(sample, surprise_key=1)
+
+
+# ---------------------------------------------------------------- the schemas load and are closed
+
+
+def open_objects(node, where=""):
+    """Every subschema that lists `properties` but does not set additionalProperties to false."""
+    found = []
+    if isinstance(node, dict):
+        if "properties" in node and node.get("additionalProperties") is not False:
+            found.append(where)
+        for k, v in node.items():
+            found.extend(open_objects(v, where + "/" + k))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            found.extend(open_objects(v, "%s[%d]" % (where, i)))
+    return found
+
+
+def test_the_mcp_and_machine_schemas_load_and_every_object_with_properties_is_closed():
+    for stem in NEW_OUTPUT_SCHEMAS:
+        validator_for(stem, None)
+        assert SCHEMAS[stem + ".schema.json"]["$id"] == SCHEMA_ID_PREFIX + stem + ".schema.json"
+        assert open_objects(SCHEMAS[stem + ".schema.json"]) == [], stem
+    # the only open key set: `bound_to.ex` of radio_write_plan (keys are EX items); it has no `properties` list
+    ex = SCHEMAS["mcp_results.schema.json"]["$defs"]["radio_write_plan"]["properties"]["bound_to"]["properties"]["ex"]
+    assert "properties" not in ex and ex["additionalProperties"] == {"type": "string"}
+
+
+def test_the_failure_cases_cover_every_definition_of_both_schemas():
+    for stem, samples, aliases, extra in (
+        (MCP_SCHEMA, MCP_SAMPLES, MCP_ALIASES, set()),
+        (MACHINE_SCHEMA, MACHINE_SAMPLES, MACHINE_ALIASES, {"bytes"}),
+    ):
+        defs = SCHEMAS[stem + ".schema.json"]["$defs"]
+        for name in aliases:
+            assert set(defs[name]) <= {"$ref", "description"}, "%s#%s is not a plain alias" % (stem, name)
+        tested = {n for n in defs if n not in aliases and n not in extra}
+        assert tested == {n for n in samples if n not in aliases}, stem
+        assert len(tested) + len(aliases) + len(extra) == len(defs), stem
+
+
+@pytest.mark.parametrize("name", sorted(n for n in MCP_SAMPLES))
+def test_mcp_definition_refuses_a_missing_required_key_and_an_extra_key(name):
+    sample = MCP_SAMPLES[name]
+    assert mcp_errors(name, sample) == [], describe(mcp_errors(name, sample))
+    missing, extra = case_documents(MCP_SCHEMA, name, sample)
+    assert mcp_errors(name, missing), "%s accepted a document without a required key" % name
+    assert mcp_errors(name, extra), "%s accepted an extra key" % name
+
+
+@pytest.mark.parametrize("name", sorted(MACHINE_SAMPLES))
+def test_machine_definition_refuses_a_missing_required_key_and_an_extra_key(name):
+    sample = MACHINE_SAMPLES[name]
+    assert errors_of(MACHINE_SCHEMA, name, sample) == [], describe(errors_of(MACHINE_SCHEMA, name, sample))
+    if name in MACHINE_ALIASES:
+        return
+    missing, extra = case_documents(MACHINE_SCHEMA, name, sample)
+    assert errors_of(MACHINE_SCHEMA, name, missing), "%s accepted a document without a required key" % name
+    assert errors_of(MACHINE_SCHEMA, name, extra), "%s accepted an extra key" % name
+
+
+def test_the_bytes_definition_refuses_out_of_range_and_non_integer_elements():
+    assert errors_of(MACHINE_SCHEMA, "bytes", [0, 255]) == []
+    assert errors_of(MACHINE_SCHEMA, "bytes", [256])
+    assert errors_of(MACHINE_SCHEMA, "bytes", ["x"])
+
+
+# ---------------------------------------------------------------- unit tier: the server
+
+
+def test_every_listed_tool_has_a_definition_and_every_tool_definition_a_tool(mcp_read, mcp_write):
+    listed_read, listed_write = mcp_read.tools(), mcp_write.tools()
+    assert sorted(listed_read) == sorted(READ_TOOLS), "the read-only server lists %s" % sorted(listed_read)
+    assert not set(listed_read) & set(WRITE_TOOLS), "the read-only server lists write tools"
+    assert sorted(listed_write) == sorted(READ_TOOLS + WRITE_TOOLS)
+    defs = set(SCHEMAS["mcp_results.schema.json"]["$defs"]) - {"error_result"}
+    assert set(listed_write) - defs == set(), "tools without a definition: %s" % sorted(set(listed_write) - defs)
+    assert defs - set(listed_write) == set(), "definitions without a tool: %s" % sorted(defs - set(listed_write))
+
+
+def test_unit_mcp_file_tools_validate(mcp_read, zero_image, work_root):
+    path = str(zero_image)
+    detected = mcp_ok(mcp_read, "file_detect", path=path)
+    mcp_ok(mcp_read, "file_check", path=path)
+    mcp_ok(mcp_read, "file_info", path=path)
+    mcp_ok(mcp_read, "file_diff", old=path, new=path)
+    assert first_dump(mcp_read, detected, path=path) is not None, "no region of the zero image could be dumped"
+    first_dump(mcp_read, detected, path=path, decoded=True)
+    written = mcp_ok(mcp_read, "file_export", path=path, output=fresh(work_root, "zero.json"), lossless=True)
+    assert set(written) == {"output", "bytes"}
+
+
+def test_unit_mcp_lookup_tools_validate(mcp_read):
+    mcp_ok(mcp_read, "dict_lookup", key="ID")
+    mcp_ok(mcp_read, "dict_search", query="ctcss tone", limit=3)
+    described = mcp_ok(mcp_read, "cat_describe", command="ID;")
+    assert "read_path" in described and "write_path" in described
+    assert "tone_modes" in mcp_ok(mcp_read, "tones")
+    mcp_ok(mcp_read, "tones", radio="FT-3185")
+    mcp_ok(mcp_read, "spec_version")
+
+
+def test_unit_mcp_radio_read_group_validates_without_opening_a_port(mcp_read):
+    mcp_ok(mcp_read, "radio_list_ports")  # lists the ports of this computer, opens none
+    refused = mcp_error(mcp_read, "radio_read")  # no `port`: refused before anything runs
+    assert "port" in refused["content"][0]["text"]
+
+
+def test_unit_mcp_error_shape(mcp_read, work_root):
+    result = mcp_error(mcp_read, "file_detect", path=str(work_root / "no-such-file.bin"))
+    assert result["content"][0]["text"].strip()
+    mcp_error(mcp_read, "file_detect")  # a missing argument
+    mcp_error(mcp_read, "file_detect", path="x", surprise=1)  # an unknown argument
+
+
+def test_unit_mcp_write_tier_is_listed_and_refuses_before_any_transport(mcp_read, mcp_write):
+    assert set(WRITE_TOOLS) <= set(mcp_write.tools())
+    assert "unknown plan token" in mcp_error(mcp_write, "radio_write", token="not-a-token")["content"][0]["text"]
+    mcp_error(mcp_write, "radio_write_plan")  # no port, no file
+    mcp_error(mcp_write, "radio_set_setting")
+    # the read-only server has no such tool: a protocol error, not a tool result
+    assert "error" in mcp_read.call("radio_write", token="x")
+
+
+# ---------------------------------------------------------------- integration tier: every file tool on every fixture
+
+
+def scalar_leaf(value, prefix=""):
+    """The dotted path and value of the first scalar below a settings value."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            found = scalar_leaf(v, prefix + ("." if prefix else "") + k)
+            if found:
+                return found
+    elif isinstance(value, (str, int, float)) and not isinstance(value, bool) and prefix:
+        return prefix, value
+    return None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.name)
+def test_mcp_file_tools_of_every_fixture_validate(path, mcp_read, work_root):
+    p, country = str(path), country_of(path)
+    with_country = {"country": country} if country else {}
+    detected = mcp_ok(mcp_read, "file_detect", path=p)
+    mcp_ok(mcp_read, "file_check", path=p)
+    mcp_ok(mcp_read, "file_info", path=p)
+    mcp_ok(mcp_read, "file_diff", old=p, new=p)
+    assert first_dump(mcp_read, detected, path=p) is not None
+    first_dump(mcp_read, detected, path=p, decoded=True)
+    mcp_ok(mcp_read, "file_export", path=p, **with_country)
+    mcp_try(mcp_read, "file_export", path=p, format="yaml", **with_country)
+    lossless = fresh(work_root, path.name + ".lossless.json")
+    mcp_ok(mcp_read, "file_export", path=p, output=lossless, lossless=True, **with_country)
+    # some fixtures carry unknown bits and out-of-range values on purpose; the build check would refuse them
+    mcp_ok(
+        mcp_read, "file_import", document=lossless, output=fresh(work_root, "out-" + path.name), template=p,
+        ignore_check_errors=True, **with_country,
+    )
+
+    channels = mcp_try(mcp_read, "channels_get", path=p)
+    slot = channels["entries"][0].get("slot") if channels and channels["entries"] else None
+    if slot is not None:
+        mcp_try(mcp_read, "channels_set", path=p, output=fresh(work_root, "set-" + path.name), slot=slot, fields={})
+        mcp_try(mcp_read, "channels_delete", path=p, output=fresh(work_root, "del-" + path.name), slots=[slot])
+    settings = mcp_try(mcp_read, "settings_get", path=p)
+    leaf = scalar_leaf(settings["value"]) if settings else None
+    if leaf:
+        mcp_try(mcp_read, "settings_get", path=p, setting=leaf[0])
+        mcp_try(mcp_read, "settings_set", path=p, output=fresh(work_root, "setting-" + path.name), setting=leaf[0], value=leaf[1])
+
+    plain = fresh(work_root, path.name + ".plain.json")
+    if mcp_try(mcp_read, "file_export", path=p, output=plain, **with_country):
+        other = "FT-3185" if detected["radio"] == "FTX-1" else "FTX-1"
+        mcp_try(mcp_read, "convert", document=plain, to_radio=other, output=fresh(work_root, "conv-" + path.name))
+
+
+# ---------------------------------------------------------------- machine results
+
+
+@pytest.fixture(scope="session")
+def unit_machine_runs(work_root):
+    return binding_outputs(work_root / "binding-machines", [{"kind": "machines_unit", "name": "unit"}])["unit"]
+
+
+@pytest.fixture(scope="session")
+def transcript_runs(work_root):
+    entries = [
+        {"kind": "transcript", "name": p.name, "path": str(p), "tools": str(ROOT / "tools"), "conformance": str(ROOT / "conformance")}
+        for p in TRANSCRIPTS
+    ]
+    return binding_outputs(work_root / "binding-transcripts", entries)
+
+
+def test_unit_machine_runs_validate(unit_machine_runs):
+    assert sorted(unit_machine_runs) == ["Ft3185Read", "Ft3185Write", "Ftx1Identify", "Ftx1Read", "Ftx1Write"]
+    for name, actions in unit_machine_runs.items():
+        errors = errors_of(MACHINE_SCHEMA, name, actions)
+        assert not errors, "%s run rejected by machine_results.schema.json#%s: %s" % (name, name, describe(errors))
+        assert actions[-1]["type"] in ("done", "failed"), name
+    assert unit_machine_runs["Ftx1Write"][-1]["status"] == "dry_run"
+
+
+def test_the_transcript_listing_is_not_empty():
+    assert TRANSCRIPTS, "conformance/protocol lists no transcript"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("path", TRANSCRIPTS, ids=lambda p: p.name)
+def test_machine_transcript_replay_validates(path, transcript_runs):
+    run = transcript_runs[path.name]
+    errors = errors_of(MACHINE_SCHEMA, run["machine"], run["actions"])
+    assert not errors, "%s: %s rejected: %s" % (path.name, run["machine"], describe(errors))
+    assert run["actions"][-1]["type"] in ("done", "failed")
+    if run["machine"] in ("Ftx1Read", "Ft3185Read"):
+        assert run["path"] == "read"

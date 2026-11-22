@@ -11,4 +11,4 @@ worktree:
 defaults:
   loadDefaultCommands: false
   loadDefaultWorkflows: false
-recommendedWorkflows: [factory-v1, factory-assess]
+recommendedWorkflows: [rcf-deliver]

@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "publication": "pull-request",
+  "stack": true,
+  "target_remote": "origin",
+  "target_branch": "main",
+  "spec_file": "SPEC.md",
+  "requirement_pattern": "[RG][0-9]+[a-z]?",
+  "required_tools": [
+    "just",
+    "uv",
+    "cargo",
+    "pnpm"
+  ],
+  "checks": [
+    {
+      "id": "unit",
+      "argv": [
+        "tools/ci.sh"
+      ],
+      "timeout_seconds": 3600
+    },
+    {
+      "id": "coverage",
+      "argv": [
+        "tools/ci.sh",
+        "--integration",
+        "--coverage"
+      ],
+      "timeout_seconds": 3600
+    },
+    {
+      "id": "e2e",
+      "argv": [
+        "tools/ci.sh",
+        "--e2e"
+      ],
+      "timeout_seconds": 3600
+    }
+  ],
+  "qa_setup": [
+    {
+      "id": "js-deps",
+      "argv": [
+        "pnpm",
+        "install",
+        "--frozen-lockfile"
+      ],
+      "timeout_seconds": 900
+    },
+    {
+      "id": "build-deps",
+      "argv": [
+        "uv",
+        "run",
+        "-q",
+        "tools/fetch_build_deps.py"
+      ],
+      "timeout_seconds": 600
+    },
+    {
+      "id": "js-build",
+      "argv": [
+        "pnpm",
+        "-r",
+        "build"
+      ],
+      "timeout_seconds": 1800
+    },
+    {
+      "id": "py-deps",
+      "argv": [
+        "uv",
+        "sync",
+        "--group",
+        "dev"
+      ],
+      "timeout_seconds": 900
+    }
+  ],
+  "qa_allowed_executables": [
+    "python3",
+    "uv",
+    "cargo",
+    "pnpm",
+    "just",
+    "node"
+  ],
+  "protected_paths": [
+    "spec/dictionary/protocol_ftx1.json",
+    "spec/dictionary/protocol_ft3185.json",
+    "crates/jayt-core/src/protocol/gate.rs",
+    "crates/jayt-core/src/protocol/mod.rs",
+    "tools/check_deny_list.py",
+    "tools/check_no_radio_data.py",
+    ".pre-commit-config.yaml",
+    ".github/*",
+    ".archon/*",
+    "conformance/oracle/**"
+  ],
+  "safety_paths": [
+    "crates/jayt-core/src/protocol/gate/**",
+    "crates/jayt-core/src/protocol/session/**",
+    "crates/jayt-core/tests/session.rs",
+    "crates/jayt-serial/src/live.rs",
+    "crates/jayt-cli/tests/write.rs",
+    "apps/desktop/src-tauri/src/commands/write.rs"
+  ],
+  "safety_requirements": [
+    "G7"
+  ],
+  "oracle": {
+    "enabled": true,
+    "source_env": "JAYT_ORACLE"
+  },
+  "oracle_fixtures": [
+    "conformance/oracle/**"
+  ],
+  "oracle_checks": [],
+  "deny_list_env": [
+    "JAYT_DENY_LIST"
+  ],
+  "allow_device_access": false,
+  "max_rounds": 4,
+  "min_free_gb": 30,
+  "max_worktrees": 30
+}

@@ -41,6 +41,9 @@ else uv run --group dev zizmor --offline --no-progress .github; fi
 step "ADR index"
 uv run tools/check_adr_index.py
 
+step "kit freeze (Kit-Port: trailer on commits that touch tools/kit_frozen_paths.json, ADR 0019)"
+uv run tools/check_kit_port.py
+
 step "tool tests"
 if [ -d tools/tests ]; then
   if [ "$COVERAGE" = 1 ]; then

@@ -23,3 +23,4 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0016](0016-actions-lockfile-and-zizmor.md) | Workflow lockfile (gh-actions-lock) next to SHA pins, and the zizmor workflow linter | accepted | 2026-11-12 |
 | [0017](0017-test-only-injection-of-write-hosts.md) | Test-only injection of write-capable hosts: a factory under tests/support, no production path | accepted | 2026-11-17 |
 | [0018](0018-internal-spec-crate-jayt-spec.md) | An internal crate `jayt-spec` embeds the spec | accepted | 2026-11-17 |
+| [0019](0019-frozen-paths-shared-with-rigpack.md) | Paths shared with rigpack are frozen per layer, with a Kit-Port trailer | accepted | 2026-11-22 |

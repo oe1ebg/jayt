@@ -95,8 +95,7 @@
     "tools/check_no_radio_data.py",
     ".pre-commit-config.yaml",
     ".github/*",
-    ".archon/*",
-    "conformance/oracle/**"
+    ".archon/*"
   ],
   "safety_paths": [
     "crates/jayt-core/src/protocol/gate/**",
@@ -113,15 +112,106 @@
     "enabled": true,
     "source_env": "JAYT_ORACLE"
   },
-  "oracle_fixtures": [
-    "conformance/oracle/**"
+  "oracle_checks": [
+    {
+      "id": "oracle-decode",
+      "argv": [
+        "uv",
+        "run",
+        "-q",
+        "tools/oracle_check.py",
+        "--oracle",
+        "{oracle}"
+      ],
+      "timeout_seconds": 1800
+    }
   ],
-  "oracle_checks": [],
   "deny_list_env": [
     "JAYT_DENY_LIST"
   ],
   "allow_device_access": false,
   "max_rounds": 4,
   "min_free_gb": 30,
-  "max_worktrees": 30
+  "max_worktrees": 30,
+  "radios": [
+    {
+      "id": "ftx1",
+      "port_env": "JAYT_RADIO_PORT_FTX1",
+      "setup": "Connect the FTX-1 to this machine by USB (the programming port that `jayt ports` lists as a candidate) and power it on. No other radio connected.",
+      "lock_wait_seconds": 1800,
+      "checks": [
+        {
+          "id": "radio-identify",
+          "argv": [
+            "cargo",
+            "run",
+            "-q",
+            "-p",
+            "jayt-cli",
+            "--bin",
+            "jayt",
+            "--",
+            "identify",
+            "--port",
+            "{port}"
+          ],
+          "timeout_seconds": 600,
+          "writes": false,
+          "operator": "Nothing to press: identity reads only."
+        },
+        {
+          "id": "radio-read",
+          "argv": [
+            "cargo",
+            "run",
+            "-q",
+            "-p",
+            "jayt-cli",
+            "--bin",
+            "jayt",
+            "--",
+            "read",
+            "--port",
+            "{port}",
+            "-o",
+            "{out}/ftx1.img"
+          ],
+          "timeout_seconds": 1800,
+          "writes": false,
+          "operator": "Leave the radio idle and do not use its menu while the read runs."
+        }
+      ]
+    },
+    {
+      "id": "ft3185",
+      "port_env": "JAYT_RADIO_PORT_FT3185",
+      "setup": "Connect the FT-3185 to this machine with its programming cable and power it on. No other radio on that cable.",
+      "lock_wait_seconds": 1800,
+      "checks": [
+        {
+          "id": "radio-read-ft3185",
+          "argv": [
+            "cargo",
+            "run",
+            "-q",
+            "-p",
+            "jayt-cli",
+            "--bin",
+            "jayt",
+            "--",
+            "read",
+            "--radio",
+            "ft3185",
+            "--port",
+            "{port}",
+            "-o",
+            "{out}/ft3185.img"
+          ],
+          "timeout_seconds": 1800,
+          "writes": false,
+          "operator": "Put the FT-3185 into clone mode before you approve. When jayt waits for data, start the clone send on the radio."
+        }
+      ]
+    }
+  ]
 }

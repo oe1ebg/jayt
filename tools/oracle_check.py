@@ -77,7 +77,7 @@ def country_of(name):
 def jayt_cli():
     subprocess.run(["cargo", "build", "-q", "-p", "jayt-cli", "--bin", "jayt"], cwd=ROOT, check=True)
     meta = json.loads(subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=ROOT,
-                                     check=True, capture_output=True, text=True).stdout)
+                                     check=True, capture_output=True, text=True, encoding="utf-8").stdout)
     return [str(pathlib.Path(meta["target_directory"]) / "debug" / "jayt")]
 
 
@@ -89,7 +89,7 @@ def decode(argv, path, country, out_name):
     with tempfile.TemporaryDirectory() as tmp:
         out = pathlib.Path(tmp) / out_name
         run = subprocess.run([*argv, str(path), "-o", str(out), *(["--country", country] if country else [])],
-                             cwd=ROOT, capture_output=True, text=True)
+                             cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
         if run.returncode != 0 or not out.exists():
             return None
         return yaml.safe_load(out.read_text(encoding="utf-8"))

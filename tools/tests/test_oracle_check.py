@@ -22,16 +22,16 @@ def corpus(tmp_path):
     files = tmp_path / "files"
     files.mkdir()
     decoder = tmp_path / "decoder.py"
-    decoder.write_text(DECODER)
+    decoder.write_text(DECODER, encoding="utf-8")
     return files, [sys.executable, str(decoder), "oracle"], [sys.executable, str(decoder), "jayt"]
 
 
 def add(files, name, oracle, jayt):
     (files / name).write_bytes(b"synthetic")
     if oracle is not None:
-        (files / (name + ".oracle")).write_text(oracle)
+        (files / (name + ".oracle")).write_text(oracle, encoding="utf-8")
     if jayt is not None:
-        (files / (name + ".jayt")).write_text(json.dumps(jayt))
+        (files / (name + ".jayt")).write_text(json.dumps(jayt), encoding="utf-8")
 
 
 def run(corpus):

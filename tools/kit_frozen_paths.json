@@ -1,0 +1,37 @@
+{
+  "doc": "jayt paths whose radio-neutral code the kit (rigpack) has seeded. A commit that touches one needs a Kit-Port: trailer (ADR 0019). One entry per seeded layer; a layer is added when the kit seeds it.",
+  "layers": [
+    {
+      "layer": "codec",
+      "seed": "645c729",
+      "frozen_since": "2026-11-22",
+      "paths": [
+        "crates/jayt-core/src/error.rs",
+        "crates/jayt-core/src/spec.rs",
+        "crates/jayt-core/src/lib.rs",
+        "crates/jayt-core/src/detect.rs",
+        "crates/jayt-core/src/document.rs",
+        "crates/jayt-core/src/diff.rs",
+        "crates/jayt-core/src/yaml.rs",
+        "crates/jayt-core/src/dump.rs",
+        "crates/jayt-core/src/normalise.rs",
+        "crates/jayt-core/src/format/mod.rs",
+        "crates/jayt-core/src/format/walker.rs",
+        "crates/jayt-core/src/check/mod.rs",
+        "crates/jayt-core/src/check/view.rs",
+        "crates/jayt-core/src/check/mount.rs",
+        "crates/jayt-core/src/check/testkit.rs",
+        "spec/schema/common.schema.json",
+        "spec/schema/fields.schema.json",
+        "spec/schema/enums.schema.json",
+        "spec/schema/undecoded.schema.json",
+        "spec/schema/findings.schema.json",
+        "spec/schema/check.schema.json",
+        "spec/schema/normalisation.schema.json",
+        "spec/schema/normalisation_case.schema.json",
+        "spec/schema/version.schema.json",
+        "spec/schema/radio.schema.json"
+      ]
+    }
+  ]
+}

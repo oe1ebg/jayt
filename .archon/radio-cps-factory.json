@@ -46,7 +46,7 @@
         "install",
         "--frozen-lockfile"
       ],
-      "timeout_seconds": 900
+      "timeout_seconds": 600
     },
     {
       "id": "build-deps",
@@ -65,7 +65,7 @@
         "-r",
         "build"
       ],
-      "timeout_seconds": 1800
+      "timeout_seconds": 1500
     },
     {
       "id": "py-deps",
@@ -75,7 +75,7 @@
         "--group",
         "dev"
       ],
-      "timeout_seconds": 900
+      "timeout_seconds": 600
     }
   ],
   "qa_allowed_executables": [

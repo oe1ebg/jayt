@@ -18,7 +18,7 @@
       "argv": [
         "tools/ci.sh"
       ],
-      "timeout_seconds": 1200
+      "timeout_seconds": 900
     },
     {
       "id": "coverage",
@@ -27,7 +27,7 @@
         "--integration",
         "--coverage"
       ],
-      "timeout_seconds": 3600
+      "timeout_seconds": 2700
     },
     {
       "id": "e2e",
@@ -35,7 +35,7 @@
         "tools/ci.sh",
         "--e2e"
       ],
-      "timeout_seconds": 1800
+      "timeout_seconds": 1500
     }
   ],
   "qa_setup": [

@@ -126,6 +126,9 @@
       "timeout_seconds": 1800
     }
   ],
+  "seed_sources": [
+    "rigpack"
+  ],
   "deny_list_env": [
     "JAYT_DENY_LIST"
   ],

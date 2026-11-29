@@ -700,3 +700,27 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Fixtures:** read on the vitest server by browser commands, confined to `conformance/` and `spec/dictionary/protocol_ftx1.json` (for the block rules), read-only. Nothing is copied into the package. Assertion bodies are shared with the Node integration tier (`tests/support/shared-files.ts`, `shared-replay.ts`); the support code the browser imports has no `node:` module and hashes with Web Crypto.
 - **Write machines stay Node-only:** `wasm-pkg-web` has none, so the write transcripts are replayed only by `tests/integration/protocol.test.ts`.
 - **Run:** `pnpm -F jayt test:browser`, and `tools/ci.sh --e2e` (after `pnpm -r build`, with the Playwright browsers installed). The unit and integration runs start no browser. No pass counts are recorded here.
+
+## 2026-11-29 — SPEC v2: jayt becomes a rigpack product (G8, R23-R27, P0, S1-S3)
+
+- **Purpose (unchanged):** a machine-readable specification of the Yaesu FTX-1 and FT-3185 codeplug formats and protocols, and the tools built on it. v2 changes how the tools are built, not what they do.
+- **Intake (owner, 2026-11-29):** refactor the spec; basic functionality and the development plan stay; the code uses the rigpack base library for all relevant aspects; defects found are reported as issues on the rigpack repository; the result is an updated `SPEC.md` and issues on this repository as the workplan for the factory (`radio-cps-factory`).
+- **Facts looked up (not asked):** the kit's layers and their seed commits, the frozen-path lists per layer, the kit's switch steps and the state of its freezes (kit `docs/SWITCHOVER.md` at `9ac7212`); the kit has no tag; its JS packages are private and the kit's own decision record leaves the build for a product in another repository open; a factory run takes one self-contained request, cannot read an issue tracker, and can read kit files only through a seed from a project listed in `seed_sources`; `.archon/**` and `.github/**` are protected paths.
+- **Owner decisions (2026-11-29):**
+  1. Dependency form: git dependencies (not a submodule, not a sibling path). The owner offered a development tag of the kit. -> R23, Q7.
+  2. Scope: the go for all three switchovers S1, S2, S3, in this order; the comms and shell freezes are installed first. -> R25, P0.
+  3. Kit findings: report and wait. No copy, patch or shim of kit code in jayt. -> R26.
+  4. Issues: full issues for the preparation and S1; one tracking issue each for S2 and S3, split when the layer before has merged. -> R27.
+- **Assumed (challenge them):** A5 (the kit covers jayt's radio-neutral code), A6 (user-visible names unchanged), A7 (jayt's corpus stays the acceptance test), A8 (rigpack is a registered factory project); one pack per radio; jayt's dictionaries move to the kit's schemas; no live write is enabled by a switchover, the two write conditions are shown again on the kit's write path.
+- **Open, with owner:** Q5 (access to the private kit repository from the factory sandbox and from CI; blocks the first slice that adds the dependency), Q6 (JS packages for a product in another repository; a kit finding), Q7 (kit tag; does not block).
+- **Ledger:** n/a by decision 1: submodule layout, vendoring. n/a by decision 3: a marker check for temporary shims. n/a by "functionality stays": new features, changes to R1-R22 acceptance criteria.
+- **Workplan issues (R27):** #96 (P0: ADR 0020, comms and shell freeze entries, `AGENTS.md`), #97 (P0, owner tasks: Q5, `seed_sources`, kit tag), #98 (S1.1: dependency, pin check, FT-3185 pack, parity), #99 (S1.2: FTX-1 pack), #100 (S1.3: import, template, defaults, normalisation, conversion), #101 (S1.4: codec switchover), #102 (S2, tracking), #103 (S3, tracking).
+- **Kit findings (R26):** rigpack#164, the kit's JS packages cannot be built or used by a product in another repository (Q6).
+- **Not changed:** R1 to R22, the safety rules, the allowlist data, the data policy, the no-reference rule. The status line of v1 ("nothing built yet") was stale and is replaced.
+
+## 2026-11-29 — rigpack public and tagged: Q5 and Q7 closed (R23)
+
+- The owner released rigpack `v0.1.0` (signed tag object `990db98`, commit `fd0c1b7fb500a681418197062837d359c7dc9586`) and made the repository public. Checked: an unauthenticated `git ls-remote` over HTTPS resolves the tag.
+- **Q5 closed:** no credential is needed in the factory sandbox, in GitHub CI or locally. No token, deploy key, URL rewrite or `net.git-fetch-with-cli` is part of R23. The risk row "private kit repository cannot be fetched" is removed.
+- **Q7 closed:** the pin is the `v0.1.0` commit; `tools/kit_pin.json` records `tag: "v0.1.0"`. Issues #96 and #98 to #101 now name this commit instead of `9ac7212`.
+- Still with the owner: `seed_sources` in the factory policy (#97).

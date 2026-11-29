@@ -1,7 +1,7 @@
 # jayt
 
-**Status:** draft v1 · **Owner:** repo owner · **Updated:** 2026-11-07
-**Verdict:** nothing built yet. M0 (the spec) is the first deliverable and the gate for everything else.
+**Status:** v2 · **Owner:** repo owner · **Updated:** 2026-11-29
+**Verdict:** M0 to M6 are built on jayt's own code. v2 adds the change to the rigpack kit (G8, R23 to R27, milestones P0 and S1 to S3): ready to build P0 and S1. Functions, interfaces and safety rules do not change.
 
 ## Summary
 
@@ -18,6 +18,11 @@ code: Kaitai Struct for byte layouts, JSON dictionaries with JSON Schemas for ev
 layout cannot say (units, enums, menu items, protocol sequences, normalisation rules, safety
 allowlists), and a generated, navigable HTML documentation with diagrams.
 
+**Built on rigpack (v2).** jayt started with its own radio-neutral code. That code seeded **rigpack**, the
+radio-neutral kit that a second product will use, too. jayt now becomes a rigpack **product**: the kit supplies
+the radio-neutral layers, and jayt holds the Yaesu facts (`spec/`), the Yaesu packs, the product crates and the
+apps. What jayt does, and every interface a user or a program sees, stays the same.
+
 ## Goals
 
 - **G1** One authoritative, machine-readable spec in `spec/`: byte layouts, field semantics, menu dictionary, protocol, safety data. Every statement carries an evidence mark.
@@ -28,6 +33,8 @@ allowlists), and a generated, navigable HTML documentation with diagrams.
 - **G6** A desktop application (Tauri) and a web viewer sharing one front end; the web viewer grows into a WebSerial tool behind the same gates.
 - **G7** Safety: the read path can only read; the write path only does what the vendor programs do, with backup, dry run, confirmation and read-back; nothing at run time can widen that.
 
+- **G8** jayt is a rigpack product. Every radio-neutral layer (field codec, lossless documents, check framework, protocol machines, gate mechanism, transports, driver, CLI and MCP shells, binding helpers, JS API, UI shell) comes from the kit at one pinned version. jayt holds no second copy of kit code. A kit defect is reported to the kit and fixed there.
+
 ## Non-goals
 
 - Firmware update, reading or writing firmware, factory adjustment data.
@@ -35,6 +42,8 @@ allowlists), and a generated, navigable HTML documentation with diagrams.
 - Compatibility with any third-party codeplug format or programmer beyond the two vendor programs.
 - Publishing to public registries, making the repository public, or any licence decision: the owner decides later. The build produces the packages; release targets are private until then.
 - Documenting how the facts were found. This repository states what the formats and protocols *are*. Research notes, probe methodology and reverse-engineering tooling are out of scope and are not referenced.
+- A change of behaviour in the switchover to rigpack: no new function, no changed output shape, exit code, tool name or gate rule. A difference that the kit forces goes back to the owner.
+- Fixing, patching or copying kit code inside jayt (R26). Changes to the rigpack repository are made there, not by jayt work.
 - Screen layouts, display graphics and screenshots of the radio (may return later; owner decision 2026-11-07).
 
 ## Context
@@ -57,13 +66,24 @@ The FTX-1 image is a block map (management, adjust, model select, band stack, me
 
 Both protocols, their sequences, timings and the exact command/address sets are known and verified; the spec records them.
 
+### rigpack
+
+- **rigpack** (repository `rigpack` in the owner's GitHub organisation, public since 2026-11-29, a sibling checkout `../rigpack` on the owner's machine) is a radio-neutral library and shell kit. A product adds a radio family as a **pack**: the radio's spec data, embedded at compile time, plus its radio-specific Rust code. The kit never loads a spec at run time, so jayt's rule that nothing at run time can widen a gate holds.
+- **Kit crates and packages:** `rigpack-spec`, `rigpack-codec` (codec layer), `rigpack-proto`, `rigpack-io` (comms layer), `rigpack-cli` (CLI and MCP shell, a library), `rigpack-py`, `rigpack-wasm` (binding helpers), `rigpack-conformance` (shared test runner), `packages/rigpack-js`, `packages/rigpack-ui` (Svelte UI shell). Its synthetic packs `toyclone` and `toypacket` and its test product `products/testkit` show how a product is built. Its `docs/PACKS.md` is the guide for writing a pack. The kit owns the radio-neutral JSON Schemas; a product's dictionaries validate against them.
+- **What the kit does not supply:** Yaesu facts, the Kaitai layouts, the generated format documentation, the conformance fixtures of the Yaesu formats, the web app and the Tauri desktop app. These stay in jayt.
+- **State on 2026-11-29:** the kit's codec, comms, shell and UI layers are built and seeded from jayt (codec at jayt `645c729`, comms at `ab883f2`, shells at `a781aa1`), with the drift up to jayt `a781aa1` recorded as none. jayt's codec paths are frozen (ADR 0019); the comms and shell freezes are not installed yet. The kit is released as `v0.1.0` (signed tag, commit `fd0c1b7`). Its JS packages are unpublished, and the kit leaves open how a product in another repository builds them (Q6).
+- **Switchover:** the kit's `docs/SWITCHOVER.md` lists jayt's frozen paths per layer and three switch steps: S1 codec, S2 comms, S3 shells. The owner gave the go for all three, in this order, on 2026-11-29.
+
 ### Inputs available to the builder
 
 - The vendor programs and the CAT reference manual, on the owner's machines, **outside the repository**.
 - The owner's radios, for live checks with the owner present.
+- The rigpack sources at the pinned commit: through the Cargo and pnpm dependencies, and in a factory run through a seed of the kit's documents (`docs/PACKS.md`, `docs/SWITCHOVER.md`, `docs/SEED.md`, `docs/ARCHITECTURE.md`).
 - A private reference implementation and real files (the **oracle**, see `AGENTS.md`), reachable only through a local, uncommitted brief. The oracle is consulted for facts and used as the source of truth in conformance; it is never referenced or copied.
 
 ## Requirements
+
+R1 to R22 describe what jayt does; they stay in force. Where they name a crate or a path (`crates/jayt-core`, `crates/jayt-serial`, ...), read it as "the code that does this": after a layer's switchover (R25) that code is the kit plus the Yaesu packs, and `docs/ARCHITECTURE.md` gives the current location. R23 to R27 are new in v2.
 
 | ID | Requirement | Acceptance criterion |
 |---|---|---|
@@ -89,10 +109,17 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 | R22 | **Test tiers and mandatory coverage.** Two tiers in every language: **unit** (fast, data-free, runs locally in seconds: `cargo test`, `pytest -m "not integration"`, `vitest`) and **integration** (`cargo test --features integration` / `pytest -m integration` / `vitest --project integration`, plus the end-to-end UI and Tauri tests; runs on demand with `tools/ci.sh --integration` and in CI per R19). **Mandatory coverage:** every file read/write path (detect, parse, build, export, import, convert, check, template merge, normalisation) and every radio-handling path (state machines, transports, gates, backup, read-back, MCP radio tools, Tauri commands, WebSerial) has unit tests **and** integration tests; the integration tier replays the full conformance corpus, all protocol fixtures against the fake radios (including error injection: NAK, timeout, short answer, wrong model, checksum error, disconnect mid-write), the CLI end to end, the MCP server over stdio, and the UI flows. Coverage is measured (`cargo llvm-cov`, `coverage.py`, vitest `--coverage`) with a hard floor of **90 % line coverage for the `format::*`, `protocol::*` and gate modules of `jayt-core` and 100 % of the allowlist/gate branches**; CI fails below the floor. | `tools/ci.sh` (unit) finishes in under 5 minutes on a laptop; `tools/ci.sh --integration` is green on all three OSes; the coverage report is a CI artefact and the floors are enforced by the job; a PR that adds a read/write or radio code path without tests in both tiers fails review (checklist in the PR template). |
 | R20 | **Repository hygiene**: `AGENTS.md`, `README.md`, `.gitignore` (real-data extensions, vendor material, `.local/`), `docs/ARCHITECTURE.md`, `docs/SAFETY.md`, `conformance/README.md`, `spec/README.md`; the deny-list grep of `AGENTS.md` runs in CI with the list supplied as a CI secret, not a file. | `git status` after a full build shows nothing but intended files; `git log -p` grep for the deny list is empty; every test passes with no real data present. |
 | R21 | **Decision records**: `docs/adr/` in MADR format with an index, one ADR per structural decision (see `AGENTS.md`), written before the dependent work, accepted by the owner; superseding instead of editing. The initial set covers the decisions already taken in this SPEC (Rust core + bindings, two-layer spec, sans-IO, safety tiers and MCP gating, partial block writes, Tauri, private releases, naming). | Index complete and checked in CI; every milestone's gate lists the ADRs it rests on; no accepted ADR is modified after acceptance (CI compares against the accepted hash). |
+| R23 | **Kit dependency.** jayt takes rigpack as **git dependencies pinned to one full commit SHA** (the commit of a kit tag when the kit has one): Cargo `git` + `rev` for the kit crates, a pnpm git dependency with a sub-path for the kit's JS packages. One file, `tools/kit_pin.json`, records the pinned SHA (and tag); a check compares it with every Cargo and pnpm reference. `deny.toml` allows the kit repository as the only git source. A pin change is one commit that names the old and the new SHA and the kit changes it takes in. No path dependency on a sibling checkout, no submodule, no copy. | `tools/ci.sh` fails when two references name different kit commits or one is not a 40-hex SHA; `cargo deny check sources` passes with the kit as the only git source; `cargo metadata` lists no path dependency outside the repository. |
+| R24 | **Yaesu packs.** The radio-specific Rust code and the embedded `spec/` data of the FTX-1 and the FT-3185 are rigpack packs in this repository, one pack per radio unless the kit's pack interface needs another split (ADR). A pack supplies what the kit's pack traits ask for: formats, field types, check rules, conversion and default rules, the protocol dictionaries with `read_allowlist`, `write_set` and the deny list, the gate refinements, the driver pack. jayt's dictionaries validate against the **kit's schemas**; jayt keeps only schemas the kit does not have. The product crates (CLI, Python, wasm, desktop) declare one static kit with the two packs. | The packs build with no dependency on a jayt crate that holds radio-neutral code; `tools/spec_check.py` validates every dictionary against the kit schema at the pinned commit; a grep finds no schema in `spec/schema/` that the kit also ships. |
+| R25 | **Switchover per layer**, in the order **S1 codec, S2 comms, S3 shells** (owner's go for all three: 2026-11-29). In a layer's switchover, jayt's copy of that layer is deleted and the kit's is used, with the layer's entry removed from `tools/kit_frozen_paths.json`. Before the delete, a parity test runs the old and the new path over the whole conformance corpus. Nothing a user or a program sees changes: CLI subcommands, options, output and exit codes; MCP tool names, tiers and results; the Python and JavaScript APIs; the radio document; findings; frames on the wire. The gate tests, the allowlist data and `docs/SAFETY.md` rules do not change, and R22's coverage floors move with the code (packs and product crates: 90 % lines; gate branches: 100 %). The layers S2 and S3 stay frozen (ADR 0019) until their switchover. | For each layer: `tools/ci.sh --integration --coverage` and `tools/ci.sh --e2e` pass with **no change to a file under `conformance/`** and no change to an expected output in a test, other than paths and crate names; the oracle check passes; the layer's frozen paths no longer exist; the owner merges. For S2 in addition: every protocol fixture replays frame-identical, the gate differential corpus passes, and a live read of each radio with the owner present equals a read with the release before the switchover. No live write is enabled by a switchover: `LIVE_WRITE_RADIOS` keeps its value, and the two write conditions of `AGENTS.md` are shown again on the kit's write path before the first live write. |
+| R26 | **Kit defects go to the kit.** A defect, a missing feature or an unclear contract of rigpack that jayt work finds is **reported as an issue on the rigpack repository** and fixed there; jayt then moves its pin (R23). jayt does not copy, patch or shim kit code. The work that hit the defect stops at it and delivers what is complete. A workaround is allowed only in a Yaesu pack and only when the cause is a Yaesu fact, not a kit fault. A factory run cannot open issues: it writes each finding to its PR body (section "Kit findings") and to `SPEC.notes.md`, with the kit commit, the smallest synthetic reproduction and the expected behaviour, in generic words (no Yaesu fact that the data policy or the kit's "no real radio facts" rule forbids). The coordinating session files the issue and adds its number to the notes entry. | Every "Kit findings" entry in a merged PR has a rigpack issue number in `SPEC.notes.md`; a grep for patched or copied kit modules (file names of the kit's crates under `crates/` or `packages/`) finds none after S3; every pin change names the kit issues it resolves. |
+| R27 | **Workplan as issues, built by the factory.** The work of R23 to R25 is delivered by the `radio-cps-factory` workflow (`rcf-deliver`), one issue per run. An issue is a complete request: problem, scope, what is not in scope, requirement IDs, acceptance, the base to stack on, and the seed input (`seed=rigpack@<pinned SHA>`, `seed_paths`) when the run needs kit documents. The factory policy (`.archon/radio-cps-factory.json`, a protected path that only the owner changes) lists `rigpack` in `seed_sources`, and its `protected_paths` and `safety_paths` follow the gate, session and write code to its new location **before** the switchover that moves it. | Every open workplan issue can be pasted as a factory request without a reference the agents cannot read; after each switchover no entry of `protected_paths` or `safety_paths` names a path that no longer exists, and the pack's gate data and write code are covered by them. |
 
 ## Design
 
-**Monorepo.** Cargo workspace + pnpm workspace, layout in `AGENTS.md`. The spec is the root of the dependency graph: `spec/` → `conformance/` → `jayt-core` → (`jayt-cli`, `jayt-py`, `jayt-wasm`) → (`jayt-js`, `ui`) → (`web`, `desktop`).
+**Monorepo.** Cargo workspace + pnpm workspace, layout in `AGENTS.md`. The spec is the root of the dependency graph. Until the switchover: `spec/` → `conformance/` → `jayt-core` → (`jayt-cli`, `jayt-py`, `jayt-wasm`) → (`jayt-js`, `ui`) → (`web`, `desktop`). After S3: (`spec/`, rigpack at the pin) → Yaesu packs → product crates (CLI with MCP, Python, wasm, desktop) → (JS package, apps).
+
+**A rigpack product.** The kit holds the mechanisms; the packs hold the Yaesu facts and rules; the product crates hold one static list of packs, the binary and package names, and what only jayt has (Kaitai check, format documentation, Tauri and web apps). The seam is the kit's pack interface. Safety is split the same way: the kit enforces the gate, the backup, the read-back and the plan tokens; the packs supply the allowlists as embedded spec data. The switchover moves the mechanism, never the rules.
 
 **Spec in two layers.** Kaitai Struct describes bytes (parse-only by design; writers are implemented in the core from the same layout). The JSON dictionaries describe meaning and behaviour. The JSON Schema of the radio document is the interchange contract. Everything else (code tables, UI forms, docs) is derived.
 
@@ -115,7 +142,10 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 - No real codeplug data, vendor software, manuals or decompiled material in the repository; conformance data is synthetic.
 - Radio safety rules of `AGENTS.md` (G7) are hard; every allowlist change and every live session needs the owner's go in the session.
 - Python tooling via uv only; new Rust or JS dependencies beyond the stack above go back to the owner.
-- Work is carried out by subagents (`AGENTS.md`).
+- Work is carried out by subagents (`AGENTS.md`); the rigpack work of v2 by the `radio-cps-factory` workflow (R27).
+- rigpack is used only at the pinned commit (R23). jayt work changes nothing in the rigpack repository; it reports (R26).
+- A switchover changes no safety behaviour. Any difference in a gate decision, a frame, a refusal or a backup step between jayt's copy and the kit stops the work and goes to the owner.
+- Text written for the kit (issues on rigpack) holds no Yaesu fact that jayt's data policy forbids and nothing from the oracle; reproductions use the kit's synthetic packs.
 
 ## Glossary
 
@@ -128,6 +158,14 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 - **Template**: a user-supplied vendor file (or factory image) that provides the vendor-only parts on import.
 - **Oracle**: the owner's private reference implementation and real files; source of truth, never referenced.
 - **Fixture**: a synthetic file or frame sequence in `conformance/` with its expected results.
+- **Kit**: rigpack, the radio-neutral library and shells.
+- **Pack**: a radio family's spec data and radio-specific code, linked into a product at compile time.
+- **Product**: an application repository built on the kit; jayt is one.
+- **Pin**: the one rigpack commit jayt builds against (`tools/kit_pin.json`).
+- **Layer**: codec, comms or shells; the unit of seed, freeze and switchover.
+- **Frozen path**: a jayt file whose radio-neutral code the kit has seeded; it changes only with a `Kit-Port:` trailer until its layer's switchover deletes it.
+- **Switchover**: the change of one layer from jayt's copy to the kit's (S1, S2, S3).
+- **Kit finding**: a defect or gap of the kit found by jayt work, reported as a rigpack issue (R26).
 - **Tier**: read / write / operate — what a tool is allowed to send to a radio.
 
 ## Risks
@@ -140,6 +178,9 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 | A newer vendor version changes the format | medium | silent misparse | R10 refuses on any unexplained byte or version string; `undecoded.json` is the only tolerance. |
 | wasm/PyO3 build complexity on three OSes | medium | release friction | CI matrix from day one (R19); abi3 wheels; wasm built once per release. |
 | WebSerial/CP210x driver issues on Windows | medium | web tool unusable for some | Documented requirement; the desktop app is the fallback. |
+| The kit behaves differently from jayt's copy in a detail (it was generalised after the seed) | medium | changed output, or a changed gate decision | R25: parity test over the whole corpus before a layer's copy is deleted; conformance files and expected outputs must not change; safety differences stop the work. |
+| A kit finding blocks a slice for long (R26 forbids workarounds) | medium | the workplan stalls | Slices are small and stacked; the finding is filed the same day with a synthetic reproduction; work continues on slices that do not need the fix. |
+| The pin lags the kit while the kit moves fast | medium | fixes arrive late, large pin jumps | A pin change is its own small PR with the full suite; pin to kit tags once they exist. |
 | The ADMS-19 licence's reverse-engineering clause | — | publication | Out of scope here (private repo); the owner decides later. |
 
 ## Assumptions
@@ -148,6 +189,10 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 - **A2** Both FTX-1 programs and the FT-3185 program are available to the owner for round-trip checks of generated files (open without a message, re-save equal).
 - **A3** Name: **`jayt`** — "just a Yaesu tool" (the README's first line expands it). Checked 2026-11-06: `jayt` is free on crates.io, npm and PyPI and no tool of that name exists on GitHub. Packages: crates `jayt-core`, `jayt-serial`, `jayt-cli` (binary `jayt`), `jayt-py`, `jayt-wasm`; Python `jayt`; npm `jayt` (library) and `@jayt/ui` (front end); repository `jayt` in the owner's GitHub organisation. Recorded in the naming ADR.
 - **A4** Front end framework: Svelte unless the owner says React.
+- **A5** The kit at the pin covers everything jayt's radio-neutral code does (the kit records no drift up to jayt `a781aa1` and marks its capability rows covered). Where it does not, that is a kit finding (R26), not a reason to keep jayt's copy.
+- **A6** The crate and package names a user sees do not change: binary `jayt`, Python `jayt`, npm `jayt`. Internal crate names and the number of pack crates are the builder's choice (ADR).
+- **A7** jayt's conformance corpus and `tools/make_fixtures.py` stay in jayt and stay the acceptance test. The kit's `rigpack-conformance` runner may replace jayt's harness code, not its data.
+- **A8** `rigpack` is a registered Archon project on the factory machine, so it can be a seed source.
 
 ## Open questions
 
@@ -155,6 +200,9 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 - **Q2** ~~Should `radio_set_channels` be allowed to use per-channel CAT set commands (would widen `write_set`), or stay with partial image block writes (default)?~~ Owner decision 2026-11-18: allowed in principle. Nothing changes yet: the deny entry D3 (`M[WTR].*`) and `write_set` stay as they are, and `radio_set_channels` keeps the block writes, until the parameter layout of `MW`/`MT` is verified from the CAT manual and checked in a live session with the owner. That later change widens `write_set` and narrows D3 in one reviewed PR.
 - **Q3** Is the operate tier wanted at all, and with which allowlist?
 - **Q4** Svelte or React.
+- **Q5** ~~How do the factory sandbox and GitHub CI fetch the private rigpack repository?~~ Closed (owner, 2026-11-29): rigpack is public, so Cargo and pnpm fetch it over HTTPS with no credential, in the factory, in CI and locally.
+- **Q6** How does a product in another repository build and use the kit's JS packages (`rigpack-js` runs its wasm build on a product crate; `rigpack-ui` exports Svelte sources; both are private and unpublished)? A kit finding (R26), filed on 2026-11-29 as rigpack#164. Blocks the JS part of S3 only.
+- **Q7** ~~The kit has no tag.~~ Closed (owner, 2026-11-29): rigpack `v0.1.0`, a signed tag on commit `fd0c1b7fb500a681418197062837d359c7dc9586`. jayt pins that commit (R23).
 
 ## Plan
 
@@ -166,9 +214,21 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 - **M5 Writes** (R11 `--live`, R12 write tier, R17 write flow): after the live unchanged-backup write succeeds with the owner; then one edited value; then `radio_set_channels`.
 - **M6 Web tool** (R18) and **release automation** (R19).
 
+M0 to M6 are done (see `SPEC.notes.md` and `docs/SAFETY.md`). v2 adds:
+
+- **P0 Preparation** (R23, R26, R27): the ADR "jayt is a rigpack product" (dependency form, pin, kit findings); the comms and shell freeze entries in `tools/kit_frozen_paths.json` (owner's go 2026-11-29); `AGENTS.md` and `docs/ARCHITECTURE.md` say how jayt uses the kit; by the owner: `seed_sources` in the factory policy. *Gate:* a comms or shell path cannot change without a `Kit-Port:` trailer; the ADR is accepted.
+- **S1 Codec** (R23, R24, R25): the kit dependency and the pin check; the Yaesu packs with the embedded spec and the kit schemas; the formats, field types, check rules, normalisation, conversion and defaults of both radios through the kit; parity over the corpus; then jayt's codec copy is deleted. *Gate:* R25 for the codec layer.
+- **S2 Comms** (R24, R25, R27): protocol dictionaries, gate refinements and driver pack in the packs; state machines, gate, transports, backup and read-back from the kit; the policy's protected and safety paths moved first; a live read per radio with the owner. *Gate:* R25 for the comms layer, with its additions.
+- **S3 Shells** (R24, R25): CLI and MCP on `rigpack-cli`; Python and wasm on the kit's binding helpers; the JS package and the UI on `rigpack-js` and `rigpack-ui` (after Q6); the desktop and web apps on top; `tools/kit_frozen_paths.json`, `tools/check_kit_port.py` and the `Kit-Port:` hook removed, ADR 0019 superseded. *Gate:* R25 for the shells; no frozen path is left.
+
+Open items of v1 (Q2 per-channel CAT set, Q3 operate tier) are not part of v2 and wait until S3 is merged.
+
 ## Build handoff
 
 - **First slice (M0):** `spec/README.md` with the evidence and source conventions; `ftx1_image.ksy` with the 89-byte channel record and the info bitmaps; `fields.json`, `enums.json` for those; `radio.schema.json` for `channels`; `tools/spec_check.py`; `tools/make_fixtures.py` producing the first ADMS-19 fixtures; `tools/spec_docs.py` rendering one format page with the byte map and the record packet diagram. The owner reviews that page before the rest.
+- **First slice (v2):** P0, then the first S1 slice: the kit dependency with the pin check and the FT-3185 pack (the smaller radio: image, RT document, wire stream) parsing and rebuilding every FT-3185 fixture through the kit, beside jayt's unchanged code, with a parity test. It proves the dependency, the pack interface and the kit schemas on real jayt data before the FTX-1 follows.
+- **Builder may decide alone (v2):** the number and names of the pack and product crates (with an ADR); the order of work inside a layer; how the parity tests are built; which kit crate features to enable; the wording of a kit finding.
+- **Must come back to the owner (v2):** every pin change that is not a plain move to a newer kit commit on `main` or to a tag; any difference between jayt's copy and the kit in output, frames, gate decisions or refusals; any change to the factory policy, `.github/**` or the allowlist data; each layer's merge; every live radio session; any workaround for a kit finding; anything in the rigpack repository.
 - **Builder may decide alone:** module, file and crate layout inside the structure above; the dictionary JSON shapes (within the acceptance criteria); the order of work inside a milestone; how work is split across subagents; UI component structure; CI details.
 - **Must come back to the owner:** any new dependency beyond the stack above; any change to `read_allowlist`, `write_set` or the deny list; any live session against a radio; committing or pushing; anything that would publish outside the private repository; changes to scope, non-goals or the no-reference constraint; a format fact that contradicts the oracle; the four open questions.
 
@@ -182,4 +242,5 @@ Both protocols, their sequences, timings and the exact command/address sets are 
 - G7: allowlist and gate tests pass in every implementation; live checks happen only with the owner present and are recorded in `docs/SAFETY.md` as dates and outcomes.
 - R21: every structural decision has an accepted ADR before its code is merged.
 - R22: both test tiers green on three OSes; coverage floors met; every action SHA-pinned (CI job).
+- G8 / R23 to R27: the pin check, `cargo deny`, the parity tests and the unchanged conformance corpus (R25); after S3, `tools/kit_frozen_paths.json` is gone and no radio-neutral module of the kit exists a second time in jayt; every kit finding has a rigpack issue.
 - The owner signs off on each milestone.

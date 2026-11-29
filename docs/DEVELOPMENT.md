@@ -10,7 +10,7 @@ version with the same major, or the same minor for 0.x, is accepted, e.g. a newe
 | Tool | Why | macOS (Homebrew) | Debian/Ubuntu |
 |---|---|---|---|
 | rustup | the Rust toolchain pinned in `rust-toolchain.toml` (compiler, rustfmt, clippy); targets and components for wasm and coverage | `brew install rustup` (keg-only: put `$(brew --prefix rustup)/bin` before `/opt/homebrew/bin` in `PATH`, or `brew unlink rust`) | `curl https://sh.rustup.rs` installer or `apt install rustup` |
-| uv | every Python tool in `tools/` and the Python binding (never `pip install` into the system Python) | `brew install uv` | the uv installer |
+| uv | every Python tool in `tools/` and the Python binding (never `pip install` into the system Python); `.python-version` pins the interpreter uv picks to 3.12, as in CI, so a system Python 3.9 is never used for the tools | `brew install uv` | the uv installer |
 | just | the runbook (`just` lists the recipes) | `brew install just` | `apt install just` |
 | Java runtime + kaitai-struct-compiler 0.11 | compiling the `.ksy` files in `just spec` | `brew install kaitai-struct-compiler` | the `.deb` of the kaitai release (CI: `tools/build_deps.json`) |
 | Node.js | the JavaScript workspace (`packages/`, `apps/`); 26 or newer | `brew install node` | `apt install nodejs` or nodesource |

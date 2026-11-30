@@ -143,7 +143,9 @@ describe('the built site', () => {
         '--headless=new',
         '--disable-gpu',
         '--no-first-run',
-        ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), // a browser refuses to start as root otherwise (containers)
+        // Chrome's own sandbox cannot start as root (containers) or inside another sandbox: a radio-cps-factory gate
+        // runs its checks under macOS sandbox-exec and says so with RCF_NESTED_SANDBOX=1
+        ...(process.getuid?.() === 0 || process.env.RCF_NESTED_SANDBOX === '1' ? ['--no-sandbox'] : []),
         `--user-data-dir=${profile}`,
         '--virtual-time-budget=20000',
         '--dump-dom',

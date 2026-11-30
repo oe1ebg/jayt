@@ -729,3 +729,10 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 
 - `tools/coverage_floors.json` held a 100 % line floor for `crates/jayt-core/src/protocol/gate.rs`, stricter than R22 (90 % lines for the gate modules, 100 % of the allowlist/gate branches). Factory run 2f98d8f2 (#96, docs only) measured 99.6 %: lines 115 and 243 were missed. Both are errors raised while the gate loads its compiled-in dictionary (a non-string field; an anchored regex failing after the bare pattern compiled), not admit or refuse decisions.
 - Owner decision: a 100 % line number gives no benefit; the floor is now R22's 90 %. The gate's decisions stay fully checked by the gate-decision corpus (`conformance/protocol/gate_decisions.json`) and by the 100 % branch floor of `tools/protocol_gate.py`. The floor moves with the gate to rigpack in S2 (R25).
+
+## 2026-11-30 — ADR 0020: jayt is a rigpack product; comms and shell freezes (P0)
+
+- ADR 0020 "jayt is a rigpack product" is accepted (owner, 2026-11-29): git dependencies pinned to one commit in `tools/kit_pin.json` (`v0.1.0`, `fd0c1b7fb500a681418197062837d359c7dc9586`), switchover codec, comms, shells in that order, kit defects reported and waited for (no copy, patch or shim), the kit owns the radio-neutral schemas.
+- `tools/kit_frozen_paths.json` now has the comms layer (seed `ab883f2`, 16 paths) and the shell layer (seed `a781aa1`, 150 paths) next to the codec layer (25). Every listed path exists on the base. New tests run the Kit-Port checker against the real list.
+- `AGENTS.md` and `docs/ARCHITECTURE.md` describe jayt on rigpack (pin rule, kit-findings rule, "Built on rigpack").
+- Kit findings of this run: none.

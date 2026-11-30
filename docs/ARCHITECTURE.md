@@ -53,3 +53,19 @@ spec/ ──► conformance/ ──► crates/jayt-core ──┬─► crates/j
   - *Tests.* Unit (vitest, node, no DOM library): every logic module. Integration: the R15 flow through `Session` for every fixture of `conformance/files`, and the built site (reproducible, self-contained, the wasm inside is the package's; opened headless from `file://` when a Chromium-based browser is installed). `svelte-check` is part of `pnpm -r lint`. Component rendering tests and a browser end-to-end run need dependencies the owner has not approved (`packages/ui/tests/e2e/README.md`).
 
 Details are filled in per milestone; this page stays short and current.
+
+## Built on rigpack
+
+jayt is a rigpack product (ADR 0020). Three parts make it up:
+
+- **The kit**, at the commit pinned in `tools/kit_pin.json`: the radio-neutral codec, comms and shell layers and the radio-neutral schemas.
+- **The Yaesu packs**, one per radio (FTX-1, FT-3185): the embedded spec data, the allowlists and the gate refinements.
+- **The product crates and apps** (CLI, Python, wasm/JavaScript, desktop, web): each declares one kit with the two packs.
+
+The switchovers go in this order; the state of each today:
+
+1. **S1, codec:** the layer is frozen (seed `645c729`); not switched.
+2. **S2, comms:** the layer is frozen (seed `ab883f2`); not switched.
+3. **S3, shells:** the layer is frozen (seed `a781aa1`); not switched.
+
+Until a layer is switched, jayt's own copy is in use and its paths are listed in `tools/kit_frozen_paths.json` (ADR 0019).

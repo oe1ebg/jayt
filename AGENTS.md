@@ -14,8 +14,9 @@ over WebSerial.
 decide alone. Read it before starting work. `SPEC.notes.md` is the decision log; append to it,
 never rewrite history.
 
-**Status:** the repository is being bootstrapped. Milestone M0 (the spec) comes first; nothing in
-`crates/`, `packages/` or `apps/` may be started before the part of the spec it depends on exists.
+**Status:** milestones M0 to M6 are built on jayt's own code. SPEC v2 makes jayt a rigpack product (ADR 0020):
+the kit supplies the radio-neutral layers, and jayt keeps the Yaesu spec, the Yaesu packs, the product crates and the
+apps. The switchovers S1 (codec), S2 (comms) and S3 (shells) are pending.
 
 ## Repository layout
 
@@ -92,9 +93,11 @@ Never commit:
 
 ### Code shared with rigpack (frozen paths)
 
-- rigpack, the radio-neutral kit (sibling repository `../rigpack`), has seeded jayt's codec layer. The jayt files it copied are **frozen paths**, listed in `tools/kit_frozen_paths.json` (ADR 0019). Other layers stay free until the kit seeds them; their paths are then added to the list.
+- rigpack, the radio-neutral kit (sibling repository `../rigpack`), has seeded jayt's codec, comms and shell layers. The jayt files it copied are **frozen paths**, listed in `tools/kit_frozen_paths.json` (ADR 0019), one entry per layer with its seed: `codec` (`645c729`), `comms` (`ab883f2`), `shell` (`a781aa1`). A layer's entry leaves the list at its switchover (S1 codec, S2 comms, S3 shells, in that order; ADR 0020).
 - A frozen path changes only for a bug fix or a radio-specific change. Every commit that touches one ends with a `Kit-Port:` trailer: `rigpack@<sha>` or `rigpack#<pr>` (the port to the kit), `pending` (the port follows; the kit ports it before the switchover), or `not-needed: <reason>` (the change is radio-specific, for example the format dispatch in `lib.rs`).
 - The `kit-port` commit-msg hook and `tools/ci.sh` (`tools/check_kit_port.py`) refuse a commit without it.
+- Kit pin (R23, ADR 0020): rigpack is consumed as git dependencies pinned to one full commit SHA, recorded in `tools/kit_pin.json`. No submodule, no sibling path dependency, no copy. A pin change is one commit that names the old and the new SHA and the kit changes it takes in.
+- Kit findings (R26, ADR 0020): a kit defect or gap is never worked around in jayt. It goes to the PR body section "Kit findings" and to `SPEC.notes.md` with the kit commit, a synthetic reproduction and the expected behaviour; the work stops there and delivers what is complete. A workaround is allowed only in a Yaesu pack and only for a Yaesu fact.
 
 ### Architecture Decision Records
 

@@ -5,6 +5,10 @@ The list itself is never stored in the repository: it comes from the environment
 JAYT_DENY_LIST (newline- or |-separated regular expressions), set from the CI secret or from the
 owner's local brief. A hit fails the check and prints file:line without the matched text's context
 beyond the line itself.
+
+A radio-cps-factory gate does not hand the list to project hooks: its leak filter has already checked every change of
+the implementer against the deny lists, and it says so with RCF_DIFF_FILTERED=1. With that variable and no list, the
+check notes it and passes. Without either, it fails as before. A list that is set is always checked.
 """
 import os
 import re
@@ -31,6 +35,10 @@ def tracked_files():
 def main():
     pats = patterns()
     if not pats:
+        if os.environ.get('RCF_DIFF_FILTERED') == '1':
+            print('deny list: JAYT_DENY_LIST is empty; the factory leak filter already checked this diff '
+                  '(RCF_DIFF_FILTERED=1)', file=sys.stderr)
+            return 0
         print('deny list: JAYT_DENY_LIST is empty, nothing checked', file=sys.stderr)
         return 2
     if '--diff' in sys.argv:

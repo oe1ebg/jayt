@@ -724,3 +724,8 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Q5 closed:** no credential is needed in the factory sandbox, in GitHub CI or locally. No token, deploy key, URL rewrite or `net.git-fetch-with-cli` is part of R23. The risk row "private kit repository cannot be fetched" is removed.
 - **Q7 closed:** the pin is the `v0.1.0` commit; `tools/kit_pin.json` records `tag: "v0.1.0"`. Issues #96 and #98 to #101 now name this commit instead of `9ac7212`.
 - Still with the owner: `seed_sources` in the factory policy (#97).
+
+## 2026-11-30 — Line floor of the Rust gate set to R22's 90 % (owner)
+
+- `tools/coverage_floors.json` held a 100 % line floor for `crates/jayt-core/src/protocol/gate.rs`, stricter than R22 (90 % lines for the gate modules, 100 % of the allowlist/gate branches). Factory run 2f98d8f2 (#96, docs only) measured 99.6 %: lines 115 and 243 were missed. Both are errors raised while the gate loads its compiled-in dictionary (a non-string field; an anchored regex failing after the bare pattern compiled), not admit or refuse decisions.
+- Owner decision: a 100 % line number gives no benefit; the floor is now R22's 90 %. The gate's decisions stay fully checked by the gate-decision corpus (`conformance/protocol/gate_decisions.json`) and by the 100 % branch floor of `tools/protocol_gate.py`. The floor moves with the gate to rigpack in S2 (R25).

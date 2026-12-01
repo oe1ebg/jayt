@@ -88,3 +88,34 @@ def test_main_range_mode_reports_and_skips(monkeypatch, capsys):
     assert kp.main([]) == 0 and 'skipped' in capsys.readouterr().out
     monkeypatch.setattr(kp, 'check_range', lambda base, patterns: ['abc: no Kit-Port: trailer'])
     assert kp.main(['--base', 'x']) == 1 and '1 problem' in capsys.readouterr().out
+
+
+def test_real_freeze_list_has_three_layers():
+    import json
+    root = pathlib.Path(__file__).resolve().parents[2]
+    data = json.loads((root / 'tools' / 'kit_frozen_paths.json').read_text(encoding='utf-8'))
+    assert [(x['layer'], len(x['paths'])) for x in data['layers']] == [('codec', 25), ('comms', 16), ('shell', 150)]
+    every = [p for x in data['layers'] for p in x['paths']]
+    assert len(every) == len(set(every))
+
+
+def test_real_list_refuses_comms_and_shell_paths_without_trailer(tmp_path, capsys):
+    transport = 'crates/jayt-serial/src/transport.rs'
+    app = 'packages/ui/src/App.svelte'
+    assert {transport, app} <= set(kp.frozen_paths())
+    msg = tmp_path / 'MSG'
+
+    class Done:
+        stdout, returncode = transport + '\n' + app + '\n', 0
+
+    original = kp.git
+    kp.git = lambda *a: Done()
+    try:
+        msg.write_text('fix: x\n', encoding='utf-8')
+        assert kp.main(['--commit-msg', str(msg)]) == 1
+        out = capsys.readouterr().out
+        assert transport in out and app in out
+        msg.write_text('fix: x\n\nKit-Port: pending\n', encoding='utf-8')
+        assert kp.main(['--commit-msg', str(msg)]) == 0
+    finally:
+        kp.git = original

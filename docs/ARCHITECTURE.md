@@ -69,3 +69,14 @@ The switchovers go in this order; the state of each today:
 3. **S3, shells:** the layer is frozen (seed `a781aa1`); not switched.
 
 Until a layer is switched, jayt's own copy is in use and its paths are listed in `tools/kit_frozen_paths.json` (ADR 0019).
+
+### The kit pin and the FT-3185 pack (S1)
+
+The kit crates (`rigpack-spec`, `rigpack-codec`) are git dependencies of
+the workspace, pinned by `rev` to the commit of `tools/kit_pin.json` (tag `v0.1.0`). `tools/check_kit_pin.py` (a step
+of `tools/ci.sh`) fails on a second commit, a branch or tag reference, or a path dependency outside the repository;
+`deny.toml` allows the kit repository as the only git source. `crates/jayt-pack-ft3185` is the FT-3185 pack beside
+`jayt-core` (ADR 0021): its `build.rs` derives the FT-3185 subset of `spec/dictionary`, reshapes it to the kit schemas
+and the pack loads it with `Spec::new`. It supplies the formats `ft3185_image`, `ft3185_rt` and `ft3185_wire` with their
+check rules, and has no protocol, gate or driver. The integration parity test compares it with `jayt-core` over every
+FT-3185 fixture of `conformance/`. Until the codec switchover nothing else uses it.

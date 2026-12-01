@@ -157,8 +157,22 @@ def cargo_metadata(root):
     return json.loads(r.stdout)
 
 
-def cargo_entries(meta, exclude=()):
-    """Third-party crates of the normal dependency closure of every workspace crate (except the ones in exclude)."""
+def read_git_sources(root):
+    """The git repositories that deny.toml allows (`[sources] allow-git`): the kit (R23)."""
+    text = '\n'.join(re.sub(r'#.*$', '', line) for line in (root / 'deny.toml').read_text(encoding='utf-8').split('\n'))
+    m = re.search(r'^allow-git\s*=\s*\[(.*?)\]', text, re.M | re.S)
+    return re.findall(r'"([^"]+)"', m.group(1)) if m else []
+
+
+def git_source_url(source, allowed):
+    """The repository URL of a `git+URL?rev=..#sha` source when deny.toml allows it, else None."""
+    url = re.sub(r'^git\+', '', source or '').split('?', 1)[0].split('#', 1)[0]
+    return url if url in allowed else None
+
+
+def cargo_entries(meta, exclude=(), git_sources=()):
+    """Third-party crates of the normal dependency closure of every workspace crate (except the ones in exclude).
+    A crate from an allowed git repository (deny.toml `allow-git`) is third party, too: its link is the repository."""
     packages = {p['id']: p for p in meta['packages']}
     members = set(meta['workspace_members'])
     nodes = {n['id']: n for n in meta['resolve']['nodes']}
@@ -178,12 +192,13 @@ def cargo_entries(meta, exclude=()):
         p = packages[pid]
         if pid in members or p.get('source') is None:
             continue  # the workspace's own crates and path dependencies
-        if not (p['source'] or '').startswith('registry+'):
-            raise NoticeError('cargo %s %s: source %s is not a registry (deny.toml allows crates.io only)'
+        git = git_source_url(p['source'], git_sources)
+        if not (p['source'] or '').startswith('registry+') and git is None:
+            raise NoticeError('cargo %s %s: source %s is neither a registry nor an allowed git repository (deny.toml)'
                               % (p['name'], p['version'], p['source']))
         entries.append({
             'eco': 'cargo', 'name': p['name'], 'version': p['version'], 'license': (p.get('license') or '').strip(),
-            'url': 'https://crates.io/crates/%s/%s' % (p['name'], p['version']),
+            'url': git or 'https://crates.io/crates/%s/%s' % (p['name'], p['version']),
             'dir': Path(p['manifest_path']).parent,
         })
     return entries
@@ -337,7 +352,7 @@ def load_config(root):
 def collect(root, need_files, note=print):
     """All entries; the npm part is skipped with a note when node_modules is absent and files are not needed."""
     cfg = load_config(root)
-    entries = cargo_entries(cargo_metadata(root), cfg.get('cargo_exclude', []))
+    entries = cargo_entries(cargo_metadata(root), cfg.get('cargo_exclude', []), read_git_sources(root))
     try:
         entries += npm_entries(root, cfg.get('npm_bundled', {}), cfg.get('npm_exclude', []))
     except NoticeError as e:

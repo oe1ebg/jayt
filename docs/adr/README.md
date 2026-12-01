@@ -25,3 +25,4 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0018](0018-internal-spec-crate-jayt-spec.md) | An internal crate `jayt-spec` embeds the spec | accepted | 2026-11-17 |
 | [0019](0019-frozen-paths-shared-with-rigpack.md) | Paths shared with rigpack are frozen per layer, with a Kit-Port trailer | accepted | 2026-11-22 |
 | [0020](0020-jayt-is-a-rigpack-product.md) | jayt is a rigpack product | accepted | 2026-11-29 |
+| [0021](0021-yaesu-packs-crates-and-layout.md) | Yaesu packs: one crate per radio, spec derived at build time | proposed | 2026-12-01 |

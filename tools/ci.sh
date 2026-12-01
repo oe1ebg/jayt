@@ -44,6 +44,9 @@ uv run tools/check_adr_index.py
 step "kit freeze (Kit-Port: trailer on commits that touch tools/kit_frozen_paths.json, ADR 0019)"
 uv run tools/check_kit_port.py
 
+step "kit pin (every reference to the kit names the commit of tools/kit_pin.json, R23)"
+uv run tools/check_kit_pin.py
+
 step "tool tests"
 if [ -d tools/tests ]; then
   if [ "$COVERAGE" = 1 ]; then

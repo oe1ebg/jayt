@@ -402,7 +402,7 @@ def test_real_repository_notices():
     if shutil.which('cargo') is None:
         pytest.skip('cargo is not installed')
     allowed, exceptions = tp.read_policy(ROOT)
-    entries = tp.cargo_entries(tp.cargo_metadata(ROOT))
+    entries = tp.cargo_entries(tp.cargo_metadata(ROOT), git_sources=tp.read_git_sources(ROOT))
     names = {e['name'] for e in entries}
     assert 'serialport' in names and {'serde', 'regex'} & names
     assert not names & {'jayt-core', 'jayt-cli', 'jayt-py', 'jayt-wasm', 'jayt-serial'}
@@ -414,3 +414,32 @@ def test_real_repository_notices():
         text = tp.render([serial, mit] if mit['dir'].is_dir() else [serial])
         assert 'Source Code Form: https://crates.io/crates/serialport/' in text
         assert 'Mozilla Public License' in text
+
+
+# --- git sources (the kit, R23) ----------------------------------------------------------------------------------------
+
+KIT = 'https://github.com/example-org/kit.git'
+KIT_SOURCE = 'git+%s?rev=%s#%s' % (KIT, 'a' * 40, 'a' * 40)
+
+
+def test_a_crate_from_an_allowed_git_repository_is_third_party():
+    m = meta([pkg('app', source=None), pkg('kit-a', source=KIT_SOURCE)], ['app'], {'app': [('kit-a', None)], 'kit-a': []})
+    entries = tp.cargo_entries(m, git_sources=[KIT])
+    assert [(e['name'], e['url']) for e in entries] == [('kit-a', KIT)]
+
+
+def test_a_crate_from_another_git_repository_is_refused():
+    m = meta([pkg('app', source=None), pkg('x', source='git+https://example.org/o/x.git#abc')], ['app'],
+             {'app': [('x', None)], 'x': []})
+    with pytest.raises(tp.NoticeError, match='allowed git repository'):
+        tp.cargo_entries(m, git_sources=[KIT])
+    with pytest.raises(tp.NoticeError):
+        tp.cargo_entries(m)
+
+
+def test_read_git_sources_from_deny_toml(tmp_path):
+    (tmp_path / 'deny.toml').write_text('[sources]\nunknown-git = "deny"\n# allow-git = ["x"]\nallow-git = ["%s"]\n' % KIT,
+                                        encoding='utf-8')
+    assert tp.read_git_sources(tmp_path) == [KIT]
+    (tmp_path / 'deny.toml').write_text('[sources]\n', encoding='utf-8')
+    assert tp.read_git_sources(tmp_path) == []

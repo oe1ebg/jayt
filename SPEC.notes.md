@@ -736,3 +736,20 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - `tools/kit_frozen_paths.json` now has the comms layer (seed `ab883f2`, 16 paths) and the shell layer (seed `a781aa1`, 150 paths) next to the codec layer (25). Every listed path exists on the base. New tests run the Kit-Port checker against the real list.
 - `AGENTS.md` and `docs/ARCHITECTURE.md` describe jayt on rigpack (pin rule, kit-findings rule, "Built on rigpack").
 - Kit findings of this run: none.
+
+## 2026-12-01: first S1 slice, the FT-3185 pack
+
+- rigpack `v0.1.0` (`fd0c1b7fb500a681418197062837d359c7dc9586`) is consumed as git dependencies; `tools/kit_pin.json` records it and `tools/check_kit_pin.py` (in `tools/ci.sh`) keeps every reference equal. `deny.toml` allows the kit repository as the only git source; `tools/third_party.py` accepts crates from it. The pin-check pre-commit hook is a follow-up for the owner (the pre-commit config is protected).
+- `crates/jayt-pack-ft3185` (ADR 0021, proposed) is the FT-3185 pack: spec subset derived at build time, formats image, rt and wire, check rules. `jayt-core` is unchanged; a parity test compares both over `conformance/`. Floor: 90 % lines.
+
+### Kit findings
+
+Kit commit `fd0c1b7fb500a681418197062837d359c7dc9586` for all of them.
+
+1. `embed_spec!` accepts only a literal directory. Reproduction: a pack whose build script writes its dictionaries to `OUT_DIR`; there is no way to name them. Expected: a form of `embed_spec!` for generated files (for example under `OUT_DIR`). The pack uses an `include_str!` array with `Spec::new`.
+2. `Spec::new` refuses a region whose `copy_of` names a region of another format. Reproduction: formats A and B where B embeds A, and a region of B copies a same-sized region of A. Expected: allowed for an embedded format. The generated subset omits `copy_of` on two regions; the shared spec keeps it.
+3. The byte accounting reports every enum and range finding with the rule `field_value` and no path. Reproduction: a field with an out-of-range enum value. Expected: the rules `enum_member` and `field_range` with the path of the field. Affects 5 findings in 4 conformance fixtures; the parity test names and counts them.
+4. A non-zero byte in a range of kind `unknown` is reported only when the range lists `values_seen`. Expected: reported in every case. Affects 3 fixtures; the parity test names and counts them.
+5. Field-based `undecoded` ranges and values are checked in every record instance, unused ones included. Expected: unused records are skipped, as for used-slot checks. Seen on damaged files only.
+6. There is no import of a document without a template that builds from the spec defaults for a pack's own document shape. The parity test counts the differences.
+7. On a damaged image one finding of kind `unknown-bytes` inside a repeated block is not reported by the kit; the cause is not found. The parity test compares only structural findings there.

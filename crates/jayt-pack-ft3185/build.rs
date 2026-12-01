@@ -56,11 +56,15 @@ fn main() {
 
     let (fields_out, used_enums) = derive_fields(&fields);
     let model_code = model_code(&check);
+    let record_keys: BTreeSet<String> = list(&fields_out, "records")
+        .iter()
+        .map(|r| s(r, "key").to_owned())
+        .collect();
     let outputs = [
         ("fields.json", fields_out),
         ("enums.json", derive_enums(&enums, &used_enums)),
         ("undecoded.json", derive_undecoded(&undecoded)),
-        ("check.json", derive_check(&check)),
+        ("check.json", derive_check(&check, &record_keys)),
         ("normalisation.json", derive_normalisation(&norm)),
         ("version.json", derive_version(&version, &model_code)),
     ];
@@ -266,7 +270,7 @@ fn derive_undecoded(src: &Value) -> Value {
 }
 
 /// `check.json`: the rules that apply to the pack's formats (their `formats` list cut to ours) and the codes they use.
-fn derive_check(src: &Value) -> Value {
+fn derive_check(src: &Value, records: &BTreeSet<String>) -> Value {
     let rules: Vec<Value> = list(src, "rules")
         .iter()
         .filter(|r| {
@@ -282,6 +286,10 @@ fn derive_check(src: &Value) -> Value {
                 .cloned()
                 .collect();
             r["formats"] = ours.into();
+            // a parameter list of placeholder records keeps the records the subset holds
+            if let Some(Value::Array(p)) = r.pointer_mut("/params/placeholder_records") {
+                p.retain(|x| records.contains(s(x, "record")));
+            }
             r
         })
         .collect();

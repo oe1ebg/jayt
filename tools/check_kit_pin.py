@@ -81,6 +81,8 @@ def check_cargo_toml(path, rel, pin, root):
     kit = slug(pin['repository'])
     for u in units(text):
         git = key(u, 'git')
+        if git is not None and slug(git) != kit and 'rigpack' in git.lower():
+            problems.append('%s: kit reference %r is not the pinned repository %s' % (rel, git, pin['repository']))
         if git is not None and slug(git) == kit:
             if git != pin['repository']:
                 problems.append('%s: kit reference %r is not the pinned repository URL' % (rel, git))

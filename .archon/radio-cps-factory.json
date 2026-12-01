@@ -27,7 +27,7 @@
         "--integration",
         "--coverage"
       ],
-      "timeout_seconds": 2700
+      "timeout_seconds": 2400
     },
     {
       "id": "e2e",
@@ -216,5 +216,26 @@
         }
       ]
     }
+  ],
+  "generate": [
+    {
+      "id": "pnpm-lockfile",
+      "argv": [
+        "pnpm",
+        "install",
+        "--lockfile-only"
+      ],
+      "timeout_seconds": 300,
+      "outputs": [
+        "pnpm-lock.yaml"
+      ],
+      "when_changed": [
+        "**/package.json",
+        "pnpm-workspace.yaml"
+      ]
+    }
+  ],
+  "commit_trailers": [
+    "Kit-Port"
   ]
 }

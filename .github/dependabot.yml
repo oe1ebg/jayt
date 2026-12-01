@@ -42,6 +42,17 @@ updates:
       # `node-version`, when we move to the next LTS release.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Playwright 1.65's Firefox fires a `cancel` event on a file input as soon as the file chooser opens, before
+      # setFiles; the web page then treats the open as cancelled and the Firefox e2e tests fail (1.64.1 does not;
+      # seen on the npm group PR #111, 2026-12-01). Remove this entry when a later release behaves like 1.64.
+      - dependency-name: "playwright"
+        versions: ["1.65.x"]
+      - dependency-name: "@playwright/test"
+        versions: ["1.65.x"]
+      # @wdio/tauri-service 1.5.1 and @wdio/globals 9 take webdriverio ^9 only (owner decision of 9.33.1, SPEC.notes.md).
+      # Move to webdriverio 10 by hand when the Tauri service supports it.
+      - dependency-name: "webdriverio"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: uv
     directory: /
     schedule:

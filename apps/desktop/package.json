@@ -20,13 +20,13 @@
   },
   "dependencies": {
     "@jayt/ui": "workspace:*",
-    "@tauri-apps/api": "2.12.5",
+    "@tauri-apps/api": "2.13.0",
     "jayt": "workspace:*"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
-    "@tauri-apps/cli": "2.12.6",
+    "@tauri-apps/cli": "2.13.0",
     "@types/node": "26.6.11",
     "@wdio/tauri-service": "1.5.1",
     "eslint": "10.16.0",

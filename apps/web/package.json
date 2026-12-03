@@ -9,8 +9,8 @@
     "node": ">=26.0.0"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "pnpm -F @jayt/ui build && vite",
+    "build": "pnpm -F @jayt/ui build && vite build",
     "preview": "vite preview",
     "lint": "eslint . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run --project unit",

@@ -9,13 +9,13 @@
     "node": ">=26.0.0"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "pnpm -F @jayt/ui build && vite",
+    "build": "pnpm -F @jayt/ui build && vite build",
     "tauri": "tauri",
     "lint": "eslint . && tsc -p tsconfig.json --noEmit",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "build:e2e": "vite build && cargo build -p jayt-desktop --features e2e,integration,custom-protocol",
+    "build:e2e": "pnpm -F @jayt/ui build && vite build && cargo build -p jayt-desktop --features e2e,integration,custom-protocol",
     "test:e2e": "pnpm run build:e2e && vitest run --project e2e"
   },
   "dependencies": {

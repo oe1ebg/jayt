@@ -48,8 +48,10 @@ describe('the built front end', () => {
     // the glue names the module by a relative URL: no data: URL carrying it, nothing remote
     expect(code).toContain(wasm[0]);
     expect(code).not.toMatch(/data:application\/wasm/);
-    // (Svelte's own messages name https://svelte.dev/e/... in strings; nothing is fetched from them)
-    expect(code.replaceAll("https://svelte.dev/", "")).not.toMatch(/https?:\/\/(?!www\.w3\.org|localhost)[a-z]/i);
+    // (Svelte's own messages name https://svelte.dev/e/... and https://github.com/sveltejs/svelte in strings;
+    // nothing is fetched from them)
+    const stripped = code.replaceAll("https://svelte.dev/", "").replaceAll("https://github.com/sveltejs/svelte", "");
+    expect(stripped).not.toMatch(/https?:\/\/(?!www\.w3\.org|localhost)[a-z]/i);
     // CSP 'unsafe-eval' is not granted: the bundle must not need eval or new Function
     expect(code).not.toMatch(/\beval\(/);
     expect(code).not.toMatch(/new Function\(/);

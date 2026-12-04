@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
 import subprocess
 
@@ -138,7 +139,9 @@ def test_fetch_verifies_sha256_and_marks_a_platform_binary_executable(tmp_path, 
     monkeypatch.setattr(fbd, 'CACHE', tmp_path)
     monkeypatch.setattr(fbd.urllib.request, 'urlopen', lambda url, timeout: io.BytesIO(data))
     p = fbd.fetch('tool', 'linux-amd64', deps)
-    assert p.read_bytes() == data and p.stat().st_mode & 0o100
+    assert p.read_bytes() == data
+    if os.name != 'nt':  # Windows has no executable bit
+        assert p.stat().st_mode & 0o100
     assert fbd.fetch('tool', 'linux-amd64', deps) == p  # cached
     bad = {'tool': {'version': '1', 'platforms': {'linux-amd64': {'file': 't2', 'url': 'u', 'sha256': '0' * 64}}}}
     with pytest.raises(SystemExit, match='does not match the pin'):

@@ -94,11 +94,16 @@ def workspace_members(root):
     return re.findall(r'"([^"]+)"', m.group(1))
 
 
+def _rel(path, root):
+    """The repository-relative path with forward slashes on every OS (version keys, messages)."""
+    return '/'.join(path.relative_to(root).parts)
+
+
 def workspace_crates(root):
     names = set()
     for p in (root / member / 'Cargo.toml' for member in workspace_members(root)):
         if not p.exists():
-            raise ReleaseError('%s: workspace member without a manifest' % p.relative_to(root))
+            raise ReleaseError('%s: workspace member without a manifest' % _rel(p, root))
         m = re.search(r'^name\s*=\s*"([^"]+)"', p.read_text(encoding='utf-8'), re.M)
         if m:
             names.add(m.group(1))
@@ -120,7 +125,7 @@ def read_versions(root):
     found['crates/jayt-py/pyproject.toml'] = _pyproject_span(py.read_text(encoding='utf-8')).group(2)
     for p in package_jsons(root):
         m = _json_span(p.read_text(encoding='utf-8'))
-        found[str(p.relative_to(root))] = m.group(2) if m else '(none)'
+        found[_rel(p, root)] = m.group(2) if m else '(none)'
     lock = root / 'Cargo.lock'
     if lock.exists():
         for name, _, _, v in _lock_blocks(lock.read_text(encoding='utf-8'), workspace_crates(root)):
@@ -148,7 +153,7 @@ def write_versions(root, new):
     def put(path, text):
         if text != path.read_text(encoding='utf-8'):
             path.write_text(text, encoding='utf-8', newline='')
-            changed.append(str(path.relative_to(root)))
+            changed.append(_rel(path, root))
 
     p = root / 'Cargo.toml'
     t = p.read_text(encoding='utf-8')
@@ -166,7 +171,7 @@ def write_versions(root, new):
         else:  # a package.json without a version (the root): put it after "name"
             t, n = re.subn(r'^(  "name":\s*"[^"]*",\n)', r'\1  "version": "%s",\n' % new, t, count=1, flags=re.M)
             if n != 1:
-                raise ReleaseError('%s: no "name" to put the version after' % p.relative_to(root))
+                raise ReleaseError('%s: no "name" to put the version after' % _rel(p, root))
         json.loads(t)
         put(p, t)
     for rel, names in (('Cargo.lock', workspace_crates(root)), ('crates/jayt-py/uv.lock', {'jayt'})):

@@ -59,6 +59,32 @@ def test_the_real_tree_agrees_on_one_version():
     assert 'crates/jayt-py/uv.lock:jayt' in versions
 
 
+def test_repository_paths_use_forward_slashes(tree, monkeypatch):
+    class BackslashPath(type(pathlib.Path())):
+        """Renders with backslashes, as a Windows path does."""
+
+        def __str__(self):
+            return super().__str__().replace('/', '\\')
+
+        def __fspath__(self):  # file access keeps working
+            return super().__str__()
+
+    real = rel.package_jsons
+    monkeypatch.setattr(rel, 'package_jsons', lambda root: [BackslashPath(p) for p in real(root)])
+    assert str(BackslashPath(tree / 'a' / 'b')).count('\\') >= 2
+    assert all('\\' not in k for k in rel.read_versions(tree))
+    assert 'apps/web/package.json' in rel.read_versions(tree)
+    assert rel.write_versions(tree, '97.98.99') and all('\\' not in f for f in rel.write_versions(tree, '97.98.100'))
+    (tree / 'apps' / 'web' / 'package.json').write_text('{}\n', encoding='utf-8')
+    with pytest.raises(rel.ReleaseError) as e:
+        rel.write_versions(tree, '97.98.101')
+    assert '\\' not in str(e.value) and 'apps/web/package.json' in str(e.value)
+    (tree / 'crates' / 'jayt-core' / 'Cargo.toml').unlink()
+    with pytest.raises(rel.ReleaseError) as e:
+        rel.workspace_crates(tree)
+    assert '\\' not in str(e.value)
+
+
 def test_bump_sets_every_version_and_nothing_else(tree):
     before = {p: (tree / p).read_text(encoding='utf-8') for p in COPIED}
     # a version no dependency in the lock files has, so that undoing the replacement touches only our versions
@@ -233,7 +259,7 @@ def test_archive_extra_files_travel_in_the_archive(tmp_path):
     f = tmp_path / 'jayt'
     f.write_bytes(b'binary')
     n = tmp_path / 'THIRD-PARTY-NOTICES.txt'
-    n.write_text('notices\n', encoding='utf-8')
+    n.write_bytes(b'notices\n')
     k = tmp_path / 'EXTRA2.txt'
     k.write_text('x', encoding='utf-8')
     out = tmp_path / 'out'

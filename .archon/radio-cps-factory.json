@@ -237,5 +237,55 @@
   ],
   "commit_trailers": [
     "Kit-Port"
-  ]
+  ],
+  "bench": {
+    "host_env": "FACTORY_BENCH_HOST",
+    "jobs_env": "FACTORY_BENCH_JOBS",
+    "vm_env": "FACTORY_BENCH_VM",
+    "libvirt_uri_env": "FACTORY_BENCH_LIBVIRT_URI",
+    "agent_task": "Bench CLI agent",
+    "agent_start_seconds": 900,
+    "commands": [
+      {
+        "id": "kernel",
+        "argv": [
+          "uname",
+          "-a"
+        ],
+        "timeout_seconds": 30
+      },
+      {
+        "id": "source-clone",
+        "argv": [
+          "gh",
+          "repo",
+          "clone",
+          "oe1ebg/jayt",
+          "{job}/src",
+          "--",
+          "--no-checkout"
+        ],
+        "timeout_seconds": 900
+      },
+      {
+        "id": "source-checkout",
+        "argv": [
+          "git",
+          "-C",
+          "{job}/src",
+          "checkout",
+          "--detach",
+          "{commit}"
+        ],
+        "params": {
+          "commit": "^[0-9a-f]{40}$"
+        },
+        "timeout_seconds": 300
+      }
+    ],
+    "max_steps": 10,
+    "wait_seconds": 14400,
+    "poll_seconds": 120,
+    "lock_wait_seconds": 600
+  }
 }

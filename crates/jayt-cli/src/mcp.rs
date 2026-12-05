@@ -515,7 +515,7 @@ impl Ctx {
         argv.push("--json".into());
         argv.extend(args.iter().cloned());
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = crate::run(&argv, &mut out, &mut err);
+        let code = crate::run_nested(&argv, &mut out, &mut err);
         Ran {
             code,
             out: String::from_utf8_lossy(&out).into_owned(),

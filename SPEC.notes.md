@@ -736,3 +736,11 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - `tools/kit_frozen_paths.json` now has the comms layer (seed `ab883f2`, 16 paths) and the shell layer (seed `a781aa1`, 150 paths) next to the codec layer (25). Every listed path exists on the base. New tests run the Kit-Port checker against the real list.
 - `AGENTS.md` and `docs/ARCHITECTURE.md` describe jayt on rigpack (pin rule, kit-findings rule, "Built on rigpack").
 - Kit findings of this run: none.
+
+## 2026-12-05 — Kit findings: terminal probes under the MCP server hang tool calls on Windows
+
+- **Finding (R26):** the kit's shell layer (seed `a781aa1`) may make the same per-call terminal probes (`is_terminal()` on stdin, stdout and stderr) in the commands its MCP server runs in process. On Windows the stdin probe waits behind the stdio transport's pending stdin read, so a tool call gets no answer until stdin closes.
+- **Expected behaviour:** a command run from the MCP server never queries the process streams; the terminal facts come through one seam and the MCP path supplies fixed "not a terminal" values. The typed write confirmation stays unavailable from MCP.
+- **Smallest reproduction:** a stdio client on Windows sends `initialize`, `tools/list` and one `tools/call` of a file tool, and keeps stdin open. The first two are answered at once; the call is not answered until stdin is closed.
+- **Kit issue:** rigpack# (number to be added when the issue is filed).
+- **jayt:** fixed in jayt's own shell code (a bug fix in a frozen path, `Kit-Port: pending`): `run_nested` in the CLI runs the command with fixed values; the command line still probes once per stream and run.

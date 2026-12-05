@@ -331,23 +331,73 @@ enum CaptureAction {
     },
 }
 
-fn real_stderr_is_terminal() -> bool {
-    use std::io::IsTerminal;
-    std::io::stderr().is_terminal()
+/// One of the process streams whose terminal state a command may need.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stream {
+    Stdin,
+    Stdout,
+    Stderr,
 }
 
-fn real_stdout_is_terminal() -> bool {
-    use std::io::IsTerminal;
-    std::io::stdout().is_terminal()
+/// Where a run gets the terminal facts of the three streams: the command line asks a probe (once per stream and run);
+/// a run started by the MCP server gets fixed "not a terminal" values and never touches a stream (on Windows the
+/// stdin probe waits behind the transport's pending stdin read).
+#[derive(Clone, Copy)]
+enum Terminals<'a> {
+    Probe(&'a dyn Fn(Stream) -> bool),
+    NotTerminal,
 }
 
-fn real_stdin_is_terminal() -> bool {
-    use std::io::IsTerminal;
-    std::io::stdin().is_terminal()
+impl Terminals<'_> {
+    fn is_terminal(&self, stream: Stream) -> bool {
+        match self {
+            Terminals::Probe(p) => p(stream),
+            Terminals::NotTerminal => false,
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Unit tests: how often the real probe was reached on this thread.
+    static REAL_PROBE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The real probe of the command line. A unit-test build never asks the real streams.
+fn real_probe(stream: Stream) -> bool {
+    #[cfg(test)]
+    {
+        let _ = stream;
+        REAL_PROBE_CALLS.with(|c| c.set(c.get() + 1));
+        false
+    }
+    #[cfg(not(test))]
+    {
+        use std::io::IsTerminal;
+        match stream {
+            Stream::Stdin => std::io::stdin().is_terminal(),
+            Stream::Stdout => std::io::stdout().is_terminal(),
+            Stream::Stderr => std::io::stderr().is_terminal(),
+        }
+    }
 }
 
 /// Run the CLI on `args` (first element is the program name); text goes to `out`, diagnostics to `err`.
 fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    run_with(args, out, err, Terminals::Probe(&real_probe))
+}
+
+/// Run a command for the MCP server: no stream of the process is queried (all three count as not a terminal).
+fn run_nested(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    run_with(args, out, err, Terminals::NotTerminal)
+}
+
+fn run_with(
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    terminals: Terminals<'_>,
+) -> u8 {
     let cli = match Cli::try_parse_from(args) {
         Ok(c) => c,
         Err(e) => {
@@ -379,15 +429,15 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     #[cfg(not(any(test, feature = "integration")))]
     let backend = radio_cmds::Backend::Serial;
     #[cfg(any(test, feature = "integration"))]
-    let stdout_is_terminal = cli.test_stdout_terminal || (!cfg!(test) && real_stdout_is_terminal());
+    let stdout_is_terminal = cli.test_stdout_terminal || terminals.is_terminal(Stream::Stdout);
     #[cfg(not(any(test, feature = "integration")))]
-    let stdout_is_terminal = real_stdout_is_terminal();
+    let stdout_is_terminal = terminals.is_terminal(Stream::Stdout);
     // (a unit test never asks the real stdin: the typed confirmation is tested through `radio_cmds::write` directly)
-    let stdin_is_terminal = !cfg!(test) && real_stdin_is_terminal();
+    let stdin_is_terminal = terminals.is_terminal(Stream::Stdin);
     #[cfg(any(test, feature = "integration"))]
-    let stderr_is_terminal = cli.test_stderr_terminal || (!cfg!(test) && real_stderr_is_terminal());
+    let stderr_is_terminal = cli.test_stderr_terminal || terminals.is_terminal(Stream::Stderr);
     #[cfg(not(any(test, feature = "integration")))]
-    let stderr_is_terminal = real_stderr_is_terminal();
+    let stderr_is_terminal = terminals.is_terminal(Stream::Stderr);
     // test builds only: the options that select the simulated transport reach the commands the MCP tools run
     #[cfg(any(test, feature = "integration"))]
     let mcp_test_args: Vec<String> = cli

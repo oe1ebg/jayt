@@ -202,6 +202,54 @@ fn a_failed_command_is_a_tool_error_with_its_text() {
     assert_eq!(finish(&ran(1, "[]", ""), &[0, 1]).unwrap(), json!([]));
 }
 
+// ---- terminal probes -----------------------------------------------------------------------------------------------
+
+fn real_probe_calls() -> usize {
+    crate::REAL_PROBE_CALLS.with(std::cell::Cell::get)
+}
+
+#[test]
+fn a_tool_run_never_reaches_the_terminal_probe_but_the_command_line_does() {
+    let basic = fixture("synthetic_ft3185_image_basic.bin");
+    let before = real_probe_calls();
+    let d = ok("file_detect", json!({"path": basic}));
+    assert_eq!(d["format"], "ft3185_image");
+    assert_eq!(real_probe_calls(), before, "the MCP path asked a stream");
+
+    // the command line asks its probe for all three streams
+    let (mut o, mut e) = (Vec::new(), Vec::new());
+    let args = argv(&["jayt", "--json", "detect", &basic]);
+    assert_eq!(crate::run(&args, &mut o, &mut e), crate::OK);
+    assert_eq!(real_probe_calls(), before + 3);
+
+    // a counting probe: the command line calls it, the nested run does not
+    let seen = std::cell::RefCell::new(Vec::new());
+    let probe = |s: crate::Stream| {
+        seen.borrow_mut().push(s);
+        false
+    };
+    let (mut o, mut e) = (Vec::new(), Vec::new());
+    crate::run_with(&args, &mut o, &mut e, crate::Terminals::Probe(&probe));
+    assert_eq!(seen.borrow().len(), 3);
+    seen.borrow_mut().clear();
+    let (mut o, mut e) = (Vec::new(), Vec::new());
+    crate::run_nested(&args, &mut o, &mut e);
+    assert!(seen.borrow().is_empty());
+}
+
+#[test]
+fn a_nested_run_sees_no_terminal_even_when_the_probe_would_report_one() {
+    let yes = |_: crate::Stream| true;
+    for s in [
+        crate::Stream::Stdin,
+        crate::Stream::Stdout,
+        crate::Stream::Stderr,
+    ] {
+        assert!(crate::Terminals::Probe(&yes).is_terminal(s));
+        assert!(!crate::Terminals::NotTerminal.is_terminal(s));
+    }
+}
+
 // ---- file tools ----------------------------------------------------------------------------------------------------
 
 #[test]

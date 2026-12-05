@@ -243,7 +243,12 @@
     "jobs_env": "FACTORY_BENCH_JOBS",
     "vm_env": "FACTORY_BENCH_VM",
     "libvirt_uri_env": "FACTORY_BENCH_LIBVIRT_URI",
-    "agent_task": "Bench CLI agent",
+    "agents": [
+      {
+        "id": "cli",
+        "task": "Bench CLI agent"
+      }
+    ],
     "agent_start_seconds": 900,
     "commands": [
       {

@@ -515,7 +515,7 @@ impl Ctx {
         argv.push("--json".into());
         argv.extend(args.iter().cloned());
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = crate::run(&argv, &mut out, &mut err);
+        let code = crate::run_nested(&argv, &mut out, &mut err);
         Ran {
             code,
             out: String::from_utf8_lossy(&out).into_owned(),
@@ -585,9 +585,17 @@ impl Scratch {
     /// A new, empty directory that only this user can enter (a name that exists already is never reused).
     fn new() -> Result<Scratch, String> {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let mut builder = std::fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        let builder = {
+            #[cfg(unix)]
+            let builder = {
+                let mut b = std::fs::DirBuilder::new();
+                std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+                b
+            };
+            #[cfg(not(unix))]
+            let builder = std::fs::DirBuilder::new();
+            builder
+        };
         for _ in 0..100 {
             let dir = std::env::temp_dir().join(format!(
                 "jayt-mcp-{}-{}",

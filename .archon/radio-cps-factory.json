@@ -250,6 +250,7 @@
       }
     ],
     "agent_start_seconds": 900,
+    "vm_tools": "tools/bench-vm.winget.yaml",
     "commands": [
       {
         "id": "kernel",

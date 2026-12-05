@@ -106,16 +106,61 @@ fn searched_bytes() -> Vec<u8> {
             }
             Err(e) => panic!("cannot read the PE debug directory of the executable: {e}"),
         };
-        let pdb = std::fs::read(&path)
-            .unwrap_or_else(|e| panic!("cannot read the PDB the executable names ({path}): {e}"));
+        let exe = std::path::Path::new(env!("CARGO_BIN_EXE_jayt-desktop"));
+        let candidates = pdb_candidates(&path, exe);
+        let found = candidates.iter().find(|c| c.exists()).unwrap_or_else(|| {
+            let tried: Vec<String> = candidates.iter().map(|c| c.display().to_string()).collect();
+            panic!(
+                "no PDB the executable names ({path}) exists; tried: {}",
+                tried.join(", ")
+            )
+        });
+        let pdb = std::fs::read(found).unwrap_or_else(|e| {
+            panic!(
+                "cannot read the PDB the executable names ({}): {e}",
+                found.display()
+            )
+        });
         bytes.extend_from_slice(&pdb);
     }
     bytes
 }
 
+/// The places to look for the PDB, in order. An absolute recorded path is used as it is. A relative one (Rust MSVC
+/// builds record only the file name) is looked up next to the executable, then in that folder's `deps` subfolder.
+fn pdb_candidates(recorded: &str, exe: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let recorded = std::path::Path::new(recorded);
+    if recorded.is_absolute() {
+        return vec![recorded.to_path_buf()];
+    }
+    let dir = exe.parent().unwrap_or_else(|| std::path::Path::new(""));
+    vec![dir.join(recorded), dir.join("deps").join(recorded)]
+}
+
 #[cfg(test)]
 mod pe_tests {
-    use super::pdb_path;
+    use super::{pdb_candidates, pdb_path};
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn a_relative_name_is_tried_next_to_the_executable_then_in_deps() {
+        let exe = Path::new("target").join("debug").join("app.exe");
+        let dir = Path::new("target").join("debug");
+        assert_eq!(
+            pdb_candidates("app.pdb", &exe),
+            vec![dir.join("app.pdb"), dir.join("deps").join("app.pdb")]
+        );
+    }
+
+    #[test]
+    fn an_absolute_path_is_the_only_candidate() {
+        let abs: PathBuf = std::env::temp_dir().join("out").join("app.pdb");
+        let exe = Path::new("target").join("debug").join("app.exe");
+        assert_eq!(
+            pdb_candidates(abs.to_str().unwrap(), &exe),
+            vec![abs.clone()]
+        );
+    }
 
     /// A minimal PE32+ image: one section at RVA 0x1000 / file offset 0x200 holding the debug directory with one
     /// CodeView entry. `with_debug` false leaves the debug directory empty.

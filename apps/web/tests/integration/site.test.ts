@@ -3,12 +3,13 @@
 // server (GitHub Pages) alike. Two builds must be byte for byte the same.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describeFailure, runHeadless } from '../support/headlessBrowser';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, '../..');
@@ -134,26 +135,10 @@ describe('the built site', () => {
 
   const browser = findBrowser();
   it.skipIf(browser === null)('opens from file:// in a headless browser and shows the start page', () => {
-    const profile = mkdtempSync(path.join(work, 'profile-'));
-    mkdirSync(profile, { recursive: true });
     const url = pathToFileURL(path.join(outA(), 'index.html')).href;
-    const run = spawnSync(
-      browser as string,
-      [
-        '--headless=new',
-        '--disable-gpu',
-        '--no-first-run',
-        // Chrome's own sandbox cannot start as root (containers) or inside another sandbox: a radio-cps-factory gate
-        // runs its checks under macOS sandbox-exec and says so with RCF_NESTED_SANDBOX=1
-        ...(process.getuid?.() === 0 || process.env.RCF_NESTED_SANDBOX === '1' ? ['--no-sandbox'] : []),
-        `--user-data-dir=${profile}`,
-        '--virtual-time-budget=20000',
-        '--dump-dom',
-        url,
-      ],
-      { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000 },
-    );
-    expect(run.status).toBe(0);
+    // isolated launch (own profile, mock keychain, no sync); --no-sandbox when root or RCF_NESTED_SANDBOX=1 (see the helper)
+    const run = runHeadless(browser as string, url);
+    expect(run.status, describeFailure(run)).toBe(0);
     // the dumped DOM contains the inline script too; look at the page the script built
     const page = markup(run.stdout);
     expect(page).toContain('Open a codeplug file');

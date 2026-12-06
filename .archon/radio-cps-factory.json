@@ -2,6 +2,7 @@
   "schema_version": 1,
   "publication": "pull-request",
   "stack": true,
+  "ci_checks": false,
   "target_remote": "origin",
   "target_branch": "main",
   "spec_file": "SPEC.md",

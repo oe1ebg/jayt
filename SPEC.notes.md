@@ -744,3 +744,9 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Smallest reproduction:** a stdio client on Windows sends `initialize`, `tools/list` and one `tools/call` of a file tool, and keeps stdin open. The first two are answered at once; the call is not answered until stdin is closed.
 - **Kit issue:** rigpack# (number to be added when the issue is filed).
 - **jayt:** fixed in jayt's own shell code (a bug fix in a frozen path, `Kit-Port: pending`): `run_nested` in the CLI runs the command with fixed values; the command line still probes once per stream and run.
+
+## 2026-12-11 — Baseline repair: serde advisories and the web bundle check
+
+- **Dependencies:** `Cargo.lock` moves serde 1.0.229 → 1.0.230, serde_core 1.0.229 → 1.0.230, serde_derive 1.0.229 → 1.0.230 (1.0.229 is yanked; 1.0.230 is the lowest release that satisfies the workspace requirement and is not yanked) and serde_json 1.0.154 → 1.0.157. This clears RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 and the three yanked-crate findings. serde_derive now resolves to syn 2.0.119 instead of 3.0.10. No manifest requirement changed.
+- **cargo-deny:** the RUSTSEC-2026-0543 (chrono) ignore matched no crate any more, so it is removed; `cargo deny check` passes without it.
+- **Web bundle check:** `tools/check_web_bundle.py` now requires a built jayt package (`packages/jayt-js/dist/index.js` and the web wasm glue) and fails naming `pnpm -F jayt build` instead of building it. Its integration test skips without a build, and the integration tier of `tools/ci.sh` reruns it after `pnpm -r build`.

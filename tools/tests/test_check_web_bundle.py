@@ -49,14 +49,45 @@ def test_a_missing_or_empty_output_fails(tmp_path, capsys):
     assert 'no build output' in capsys.readouterr().err
 
 
-def test_the_build_is_run_from_the_repository_root_unless_told_not_to(tmp_path):
-    page(tmp_path, '<p>ok</p>')
+def fake_root(tmp_path, monkeypatch, built):
+    root = tmp_path / 'repo'
+    root.mkdir()
+    if built:
+        for rel in cwb.JAYT_BUILD_OUTPUT:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text('', encoding='utf-8')
+    monkeypatch.setattr(cwb, 'ROOT', root)
+    return root
+
+
+def test_the_build_is_run_from_the_repository_root_unless_told_not_to(tmp_path, monkeypatch):
+    root = fake_root(tmp_path, monkeypatch, built=True)
+    (tmp_path / 'dist').mkdir()
+    out = page(tmp_path / 'dist', '<p>ok</p>')
     calls = []
-    assert cwb.main(['--dist', str(tmp_path)], run=lambda cmd, **kw: calls.append((cmd, kw))) == 0
-    assert calls == [(['pnpm', '-F', 'web', 'build'], {'cwd': cwb.ROOT, 'check': True})]
+    assert cwb.main(['--dist', str(out)], run=lambda cmd, **kw: calls.append((cmd, kw))) == 0
+    assert calls == [(['pnpm', '-F', 'web', 'build'], {'cwd': root, 'check': True})]
+
+
+def test_an_unbuilt_jayt_package_fails_before_any_command(tmp_path, monkeypatch, capsys):
+    fake_root(tmp_path, monkeypatch, built=False)
+    calls = []
+    assert cwb.main(['--dist', str(tmp_path)], run=lambda cmd, **kw: calls.append(cmd)) == 1
+    assert calls == []
+    assert 'pnpm -F jayt build' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('built', [True, False])
+def test_no_build_neither_checks_nor_builds(tmp_path, monkeypatch, built):
+    fake_root(tmp_path, monkeypatch, built=built)
+    (tmp_path / 'dist').mkdir()
+    dist = page(tmp_path / 'dist', '<p>ok</p>')
+    assert cwb.main(['--dist', str(dist), '--no-build'], run=lambda *a, **k: pytest.fail('ran')) == 0
 
 
 @pytest.mark.integration
 @pytest.mark.skipif(shutil.which('pnpm') is None, reason='pnpm is not installed')
+@pytest.mark.skipif(bool(cwb.missing_jayt_build()),
+                    reason='the jayt package is not built (run `pnpm -F jayt build` or `pnpm -r build`)')
 def test_the_real_production_bundle_holds_no_protocol_dictionary():
     assert cwb.main([]) == 0

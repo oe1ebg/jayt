@@ -18,6 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DIST = ROOT / "apps" / "web" / "dist"
 MARKERS = ("protocol_ftx1", "protocol_ft3185", "read_allowlist", "write_set")
+# what `pnpm -F jayt build` leaves and the web build aliases; the check requires it and builds nothing of jayt itself
+JAYT_BUILD_OUTPUT = ("packages/jayt-js/dist/index.js", "packages/jayt-js/wasm-pkg-web/jayt_wasm.js")
 TEXT_SUFFIXES = {".html", ".js", ".mjs", ".css", ".json"}
 
 
@@ -43,6 +45,11 @@ def sizes(dist: Path) -> tuple:
     return raw, packed
 
 
+def missing_jayt_build() -> list:
+    """The files of the built jayt package that the web build needs and that do not exist (repository-relative)."""
+    return [p for p in JAYT_BUILD_OUTPUT if not (ROOT / p).is_file()]
+
+
 def main(argv=None, run=subprocess.run) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dist", default=str(DEFAULT_DIST), help="the build output to scan")
@@ -50,6 +57,11 @@ def main(argv=None, run=subprocess.run) -> int:
     args = ap.parse_args(argv)
     dist = Path(args.dist)
     if not args.no_build:
+        missing = missing_jayt_build()
+        if missing:
+            print(f"FAIL: the jayt package is not built (missing {', '.join(missing)}); "
+                  "run `pnpm -F jayt build` first", file=sys.stderr)
+            return 1
         run(["pnpm", "-F", "web", "build"], cwd=ROOT, check=True)
     if not dist.is_dir() or not any(dist.iterdir()):
         print(f"FAIL: no build output in {dist}", file=sys.stderr)

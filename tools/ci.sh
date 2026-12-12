@@ -121,7 +121,8 @@ else
   pnpm -r build
   if [ "$INTEGRATION" = 1 ]; then
     # the wasm modules exist only now; the run of the tool tests above skipped this test (each spec text occurs once in them)
-    uv run --group dev pytest tools/tests/test_wasm_embeds_once.py -q -W error::EncodingWarning -m integration
+    # the web bundle check needs the built jayt package, so it runs here too
+    uv run --group dev pytest tools/tests/test_wasm_embeds_once.py tools/tests/test_check_web_bundle.py -q -W error::EncodingWarning -m integration
   fi
   pnpm -r lint
   if [ "$E2E" = 1 ]; then

@@ -750,3 +750,8 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Dependencies:** `Cargo.lock` moves serde 1.0.229 → 1.0.230, serde_core 1.0.229 → 1.0.230, serde_derive 1.0.229 → 1.0.230 (1.0.229 is yanked; 1.0.230 is the lowest release that satisfies the workspace requirement and is not yanked) and serde_json 1.0.154 → 1.0.157. This clears RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 and the three yanked-crate findings. No other crate changes. No manifest requirement changed.
 - **cargo-deny:** the RUSTSEC-2026-0543 (chrono) ignore matched no crate any more, so it is removed; `cargo deny check` passes without it.
 - **Web bundle check:** `tools/check_web_bundle.py` now requires a built jayt package (`packages/jayt-js/dist/index.js` and the web wasm glue) and fails naming `pnpm -F jayt build` instead of building it. Its integration test skips without a build, and the integration tier of `tools/ci.sh` reruns it after `pnpm -r build`.
+
+## 2026-12-12 — Factory policy moves to the descriptor `.archon/factory.json`
+
+- The radio-cps-factory pack now keeps per-kind profiles; a project holds one descriptor, `.archon/factory.json` (`profile: product`), merged over the pack's `product` profile. It replaces `.archon/radio-cps-factory.json` and the older, unused `.archon/factory.json` of the earlier factory pack; a checkout with both files stops every run (`policy_two_sources`).
+- The descriptor holds every key of the old policy whose value differs from the profile. The merged policy equals the old one, except that the two radio read checks write `{out}/ftx1-image` and `{out}/ft3185-image` instead of names ending in `.img`: the descriptor's leak filter refuses data-file names. `jayt read` does not depend on the output file name.

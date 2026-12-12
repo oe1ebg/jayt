@@ -1,12 +1,8 @@
 {
   "schema_version": 1,
-  "max_workers": 3,
-  "max_repairs": 3,
-  "target_branch": "main",
-  "target_remote": "origin",
-  "required_env": [
-    "JAYT_DENY_LIST"
-  ],
+  "profile": "product",
+  "ci_checks": false,
+  "requirement_pattern": "[RG][0-9]+[a-z]?",
   "required_tools": [
     "just",
     "uv",
@@ -19,30 +15,25 @@
       "argv": [
         "tools/ci.sh"
       ],
-      "timeout_seconds": 3600
+      "timeout_seconds": 900
+    },
+    {
+      "id": "coverage",
+      "argv": [
+        "tools/ci.sh",
+        "--integration",
+        "--coverage"
+      ],
+      "timeout_seconds": 2400
+    },
+    {
+      "id": "e2e",
+      "argv": [
+        "tools/ci.sh",
+        "--e2e"
+      ],
+      "timeout_seconds": 1500
     }
-  ],
-  "allow_device_access": false,
-  "publication": "pull-request",
-  "merge": "human-only",
-  "signing": "factory-automation-only",
-  "qa_allowed_executables": [
-    "python3",
-    "uv",
-    "cargo",
-    "pnpm",
-    "just",
-    "node"
-  ],
-  "protected_paths": [
-    "spec/dictionary/protocol_ftx1.json",
-    "spec/dictionary/protocol_ft3185.json",
-    "crates/jayt-core/src/protocol/gate.rs",
-    "crates/jayt-core/src/protocol/mod.rs",
-    "tools/check_deny_list.py",
-    "tools/check_no_radio_data.py",
-    ".pre-commit-config.yaml",
-    ".github/*"
   ],
   "qa_setup": [
     {
@@ -52,7 +43,7 @@
         "install",
         "--frozen-lockfile"
       ],
-      "timeout_seconds": 900
+      "timeout_seconds": 600
     },
     {
       "id": "build-deps",
@@ -71,7 +62,7 @@
         "-r",
         "build"
       ],
-      "timeout_seconds": 1800
+      "timeout_seconds": 1500
     },
     {
       "id": "py-deps",
@@ -81,36 +72,219 @@
         "--group",
         "dev"
       ],
-      "timeout_seconds": 900
+      "timeout_seconds": 600
     }
   ],
-  "verification_checks": [
+  "qa_allowed_executables": [
+    "python3",
+    "uv",
+    "cargo",
+    "pnpm",
+    "just",
+    "node"
+  ],
+  "protected_paths": [
+    "spec/dictionary/protocol_ftx1.json",
+    "spec/dictionary/protocol_ft3185.json",
+    "crates/jayt-core/src/protocol/gate.rs",
+    "crates/jayt-core/src/protocol/mod.rs",
+    "tools/check_deny_list.py",
+    "tools/check_no_radio_data.py",
+    ".pre-commit-config.yaml",
+    ".github/**",
+    ".archon/**"
+  ],
+  "safety_paths": [
+    "crates/jayt-core/src/protocol/gate/**",
+    "crates/jayt-core/src/protocol/session/**",
+    "crates/jayt-core/tests/session.rs",
+    "crates/jayt-serial/src/live.rs",
+    "crates/jayt-cli/tests/write.rs",
+    "apps/desktop/src-tauri/src/commands/write.rs"
+  ],
+  "safety_requirements": [
+    "G7"
+  ],
+  "oracle": {
+    "enabled": true,
+    "source_env": "JAYT_ORACLE"
+  },
+  "oracle_checks": [
     {
-      "id": "integration",
+      "id": "oracle-decode",
       "argv": [
-        "tools/ci.sh",
-        "--integration"
+        "uv",
+        "run",
+        "-q",
+        "tools/oracle_check.py",
+        "--oracle",
+        "{oracle}"
       ],
-      "timeout_seconds": 3600
+      "timeout_seconds": 1800
     }
   ],
-  "evidence_checks": [
+  "seed_sources": [
+    "rigpack"
+  ],
+  "deny_list_env": [
+    "JAYT_DENY_LIST"
+  ],
+  "radios": [
     {
-      "id": "coverage",
-      "argv": [
-        "tools/ci.sh",
-        "--integration",
-        "--coverage"
-      ],
-      "timeout_seconds": 3600
+      "id": "ftx1",
+      "port_env": "JAYT_RADIO_PORT_FTX1",
+      "setup": "Connect the FTX-1 to this machine by USB (the programming port that `jayt ports` lists as a candidate) and power it on. No other radio connected.",
+      "lock_wait_seconds": 1800,
+      "checks": [
+        {
+          "id": "radio-identify",
+          "argv": [
+            "cargo",
+            "run",
+            "-q",
+            "-p",
+            "jayt-cli",
+            "--bin",
+            "jayt",
+            "--",
+            "identify",
+            "--port",
+            "{port}"
+          ],
+          "timeout_seconds": 600,
+          "writes": false,
+          "operator": "Nothing to press: identity reads only."
+        },
+        {
+          "id": "radio-read",
+          "argv": [
+            "cargo",
+            "run",
+            "-q",
+            "-p",
+            "jayt-cli",
+            "--bin",
+            "jayt",
+            "--",
+            "read",
+            "--port",
+            "{port}",
+            "-o",
+            "{out}/ftx1-image"
+          ],
+          "timeout_seconds": 1800,
+          "writes": false,
+          "operator": "Leave the radio idle and do not use its menu while the read runs."
+        }
+      ]
     },
     {
-      "id": "e2e",
-      "argv": [
-        "tools/ci.sh",
-        "--e2e"
-      ],
-      "timeout_seconds": 3600
+      "id": "ft3185",
+      "port_env": "JAYT_RADIO_PORT_FT3185",
+      "setup": "Connect the FT-3185 to this machine with its programming cable and power it on. No other radio on that cable.",
+      "lock_wait_seconds": 1800,
+      "checks": [
+        {
+          "id": "radio-read-ft3185",
+          "argv": [
+            "cargo",
+            "run",
+            "-q",
+            "-p",
+            "jayt-cli",
+            "--bin",
+            "jayt",
+            "--",
+            "read",
+            "--radio",
+            "ft3185",
+            "--port",
+            "{port}",
+            "-o",
+            "{out}/ft3185-image"
+          ],
+          "timeout_seconds": 1800,
+          "writes": false,
+          "operator": "Put the FT-3185 into clone mode before you approve. When jayt waits for data, start the clone send on the radio."
+        }
+      ]
     }
-  ]
+  ],
+  "generate": [
+    {
+      "id": "pnpm-lockfile",
+      "argv": [
+        "pnpm",
+        "install",
+        "--lockfile-only"
+      ],
+      "timeout_seconds": 300,
+      "outputs": [
+        "pnpm-lock.yaml"
+      ],
+      "when_changed": [
+        "**/package.json",
+        "pnpm-workspace.yaml"
+      ]
+    }
+  ],
+  "commit_trailers": [
+    "Kit-Port"
+  ],
+  "bench": {
+    "host_env": "FACTORY_BENCH_HOST",
+    "jobs_env": "FACTORY_BENCH_JOBS",
+    "vm_env": "FACTORY_BENCH_VM",
+    "libvirt_uri_env": "FACTORY_BENCH_LIBVIRT_URI",
+    "agents": [
+      {
+        "id": "cli",
+        "task": "Bench CLI agent"
+      }
+    ],
+    "agent_start_seconds": 900,
+    "vm_tools": "tools/bench-vm.winget.yaml",
+    "commands": [
+      {
+        "id": "kernel",
+        "argv": [
+          "uname",
+          "-a"
+        ],
+        "timeout_seconds": 30
+      },
+      {
+        "id": "source-clone",
+        "argv": [
+          "gh",
+          "repo",
+          "clone",
+          "oe1ebg/jayt",
+          "{job}/src",
+          "--",
+          "--no-checkout"
+        ],
+        "timeout_seconds": 900
+      },
+      {
+        "id": "source-checkout",
+        "argv": [
+          "git",
+          "-C",
+          "{job}/src",
+          "checkout",
+          "--detach",
+          "{commit}"
+        ],
+        "params": {
+          "commit": "^[0-9a-f]{40}$"
+        },
+        "timeout_seconds": 300
+      }
+    ],
+    "max_steps": 10,
+    "wait_seconds": 14400,
+    "poll_seconds": 120,
+    "lock_wait_seconds": 600
+  }
 }

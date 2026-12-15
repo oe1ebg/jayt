@@ -47,7 +47,11 @@ named in `tools/third_party.json` that a bundler copies into the web page or the
 SPDX expression, source URL (crates.io, npmjs.com) and the full text of every `LICENSE*`, `LICENCE*`, `COPYING*`,
 `NOTICE*` and `COPYRIGHT*` file of the package. MPL-2.0 entries add `Source Code Form: <url> (used unchanged)`. A
 package without such a file says so and is listed at the end; no text is invented. The file is deterministic (sorted,
-no time stamps, no absolute paths). It lists the packages of all platforms, so it can be longer than one artifact needs.
+no time stamps, no absolute paths). The kit crates (`rigpack-*`, ADR 0020) are the only crates from a git source: the tool
+accepts them only when the source is the repository and the commit of `tools/kit_pin.json` (any other git source is refused with
+the crate name and the source). Their source URL is `<repository>/tree/<commit>` of the pin, and their licence text is the `LICENSE` file at
+the root of the kit checkout when the crate's own directory has none; if the root has none either, the 'ships no licence' text stands.
+It lists the packages of all platforms, so it can be longer than one artifact needs.
 
 The tool reads the allowed licences from `deny.toml` (never a second copy) and refuses, with the package name, when an
 expression has no allowed option. `tools/ci.sh` runs `third_party.py --check` (licences only, no files; the npm part is

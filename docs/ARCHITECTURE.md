@@ -69,3 +69,12 @@ The switchovers go in this order; the state of each today:
 3. **S3, shells:** the layer is frozen (seed `a781aa1`); not switched.
 
 Until a layer is switched, jayt's own copy is in use and its paths are listed in `tools/kit_frozen_paths.json` (ADR 0019).
+
+### The kit pin
+
+`tools/kit_pin.json` records the one kit commit jayt builds against: the repository, the full 40-hex `rev` and a `tag` (null when the commit has none). Cargo takes `rigpack-spec` and `rigpack-codec` as git dependencies with that `rev` (workspace dependencies in `Cargo.toml`); `rigpack-conformance` may appear only as a dev-dependency. `tools/check_kit_pin.py` compares the pin file with every kit reference in the Cargo manifests, `Cargo.lock`, the `package.json` files and `pnpm-lock.yaml`, without network access; `tools/ci.sh` runs it in the unit tier. `deny.toml` allows the kit repository as the only git source, and `tools/third_party.py` accepts a git crate only from that repository at that commit. A pin change is one commit that names the old and the new SHA and the kit changes it takes in: it changes the pin file, the references and `Cargo.lock` together.
+
+### The Yaesu packs
+
+A pack is one crate per radio under `crates/` (ADR 0021). The FT-3185 pack, `jayt-pack-ft3185`, exists with one format, the bare image `ft3185_image`; the other two FT-3185 formats follow. Its spec is a selection of `spec/dictionary` that its build script makes (shape changes only, no value changes) and embeds with the kit's `embed_spec!`. A parity test over `conformance/` compares the kit path through the pack with jayt's own codec. jayt's own codec stays in use until the codec switchover (S1); no product crate depends on the pack yet.
+

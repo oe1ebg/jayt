@@ -1921,6 +1921,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "jayt-pack-ft3185"
+version = "0.1.0"
+dependencies = [
+ "jayt-core",
+ "rigpack-codec",
+ "rigpack-spec",
+ "serde_json",
+]
+
+[[package]]
 name = "jayt-py"
 version = "0.1.0"
 dependencies = [
@@ -3190,6 +3200,32 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rigpack-codec"
+version = "0.2.0"
+source = "git+https://github.com/oe1ebg/rigpack?rev=ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7#ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7"
+dependencies = [
+ "base64 0.23.1",
+ "flate2",
+ "rigpack-spec",
+ "saphyr-parser",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rigpack-spec"
+version = "0.2.0"
+source = "git+https://github.com/oe1ebg/rigpack?rev=ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7#ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

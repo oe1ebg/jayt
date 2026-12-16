@@ -186,7 +186,7 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
 fn select_enums(src: &Value, used: &BTreeSet<String>) -> Result<Value, String> {
     let enums: Vec<Value> = list(src, "enums")
         .iter()
-        .filter(|e| used.contains(s(e, "key")) || list(e, "radios").iter().any(|r| r == RADIO))
+        .filter(|e| used.contains(s(e, "key")))
         .cloned()
         .map(|mut e| {
             if let Some(m) = e.as_object_mut() {
@@ -326,7 +326,7 @@ mod tests {
         );
         let fields: Vec<_> = list(&f, "fields").iter().map(|x| s(x, "key")).collect();
         assert_eq!(fields, ["x", "y", "u", "v"]);
-        assert_eq!(keys(&by("enums.json"), "enums"), ["e1", "e3"]);
+        assert_eq!(keys(&by("enums.json"), "enums"), ["e1"]);
         assert_eq!(list(&by("undecoded.json"), "ranges").len(), 1);
         let c = by("check.json");
         assert_eq!(keys(&c, "rules"), ["r1"]);

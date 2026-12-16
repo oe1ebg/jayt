@@ -112,7 +112,7 @@ def test_a_path_dependency_outside_the_repository_fails(tmp_path):
     (tmp_path / 'sibling').mkdir()
     tree(root, 'kit-a = { path = "../sibling" }\n')
     problems = kp.check(root)
-    assert len(problems) == 1 and 'outside the repository' in problems[0]
+    assert any('outside the repository' in p for p in problems)
 
 
 def test_a_path_dependency_inside_the_repository_passes(tmp_path):
@@ -165,3 +165,18 @@ def test_ci_runs_the_check():
 def test_a_null_tag_is_accepted(tmp_path):
     pin = {'repository': REPO, 'rev': REV, 'tag': None}
     assert kp.check(tree(tmp_path, dep(), lock_for(REV), pin=pin)) == []
+
+
+def test_a_kit_crate_by_path_fails_even_inside_the_repository(tmp_path):
+    inside = 'kit-a = { path = "vendor/kit-a" }\n'
+    beside = 'kit-b = { git = "%s", rev = "%s", path = "vendor/b" }\n' % (REPO, REV)
+    for cargo in (inside, beside, 'other = { path = "vendor/kit" }\n'):
+        tree(tmp_path, cargo)
+        assert kp.check(tmp_path), cargo
+
+
+def test_a_kit_path_in_package_json_fails(tmp_path):
+    for v in ('link:../kit/packages/x', 'file:../kit', 'portal:../kit'):
+        files = {'package.json': json.dumps({'dependencies': {'x': v}})}
+        tree(tmp_path, files=files)
+        assert any('package.json' in p for p in kp.check(tmp_path)), v

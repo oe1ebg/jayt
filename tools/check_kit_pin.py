@@ -79,6 +79,7 @@ def check_cargo_toml(path, rel, pin, root):
     text = path.read_text(encoding='utf-8')
     problems = []
     kit = slug(pin['repository'])
+    kname = kit.split('/')[1]
     for u in units(text):
         git = key(u, 'git')
         if git is not None and slug(git) != kit and 'rigpack' in git.lower():
@@ -94,11 +95,21 @@ def check_cargo_toml(path, rel, pin, root):
                     problems.append('%s: kit reference uses %s = %r; only rev is allowed' % (rel, k, key(u, k)))
         p = key(u, 'path')
         if p is not None:
+            if git is not None and slug(git) == kit:
+                problems.append('%s: kit reference has path = %r; only git and rev are allowed' % (rel, p))
             target = (path.parent / p).resolve()
             try:
                 target.relative_to(root.resolve())
             except ValueError:
                 problems.append('%s: path dependency %r lies outside the repository' % (rel, p))
+            if kname in p.lower():
+                problems.append('%s: path dependency %r names the kit' % (rel, p))
+        head = re.match(r'([^\]\n]*)\]', u)
+        if p is not None and head and kname in head.group(1).lower():
+            problems.append('%s: kit crate [%s] is a path dependency' % (rel, head.group(1)))
+    for m in re.finditer(r'^\s*([A-Za-z0-9_.-]+)\s*=\s*\{[^}\n]*\bpath\s*=\s*"[^"]*"', text, flags=re.M):
+        if kname in m.group(1).lower():
+            problems.append('%s: kit crate %s is a path dependency' % (rel, m.group(1)))
     return list(dict.fromkeys(problems))  # an inline table is seen inside its section, too
 
 
@@ -134,6 +145,10 @@ def check_package_json(path, rel, pin):
             yield node
 
     for v in walk(data):
+        m = re.match(r'(link|file|portal):(.*)$', v.strip(), flags=re.I)
+        if m and kit.split('/')[1] in m.group(2).lower():
+            problems.append('%s: kit reference %r is a path; only the pinned git commit is allowed' % (rel, v))
+            continue
         if slug(v) == kit and re.search(r'(^|[/:@+])' + re.escape(kit.split('/')[1]), v.lower()):
             frag = v.split('#', 1)[1] if '#' in v else ''
             if frag != pin['rev']:

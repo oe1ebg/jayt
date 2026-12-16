@@ -48,6 +48,8 @@ pub(crate) struct Geo {
     pub nslot: usize,
     pub cr: usize,
     pub name: usize,
+    /// Mask of the `used` flag in the slot's info byte.
+    pub used: u8,
     mem_info: usize,
     limit_info: usize,
     mem_chan: usize,
@@ -77,6 +79,7 @@ impl Geo {
             nslot: nmem + npms,
             cr: rec(CHANNEL)?,
             name: rec("ft3185.name")?,
+            used: field_mask("ft3185.mem_info.used")?,
             mem_info: region("mem_info")?.offset,
             limit_info: region("limit_info")?.offset,
             mem_chan: region("mem_chan")?.offset,
@@ -84,6 +87,11 @@ impl Geo {
             mem_names: region("mem_names")?.offset,
             limit_names: region("limit_names")?.offset,
         })
+    }
+
+    /// Whether the info byte `b` of a slot has the `used` flag set.
+    pub fn is_used(&self, b: u8) -> bool {
+        b & self.used != 0
     }
 
     pub fn info_off(&self, slot: usize) -> usize {
@@ -119,6 +127,19 @@ impl Geo {
             format!("{}{}", if i.is_multiple_of(2) { 'L' } else { 'U' }, i / 2)
         }
     }
+}
+
+/// The mask of the field `key`, from the spec.
+pub(crate) fn field_mask(key: &str) -> Result<u8> {
+    let f = spec()?
+        .fields
+        .iter()
+        .find(|f| f.key == key)
+        .ok_or_else(|| spec_err(format!("field {key} missing")))?;
+    f.mask
+        .as_deref()
+        .and_then(|m| u8::from_str_radix(m.trim_start_matches("0x"), 16).ok())
+        .ok_or_else(|| spec_err(format!("field {key} has no mask")))
 }
 
 /// Offset of the region `key` of the image.
@@ -164,7 +185,23 @@ pub(crate) fn record_values(rec: &[u8], at: At) -> Result<Map<String, Value>> {
             }
         }
     }
-    let split = i64::from(rec[2] >> 4) == enum_value("ft3185.offset_dir", "SPLIT")?;
+    let dir_key = "ft3185.channel_record.offset_dir";
+    let dir_mask = field_mask(dir_key)?;
+    let dir_off = spec()?
+        .fields
+        .iter()
+        .find(|f| f.key == dir_key)
+        .map(|f| f.offset)
+        .ok_or_else(|| spec_err(format!("field {dir_key} missing")))?;
+    let dir = rec.get(dir_off).ok_or_else(|| {
+        Error::parse(
+            at.offset,
+            at.region,
+            "record ends before the offset direction",
+        )
+    })?;
+    let split = i64::from((dir & dir_mask) >> dir_mask.trailing_zeros())
+        == enum_value("ft3185.offset_dir", "SPLIT")?;
     m.insert("split".into(), split.into());
     if split {
         m.insert("rpt".into(), "SIMP".into());
@@ -545,7 +582,7 @@ pub(crate) fn wx_doc(img: &[u8], g: &Geo) -> Result<Value> {
 pub(crate) fn unused_runs(img: &[u8], g: &Geo) -> Vec<Value> {
     let items = (0..g.nslot).filter_map(|s| {
         let io = g.info_off(s);
-        (img[io] & 1 == 0).then(|| {
+        (!g.is_used(img[io])).then(|| {
             let mut rec = vec![img[io]];
             rec.extend_from_slice(&img[g.rec_off(s)..g.rec_off(s) + g.cr]);
             rec.extend_from_slice(&img[g.name_off(s)..g.name_off(s) + g.name]);
@@ -651,7 +688,7 @@ pub(crate) fn image_doc(
     );
     let (mut channels, mut pms) = (Vec::new(), Vec::new());
     for slot in 0..g.nslot {
-        if img[g.info_off(slot)] & 1 != 0 {
+        if g.is_used(img[g.info_off(slot)]) {
             let e = Value::Object(slot_entry(img, &g, slot, false)?);
             if slot < g.nmem {
                 channels.push(e)
@@ -840,7 +877,10 @@ const ENTRY_EXTRA: [&str; 13] = [
 /// Every key a channel entry may use: the `doc_key`s of the record, found by decoding a zero record.
 pub(crate) fn entry_keys() -> Result<BTreeSet<String>> {
     let mut m = Map::new();
-    let size = spec()?.record(CHANNEL).map_or(16, |r| r.size);
+    let size = spec()?
+        .record(CHANNEL)
+        .map(|r| r.size)
+        .ok_or_else(|| spec_err(format!("record {CHANNEL} missing")))?;
     walker::decode_record(CHANNEL, &vec![0u8; size], At::new(0, CHANNEL), &mut m)?;
     let mut keys = BTreeSet::new();
     leaf_paths(&m, "", &mut keys);
@@ -1177,7 +1217,10 @@ pub(crate) fn encode(doc: &Value, base: Option<&[u8]>, raw_names: bool) -> Resul
     }
     if let Some(p) = doc.get("pmg") {
         let po = off("pmg")?;
-        let psize = spec()?.record(PMG).map_or(83, |r| r.size);
+        let psize = spec()?
+            .record(PMG)
+            .map(|r| r.size)
+            .ok_or_else(|| spec_err(format!("record {PMG} missing")))?;
         let mut p2 = p.clone();
         if let Some(Value::Array(ch)) = p2.get_mut("channels") {
             for (i, c) in ch.iter_mut().enumerate() {
@@ -1262,7 +1305,7 @@ pub(crate) fn encode(doc: &Value, base: Option<&[u8]>, raw_names: bool) -> Resul
             image[ro..ro + g.cr].copy_from_slice(&rec[1..1 + g.cr]);
             image[no..no + g.name].copy_from_slice(&rec[1 + g.cr..]);
         } else if base.is_some() {
-            image[io] &= !1;
+            image[io] &= !g.used;
         } else {
             image[io] = 0;
             image[ro..ro + g.cr].fill(0);

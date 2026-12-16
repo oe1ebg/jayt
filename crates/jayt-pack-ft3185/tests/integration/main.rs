@@ -170,7 +170,8 @@ fn rows(findings: &[(String, rigpack_codec::Severity, Option<usize>, String)]) -
 /// * K1: the kit's field-range accounting reports a stored 0 in a field whose range starts above 0; jayt reads such a
 ///   0 as "not set" and reports nothing.
 /// * K2: the kit's accounting reports the bits of a masked byte that no field covers, as an undecoded range of kind
-///   `unknown` placed by `field`, where the range lists no `values_seen`; jayt reports nothing for such a range.
+///   `unknown` placed by `field`, where the range lists no `values_seen`. jayt reports nothing here only because the
+///   covering field (`byte_59_other`) is `derived: true`, which its `expand` leaves out of the checks.
 const KIT_ONLY: [(&str, &str, usize, &str); 3] = [
     (
         "files/synthetic_ft3185_image_settings_raw.bin",

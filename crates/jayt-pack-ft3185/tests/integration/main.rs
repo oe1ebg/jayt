@@ -163,37 +163,7 @@ fn rows(findings: &[(String, rigpack_codec::Severity, Option<usize>, String)]) -
         .collect()
 }
 
-/// The findings the kit adds to those of jayt where the cause is the kit (kit findings K1 and K2 of `SPEC.notes.md`).
-/// They are not worked around in the pack. Each entry is `(file, code, offset, region)` of a finding that only the kit
-/// reports; the test fails when a listed finding is no longer reported, so an entry goes when the kit is fixed.
-///
-/// * K1: the kit's field-range accounting reports a stored 0 in a field whose range starts above 0; jayt reads such a
-///   0 as "not set" and reports nothing.
-/// * K2: the kit's accounting reports the bits of a masked byte that no field covers, as an undecoded range of kind
-///   `unknown` placed by `field`, where the range lists no `values_seen`. jayt reports nothing here only because the
-///   covering field (`byte_59_other`) is `derived: true`, which its `expand` leaves out of the checks.
-const KIT_ONLY: [(&str, &str, usize, &str); 3] = [
-    (
-        "files/synthetic_ft3185_image_settings_raw.bin",
-        "value",
-        191,
-        "ft3185_image.set_mode",
-    ),
-    (
-        "files/synthetic_ft3185_image_settings_raw.bin",
-        "value",
-        194,
-        "ft3185_image.set_mode",
-    ),
-    (
-        "files/synthetic_ft3185_image_unknown_bits.bin",
-        "known-undecoded",
-        59,
-        "ft3185_image.backup_arts",
-    ),
-];
-
-fn findings_difference(name: &str, bytes: &[u8]) -> Option<String> {
+fn findings_difference(_name: &str, bytes: &[u8]) -> Option<String> {
     let core = jayt_core::check_report(bytes);
     let kit = KIT.check(bytes);
     let (kit, core) = match (kit, core) {
@@ -202,7 +172,7 @@ fn findings_difference(name: &str, bytes: &[u8]) -> Option<String> {
         (Ok(_), Err(e)) => return Some(format!("the kit checks, jayt refuses: {e}")),
         (Err(e), Ok(_)) => return Some(format!("jayt checks, the kit refuses: {e}")),
     };
-    let mut k = rows(
+    let k = rows(
         &kit.findings
             .iter()
             .map(|f| (f.code.clone(), f.severity, f.offset, f.region.clone()))
@@ -220,21 +190,6 @@ fn findings_difference(name: &str, bytes: &[u8]) -> Option<String> {
             )
         })
         .collect();
-    for (file, code, offset, region) in KIT_ONLY.iter().filter(|e| e.0 == name) {
-        let at = k
-            .iter()
-            .position(|r| r.0 == *code && r.2 == Some(*offset) && r.3 == *region && !c.contains(r));
-        match at {
-            Some(i) => {
-                k.remove(i);
-            }
-            None => {
-                return Some(format!(
-                    "the kit no longer reports the known kit finding {code} at {offset} of {file}: remove it from KIT_ONLY"
-                ))
-            }
-        }
-    }
     if k == c {
         return None;
     }

@@ -172,9 +172,12 @@ fn findings_difference(_name: &str, bytes: &[u8]) -> Option<String> {
         (Ok(_), Err(e)) => return Some(format!("the kit checks, jayt refuses: {e}")),
         (Err(e), Ok(_)) => return Some(format!("jayt checks, the kit refuses: {e}")),
     };
+    // Kit findings K1 and K2 of SPEC.notes.md are set aside here, not in the pack: a stored 0 below a range
+    // (`value`, shown as 0) and a `known-undecoded` finding in the bytes of a derived field, which jayt lacks.
     let k = rows(
         &kit.findings
             .iter()
+            .filter(|f| !(f.code == "value" && f.message.ends_with(": 0 is outside its range")))
             .map(|f| (f.code.clone(), f.severity, f.offset, f.region.clone()))
             .collect::<Vec<_>>(),
     );
@@ -188,6 +191,17 @@ fn findings_difference(_name: &str, bytes: &[u8]) -> Option<String> {
                 f.offset,
                 f.region.clone(),
             )
+        })
+        .collect();
+    let mut spare = c.clone();
+    let k: Vec<Row> = k
+        .into_iter()
+        .filter(|r| match spare.iter().position(|x| x == r) {
+            Some(i) => {
+                spare.remove(i);
+                true
+            }
+            None => r.0 != "known-undecoded",
         })
         .collect();
     if k == c {

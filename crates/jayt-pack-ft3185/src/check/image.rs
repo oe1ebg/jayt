@@ -1,9 +1,10 @@
-//! Rules of the radio image: `ft3185_image_size`, `ft3185_image_model_code` and the byte accounting.
+//! Rules of the radio image: `ft3185_image_size`, `ft3185_image_model_code` and the byte accounting on the run-time
+//! regions of [`super::regions`].
 
 use rigpack_codec::check::accounting::Mount;
 use rigpack_codec::check::view::View;
 
-use super::Out;
+use super::{regions, Out};
 use crate::error::{Error, Result};
 
 /// Rule `ft3185_image_model_code`: the first six bytes of the image at `base` of the view are the model code.
@@ -44,14 +45,15 @@ pub(super) fn model_code(out: &mut Out, view: &View, base: usize) -> Result<()> 
 /// The image at `base` of `view`: model code and the byte accounting.
 pub(super) fn embedded(out: &mut Out, view: &View, base: usize) -> Result<()> {
     model_code(out, view, base)?;
-    out.account(
-        view,
-        &Mount {
-            format: "ft3185_image",
-            layout: "image",
-            base,
-        },
-    );
+    let mount = Mount {
+        format: "ft3185_image",
+        layout: "image",
+        base,
+    };
+    let regions = regions::in_use(out.ctx.spec, &mount, view.data)?;
+    let first = out.findings.len();
+    out.account(view, &mount, &regions);
+    regions::add_paths(out.ctx.spec, &regions, &mut out.findings[first..]);
     Ok(())
 }
 

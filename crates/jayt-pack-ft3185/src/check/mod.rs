@@ -4,10 +4,12 @@
 //! Every finding takes its code, severity and `fatal` flag from the rule of `check.json` it names.
 
 mod image;
+mod regions;
 
-use rigpack_codec::check::accounting::{account, spec_regions, Mount};
+use rigpack_codec::check::accounting::{account, Mount};
 use rigpack_codec::check::view::View;
 use rigpack_codec::{CheckRule, Ctx, Finding};
+use rigpack_spec::Region;
 
 use crate::detect::IMAGE;
 
@@ -92,10 +94,9 @@ impl<'a, 'b> Out<'a, 'b> {
         ));
     }
 
-    /// The generic byte accounting of the image of `mount`, seen through `view`: only findings whose offset maps to
-    /// the file are reported (the offset is the file offset).
-    pub fn account(&mut self, view: &View, mount: &Mount) {
-        let regions = spec_regions(self.ctx.spec, mount);
+    /// The generic byte accounting of the image of `mount` with the run-time `regions`, seen through `view`: only
+    /// findings whose offset maps to the file are reported (the offset is the file offset).
+    pub fn account(&mut self, view: &View, mount: &Mount, regions: &[Region]) {
         let inner = Ctx {
             spec: self.ctx.spec,
             codec: self.ctx.codec,
@@ -104,7 +105,7 @@ impl<'a, 'b> Out<'a, 'b> {
             document: None,
             format: None,
         };
-        for mut f in account(&inner, mount, &regions) {
+        for mut f in account(&inner, mount, regions) {
             if let Some(local) = f.offset {
                 match view.file_offset(local) {
                     Some(file) => f.offset = Some(file),

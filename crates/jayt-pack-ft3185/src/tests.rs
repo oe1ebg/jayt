@@ -379,7 +379,7 @@ fn a_document_is_checked_for_nothing_and_a_pack_without_a_file_has_no_findings()
 
 #[test]
 fn the_rule_names_its_format_and_reports_what_it_cannot_read() {
-    use rigpack_codec::check::accounting::Mount;
+    use rigpack_codec::check::accounting::{spec_regions, Mount};
     use rigpack_codec::check::view::{OffMap, View};
     use rigpack_codec::{CheckInput, Ctx};
     for (rule, format) in FT3185.check_rules().iter().zip(FORMATS) {
@@ -414,9 +414,10 @@ fn the_rule_names_its_format_and_reports_what_it_cannot_read() {
         layout: "image",
         base: 0,
     };
-    out.account(&view, &mount);
+    let regions = spec_regions(ctx.spec, &mount);
+    out.account(&view, &mount, &regions);
     assert_eq!(out.findings.len(), 1);
-    out.account(&View::file(&img), &mount);
+    out.account(&View::file(&img), &mount, &regions);
     assert!(out.findings.len() > 1);
 }
 

@@ -7,15 +7,22 @@
 //! FT-3185 formats are counted and printed as not covered yet (#131, #132). FTX-1 files are ignored. A test fails when a
 //! folder holds no `ft3185_image` file, and when an `ft3185_image` file is not compared.
 //!
-//! The findings are compared strictly, apart from the two kit findings K1 and K2 of `SPEC.notes.md` (R26). Only this
-//! test sets them aside, and only where jayt lacks them: K1, a `value` finding for a stored 0 in a field whose range
-//! starts above 0; K2, a `known-undecoded` finding at the byte of the undecoded range [`K2_RANGE`].
+//! The findings are compared strictly, apart from the three kit findings of `SPEC.notes.md` (R26). Only this test sets
+//! them aside, and only where jayt lacks them:
+//!
+//! * K1: a `value` finding for a stored 0 in a field whose range starts above 0.
+//! * K2: a `known-undecoded` finding at the byte of the undecoded range [`K2_RANGE`].
+//! * K3: a `value` finding (range or enum) at element 2 or later of a field with `count` of 2 or more, when both paths
+//!   have a `value` finding at an earlier element of the same field in the same record.
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use jayt_pack_ft3185::{ft3185_spec, FT3185};
-use rigpack_codec::{ExportMode, ExportOptions, ImportOptions, Kit};
+use rigpack_codec::check::accounting::{account, spec_regions, Mount};
+use rigpack_codec::{Ctx, ExportMode, ExportOptions, ImportOptions, Kit, Pack};
+use rigpack_spec::{Field, Spec};
 use serde_json::Value;
 
 static KIT: Kit = Kit::new(&[&FT3185]);
@@ -217,9 +224,52 @@ fn is_k2(f: &KitFinding) -> bool {
     f.row.0 == "known-undecoded" && f.row.2 == Some(k2_offset())
 }
 
-/// The difference between the findings of the two paths, `None` when they are equal in order once the K1 and K2
+/// Whether the message of a `value` finding of the kit is about `field`. A range message names the field; an enum
+/// message names the enum only, so the caller also matches the offset.
+fn names_field(f: &KitFinding, field: &Field) -> bool {
+    let range = f.message.strip_prefix(&format!("{}: ", field.key));
+    range.is_some_and(|m| m.ends_with(" is outside its range"))
+        || field.enum_key.as_ref().is_some_and(|e| {
+            f.message.starts_with("code ") && f.message.ends_with(&format!(" is not in enum {e}"))
+        })
+}
+
+/// K3: a `value` finding at element 2 or later of an array field, when both paths have a `value` finding at an earlier
+/// element of that field in the same record.
+fn is_k3(spec: &Spec, f: &KitFinding, kit: &[KitFinding], core: &[Row]) -> bool {
+    let ("value", Some(offset)) = (f.row.0.as_str(), f.row.2) else {
+        return false;
+    };
+    // whether both paths report the element at `at` of `field`
+    let both = |field: &Field, at: usize| {
+        kit.iter()
+            .any(|e| e.row.0 == "value" && e.row.2 == Some(at) && names_field(e, field))
+            && core.iter().any(|c| c.0 == "value" && c.2 == Some(at))
+    };
+    spec.regions.iter().any(|region| {
+        let Some(record) = region.record.as_deref().and_then(|r| spec.record(r)) else {
+            return false;
+        };
+        (0..region.count.unwrap_or(1)).any(|i| {
+            let start = region.offset + i * record.size;
+            spec.record_fields(&record.key).into_iter().any(|field| {
+                let count = field.count.unwrap_or(1);
+                if count < 2 || !names_field(f, field) {
+                    return false;
+                }
+                let each = field.size / count;
+                let first = start + field.offset;
+                (1..count).any(|k| {
+                    offset == first + k * each && (0..k).any(|j| both(field, first + j * each))
+                })
+            })
+        })
+    })
+}
+
+/// The difference between the findings of the two paths, `None` when they are equal in order once the K1, K2 and K3
 /// findings that jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
-fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
+fn difference_of(spec: &Spec, bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
     let mut spare = core.to_vec();
     let k: Vec<&Row> = kit
         .iter()
@@ -228,7 +278,7 @@ fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<Strin
                 spare.remove(i);
                 true
             }
-            None => !(is_k1(bytes, f) || is_k2(f)),
+            None => !(is_k1(bytes, f) || is_k2(f) || is_k3(spec, f, kit, core)),
         })
         .map(|f| &f.row)
         .collect();
@@ -288,6 +338,7 @@ fn findings_difference(_name: &str, bytes: &[u8]) -> Option<String> {
         (Err(e), Ok(_)) => return Some(format!("jayt checks, the kit refuses: {e}")),
     };
     difference_of(
+        ft3185_spec(),
         bytes,
         &kit_findings(&kit.findings),
         &core_rows(&core.findings),
@@ -416,13 +467,20 @@ fn the_set_aside_step_takes_out_k1_and_k2_and_nothing_else() {
     let k1 = || found("value", at, zero);
     let k2 = || found("known-undecoded", k2_offset(), "content");
 
-    assert_eq!(difference_of(&bytes, &[k1(), k2()], &[]), None);
+    let spec = ft3185_spec();
+    assert_eq!(difference_of(spec, &bytes, &[k1(), k2()], &[]), None);
     // a finding of both paths stays and is compared
     assert_eq!(
-        difference_of(&bytes, &[k1(), found("value", 7, "x")], &[row("value", 7)]),
+        difference_of(
+            spec,
+            &bytes,
+            &[k1(), found("value", 7, "x")],
+            &[row("value", 7)]
+        ),
         None
     );
-    let differs = |kit: &[KitFinding], core: &[Row]| difference_of(&bytes, kit, core).is_some();
+    let differs =
+        |kit: &[KitFinding], core: &[Row]| difference_of(spec, &bytes, kit, core).is_some();
     // `known-undecoded` at another byte
     assert!(differs(
         &[found("known-undecoded", k2_offset() + 1, "content")],
@@ -436,4 +494,142 @@ fn the_set_aside_step_takes_out_k1_and_k2_and_nothing_else() {
     for code in ["value", "known-undecoded"] {
         assert!(differs(&[], &[row(code, at)]));
     }
+}
+
+#[test]
+fn only_the_kit_reports_k3_in_a_range_array() {
+    let at = pag_cdr_offset();
+    let mut bytes = blank_image();
+    bytes[at..at + 2].copy_from_slice(&[0x33, 0x33]);
+    let (kit, core) = offsets_of(&bytes, "value");
+    assert!(kit.contains(&at) && kit.contains(&(at + 1)), "{kit:?}");
+    assert!(core.contains(&at) && !core.contains(&(at + 1)), "{core:?}");
+    assert_eq!(findings_difference("k3", &bytes), None);
+}
+
+/// A synthetic spec with two records, each with an enum array and a range array of two elements. No field of the
+/// FT-3185 image is an array with an enum, so K3 of an enum array is shown with this spec.
+fn toy_spec() -> &'static Spec {
+    static SPEC: OnceLock<Spec> = OnceLock::new();
+    SPEC.get_or_init(|| Spec::new(TOY_FILES).expect("the synthetic spec"))
+}
+
+const TOY_FILES: &[(&str, &str)] = &[
+    (
+        "fields.json",
+        r#"{
+            "schema_version": "1.1.0",
+            "spec_version": "0.0.1",
+            "formats": [{"key": "toy", "name": "Toy", "radio": "FT-3185", "doc": "Synthetic.",
+                "evidence": "C", "source": ["vendor-file"], "layouts": [{"name": "image", "size": 8}]}],
+            "records": [{"key": "toy.rec", "name": "Record", "size": 4, "doc": "Synthetic.",
+                "evidence": "C", "source": ["vendor-file"]}],
+            "regions": [{"key": "toy.recs", "name": "Records", "format": "toy", "layouts": ["image"],
+                "offset": 0, "size": 8, "count": 2, "record": "toy.rec", "kind": "decoded",
+                "doc": "Synthetic.", "evidence": "C", "source": ["vendor-file"]}],
+            "fields": [
+                {"key": "toy.rec.codes", "record": "toy.rec", "offset": 0, "size": 2, "count": 2,
+                    "type": "u8", "enum": "toy.code", "kind": "decoded", "doc_key": "codes",
+                    "doc": "Synthetic.", "evidence": "C", "source": ["vendor-file"]},
+                {"key": "toy.rec.levels", "record": "toy.rec", "offset": 2, "size": 2, "count": 2,
+                    "type": "u8", "range": {"min": 1, "max": 50}, "kind": "decoded",
+                    "doc_key": "levels", "doc": "Synthetic.", "evidence": "C",
+                    "source": ["vendor-file"]}
+            ]
+        }"#,
+    ),
+    (
+        "enums.json",
+        r#"{
+            "schema_version": "1.0.0",
+            "spec_version": "0.0.1",
+            "enums": [{"key": "toy.code", "name": "Code", "doc": "Synthetic.", "evidence": "C",
+                "source": ["vendor-file"], "values": [{"value": 1, "name": "one", "evidence": "C"}]}]
+        }"#,
+    ),
+    (
+        "version.json",
+        r#"{"schema_version": "1.0.0", "spec_version": "0.0.1", "date": "2026-01-01",
+            "radios": ["FT-3185"]}"#,
+    ),
+];
+
+/// The findings of the kit's byte accounting over `bytes` with the synthetic spec.
+fn toy_findings(bytes: &[u8]) -> Vec<KitFinding> {
+    let spec = toy_spec();
+    let ctx = Ctx {
+        spec,
+        codec: FT3185.codec(),
+        bytes,
+        detected: None,
+        document: None,
+        format: None,
+    };
+    let mount = Mount {
+        format: "toy",
+        layout: "image",
+        base: 0,
+    };
+    kit_findings(&account(&ctx, &mount, &spec_regions(spec, &mount)))
+}
+
+/// The findings at `offsets` as the rows of the jayt path.
+fn rows_at(kit: &[KitFinding], offsets: &[usize]) -> Vec<Row> {
+    kit.iter()
+        .map(|f| f.row.clone())
+        .filter(|r| r.2.is_some_and(|o| offsets.contains(&o)))
+        .collect()
+}
+
+#[test]
+fn k3_in_an_enum_array_is_set_aside() {
+    let bytes = [9, 9, 1, 1, 1, 1, 1, 1];
+    let kit = toy_findings(&bytes);
+    let at: Vec<_> = kit.iter().map(|f| (f.row.0.as_str(), f.row.2)).collect();
+    assert_eq!(at, [("value", Some(0)), ("value", Some(1))]);
+    let core = rows_at(&kit, &[0]);
+    assert_eq!(difference_of(toy_spec(), &bytes, &kit, &core), None);
+}
+
+#[test]
+fn k3_sets_aside_a_later_element_of_the_same_field_and_record_only() {
+    // every element of both fields of both records is bad
+    let bytes = [9, 9, 51, 51, 9, 9, 51, 51];
+    let all = toy_findings(&bytes);
+    assert_eq!(all.len(), 8, "one finding per bad element");
+    let at = |offset: usize| {
+        let f = all.iter().find(|f| f.row.2 == Some(offset)).unwrap();
+        KitFinding {
+            row: f.row.clone(),
+            message: f.message.clone(),
+        }
+    };
+    let differs = |kit: &[usize], core: &[usize]| {
+        let kit: Vec<KitFinding> = kit.iter().map(|o| at(*o)).collect();
+        difference_of(toy_spec(), &bytes, &kit, &rows_at(&all, core)).is_some()
+    };
+    // the first element of each field in each record is what jayt reports
+    assert_eq!(
+        difference_of(toy_spec(), &bytes, &all, &rows_at(&all, &[0, 2, 4, 6])),
+        None
+    );
+    for (first, later) in [(0, 1), (2, 3)] {
+        assert!(!differs(&[first, later], &[first]));
+        // jayt has no finding for an earlier element
+        assert!(differs(&[first, later], &[]));
+        assert!(differs(&[later], &[]));
+        // the kit has none for an earlier element
+        assert!(differs(&[later], &[first]));
+        // the same field of another record
+        assert!(differs(&[first, later + 4], &[first]));
+    }
+    // another field of the same record
+    assert!(differs(&[0, 3], &[0]));
+    assert!(differs(&[2, 5], &[2]));
+    // a later element with another code
+    let mut other = at(1);
+    other.row.0 = "structure".into();
+    assert!(difference_of(toy_spec(), &bytes, &[at(0), other], &rows_at(&all, &[0])).is_some());
+    // a finding of jayt that the kit lacks
+    assert!(differs(&[0], &[0, 1]));
 }

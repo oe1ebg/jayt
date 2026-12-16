@@ -6,17 +6,24 @@
 //! of the jayt path. A file that one path parses and the other refuses is a difference. The files of the other two
 //! FT-3185 formats are counted and printed as not covered yet (#131, #132). FTX-1 files are ignored. A test fails when a
 //! folder holds no `ft3185_image` file, and when an `ft3185_image` file is not compared.
+//!
+//! The findings are compared strictly, apart from the two kit findings K1 and K2 of `SPEC.notes.md` (R26). Only this
+//! test sets them aside, and only where jayt lacks them: K1, a `value` finding for a stored 0 in a field whose range
+//! starts above 0; K2, a `known-undecoded` finding at the byte of the undecoded range [`K2_RANGE`].
 
 use std::fs;
 use std::path::PathBuf;
 
-use jayt_pack_ft3185::FT3185;
+use jayt_pack_ft3185::{ft3185_spec, FT3185};
 use rigpack_codec::{ExportMode, ExportOptions, ImportOptions, Kit};
 use serde_json::Value;
 
 static KIT: Kit = Kit::new(&[&FT3185]);
 
 const IMAGE: &str = "ft3185_image";
+
+/// The undecoded range of K2: the bits of a byte that a derived field covers.
+const K2_RANGE: &str = "ft3185_image.backup_byte_59_byte_59_other";
 
 fn conformance() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -156,10 +163,118 @@ fn compare_file(_name: &str, bytes: &[u8]) -> Option<String> {
 /// `(code, severity, offset, region)` of each finding, in order.
 type Row = (String, String, Option<usize>, String);
 
-fn rows(findings: &[(String, rigpack_codec::Severity, Option<usize>, String)]) -> Vec<Row> {
+/// A finding of the kit path: the compared row, and the message that tells which field a `value` finding names.
+struct KitFinding {
+    row: Row,
+    message: String,
+}
+
+/// The offset in the image of the byte of [`K2_RANGE`], from the spec.
+fn k2_offset() -> usize {
+    let spec = ft3185_spec();
+    let range = spec
+        .undecoded
+        .iter()
+        .find(|u| u.key == K2_RANGE)
+        .expect("the undecoded range of K2");
+    let field = spec
+        .field(range.field.as_deref().expect("a range placed by field"))
+        .expect("the field of the range");
+    let region = spec
+        .regions
+        .iter()
+        .find(|r| r.format == IMAGE && r.record.as_deref() == Some(field.record.as_str()))
+        .expect("the region of the record");
+    region.offset + field.offset
+}
+
+/// K1: a `value` finding for a stored 0 in a field whose range starts above 0.
+fn is_k1(bytes: &[u8], f: &KitFinding) -> bool {
+    let (code, _, Some(offset), _) = &f.row else {
+        return false;
+    };
+    let Some(key) = f.message.strip_suffix(": 0 is outside its range") else {
+        return false;
+    };
+    let Some(field) = ft3185_spec().field(key) else {
+        return false;
+    };
+    let above_zero = field
+        .range
+        .as_ref()
+        .and_then(|r| r.get("min"))
+        .and_then(Value::as_f64)
+        .is_some_and(|min| min > 0.0);
+    let each = field.size / field.count.unwrap_or(1).max(1);
+    let stored_zero = bytes
+        .get(*offset..*offset + each.max(1))
+        .is_some_and(|s| s.iter().all(|b| *b == 0));
+    code == "value" && above_zero && stored_zero
+}
+
+/// K2: a `known-undecoded` finding at the byte of [`K2_RANGE`].
+fn is_k2(f: &KitFinding) -> bool {
+    f.row.0 == "known-undecoded" && f.row.2 == Some(k2_offset())
+}
+
+/// The difference between the findings of the two paths, `None` when they are equal in order once the K1 and K2
+/// findings that jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
+fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
+    let mut spare = core.to_vec();
+    let k: Vec<&Row> = kit
+        .iter()
+        .filter(|f| match spare.iter().position(|x| *x == f.row) {
+            Some(i) => {
+                spare.remove(i);
+                true
+            }
+            None => !(is_k1(bytes, f) || is_k2(f)),
+        })
+        .map(|f| &f.row)
+        .collect();
+    if k.iter().copied().eq(core) {
+        return None;
+    }
+    let at = k
+        .iter()
+        .zip(core)
+        .position(|(a, b)| *a != b)
+        .unwrap_or(k.len().min(core.len()));
+    Some(format!(
+        "first difference at finding {at}: kit {:?}, jayt {:?} ({} and {} findings)",
+        k.get(at),
+        core.get(at),
+        k.len(),
+        core.len()
+    ))
+}
+
+fn kit_findings(findings: &[rigpack_codec::Finding]) -> Vec<KitFinding> {
     findings
         .iter()
-        .map(|(c, s, o, r)| (c.clone(), format!("{s:?}").to_lowercase(), *o, r.clone()))
+        .map(|f| KitFinding {
+            row: (
+                f.code.clone(),
+                format!("{:?}", f.severity).to_lowercase(),
+                f.offset,
+                f.region.clone(),
+            ),
+            message: f.message.clone(),
+        })
+        .collect()
+}
+
+fn core_rows(findings: &[jayt_core::Finding]) -> Vec<Row> {
+    findings
+        .iter()
+        .map(|f| {
+            (
+                f.code.clone(),
+                format!("{:?}", f.severity).to_lowercase(),
+                f.offset,
+                f.region.clone(),
+            )
+        })
         .collect()
 }
 
@@ -172,53 +287,11 @@ fn findings_difference(_name: &str, bytes: &[u8]) -> Option<String> {
         (Ok(_), Err(e)) => return Some(format!("the kit checks, jayt refuses: {e}")),
         (Err(e), Ok(_)) => return Some(format!("jayt checks, the kit refuses: {e}")),
     };
-    // Kit findings K1 and K2 of SPEC.notes.md are set aside here, not in the pack: a stored 0 below a range
-    // (`value`, shown as 0) and a `known-undecoded` finding in the bytes of a derived field, which jayt lacks.
-    let k = rows(
-        &kit.findings
-            .iter()
-            .filter(|f| !(f.code == "value" && f.message.ends_with(": 0 is outside its range")))
-            .map(|f| (f.code.clone(), f.severity, f.offset, f.region.clone()))
-            .collect::<Vec<_>>(),
-    );
-    let c: Vec<Row> = core
-        .findings
-        .iter()
-        .map(|f| {
-            (
-                f.code.clone(),
-                format!("{:?}", f.severity).to_lowercase(),
-                f.offset,
-                f.region.clone(),
-            )
-        })
-        .collect();
-    let mut spare = c.clone();
-    let k: Vec<Row> = k
-        .into_iter()
-        .filter(|r| match spare.iter().position(|x| x == r) {
-            Some(i) => {
-                spare.remove(i);
-                true
-            }
-            None => r.0 != "known-undecoded",
-        })
-        .collect();
-    if k == c {
-        return None;
-    }
-    let at = k
-        .iter()
-        .zip(&c)
-        .position(|(a, b)| a != b)
-        .unwrap_or(k.len().min(c.len()));
-    Some(format!(
-        "first difference at finding {at}: kit {:?}, jayt {:?} ({} and {} findings)",
-        k.get(at),
-        c.get(at),
-        k.len(),
-        c.len()
-    ))
+    difference_of(
+        bytes,
+        &kit_findings(&kit.findings),
+        &core_rows(&core.findings),
+    )
 }
 
 fn run(folder: &str, difference: fn(&str, &[u8]) -> Option<String>) {
@@ -267,4 +340,100 @@ fn the_folders_hold_the_files_the_acceptance_names() {
     // test finds files by their format, so a new fixture is compared without a change here
     assert!(image_files("files").len() >= 7);
     assert!(image_files("check").len() >= 13);
+}
+
+/// A blank synthetic image with the model code.
+fn blank_image() -> Vec<u8> {
+    let mut b = vec![0u8; ft3185_spec().format(IMAGE).unwrap().layouts[0].size];
+    b[..6].copy_from_slice(b"AH087N");
+    b
+}
+
+/// The offsets of the findings with `code`, of the kit path and of the jayt path.
+fn offsets_of(bytes: &[u8], code: &str) -> (Vec<usize>, Vec<usize>) {
+    let kit = KIT.check(bytes).unwrap().findings;
+    let core = jayt_core::check_report(bytes).unwrap().findings;
+    (
+        kit.iter()
+            .filter(|f| f.code == code)
+            .filter_map(|f| f.offset)
+            .collect(),
+        core.iter()
+            .filter(|f| f.code == code)
+            .filter_map(|f| f.offset)
+            .collect(),
+    )
+}
+
+/// The offset in the image of the first element of `ft3185.set_mode.pag_cdr`.
+fn pag_cdr_offset() -> usize {
+    let spec = ft3185_spec();
+    let field = spec.field("ft3185.set_mode.pag_cdr").unwrap();
+    let region = spec
+        .regions
+        .iter()
+        .find(|r| r.key == "ft3185_image.set_mode")
+        .unwrap();
+    region.offset + field.offset
+}
+
+#[test]
+fn only_the_kit_reports_k1() {
+    let at = pag_cdr_offset();
+    let mut bytes = blank_image();
+    bytes[at..at + 2].copy_from_slice(&[0x00, 0x33]);
+    let (kit, core) = offsets_of(&bytes, "value");
+    assert!(kit.contains(&at) && kit.contains(&(at + 1)), "{kit:?}");
+    assert!(!core.contains(&at) && core.contains(&(at + 1)), "{core:?}");
+    assert_eq!(findings_difference("k1", &bytes), None);
+}
+
+#[test]
+fn only_the_kit_reports_k2() {
+    let at = k2_offset();
+    assert_eq!(at, 59);
+    let mut bytes = blank_image();
+    bytes[at] = 0x04;
+    let (kit, core) = offsets_of(&bytes, "known-undecoded");
+    assert!(kit.contains(&at), "{kit:?}");
+    assert!(!core.contains(&at), "{core:?}");
+    assert_eq!(findings_difference("k2", &bytes), None);
+}
+
+#[test]
+fn the_set_aside_step_takes_out_k1_and_k2_and_nothing_else() {
+    let at = pag_cdr_offset();
+    let mut bytes = blank_image();
+    bytes[at + 1] = 0x33;
+    let row = |code: &str, offset: usize| -> Row {
+        (code.into(), "error".into(), Some(offset), "region".into())
+    };
+    let found = |code: &str, offset: usize, message: &str| KitFinding {
+        row: row(code, offset),
+        message: message.into(),
+    };
+    let zero = "ft3185.set_mode.pag_cdr: 0 is outside its range";
+    let k1 = || found("value", at, zero);
+    let k2 = || found("known-undecoded", k2_offset(), "content");
+
+    assert_eq!(difference_of(&bytes, &[k1(), k2()], &[]), None);
+    // a finding of both paths stays and is compared
+    assert_eq!(
+        difference_of(&bytes, &[k1(), found("value", 7, "x")], &[row("value", 7)]),
+        None
+    );
+    let differs = |kit: &[KitFinding], core: &[Row]| difference_of(&bytes, kit, core).is_some();
+    // `known-undecoded` at another byte
+    assert!(differs(
+        &[found("known-undecoded", k2_offset() + 1, "content")],
+        &[]
+    ));
+    // `value` for a value other than 0, also where the message claims a 0 that is not stored
+    let other = "ft3185.set_mode.pag_cdr: 51 is outside its range";
+    assert!(differs(&[found("value", at + 1, other)], &[]));
+    assert!(differs(&[found("value", at + 1, zero)], &[]));
+    // a finding of jayt that the kit lacks, whatever its code
+    for code in ["value", "known-undecoded"] {
+        assert!(differs(&[], &[row(code, at)]));
+    }
 }

@@ -508,3 +508,42 @@ fn an_import_refuses_each_malformed_part_of_a_document() {
             json!([{"first_slot": 99999, "count": 1, "record_hex": "00".repeat(25)}])
     });
 }
+
+/// The offsets of the findings with `code`.
+fn offsets_of(bytes: &[u8], code: &str) -> Vec<usize> {
+    KIT.check(bytes)
+        .unwrap()
+        .findings
+        .into_iter()
+        .filter(|f| f.code == code)
+        .filter_map(|f| f.offset)
+        .collect()
+}
+
+/// Kit finding K1 (SPEC.notes.md): the kit reports a stored 0 below a range, and the pack does not filter it.
+#[test]
+fn the_check_reports_a_stored_zero_below_a_range() {
+    let spec = ft3185_spec();
+    let region = spec
+        .regions
+        .iter()
+        .find(|r| r.key == "ft3185_image.set_mode")
+        .unwrap();
+    let at = region.offset + spec.field("ft3185.set_mode.pag_cdr").unwrap().offset;
+    let mut bytes = image();
+    bytes[at..at + 2].copy_from_slice(&[0x00, 0x33]);
+    let found = offsets_of(&bytes, "value");
+    assert!(
+        found.contains(&at) && found.contains(&(at + 1)),
+        "{found:?}"
+    );
+}
+
+/// Kit finding K2 (SPEC.notes.md): the kit reports bits that a derived field covers, and the pack does not filter it.
+#[test]
+fn the_check_reports_the_bits_of_a_derived_field_as_undecoded() {
+    let mut bytes = image();
+    bytes[59] = 0x04;
+    let found = offsets_of(&bytes, "known-undecoded");
+    assert!(found.contains(&59), "{found:?}");
+}

@@ -180,3 +180,22 @@ def test_a_kit_path_in_package_json_fails(tmp_path):
         files = {'package.json': json.dumps({'dependencies': {'x': v}})}
         tree(tmp_path, files=files)
         assert any('package.json' in p for p in kp.check(tmp_path)), v
+
+
+def test_a_bare_kit_path_in_package_json_fails(tmp_path):
+    absolute = str(tmp_path / 'kit' / 'packages' / 'x')
+    windows = 'C:' + chr(92) + 'src' + chr(92) + 'kit' + chr(92) + 'x'
+    for v in ('../kit/packages/x', './vendor/kit', absolute, windows):
+        tree(tmp_path, files={'package.json': json.dumps({'dependencies': {'x': v}})})
+        assert any('package.json' in p for p in kp.check(tmp_path)), v
+    other = {'dependencies': {'x': './vendor/other'}, 'main': './dist/kit.js'}
+    tree(tmp_path, files={'package.json': json.dumps(other)})
+    assert kp.check(tmp_path) == []
+
+
+def test_a_renamed_kit_crate_with_a_path_fails(tmp_path):
+    inline = 'foo = { package = "kit-a", path = "vendor/foo" }\n'
+    section = '[dependencies.foo]\npackage = "kit-a"\npath = "vendor/foo"\n'
+    for cargo in (inline, section):
+        assert kp.check(tree(tmp_path, cargo)), cargo
+    assert kp.check(tree(tmp_path, inline.replace('kit-a', 'bar'))) == []

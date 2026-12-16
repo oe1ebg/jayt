@@ -20,6 +20,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 HEX40 = re.compile(r'^[0-9a-f]{40}$')
 SKIP_DIRS = {'.git', 'target', 'node_modules', '.cache', '.venv', 'site', 'coverage', '.factory-qa', 'dist', 'pkg'}
 PIN_KEYS = {'repository', 'rev', 'tag'}
+DEP_KEYS = {'dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies', 'overrides', 'resolutions',
+            'pnpm'}
+BARE_PATH = re.compile(r'^(\.{1,2}[/\\]|/|~|[A-Za-z]:[/\\])')
 
 
 def slug(url):
@@ -104,6 +107,9 @@ def check_cargo_toml(path, rel, pin, root):
                 problems.append('%s: path dependency %r lies outside the repository' % (rel, p))
             if kname in p.lower():
                 problems.append('%s: path dependency %r names the kit' % (rel, p))
+        pkg = key(u, 'package')
+        if p is not None and pkg is not None and kname in pkg.lower():
+            problems.append('%s: kit crate %r (package) is a path dependency %r' % (rel, pkg, p))
         head = re.match(r'([^\]\n]*)\]', u)
         if p is not None and head and kname in head.group(1).lower():
             problems.append('%s: kit crate [%s] is a path dependency' % (rel, head.group(1)))
@@ -143,6 +149,18 @@ def check_package_json(path, rel, pin):
                 yield from walk(v)
         elif isinstance(node, str):
             yield node
+
+    def dep_values(node, inside=False):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                yield from dep_values(v, inside or k in DEP_KEYS)
+        elif isinstance(node, str) and inside:
+            yield node
+
+    for v in dep_values(data):
+        s = v.strip()
+        if BARE_PATH.match(s) and kit.split('/')[1] in s.lower():
+            problems.append('%s: kit reference %r is a path; only the pinned git commit is allowed' % (rel, v))
 
     for v in walk(data):
         m = re.match(r'(link|file|portal):(.*)$', v.strip(), flags=re.I)

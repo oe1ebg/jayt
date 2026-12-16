@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -91,11 +91,15 @@ describe('runHeadless', () => {
   });
 
   it('runs a real process with the real spawn and cleans up', () => {
-    const before = readdirSync(root).filter((n) => n.startsWith('jayt-chrome-profile-'));
-    const run = runHeadless('/nonexistent/browser-for-test', 'u');
-    expect(run.status).toBeNull();
-    expect(run.error).toBeDefined();
-    expect(readdirSync(root).filter((n) => n.startsWith('jayt-chrome-profile-'))).toEqual(before);
+    const own = mkdtempSync(path.join(root, 'jayt-headless-test-'));
+    try {
+      const run = runHeadless('/nonexistent/browser-for-test', 'u', undefined, own);
+      expect(run.status).toBeNull();
+      expect(run.error).toBeDefined();
+      expect(readdirSync(own)).toEqual([]);
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
   });
 });
 

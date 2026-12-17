@@ -269,7 +269,7 @@ fn channels_dtmf_memories_and_templates_import() {
 fn an_import_refuses_each_malformed_part() {
     let doc = lossless(&rt());
     type Change = fn(&mut Value);
-    let cases: [(&str, Change); 11] = [
+    let cases: [(&str, Change); 12] = [
         ("radio", |d| d["radio"] = json!("FTX-1")),
         ("channels no list", |d| d["channels"] = json!(1)),
         ("slot outside its list", |d| {
@@ -290,6 +290,10 @@ fn an_import_refuses_each_malformed_part() {
         ("unused run too far", |d| {
             d["vendor"]["rtsystems"]["unused_slot_records"] =
                 json!([{"first_slot": 219, "count": 2, "record_hex": "00".repeat(295)}])
+        }),
+        ("embedded unused run overflows", |d| {
+            d["vendor"]["rtsystems"]["image"]["unused_slot_records"] =
+                json!([{"first_slot": 1, "count": u64::MAX, "record_hex": "00".repeat(25)}])
         }),
         ("unknown_hex outside", |d| {
             d["vendor"]["rtsystems"]["unknown_hex"] =

@@ -1295,13 +1295,18 @@ pub(crate) fn encode(doc: &Value, base: Option<&[u8]>, raw_names: bool) -> Resul
                         .into(),
                 ));
             };
-            for slot in first as usize..(first + count) as usize {
-                if slot >= g.nslot {
-                    return Err(Error::Document(format!(
-                        "unused_slot_records: slot {slot} is outside 0..{}",
-                        g.nslot
-                    )));
-                }
+            // The bound is checked before the loop, so that a huge run neither overflows nor wraps to an empty one.
+            let end = first
+                .checked_add(count)
+                .filter(|&end| count == 0 || end <= g.nslot as u64);
+            let Some(end) = end else {
+                return Err(Error::Document(format!(
+                    "unused_slot_records: slot {} is outside 0..{}",
+                    first.max(g.nslot as u64),
+                    g.nslot
+                )));
+            };
+            for slot in first as usize..end as usize {
                 unused.insert(slot, rec.clone());
             }
         }

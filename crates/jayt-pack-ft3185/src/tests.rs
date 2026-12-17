@@ -556,6 +556,14 @@ fn an_import_refuses_each_malformed_part_of_a_document() {
         d["vendor"]["image"]["unused_slot_records"] =
             json!([{"first_slot": 99999, "count": 1, "record_hex": "00".repeat(25)}])
     });
+    refused("unused slot run overflows", |d| {
+        d["vendor"]["image"]["unused_slot_records"] =
+            json!([{"first_slot": 1, "count": u64::MAX, "record_hex": "00".repeat(25)}])
+    });
+    refused("unused slot run starts at the end of u64", |d| {
+        d["vendor"]["image"]["unused_slot_records"] =
+            json!([{"first_slot": u64::MAX, "count": 2, "record_hex": "00".repeat(25)}])
+    });
 }
 
 /// The offsets of the findings with `code`.

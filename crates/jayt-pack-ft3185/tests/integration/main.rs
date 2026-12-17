@@ -1,14 +1,14 @@
 //! Integration tier (SPEC R22): the kit path through the FT-3185 pack against the jayt path of `jayt-core`.
 //!
 //! Every byte file in `conformance/files` and `conformance/check` is read. The format comes from
-//! `jayt_core::check_report`. For each `ft3185_image` file the plain document, the lossless document, the info facts,
-//! the rebuilt bytes (parse then build; lossless export then import) and the check findings of the kit path equal those
-//! of the jayt path. A file that one path parses and the other refuses is a difference. The files of the other two
-//! FT-3185 formats are counted and printed as not covered yet (#131, #132). FTX-1 files are ignored. A test fails when a
-//! folder holds no `ft3185_image` file, and when an `ft3185_image` file is not compared.
+//! `jayt_core::check_report`. For each `ft3185_image` and `ft3185_rt` file the plain document, the lossless document,
+//! the info facts, the rebuilt bytes (parse then build; lossless export then import) and the check findings of the kit
+//! path equal those of the jayt path. A file that one path parses and the other refuses is a difference. The files of
+//! `ft3185_wire` are counted and printed as not covered yet (#132). FTX-1 files are ignored. A test fails when a folder
+//! holds fewer files of a format than it did when the test was written, and when such a file is not compared.
 //!
 //! The findings are compared strictly, apart from the three kit findings of `SPEC.notes.md` (R26). Only this test sets
-//! them aside, and only where jayt lacks them:
+//! them aside, and only where jayt lacks them, in a bare image, in an RT document and in the image it embeds:
 //!
 //! * K1: a `value` finding for a stored 0 in a field whose range starts above 0.
 //! * K2: a `known-undecoded` finding at the byte of the undecoded range [`K2_RANGE`].
@@ -28,6 +28,7 @@ use serde_json::Value;
 static KIT: Kit = Kit::new(&[&FT3185]);
 
 const IMAGE: &str = "ft3185_image";
+const RT: &str = "ft3185_rt";
 
 /// The undecoded range of K2: the bits of a byte that a derived field covers.
 const K2_RANGE: &str = "ft3185_image.backup_byte_59_byte_59_other";
@@ -62,27 +63,34 @@ fn format_of(bytes: &[u8]) -> Option<String> {
     jayt_core::check_report(bytes).ok().and_then(|r| r.format)
 }
 
-/// The `ft3185_image` files of a folder; the files of the other two FT-3185 formats are counted and printed.
-fn image_files(folder: &str) -> Vec<(String, Vec<u8>)> {
-    let mut images = Vec::new();
+/// The `ft3185_image` and `ft3185_rt` files of a folder; the files of `ft3185_wire` are counted and printed.
+fn pack_files(folder: &str) -> Vec<(String, String, Vec<u8>)> {
+    let mut files = Vec::new();
     let mut not_covered = Vec::new();
     for (name, bytes) in byte_files(folder) {
         match format_of(&bytes).as_deref() {
-            Some(IMAGE) => images.push((name, bytes)),
-            Some(f @ ("ft3185_rt" | "ft3185_wire")) => not_covered.push(format!("{name} ({f})")),
+            Some(f @ (IMAGE | RT)) => files.push((f.to_owned(), name, bytes)),
+            Some("ft3185_wire") => not_covered.push(name),
             _ => {}
         }
     }
+    let count = |f: &str| files.iter().filter(|x| x.0 == f).count();
     println!(
-        "{folder}: {} ft3185_image files compared, {} files of ft3185_rt and ft3185_wire not covered yet (#131, #132)",
-        images.len(),
+        "{folder}: {} ft3185_image and {} ft3185_rt files compared, {} ft3185_wire files not covered yet (#132)",
+        count(IMAGE),
+        count(RT),
         not_covered.len()
     );
     for n in &not_covered {
         println!("  not covered yet: {n}");
     }
-    assert!(!images.is_empty(), "{folder}: no ft3185_image file found");
-    images
+    let (images, documents) = if folder == "files" { (7, 4) } else { (13, 15) };
+    assert!(
+        count(IMAGE) >= images,
+        "{folder}: ft3185_image files missing"
+    );
+    assert!(count(RT) >= documents, "{folder}: ft3185_rt files missing");
+    files
 }
 
 fn core_doc(bytes: &[u8], mode: jayt_core::ExportMode) -> Result<Value, String> {
@@ -176,6 +184,19 @@ struct KitFinding {
     message: String,
 }
 
+/// The offset in the file of the image that `bytes` is or embeds.
+fn image_base(bytes: &[u8]) -> usize {
+    let spec = ft3185_spec();
+    let is_rt = spec
+        .format(RT)
+        .is_some_and(|f| f.layouts.iter().any(|l| l.size == bytes.len()));
+    if is_rt {
+        spec.region("ft3185_rt.image").expect("the image").offset
+    } else {
+        0
+    }
+}
+
 /// The offset in the image of the byte of [`K2_RANGE`], from the spec.
 fn k2_offset() -> usize {
     let spec = ft3185_spec();
@@ -220,8 +241,8 @@ fn is_k1(bytes: &[u8], f: &KitFinding) -> bool {
 }
 
 /// K2: a `known-undecoded` finding at the byte of [`K2_RANGE`].
-fn is_k2(f: &KitFinding) -> bool {
-    f.row.0 == "known-undecoded" && f.row.2 == Some(k2_offset())
+fn is_k2(bytes: &[u8], f: &KitFinding) -> bool {
+    f.row.0 == "known-undecoded" && f.row.2 == Some(image_base(bytes) + k2_offset())
 }
 
 /// Whether the message of a `value` finding of the kit is about `field`. A range message names the field; an enum
@@ -236,7 +257,7 @@ fn names_field(f: &KitFinding, field: &Field) -> bool {
 
 /// K3: a `value` finding at element 2 or later of an array field, when both paths have a `value` finding at an earlier
 /// element of that field in the same record.
-fn is_k3(spec: &Spec, f: &KitFinding, kit: &[KitFinding], core: &[Row]) -> bool {
+fn is_k3(spec: &Spec, base: usize, f: &KitFinding, kit: &[KitFinding], core: &[Row]) -> bool {
     let ("value", Some(offset)) = (f.row.0.as_str(), f.row.2) else {
         return false;
     };
@@ -247,11 +268,17 @@ fn is_k3(spec: &Spec, f: &KitFinding, kit: &[KitFinding], core: &[Row]) -> bool 
             && core.iter().any(|c| c.0 == "value" && c.2 == Some(at))
     };
     spec.regions.iter().any(|region| {
+        // in an RT document a record of the image lies at its file offset
+        let shift = match region.format.as_str() {
+            IMAGE => base,
+            RT if base == 0 => return false,
+            _ => 0,
+        };
         let Some(record) = region.record.as_deref().and_then(|r| spec.record(r)) else {
             return false;
         };
         (0..region.count.unwrap_or(1)).any(|i| {
-            let start = region.offset + i * record.size;
+            let start = shift + region.offset + i * record.size;
             spec.record_fields(&record.key).into_iter().any(|field| {
                 let count = field.count.unwrap_or(1);
                 if count < 2 || !names_field(f, field) {
@@ -278,7 +305,11 @@ fn difference_of(spec: &Spec, bytes: &[u8], kit: &[KitFinding], core: &[Row]) ->
                 spare.remove(i);
                 true
             }
-            None => !(is_k1(bytes, f) || is_k2(f) || is_k3(spec, f, kit, core)),
+            None => {
+                !(is_k1(bytes, f)
+                    || is_k2(bytes, f)
+                    || is_k3(spec, image_base(bytes), f, kit, core))
+            }
         })
         .map(|f| &f.row)
         .collect();
@@ -346,10 +377,10 @@ fn findings_difference(_name: &str, bytes: &[u8]) -> Option<String> {
 }
 
 fn run(folder: &str, difference: fn(&str, &[u8]) -> Option<String>) {
-    let files = image_files(folder);
+    let files = pack_files(folder);
     let mut compared = 0;
     let mut failures = Vec::new();
-    for (name, bytes) in &files {
+    for (_, name, bytes) in &files {
         if let Some(d) = difference(name, bytes) {
             failures.push(format!("{name}: {d}"));
         }
@@ -360,13 +391,13 @@ fn run(folder: &str, difference: fn(&str, &[u8]) -> Option<String>) {
 }
 
 #[test]
-fn every_image_file_gives_the_documents_info_and_bytes_of_the_core() {
+fn every_file_gives_the_documents_info_and_bytes_of_the_core() {
     run("files", compare_file);
     run("check", compare_file);
 }
 
 #[test]
-fn every_image_file_gives_the_findings_of_the_core() {
+fn every_file_gives_the_findings_of_the_core() {
     run("files", findings_difference);
     run("check", findings_difference);
 }
@@ -382,15 +413,7 @@ fn the_kit_validates_the_pack_and_describes_it() {
         .iter()
         .map(|f| f["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, [IMAGE]);
-}
-
-#[test]
-fn the_folders_hold_the_files_the_acceptance_names() {
-    // 7 files in conformance/files and 13 in conformance/check were `ft3185_image` when the test was written; the
-    // test finds files by their format, so a new fixture is compared without a change here
-    assert!(image_files("files").len() >= 7);
-    assert!(image_files("check").len() >= 13);
+    assert_eq!(keys, [IMAGE, RT]);
 }
 
 /// A blank synthetic image with the model code.
@@ -633,3 +656,5 @@ fn k3_sets_aside_a_later_element_of_the_same_field_and_record_only() {
     // a finding of jayt that the kit lacks
     assert!(differs(&[0], &[0, 1]));
 }
+
+mod rt;

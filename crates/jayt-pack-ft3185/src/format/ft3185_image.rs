@@ -154,6 +154,14 @@ fn unsigned(v: &Value, what: &str) -> Result<i64> {
 
 // ---------------------------------------------------------------------------------------------- records
 
+/// The name of the value `raw` of enum `key`.
+pub(crate) fn enum_name(key: &str, raw: i64) -> Option<&'static str> {
+    spec().ok()?.enum_name(key, raw)
+}
+
+/// The keys of a record entry that are derived, not stored.
+pub(crate) const DERIVED_KEYS: [&str; 3] = ["split", "tx_hz", "tx_derived_by"];
+
 /// The value of enum `key` whose name is `name`.
 pub(crate) fn enum_value(key: &str, name: &str) -> Result<i64> {
     spec()?
@@ -762,15 +770,17 @@ pub fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
 pub(crate) struct Template {
     pub doc: Option<Value>,
     pub image: Option<Vec<u8>>,
+    pub rt_file: Option<Vec<u8>>,
 }
 
-/// Read a template: a lossless JSON radio document, or an FT-3185 image.
+/// Read a template: a lossless JSON radio document, or a file of one of the formats of the pack.
 pub(crate) fn template_of(bytes: &[u8]) -> Result<Template> {
     if let Some(doc) = rigpack_codec::yaml::sniff_document(bytes) {
         let doc: Value = doc.map_err(|e| Error::Document(format!("the template: {e}")))?;
         return Ok(Template {
             doc: Some(doc),
             image: None,
+            rt_file: None,
         });
     }
     let detected = crate::detect(bytes)?;
@@ -783,7 +793,18 @@ pub(crate) fn template_of(bytes: &[u8]) -> Result<Template> {
         FORMAT => Ok(Template {
             doc: Some(doc()?),
             image: Some(bytes.to_vec()),
+            rt_file: None,
         }),
+        crate::detect::RT => {
+            let r = spec()?
+                .region("ft3185_rt.image")
+                .ok_or_else(|| spec_err("ft3185_rt.image is not a region"))?;
+            Ok(Template {
+                doc: Some(doc()?),
+                image: bytes.get(r.offset..r.offset + r.size).map(<[u8]>::to_vec),
+                rt_file: Some(bytes.to_vec()),
+            })
+        }
         other => Err(Error::Document(format!(
             "a {other} file cannot be the template of an FT-3185 import"
         ))),
@@ -1274,13 +1295,18 @@ pub(crate) fn encode(doc: &Value, base: Option<&[u8]>, raw_names: bool) -> Resul
                         .into(),
                 ));
             };
-            for slot in first as usize..(first + count) as usize {
-                if slot >= g.nslot {
-                    return Err(Error::Document(format!(
-                        "unused_slot_records: slot {slot} is outside 0..{}",
-                        g.nslot
-                    )));
-                }
+            // The bound is checked before the loop, so that a huge run neither overflows nor wraps to an empty one.
+            let end = first
+                .checked_add(count)
+                .filter(|&end| count == 0 || end <= g.nslot as u64);
+            let Some(end) = end else {
+                return Err(Error::Document(format!(
+                    "unused_slot_records: slot {} is outside 0..{}",
+                    first.max(g.nslot as u64),
+                    g.nslot
+                )));
+            };
+            for slot in first as usize..end as usize {
                 unused.insert(slot, rec.clone());
             }
         }

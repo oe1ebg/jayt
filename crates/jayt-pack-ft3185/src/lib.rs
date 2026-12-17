@@ -1,8 +1,9 @@
-//! The FT-3185 file-layer pack of the rigpack kit, for the format `ft3185_image` (the radio image).
+//! The FT-3185 file-layer pack of the rigpack kit, for the formats `ft3185_image` (the radio image) and `ft3185_rt`
+//! (the RT Systems document, which embeds it). `ft3185_wire` follows.
 //!
 //! The pack's spec is the FT-3185 selection of the shared dictionaries `spec/dictionary/`, made by `build.rs` with
-//! the code of `select.rs`; the settings dictionary of the radio (`menu_ft3185.json`) is pack data. The format is the
-//! one of the earlier core library, ported onto the kit's codec: a document, a lossless document and the rebuilt
+//! the code of `select.rs`; the settings dictionary of the radio (`menu_ft3185.json`) is pack data. The formats are
+//! those of the earlier core library, ported onto the kit's codec: a document, a lossless document and the rebuilt
 //! bytes of every file are the same as before, which the integration tier proves over `conformance/`.
 
 mod check;
@@ -16,6 +17,7 @@ mod spec;
 #[cfg(test)]
 mod tests;
 
+use crate::error::Error;
 use rigpack_codec::{
     CheckRule, Detected, Document, FieldType, Format, ImportOptions, Pack, Parsed, Result, Spec,
 };
@@ -46,7 +48,7 @@ impl Pack for Ft3185Pack {
     }
 
     fn formats(&self) -> &'static [&'static dyn Format] {
-        &[&ImageFormat]
+        &[&ImageFormat, &RtFormat]
     }
 
     fn field_types(&self) -> &'static [&'static dyn FieldType] {
@@ -75,7 +77,12 @@ pub fn detect(bytes: &[u8]) -> Result<Detected> {
 /// Parse a file of the pack.
 pub fn parse(bytes: &[u8]) -> Result<Parsed> {
     let d = detect(bytes)?;
-    ImageFormat.parse(d, bytes)
+    let format = FT3185
+        .formats()
+        .iter()
+        .find(|f| f.key() == d.format)
+        .ok_or_else(|| Error::UnknownFormat(format!("the pack has no format {}", d.format)))?;
+    format.parse(d, bytes)
 }
 
 /// The format `ft3185_image`.
@@ -105,5 +112,35 @@ impl Format for ImageFormat {
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
         format::ft3185_image::import(doc, options.template.as_deref())
+    }
+}
+
+/// The format `ft3185_rt`.
+struct RtFormat;
+
+impl Format for RtFormat {
+    fn key(&self) -> &'static str {
+        detect::RT
+    }
+
+    fn detect(&self, bytes: &[u8]) -> Option<Detected> {
+        detect::rt(bytes).ok().flatten()
+    }
+
+    fn identify_loose(&self, bytes: &[u8]) -> bool {
+        detect::loose(detect::RT, bytes)
+    }
+
+    fn parse(&self, mut detected: Detected, bytes: &[u8]) -> Result<Parsed> {
+        detected.pack = PACK_ID.to_owned();
+        format::ft3185_rt::parse(&detected, bytes)
+    }
+
+    fn build(&self, parsed: &Parsed) -> Result<Vec<u8>> {
+        format::ft3185_rt::build(parsed)
+    }
+
+    fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
+        format::ft3185_rt::import(doc, options.template.as_deref())
     }
 }

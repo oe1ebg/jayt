@@ -76,5 +76,5 @@ Until a layer is switched, jayt's own copy is in use and its paths are listed in
 
 ### The Yaesu packs
 
-A pack is one crate per radio under `crates/` (ADR 0021). The FT-3185 pack, `jayt-pack-ft3185`, exists with one format, the bare image `ft3185_image`; the other two FT-3185 formats follow. Its spec is a selection of `spec/dictionary` that its build script makes (shape changes only, no value changes) and embeds with the kit's `embed_spec!`. A parity test over `conformance/` compares the kit path through the pack with jayt's own codec. jayt's own codec stays in use until the codec switchover (S1); no product crate depends on the pack yet.
+A pack is one crate per radio under `crates/` (ADR 0021). The FT-3185 pack, `jayt-pack-ft3185`, exists with the formats `ft3185_image` (the bare image) and `ft3185_rt` (the RT Systems document, which embeds it); `ft3185_wire` follows. Its spec is a selection of `spec/dictionary` that its build script makes (shape changes only, no value changes) and embeds with the kit's `embed_spec!`. A parity test over `conformance/` compares the kit path through the pack with jayt's own codec. jayt's own codec stays in use until the codec switchover (S1); no product crate depends on the pack yet.
 

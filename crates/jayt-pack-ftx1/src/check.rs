@@ -202,6 +202,10 @@ fn add_paths(
             continue;
         };
         for r in regions.iter().filter(|r| r.key == f.region) {
+            // a sub-record has no path, as in the core library: its record is not the one of its spec region
+            if spec.region(&r.key).and_then(|x| x.record.as_ref()) != r.record.as_ref() {
+                continue;
+            }
             let Some(record) = r.record.as_deref().and_then(|k| spec.record(k)) else {
                 continue;
             };
@@ -228,9 +232,11 @@ fn add_paths(
                 }
                 let rank = (0..slot).filter(|&s| bit(used, c.first_slot + s)).count();
                 format!("{}[{rank}].", image::section_path(&c.name))
-            } else {
+            } else if r.key.ends_with(".home") {
                 let base = spec.region(&f.region).map_or(r.offset, |x| x.offset);
                 format!("home[{}].", (start - base) / record.size)
+            } else {
+                continue;
             };
             let message = f.message.clone();
             let named = |x: &&Field| {

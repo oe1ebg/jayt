@@ -609,6 +609,37 @@ fn findings_of_damaged_images_equal_those_of_the_core() {
 }
 
 #[test]
+fn findings_of_nested_channel_records_equal_those_of_the_core() {
+    let spec = ftx1_spec();
+    let mut tried = 0;
+    for layout in LAYOUTS {
+        let img = used_image(layout);
+        // the first channel record of each region that holds channel records as sub-records, and the HOME records
+        for region in ["band_stack", "pmg", "qmb", "home"] {
+            let r = spec.region(&format!("{FORMAT}.{region}")).unwrap();
+            let record = r.record.as_deref().unwrap();
+            let base = if record == CHANNEL {
+                r.offset
+            } else {
+                let f = spec
+                    .record_fields(record)
+                    .into_iter()
+                    .find(|f| f.element.as_deref() == Some(CHANNEL))
+                    .unwrap();
+                r.offset + f.offset
+            };
+            // the leading bytes, where bytes hold two fields; a later stepped field would meet the kit finding K4
+            for at in base..base + 6 {
+                let mut bad = img.clone();
+                bad[at] = 0xFF;
+                tried += findings(&bad).len();
+            }
+        }
+    }
+    assert!(tried > 0);
+}
+
+#[test]
 fn unused_slots_and_placeholder_records_give_no_record_finding() {
     for layout in LAYOUTS {
         let clean = findings(&blank(layout));

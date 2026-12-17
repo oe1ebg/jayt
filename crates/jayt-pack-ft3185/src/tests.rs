@@ -1,0 +1,550 @@
+//! Unit tests: data-free. Every file here is synthetic and built in the test from the spec of the pack.
+
+use rigpack_codec::{ExportMode, ExportOptions, ImportOptions, Kit, Pack};
+use serde_json::{json, Value};
+
+use crate::{ft3185_spec, FT3185, PACK_ID};
+
+static KIT: Kit = Kit::new(&[&FT3185]);
+
+const FORMATS: [&str; 1] = ["ft3185_image"];
+
+fn image_size() -> usize {
+    ft3185_spec().format("ft3185_image").unwrap().layouts[0].size
+}
+
+/// A zero image that carries the model code.
+fn image() -> Vec<u8> {
+    let mut b = vec![0u8; image_size()];
+    b[..6].copy_from_slice(b"AH087N");
+    b
+}
+
+fn rules_of(bytes: &[u8]) -> Vec<String> {
+    KIT.check(bytes)
+        .unwrap()
+        .findings
+        .into_iter()
+        .map(|f| f.rule)
+        .collect()
+}
+
+#[test]
+fn the_pack_validates_in_a_kit_and_names_its_one_format() {
+    KIT.validate().unwrap();
+    assert_eq!(FT3185.id(), PACK_ID);
+    assert_eq!(FT3185.display_name(), "FT-3185");
+    let keys: Vec<&str> = FT3185.formats().iter().map(|f| f.key()).collect();
+    assert_eq!(keys, FORMATS);
+    assert!(FT3185.field_types().is_empty());
+    assert_eq!(FT3185.check_rules().len(), 1);
+    assert_eq!(FT3185.descriptor()["id"], "ft3185");
+}
+
+const SELECTED: [(&str, &str); 6] = [
+    ("fields.json", "fields.schema.json"),
+    ("enums.json", "enums.schema.json"),
+    ("undecoded.json", "undecoded.schema.json"),
+    ("check.json", "check.schema.json"),
+    ("normalisation.json", "normalisation.schema.json"),
+    ("version.json", "version.schema.json"),
+];
+
+#[test]
+fn the_generated_dictionaries_follow_the_kit_schemas() {
+    for (name, schema) in SELECTED {
+        let v = ft3185_spec().dictionary(name).unwrap();
+        rigpack_spec::schema::validate(schema, v, name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        rigpack_spec::schema::check_schema_version(
+            v["schema_version"].as_str().unwrap(),
+            schema,
+            name,
+        )
+        .unwrap();
+    }
+    assert!(crate::menu::dictionary().unwrap()["items"].is_array());
+}
+
+fn source(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("spec")
+        .join("dictionary")
+        .join(name);
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The object with the shape changes of the selection taken back out of the source.
+fn reshaped(mut v: Value) -> Value {
+    if let Some(m) = v.as_object_mut() {
+        m.remove("ksy");
+        m.remove("radios");
+        m.remove("$schema");
+        m.remove("schema_version");
+    }
+    v
+}
+
+/// Every object of `table` in the selection equals its source object, apart from the shape changes.
+fn same_as_source(file: &str, table: &str, id: &str) {
+    let src = source(file);
+    let sel = ft3185_spec().dictionary(file).unwrap();
+    let find = |t: &Value, key: &Value| {
+        t[table]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| id.split('+').all(|k| o.get(k) == key.get(k)))
+            .cloned()
+    };
+    assert!(!sel[table].as_array().unwrap().is_empty(), "{file} {table}");
+    for o in sel[table].as_array().unwrap() {
+        let from = find(&src, o).unwrap_or_else(|| panic!("{file} {table}: {o} has no source"));
+        let mut want = reshaped(from);
+        let mut got = o.clone();
+        // `formats` lists are cut to the formats of the pack: compare them separately
+        for side in [&mut want, &mut got] {
+            if let Some(m) = side.as_object_mut() {
+                m.remove("formats");
+            }
+        }
+        assert_eq!(got, want, "{file} {table}");
+        let wanted = reshaped(find(&src, o).unwrap());
+        if let Some(f) = o.get("formats").and_then(Value::as_array) {
+            let all = wanted["formats"].as_array().unwrap();
+            assert!(
+                f.iter().all(|x| all.contains(x))
+                    && f.iter().all(|x| FORMATS.contains(&x.as_str().unwrap()))
+            );
+        }
+    }
+}
+
+#[test]
+fn every_selected_object_equals_its_source_apart_from_the_shape_changes() {
+    same_as_source("fields.json", "formats", "key");
+    same_as_source("fields.json", "regions", "key");
+    same_as_source("fields.json", "records", "key");
+    same_as_source("fields.json", "fields", "key+record");
+    same_as_source("enums.json", "enums", "key");
+    same_as_source("undecoded.json", "ranges", "key");
+    same_as_source("check.json", "rules", "key");
+    same_as_source("check.json", "codes", "key");
+    same_as_source("normalisation.json", "rules", "key");
+    // the menu dictionary is embedded as it is
+    assert_eq!(
+        crate::menu::dictionary().unwrap(),
+        &source("menu_ft3185.json")
+    );
+    for (file, _) in SELECTED {
+        let (sel, src) = (ft3185_spec().dictionary(file).unwrap(), source(file));
+        assert_eq!(sel["spec_version"], src["spec_version"], "{file}");
+    }
+}
+
+#[test]
+fn the_selection_holds_only_the_format_and_what_it_reaches() {
+    let s = ft3185_spec();
+    let formats: Vec<&str> = s.formats.iter().map(|f| f.key.as_str()).collect();
+    assert_eq!(formats, FORMATS);
+    assert!(s
+        .regions
+        .iter()
+        .all(|r| FORMATS.contains(&r.format.as_str())));
+    assert!(s.fields.iter().all(|f| s.record(&f.record).is_some()));
+    assert!(s.records.iter().all(|r| r.key.starts_with("ft3185")));
+    assert!(s
+        .undecoded
+        .iter()
+        .all(|u| FORMATS.contains(&u.format.as_str())));
+    assert!(s
+        .check_rules
+        .iter()
+        .all(|r| !r.formats.is_empty() && r.formats.iter().all(|f| FORMATS.contains(&f.as_str()))));
+    assert!(s.check_codes.iter().all(|c| c.key != "missing-country"));
+    let n = s.normalisation["rules"].as_array().unwrap();
+    assert!(n.iter().all(|r| {
+        let k = r["key"].as_str().unwrap();
+        (k.starts_with("ft3185_") && !k.starts_with("ft3185_rt_") && !k.starts_with("ft3185_wire_"))
+            || ["import_merge", "tx_derivation", "template_free"].contains(&k)
+    }));
+    assert!(s.normalisation.get("countries").is_none());
+    assert_eq!(s.info.radios, ["FT-3185"]);
+}
+
+#[test]
+fn an_image_parses_exports_and_builds_back_byte_for_byte() {
+    let bytes = image();
+    let parsed = KIT.parse(&bytes).unwrap();
+    assert_eq!(parsed.detected().format, "ft3185_image");
+    assert_eq!(parsed.detected().pack, "ft3185");
+    let lossless = parsed.export(ExportOptions::default()).unwrap();
+    assert_eq!(lossless["model_code"], "AH087N");
+    let plain = parsed
+        .export(ExportOptions {
+            mode: ExportMode::Plain,
+        })
+        .unwrap();
+    assert_eq!(plain["radio"], "FT-3185");
+    assert_eq!(parsed.info().unwrap()["file_size"], bytes.len());
+    assert_eq!(KIT.build(&parsed).unwrap(), bytes);
+    assert_eq!(
+        KIT.import(&lossless, &ImportOptions::default()).unwrap(),
+        bytes
+    );
+    // a template that is a document supplies the vendor-only parts; a file supplies the bytes
+    let with_doc = ImportOptions {
+        template: Some(serde_json::to_vec(&lossless).unwrap()),
+        ..ImportOptions::default()
+    };
+    assert_eq!(KIT.import(&lossless, &with_doc).unwrap(), bytes);
+    let with_file = ImportOptions {
+        template: Some(bytes.clone()),
+        ..ImportOptions::default()
+    };
+    assert_eq!(KIT.import(&plain, &with_file).unwrap(), bytes);
+    assert!(KIT.check(&bytes).is_ok());
+}
+
+#[test]
+fn an_image_import_refuses_what_it_cannot_build() {
+    let parsed = KIT.parse(&image()).unwrap();
+    let mut doc = parsed.export(ExportOptions::default()).unwrap();
+    doc["radio"] = "FTX-1".into();
+    assert!(KIT.import(&doc, &ImportOptions::default()).is_err());
+    let not_ours = ImportOptions {
+        template: Some(vec![1, 2, 3]),
+        ..ImportOptions::default()
+    };
+    let doc = parsed.export(ExportOptions::default()).unwrap();
+    assert!(KIT.import(&doc, &not_ours).is_err());
+    let broken = ImportOptions {
+        template: Some(b"{ not json".to_vec()),
+        ..ImportOptions::default()
+    };
+    assert!(KIT.import(&doc, &broken).is_err());
+    let mut bad = doc.clone();
+    bad["channels"] = json!([{"slot": 0, "freq_hz": "x"}]);
+    assert!(KIT.import(&bad, &ImportOptions::default()).is_err());
+    bad = doc.clone();
+    bad["unknown_hex"] = json!([{"name": "x", "offset": 999999, "length": 1, "unknown_hex": "00"}]);
+    assert!(KIT.import(&bad, &ImportOptions::default()).is_err());
+    assert!(KIT
+        .import(
+            &json!({"radio": "FT-3185"}),
+            &ImportOptions {
+                to: Some("ft3185_image".into()),
+                ..ImportOptions::default()
+            }
+        )
+        .is_ok());
+    assert!(KIT
+        .import(
+            &doc,
+            &ImportOptions {
+                to: Some("no_such_format".into()),
+                ..ImportOptions::default()
+            }
+        )
+        .is_err());
+}
+
+#[test]
+fn detection_is_by_content_and_a_wrong_model_code_is_a_finding_not_a_refusal() {
+    assert!(KIT.detect(&[0u8; 10]).is_err());
+    assert!(crate::detect(&[]).is_err());
+    assert!(crate::parse(&[1, 2, 3]).is_err());
+    let mut other = image();
+    other[..6].copy_from_slice(b"AH097N");
+    let d = KIT.detect(&other).unwrap().2;
+    assert!(d.notes[0].contains("is not AH087N"));
+    assert!(rules_of(&other)
+        .iter()
+        .any(|r| r == "ft3185_image_model_code"));
+    // a bare image of the wrong size is identified loosely by its model code and refused as a structure error
+    let short = image()[..100].to_vec();
+    assert!(KIT.detect(&short).is_err());
+    assert_eq!(rules_of(&short), ["ft3185_image_size"]);
+    let long = [image(), vec![0]].concat();
+    assert_eq!(rules_of(&long), ["ft3185_image_size"]);
+    assert!(KIT.check(&[7u8; 20]).is_err());
+}
+#[test]
+fn menu_items_store_what_they_can_and_refuse_the_rest() {
+    let items = crate::menu::ft3185_items().unwrap();
+    assert!(items.len() > 20, "{}", items.len());
+    let long = "x".repeat(80);
+    let values = [
+        json!(null),
+        json!(""),
+        json!("ab"),
+        json!(long),
+        json!("\u{7f}"),
+        json!({"hex": "00"}),
+        json!({"hex": "zz"}),
+        json!(0),
+        json!(1),
+        json!(-1),
+        json!(255),
+        json!(65536),
+        json!(1_000_000_000),
+        json!(3.5),
+        json!(true),
+        json!([1]),
+        json!({"a": 1}),
+    ];
+    let (mut stored, mut refused) = (0, 0);
+    for it in items {
+        for v in &values {
+            match it.encode(v) {
+                Ok(raw) => {
+                    stored += 1;
+                    let mut img = vec![0u8; image_size()];
+                    it.scatter(&mut img, &raw).unwrap();
+                }
+                Err(_) => refused += 1,
+            }
+        }
+        for fill in [0x00u8, 0xff, 0x41, 0x7f] {
+            let raw = vec![fill; it.stored_len()];
+            let d = it.decode(&raw);
+            let _ = d.value_or_number();
+        }
+        let mut tiny = vec![0u8; 4];
+        assert!(it.scatter(&mut tiny, &[]).is_err());
+        let mut img = vec![0u8; image_size()];
+        assert!(it.scatter(&mut img, &[]).is_err() || it.cells.is_empty());
+        let _ = it.encode_width(&json!(1), 0);
+        assert!(it.first_cell().is_ok());
+    }
+    assert!(
+        stored > 20 && refused > 20,
+        "{stored} stored, {refused} refused"
+    );
+}
+#[test]
+fn an_image_import_checks_every_setting_it_stores() {
+    let bytes = image();
+    let doc = KIT
+        .parse(&bytes)
+        .unwrap()
+        .export(ExportOptions::default())
+        .unwrap();
+    let options = ImportOptions {
+        template: Some(bytes),
+        ..ImportOptions::default()
+    };
+    let values = [
+        json!(null),
+        json!("zz"),
+        json!(99999),
+        json!(-3),
+        json!([1, 2]),
+        json!(true),
+    ];
+    let (mut ok, mut refused) = (0, 0);
+    for it in crate::menu::ft3185_items().unwrap() {
+        if it.doc_key.is_empty() {
+            continue;
+        }
+        for v in &values {
+            let mut d = doc.clone();
+            let m = d.as_object_mut().unwrap();
+            crate::format::walker::set_path(m, it.doc_key, v.clone());
+            match KIT.import(&d, &options) {
+                Ok(_) => ok += 1,
+                Err(_) => refused += 1,
+            }
+        }
+    }
+    assert!(ok > 0 && refused > 0, "{ok} stored, {refused} refused");
+}
+#[test]
+fn the_loose_identification_follows_the_spec() {
+    assert!(crate::detect::loose("ft3185_image", &image()[..9]));
+    assert!(!crate::detect::loose("ft3185_image", b"AH0"));
+    assert!(!crate::detect::loose("ft3185_rt", &image()));
+    assert!(!crate::detect::loose("ftx1_image", &image()));
+    assert_eq!(crate::detect::model_code(ft3185_spec()).unwrap(), "AH087N");
+    assert!(crate::detect::image(&[0u8; 5]).unwrap().is_none());
+}
+
+#[test]
+fn a_document_is_checked_for_nothing_and_a_pack_without_a_file_has_no_findings() {
+    let doc = serde_json::to_vec(&json!({"radio": "FT-3185", "channels": []})).unwrap();
+    let r = KIT.check(&doc).unwrap();
+    assert!(r.findings.is_empty() && !r.notes.is_empty());
+}
+
+#[test]
+fn the_rule_names_its_format_and_reports_what_it_cannot_read() {
+    use rigpack_codec::check::accounting::{spec_regions, Mount};
+    use rigpack_codec::check::view::{OffMap, View};
+    use rigpack_codec::{CheckInput, Ctx};
+    for (rule, format) in FT3185.check_rules().iter().zip(FORMATS) {
+        assert_eq!(rule.formats(), [format]);
+        assert_eq!(rule.code(), "structure");
+        assert_eq!(rule.input(), CheckInput::File);
+        assert!(rule.key().starts_with(format));
+    }
+    let ctx = Ctx {
+        spec: ft3185_spec(),
+        codec: FT3185.codec(),
+        bytes: &[],
+        detected: None,
+        document: None,
+        format: None,
+    };
+    let mut out = crate::check::Out::new(&ctx);
+    out.note_error(&rigpack_codec::Error::Spec("unreadable".into()));
+    assert_eq!(out.findings.len(), 1);
+    assert!(out.findings[0].message.contains("unreadable"));
+    // a rule that the table lacks is dropped
+    out.emit("no_such_rule", None, "r", "m", None);
+    assert_eq!(out.findings.len(), 1);
+    // findings of bytes that no frame carried have no place in the file and are dropped
+    let img = vec![0xffu8; image_size()];
+    let view = View {
+        data: &img,
+        map: OffMap::Segs(Vec::new()),
+    };
+    let mount = Mount {
+        format: "ft3185_image",
+        layout: "image",
+        base: 0,
+    };
+    let regions = spec_regions(ctx.spec, &mount);
+    out.account(&view, &mount, &regions);
+    assert_eq!(out.findings.len(), 1);
+    out.account(&View::file(&img), &mount, &regions);
+    assert!(out.findings.len() > 1);
+}
+
+/// A mutation of the lossless document of a blank image that an import must refuse.
+fn refused(what: &str, edit: impl Fn(&mut Value)) {
+    let bytes = image();
+    let mut doc = KIT
+        .parse(&bytes)
+        .unwrap()
+        .export(ExportOptions::default())
+        .unwrap();
+    edit(&mut doc);
+    let r = KIT.import(
+        &doc,
+        &ImportOptions {
+            template: Some(bytes),
+            ..ImportOptions::default()
+        },
+    );
+    assert!(r.is_err(), "{what}: the import must refuse, it built");
+}
+
+#[test]
+fn an_import_refuses_each_malformed_part_of_a_document() {
+    refused("entry not an object", |d| d["channels"] = json!([5]));
+    refused("unknown key", |d| {
+        d["channels"] = json!([{"slot": 0, "no_such_key": 1}])
+    });
+    refused("split without tx", |d| {
+        d["channels"] = json!([{"slot": 0, "split": true}])
+    });
+    refused("name too long", |d| {
+        d["channels"] = json!([{"slot": 0, "name": "TOOLONGNAME"}])
+    });
+    refused("name not printable", |d| {
+        d["channels"] = json!([{"slot": 0, "name": "\u{e9}"}])
+    });
+    refused("name hex", |d| {
+        d["channels"] = json!([{"slot": 0, "name": {"hex": "zz"}}])
+    });
+    refused("name type", |d| {
+        d["channels"] = json!([{"slot": 0, "name": 5}])
+    });
+    refused("no slot", |d| d["channels"] = json!([{}]));
+    refused("unknown label", |d| {
+        d["channels"] = json!([{"number": "no such label"}])
+    });
+    refused("slot outside", |d| d["channels"] = json!([{"slot": 99999}]));
+    refused("channels not a list", |d| d["channels"] = json!(5));
+    refused("home not a list", |d| d["home"] = json!(5));
+    refused("pms not a list", |d| d["pms"] = json!(5));
+    refused("function list key", |d| {
+        d["settings"]["function_list"] = json!({"F10": "-"})
+    });
+    refused("function list item", |d| {
+        d["settings"]["function_list"] = json!({"F1": "no_such_item"})
+    });
+    refused("function list value", |d| {
+        d["settings"]["function_list"] = json!({"F1": 5})
+    });
+    refused("byte 59", |d| {
+        d["other"]["backup_data"]["byte_59_other"] = json!(0x1ff)
+    });
+    refused("extra info size", |d| d["other"]["extra_info"] = json!([]));
+    refused("extra info not a list", |d| {
+        d["other"]["extra_info"] = json!(5)
+    });
+    refused("wx size", |d| d["special"]["wx"] = json!([]));
+    refused("wx name", |d| {
+        d["special"]["wx"] = Value::Array(vec![json!({"number": "WX-1"}); 10])
+    });
+    refused("home entry", |d| {
+        d["home"] = json!([{"index": 0, "bogus": 1}])
+    });
+    refused("vfo entry", |d| {
+        d["vfo"] = json!([{"index": 0, "freq_hz": "x"}])
+    });
+    refused("pmg channels", |d| d["pmg"]["channels"] = json!([5]));
+    refused("pmg list", |d| d["pmg"]["channels"] = json!(5));
+    refused("pms entry", |d| d["pms"] = json!([{"slot": 0, "bogus": 1}]));
+    refused("settings text", |d| {
+        d["settings"]["dt_mem"] = json!([5; 3].to_vec())
+    });
+    refused("unused slot runs", |d| {
+        d["vendor"]["image"]["unused_slot_records"] = json!([{"first_slot": 0}])
+    });
+    refused("unused slot outside", |d| {
+        d["vendor"]["image"]["unused_slot_records"] =
+            json!([{"first_slot": 99999, "count": 1, "record_hex": "00".repeat(25)}])
+    });
+}
+
+/// The offsets of the findings with `code`.
+fn offsets_of(bytes: &[u8], code: &str) -> Vec<usize> {
+    KIT.check(bytes)
+        .unwrap()
+        .findings
+        .into_iter()
+        .filter(|f| f.code == code)
+        .filter_map(|f| f.offset)
+        .collect()
+}
+
+/// Kit finding K1 (SPEC.notes.md): the kit reports a stored 0 below a range, and the pack does not filter it.
+#[test]
+fn the_check_reports_a_stored_zero_below_a_range() {
+    let spec = ft3185_spec();
+    let region = spec
+        .regions
+        .iter()
+        .find(|r| r.key == "ft3185_image.set_mode")
+        .unwrap();
+    let at = region.offset + spec.field("ft3185.set_mode.pag_cdr").unwrap().offset;
+    let mut bytes = image();
+    bytes[at..at + 2].copy_from_slice(&[0x00, 0x33]);
+    let found = offsets_of(&bytes, "value");
+    assert!(
+        found.contains(&at) && found.contains(&(at + 1)),
+        "{found:?}"
+    );
+}
+
+/// Kit finding K2 (SPEC.notes.md): the kit reports bits that a derived field covers, and the pack does not filter it.
+#[test]
+fn the_check_reports_the_bits_of_a_derived_field_as_undecoded() {
+    let mut bytes = image();
+    bytes[59] = 0x04;
+    let found = offsets_of(&bytes, "known-undecoded");
+    assert!(found.contains(&59), "{found:?}");
+}

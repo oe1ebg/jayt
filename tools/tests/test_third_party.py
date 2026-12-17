@@ -148,6 +148,82 @@ def test_cargo_entry_fields_and_unknown_sources():
         tp.cargo_entries(m)
 
 
+KIT_REV = 'a' * 40
+KIT = {'repository': 'https://example.org/org/kit', 'rev': KIT_REV}
+
+
+def kit_meta(source, root=pathlib.Path('/cache/checkouts/kit-0123456789abcdef') / KIT_REV[:7]):
+    return meta([pkg('a', source=None), pkg('kit-a', source=source, root=root / 'crates')], ['a'],
+                {'a': [('kit-a', None)], 'kit-a': []})
+
+
+def test_a_kit_crate_at_the_pinned_commit_is_accepted():
+    source = 'git+%s?rev=%s#%s' % (KIT['repository'], KIT_REV, KIT_REV)
+    (e,) = tp.cargo_entries(kit_meta(source), kit=KIT)
+    assert (e['name'], e['version'], e['license']) == ('kit-a', '1.0.0', 'MIT')
+    assert e['url'] == 'https://example.org/org/kit/tree/' + KIT_REV
+    assert e['root_dir'].name == KIT_REV[:7]
+    assert not str(e['url']).startswith('/')
+
+
+@pytest.mark.parametrize('source', [
+    'git+https://example.org/org/other?rev=%s#%s' % (KIT_REV, KIT_REV),  # another repository
+    'git+https://example.org/org/kit?rev=%s#%s' % ('b' * 40, 'b' * 40),  # the kit at another commit
+    'git+https://example.org/org/kit',  # no commit
+])
+def test_other_git_sources_are_refused_and_the_message_names_crate_and_source(source):
+    with pytest.raises(tp.NoticeError) as e:
+        tp.cargo_entries(kit_meta(source), kit=KIT)
+    assert 'kit-a' in str(e.value) and source in str(e.value)
+
+
+def test_a_git_source_is_refused_when_the_pin_is_missing():
+    source = 'git+%s?rev=%s#%s' % (KIT['repository'], KIT_REV, KIT_REV)
+    with pytest.raises(tp.NoticeError) as e:
+        tp.cargo_entries(kit_meta(source))
+    assert 'kit-a' in str(e.value) and source in str(e.value)
+
+
+def test_the_kit_pin_is_read_and_a_bad_pin_is_none(tmp_path):
+    (tmp_path / 'tools').mkdir()
+    assert tp.load_kit_pin(tmp_path) is None
+    pin = tmp_path / 'tools' / 'kit_pin.json'
+    pin.write_text('{', encoding='utf-8')
+    assert tp.load_kit_pin(tmp_path) is None
+    pin.write_text(json.dumps({'repository': 'r', 'rev': 'abc', 'tag': None}), encoding='utf-8')
+    assert tp.load_kit_pin(tmp_path) is None
+    pin.write_text(json.dumps({'repository': 'r', 'rev': KIT_REV, 'tag': None}), encoding='utf-8')
+    assert tp.load_kit_pin(tmp_path) == {'repository': 'r', 'rev': KIT_REV}
+    pin.write_text('[]', encoding='utf-8')
+    assert tp.load_kit_pin(tmp_path) is None
+
+
+def test_the_checkout_root_is_the_directory_of_the_short_commit(tmp_path):
+    assert tp.checkout_root(pathlib.Path('/x/' + KIT_REV[:7] + '/crates/c'), KIT) == pathlib.Path('/x/' + KIT_REV[:7])
+    assert tp.checkout_root(pathlib.Path('/x/y/crates/c'), KIT) is None
+
+
+def test_a_kit_crate_without_a_licence_file_gets_the_root_licence(tmp_path):
+    root = tmp_path / KIT_REV[:7]
+    crate = root / 'crates' / 'kit-a'
+    crate.mkdir(parents=True)
+    (root / 'LICENSE').write_text('KIT ROOT LICENCE\n', encoding='utf-8')
+    (root / 'LICENSE-OTHER').write_text('NOT THIS\n', encoding='utf-8')
+    e = entry('kit-a', 'MIT', d=crate)
+    e['root_dir'] = root
+    e['url'] = 'u/kit-a'
+    out = tp.render([e])
+    assert '----- LICENSE -----\n\nKIT ROOT LICENCE\n' in out and 'NOT THIS' not in out
+    assert 'ships no licence or notice file' not in out and str(tmp_path) not in out
+    assert out == tp.render([e])
+    # a crate with a licence file of its own keeps it; with no root file the existing text stands
+    (crate / 'LICENSE-MIT').write_text('OWN\n', encoding='utf-8')
+    assert 'OWN' in tp.render([e]) and 'KIT ROOT' not in tp.render([e])
+    (crate / 'LICENSE-MIT').unlink()
+    (root / 'LICENSE').unlink()
+    assert 'ships no licence or notice file' in tp.render([e])
+
+
 def test_path_dependencies_outside_the_workspace_are_left_out():
     m = meta([pkg('a', source=None), pkg('p', source=None)], ['a'], {'a': [('p', None)], 'p': []})
     assert tp.cargo_entries(m) == []
@@ -402,13 +478,15 @@ def test_real_repository_notices():
     if shutil.which('cargo') is None:
         pytest.skip('cargo is not installed')
     allowed, exceptions = tp.read_policy(ROOT)
-    entries = tp.cargo_entries(tp.cargo_metadata(ROOT))
+    entries = tp.cargo_entries(tp.cargo_metadata(ROOT), kit=tp.load_kit_pin(ROOT))
     names = {e['name'] for e in entries}
     assert 'serialport' in names and {'serde', 'regex'} & names
     assert not names & {'jayt-core', 'jayt-cli', 'jayt-py', 'jayt-wasm', 'jayt-serial'}
     assert tp.refusals(entries, allowed, exceptions) == []
-    mit = next(e for e in entries if e['license'].startswith('MIT'))
-    assert mit['url'].startswith('https://crates.io/crates/')
+    # a kit crate can have a licence that starts with MIT, too: select a registry crate
+    mit = next(e for e in entries if e['license'].startswith('MIT') and e['url'].startswith('https://crates.io/crates/'))
+    kit = [e for e in entries if e['name'].startswith('rigpack-')]
+    assert kit and all(e['url'].startswith('https://github.com/oe1ebg/rigpack/tree/') for e in kit)
     serial = next(e for e in entries if e['name'] == 'serialport')
     if serial['dir'].is_dir():  # the sources are on disk after a build or `cargo fetch`
         text = tp.render([serial, mit] if mit['dir'].is_dir() else [serial])

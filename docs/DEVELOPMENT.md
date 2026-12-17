@@ -71,6 +71,10 @@ just zizmor --offline                      # the workflow lint
 The tool must not rewrite our `owner/repo@<sha> # vX.Y.Z` pins; the wrapper restores the workflow files and fails if it does.
 Two PRs that change `uses:` conflict in the lock: regenerate it, never merge it by hand.
 
+## The rigpack kit
+
+Cargo fetches the kit (`rigpack-spec`, `rigpack-codec`) from its public repository, `https://github.com/oe1ebg/rigpack`, at the commit pinned in `tools/kit_pin.json`; the first build needs network access to GitHub. `uv run tools/check_kit_pin.py` checks that every kit reference names the pinned commit (it runs in `tools/ci.sh`; no network). To change the pin, edit the pin file, the references in `Cargo.toml` and run `cargo update -p rigpack-spec -p rigpack-codec` so that `Cargo.lock` follows, then run the check.
+
 ## First time
 
 ```bash

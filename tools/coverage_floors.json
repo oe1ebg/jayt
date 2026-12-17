@@ -125,6 +125,18 @@
         "min": 90
       },
       {
+        "name": "jayt-pack-ft3185",
+        "include": [
+          "crates/jayt-pack-ft3185/src/*.rs",
+          "crates/jayt-pack-ft3185/src/*/*.rs"
+        ],
+        "exclude": [
+          "*_tests.rs",
+          "*/tests.rs"
+        ],
+        "min": 90
+      },
+      {
         "name": "jayt-core api, link, ports",
         "include": [
           "crates/jayt-core/src/api/*.rs",

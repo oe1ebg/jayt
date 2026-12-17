@@ -157,8 +157,38 @@ def cargo_metadata(root):
     return json.loads(r.stdout)
 
 
-def cargo_entries(meta, exclude=()):
-    """Third-party crates of the normal dependency closure of every workspace crate (except the ones in exclude)."""
+KIT_PIN = 'tools/kit_pin.json'
+
+
+def load_kit_pin(root):
+    """The kit pin `{repository, rev}` of tools/kit_pin.json, or None when the file is missing or malformed."""
+    try:
+        pin = json.loads((root / KIT_PIN).read_text(encoding='utf-8'))
+        if isinstance(pin.get('repository'), str) and re.fullmatch(r'[0-9a-f]{40}', pin.get('rev') or ''):
+            return {'repository': pin['repository'], 'rev': pin['rev']}
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def kit_source(source, kit):
+    """True when the git source `git+URL?rev=..#sha` is the kit repository at the pinned commit."""
+    m = re.fullmatch(r'git\+([^?#]+)(?:\?[^#]*)?#([0-9a-f]{40})', source or '')
+    return bool(kit and m and m.group(1) == kit['repository'] and m.group(2) == kit['rev'])
+
+
+def checkout_root(manifest_dir, kit):
+    """The root of the kit checkout that holds a kit crate: the ancestor named by the short commit of the pin."""
+    for a in [manifest_dir] + list(manifest_dir.parents):
+        if len(a.name) >= 7 and kit['rev'].startswith(a.name):
+            return a
+    return None
+
+
+def cargo_entries(meta, exclude=(), kit=None):
+    """Third-party crates of the normal dependency closure of every workspace crate (except the ones in exclude).
+    A crate from a git source is accepted only when the source is the kit repository at the commit of the pin `kit`
+    (R23); its link names the repository and the commit."""
     packages = {p['id']: p for p in meta['packages']}
     members = set(meta['workspace_members'])
     nodes = {n['id']: n for n in meta['resolve']['nodes']}
@@ -178,14 +208,18 @@ def cargo_entries(meta, exclude=()):
         p = packages[pid]
         if pid in members or p.get('source') is None:
             continue  # the workspace's own crates and path dependencies
-        if not (p['source'] or '').startswith('registry+'):
-            raise NoticeError('cargo %s %s: source %s is not a registry (deny.toml allows crates.io only)'
-                              % (p['name'], p['version'], p['source']))
-        entries.append({
+        entry = {
             'eco': 'cargo', 'name': p['name'], 'version': p['version'], 'license': (p.get('license') or '').strip(),
             'url': 'https://crates.io/crates/%s/%s' % (p['name'], p['version']),
             'dir': Path(p['manifest_path']).parent,
-        })
+        }
+        if kit_source(p['source'], kit):
+            entry['url'] = '%s/tree/%s' % (kit['repository'], kit['rev'])
+            entry['root_dir'] = checkout_root(entry['dir'], kit)
+        elif not (p['source'] or '').startswith('registry+'):
+            raise NoticeError('cargo %s %s: source %s is neither a registry nor the kit repository at the commit of '
+                              '%s' % (p['name'], p['version'], p['source'], KIT_PIN))
+        entries.append(entry)
     return entries
 
 
@@ -305,6 +339,8 @@ def render(entries):
     without = []
     for e in entries:
         files = licence_files(e['dir'])
+        if not files and e.get('root_dir'):  # a kit crate has no licence file of its own: the one at the kit root
+            files = [f for f in licence_files(e['root_dir']) if f[0] == 'LICENSE']
         lines += ['=' * 78, '%s: %s %s' % (e['eco'], e['name'], e['version']), 'License: %s' % e['license'],
                   'Source: %s' % e['url']]
         if MPL in e['license'].upper():
@@ -337,7 +373,7 @@ def load_config(root):
 def collect(root, need_files, note=print):
     """All entries; the npm part is skipped with a note when node_modules is absent and files are not needed."""
     cfg = load_config(root)
-    entries = cargo_entries(cargo_metadata(root), cfg.get('cargo_exclude', []))
+    entries = cargo_entries(cargo_metadata(root), cfg.get('cargo_exclude', []), load_kit_pin(root))
     try:
         entries += npm_entries(root, cfg.get('npm_bundled', {}), cfg.get('npm_exclude', []))
     except NoticeError as e:

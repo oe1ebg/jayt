@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["spec", "crates/jayt-core", "crates/jayt-serial", "crates/jayt-cli", "crates/jayt-py", "crates/jayt-wasm", "apps/desktop/src-tauri"]
+members = ["spec", "crates/jayt-core", "crates/jayt-pack-ft3185", "crates/jayt-serial", "crates/jayt-cli", "crates/jayt-py", "crates/jayt-wasm", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -39,6 +39,11 @@ serde-wasm-bindgen = "0.6.5"
 tauri = { version = "2.12.4", features = ["wry", "compression", "common-controls-v6"] }
 tauri-build = { version = "2.7.3", features = [] }
 tauri-plugin-dialog = { version = "2.8.3", default-features = false, features = ["gtk3"] }
+
+# rigpack, the radio-neutral kit (R23, ADR 0020): git dependencies pinned to one full commit; the pin record is
+# tools/kit_pin.json and tools/check_kit_pin.py keeps every reference equal to it.
+rigpack-spec = { git = "https://github.com/oe1ebg/rigpack", rev = "ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7" }
+rigpack-codec = { git = "https://github.com/oe1ebg/rigpack", rev = "ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

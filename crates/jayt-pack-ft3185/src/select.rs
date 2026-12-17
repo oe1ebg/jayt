@@ -13,6 +13,8 @@
 //! - `countries` is left out of the normalisation file;
 //! - each `formats` list keeps only the formats of [`FORMATS`];
 //! - `radios` in `version.json` names the FT-3185 only;
+//! - the object `wire` of a format entry moves, whole and unchanged, to `params.wire` (the kit's format entry has no
+//!   `wire` member); the records that its frame table names belong to the selection;
 //! - the set-mode copy of `ft3185_rt` (a `copy_of` region that is larger than its original) is split: it keeps its key,
 //!   offset and record with the size of the original and without `copy_of`, and one own region follows for each image
 //!   region after the original, with its size and record, until the block is covered;
@@ -25,7 +27,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Map, Value};
 
 /// The formats of the pack.
-pub const FORMATS: [&str; 2] = ["ft3185_image", "ft3185_rt"];
+pub const FORMATS: [&str; 3] = ["ft3185_image", "ft3185_rt", "ft3185_wire"];
 /// The format that embeds the image and holds stored copies of parts of it.
 const CONTAINER: &str = "ft3185_rt";
 /// The radio of the pack, as the shared dictionaries name it.
@@ -197,6 +199,36 @@ fn split(all: &[Value], copy: &Value, original: &Value) -> Result<Vec<Value>, St
     Ok(out)
 }
 
+/// The format entries of the pack, with `wire` moved to `params.wire`.
+fn reshape_formats(src: &Value) -> Result<Vec<Value>, String> {
+    list(src, "formats")
+        .iter()
+        .filter(|f| is_ours(s(f, "key")))
+        .cloned()
+        .map(|mut f| {
+            let key = s(&f, "key").to_owned();
+            let bad = |what: &str| format!("fields.json: format {key}: {what}");
+            if f.pointer("/params/wire").is_some() {
+                return Err(bad("`params.wire` is already there"));
+            }
+            let Some(m) = f.as_object_mut() else {
+                return Ok(f);
+            };
+            if let Some(wire) = m.remove("wire") {
+                if !wire.is_object() {
+                    return Err(bad("`wire` is not an object"));
+                }
+                m.entry("params")
+                    .or_insert_with(|| json!({}))
+                    .as_object_mut()
+                    .ok_or_else(|| bad("`params` is not an object"))?
+                    .insert("wire".into(), wire);
+            }
+            Ok(f)
+        })
+        .collect()
+}
+
 /// `fields.json`: the formats, regions, records and fields of the pack; with the enums its fields name.
 fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
     let regions = reshape_regions(src)?;
@@ -205,6 +237,18 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
         .iter()
         .filter_map(|r| r.get("record").and_then(Value::as_str).map(str::to_owned))
         .collect();
+    let formats = reshape_formats(src)?;
+    for f in &formats {
+        for frame in f
+            .pointer("/params/wire/frames")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+        {
+            if let Some(r) = frame.get("record").and_then(Value::as_str) {
+                records.insert(r.to_owned());
+            }
+        }
+    }
     loop {
         let before = records.len();
         for f in list(src, "fields") {
@@ -229,11 +273,6 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
             break;
         }
     }
-    let formats: Vec<Value> = list(src, "formats")
-        .iter()
-        .filter(|f| is_ours(s(f, "key")))
-        .cloned()
-        .collect();
     let fields: Vec<Value> = list(src, "fields")
         .iter()
         .filter(|f| records.contains(s(f, "record")))
@@ -371,9 +410,10 @@ mod tests {
         vec![
             json!({"spec_version": "1", "formats": [
                 {"key": "ft3185_image", "ksy": "k"}, {"key": "ft3185_rt", "embeds": "ft3185_image"},
-                {"key": "ft3185_wire"}],
-                "regions": [region("a", "ft3185_image", Some("outer")), region("b", "ft3185_wire", Some("other"))],
-                "records": [{"key": "outer", "ksy": "k"}, {"key": "inner"}, {"key": "other"}],
+                {"key": "ft3185_wire", "wire": {"frames": [{"record": "framed"}, {"key": "x"}]}},
+                {"key": "ft3185_demo"}],
+                "regions": [region("a", "ft3185_image", Some("outer")), region("b", "ft3185_demo", Some("other"))],
+                "records": [{"key": "outer", "ksy": "k"}, {"key": "inner"}, {"key": "other"}, {"key": "framed"}],
                 "fields": [
                     {"record": "outer", "key": "x", "element": "inner", "enum": "e1", "ksy": "k"},
                     {"record": "outer", "key": "y", "radios": ["FT-3185"]},
@@ -384,12 +424,13 @@ mod tests {
             json!({"spec_version": "1", "enums": [
                 {"key": "e1", "radios": ["FTX-1"]}, {"key": "e2"},
                 {"key": "e3", "radios": ["FT-3185", "FTX-1"]}]}),
-            json!({"spec_version": "1", "ranges": [{"format": "ft3185_image"}, {"format": "ft3185_wire"}]}),
+            json!({"spec_version": "1", "ranges": [{"format": "ft3185_image"}, {"format": "ft3185_demo"}]}),
             json!({"spec_version": "1", "conventions": {}, "codes": [{"key": "c1"}, {"key": "c2"}], "rules": [
-                {"key": "r1", "code": "c1", "formats": ["ft3185_image", "ft3185_wire"]},
-                {"key": "r2", "code": "c2", "formats": ["ft3185_wire"]}]}),
+                {"key": "r1", "code": "c1", "formats": ["ft3185_image", "ft3185_demo"]},
+                {"key": "r2", "code": "c2", "formats": ["ft3185_demo"]}]}),
             json!({"spec_version": "1", "countries": [1], "rules": [
-                {"key": "ft3185_undecoded_listing"}, {"key": "ft3185_wire_frames"},
+                {"key": "ft3185_undecoded_listing"}, {"key": "ft3185_demo_frames"},
+                {"key": "ft3185_wire_frames"}, {"key": "ft3185_rt_header"}, {"key": "ft3185_image_x"},
                 {"key": "ftx1_image_document"}, {"key": "tx_derivation"}, {"key": "rt_name"}]}),
             json!({"spec_version": "1", "date": "d", "radios": ["FTX-1", "FT-3185"]}),
         ]
@@ -407,11 +448,14 @@ mod tests {
         let out = select(&sources()).unwrap();
         let by = |n: &str| out.iter().find(|(k, _)| *k == n).unwrap().1.clone();
         let f = by("fields.json");
-        assert_eq!(keys(&f, "formats"), ["ft3185_image", "ft3185_rt"]);
+        assert_eq!(
+            keys(&f, "formats"),
+            ["ft3185_image", "ft3185_rt", "ft3185_wire"]
+        );
         assert_eq!(keys(&f, "regions"), ["a"]);
         assert_eq!(
             keys(&f, "records"),
-            ["outer", "inner"].map(String::from)[..]
+            ["outer", "inner", "framed"].map(String::from)[..]
         );
         let fields: Vec<_> = list(&f, "fields").iter().map(|x| s(x, "key")).collect();
         assert_eq!(fields, ["x", "y", "u", "v"]);
@@ -424,7 +468,13 @@ mod tests {
         let n = by("normalisation.json");
         assert_eq!(
             keys(&n, "rules"),
-            ["ft3185_undecoded_listing", "tx_derivation"]
+            [
+                "ft3185_undecoded_listing",
+                "ft3185_wire_frames",
+                "ft3185_rt_header",
+                "ft3185_image_x",
+                "tx_derivation"
+            ]
         );
         assert!(n.get("countries").is_none());
         assert_eq!(by("version.json")["radios"], json!(["FT-3185"]));
@@ -524,9 +574,40 @@ mod tests {
     }
 
     #[test]
+    fn the_wire_facts_move_to_params_unchanged() {
+        let src = sources();
+        let out = select(&src).unwrap();
+        let formats = list(&out[0].1, "formats");
+        let wire = formats
+            .iter()
+            .find(|f| s(f, "key") == "ft3185_wire")
+            .unwrap();
+        assert!(wire.get("wire").is_none());
+        assert_eq!(wire["params"]["wire"], src[0]["formats"][2]["wire"]);
+        assert!(formats
+            .iter()
+            .filter(|f| s(f, "key") != "ft3185_wire")
+            .all(|f| f.get("params").is_none()));
+    }
+
+    #[test]
+    fn a_wire_object_that_cannot_move_names_the_format() {
+        for (member, value) in [
+            ("wire", json!(1)),
+            ("params", json!({"wire": {}})),
+            ("params", json!(3)),
+        ] {
+            let mut src = sources();
+            src[0]["formats"][2][member] = value;
+            let e = select(&src).unwrap_err();
+            assert!(e.contains("format ft3185_wire"), "{e}");
+        }
+    }
+
+    #[test]
     fn a_rule_of_another_format_is_not_ours() {
-        let all = ["ft3185_image", "ft3185_rt", "ft3185_wire"].map(str::to_owned);
-        assert!(of_other_format("ft3185_wire_frames", &all));
+        let all = ["ft3185_image", "ft3185_rt", "ft3185_wire", "ft3185_demo"].map(str::to_owned);
+        assert!(of_other_format("ft3185_demo_frames", &all));
         assert!(!of_other_format("ft3185_rt_header", &all));
         assert!(!of_other_format("ft3185_image_x", &all));
         assert!(!of_other_format("ft3185_undecoded_listing", &all));

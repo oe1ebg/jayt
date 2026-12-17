@@ -1,5 +1,5 @@
-//! The FT-3185 file-layer pack of the rigpack kit, for the formats `ft3185_image` (the radio image) and `ft3185_rt`
-//! (the RT Systems document, which embeds it). `ft3185_wire` follows.
+//! The FT-3185 file-layer pack of the rigpack kit, for the formats `ft3185_image` (the radio image), `ft3185_rt`
+//! (the RT Systems document, which embeds it) and `ft3185_wire` (the clone stream as saved in a file).
 //!
 //! The pack's spec is the FT-3185 selection of the shared dictionaries `spec/dictionary/`, made by `build.rs` with
 //! the code of `select.rs`; the settings dictionary of the radio (`menu_ft3185.json`) is pack data. The formats are
@@ -48,7 +48,7 @@ impl Pack for Ft3185Pack {
     }
 
     fn formats(&self) -> &'static [&'static dyn Format] {
-        &[&ImageFormat, &RtFormat]
+        &[&ImageFormat, &RtFormat, &WireFormat]
     }
 
     fn field_types(&self) -> &'static [&'static dyn FieldType] {
@@ -142,5 +142,35 @@ impl Format for RtFormat {
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
         format::ft3185_rt::import(doc, options.template.as_deref())
+    }
+}
+
+/// The format `ft3185_wire`.
+struct WireFormat;
+
+impl Format for WireFormat {
+    fn key(&self) -> &'static str {
+        detect::WIRE
+    }
+
+    fn detect(&self, bytes: &[u8]) -> Option<Detected> {
+        detect::wire(bytes).ok().flatten()
+    }
+
+    fn identify_loose(&self, bytes: &[u8]) -> bool {
+        detect::loose(detect::WIRE, bytes)
+    }
+
+    fn parse(&self, mut detected: Detected, bytes: &[u8]) -> Result<Parsed> {
+        detected.pack = PACK_ID.to_owned();
+        format::ft3185_wire::parse(&detected, bytes)
+    }
+
+    fn build(&self, parsed: &Parsed) -> Result<Vec<u8>> {
+        format::ft3185_wire::build(parsed)
+    }
+
+    fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
+        format::ft3185_wire::import(doc, options.template.as_deref())
     }
 }

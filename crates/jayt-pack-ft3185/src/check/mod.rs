@@ -1,26 +1,28 @@
-//! The check rules of the pack: the structural rules of its formats (`ft3185_image_*` and `ft3185_rt_*` of
-//! `check.json`) and the kit's generic byte accounting on the RT document and on the radio image.
+//! The check rules of the pack: the structural rules of its formats (`ft3185_image_*`, `ft3185_rt_*` and
+//! `ft3185_wire_*` of `check.json`) and the kit's generic byte accounting on the RT document and on the radio image.
 //!
 //! Every finding takes its code, severity and `fatal` flag from the rule of `check.json` it names.
 
 mod image;
 pub(crate) mod regions;
 mod rt;
+mod wire;
 
 use rigpack_codec::check::accounting::{account, Mount};
 use rigpack_codec::check::view::View;
 use rigpack_codec::{CheckRule, Ctx, Finding};
 use rigpack_spec::Region;
 
-use crate::detect::{IMAGE, RT};
+use crate::detect::{IMAGE, RT, WIRE};
 
 /// The rules of the pack, one per format; each runs the rules of its format in the order of `check.json`.
 pub fn rules() -> &'static [&'static dyn CheckRule] {
-    &[&ImageRule, &RtRule]
+    &[&ImageRule, &RtRule, &WireRule]
 }
 
 struct ImageRule;
 struct RtRule;
+struct WireRule;
 
 macro_rules! format_rule {
     ($ty:ident, $key:expr, $format:expr, $run:path) => {
@@ -50,6 +52,7 @@ macro_rules! format_rule {
 
 format_rule!(ImageRule, "ft3185_image_size", IMAGE, image::check);
 format_rule!(RtRule, "ft3185_rt_layout", RT, rt::check);
+format_rule!(WireRule, "ft3185_wire_start", WIRE, wire::check);
 
 /// The findings of one run, built from the rules of `check.json`.
 pub(crate) struct Out<'a, 'b> {

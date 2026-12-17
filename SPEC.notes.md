@@ -853,3 +853,12 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **How stored copies are checked:** as in jayt, a value in the set-mode copy or the PMG copy gives no finding (the image is checked once), and the last 83 bytes of the set-mode block give none. The regions the pack passes to the kit's accounting make this: the copies have no record in the RT document, and both are accounted again at the place of their original in an image buffer, so that the ranges the image places by field apply to them. The pack removes no finding.
 - K1, K2 and K3 also apply to the RT document and the image it embeds. The parity test sets them aside there under the same conditions, with the offsets of the embedded image.
 - **Kit findings:** none new.
+
+## 2026-12-17 — The FT-3185 pack gets the saved clone stream format (R24, R25, R26)
+
+- The pack `jayt-pack-ft3185` now has `ft3185_image`, `ft3185_rt` and `ft3185_wire`: the FT-3185 file layer is complete in it. `jayt-core` stays the code in use until the codec switchover. The kit pin and the dependencies do not change.
+- **Shape change of the build step**, an addition to the list in ADR 0021, which is not edited: the object `wire` of the format entry moves, whole and unchanged, to `params.wire`. The records that its frame table names belong to the selection. No file under `spec/` changes.
+- **Templates:** the pack refuses a template for an import to `ft3185_wire`, and a stream file as template of an import to `ft3185_image` or `ft3185_rt`.
+- K1, K2 and K3 also apply to the image inside a stream. The pack does not filter them. The parity test sets them aside there under the same conditions, with offsets mapped through the frames.
+- **Difference in `jayt-core`, open:** for an element of an array field that lies in a later frame than the first element, `jayt-core` adds the index to the file offset of the first element, so the offset of its `value` finding is a byte of a frame header or checksum. The pack reports the offset of the byte inside its frame, as `check.json` says. Synthetic reproduction: a stream in frames of 32 data bytes with a value above its range in the element of `function_list` at image address 240. The parity test does not set this aside.
+- **Kit findings:** none new.

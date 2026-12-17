@@ -6,11 +6,14 @@ use rigpack_codec::Detected;
 use serde_json::Value;
 
 use crate::error::{Error, Result};
+use crate::format::ft3185_wire::Facts;
+use crate::format::walker;
 use crate::spec::{pack_spec, Spec};
 
 /// The format keys of the pack.
 pub const IMAGE: &str = "ft3185_image";
 pub const RT: &str = "ft3185_rt";
+pub const WIRE: &str = "ft3185_wire";
 /// The rule of `normalisation.json` that identifies an RT document.
 const RT_RULE: &str = "ft3185_rt_layout_detection";
 
@@ -151,8 +154,56 @@ pub fn rt(bytes: &[u8]) -> Result<Option<Detected>> {
     Ok(Some(d))
 }
 
+/// A saved clone stream: it begins with the start frame and has at least the minimum size of its layout.
+pub fn wire(bytes: &[u8]) -> Result<Option<Detected>> {
+    let spec = pack_spec();
+    let layout = spec
+        .format(WIRE)
+        .and_then(|f| f.layouts.first())
+        .ok_or_else(|| Error::Spec(format!("{WIRE}: no layout")))?;
+    let facts = Facts::load(spec)?;
+    if bytes.len() < layout.size || !bytes.starts_with(&facts.start) {
+        return Ok(None);
+    }
+    found(spec, WIRE, &layout.name, bytes.len()).map(Some)
+}
+
+/// The `bytes_at` rules of the `detect` entry of the stream: all of them hold, or all but one.
+fn loose_wire(bytes: &[u8]) -> bool {
+    let Some(rules) = pack_spec()
+        .format(WIRE)
+        .and_then(|f| f.detect.as_ref())
+        .and_then(|d| d.get("rules"))
+        .and_then(Value::as_array)
+    else {
+        return false;
+    };
+    let (mut hit, mut total) = (0, 0);
+    for r in rules {
+        if r["kind"] != "bytes_at" {
+            continue;
+        }
+        let want = r["hex"].as_str().and_then(walker::from_hex);
+        let (Some(want), Some(offset)) = (want, r["offset"].as_u64()) else {
+            return false;
+        };
+        let offset = offset as usize;
+        let at = if r["from_end"].as_bool().unwrap_or(false) {
+            bytes.len().checked_sub(offset)
+        } else {
+            Some(offset)
+        };
+        total += 1;
+        if at.and_then(|a| bytes.get(a..)?.get(..want.len())) == Some(want.as_slice()) {
+            hit += 1;
+        }
+    }
+    total >= 3 && hit + 1 >= total
+}
+
 /// Looser identification of a damaged file, for `check`: an RT document has the size of its layout or the leading
-/// header constants; an image starts with the model code (and is no damaged RT document).
+/// header constants; an image starts with the model code (and is no damaged RT document); a stream holds all, or all
+/// but one, of the byte rules of its `detect` entry.
 pub fn loose(format: &str, bytes: &[u8]) -> bool {
     match format {
         RT => loose_rt(bytes),
@@ -160,6 +211,7 @@ pub fn loose(format: &str, bytes: &[u8]) -> bool {
             !loose_rt(bytes)
                 && model_code(pack_spec()).is_ok_and(|m| bytes.starts_with(m.as_bytes()))
         }
+        WIRE => loose_wire(bytes),
         _ => false,
     }
 }

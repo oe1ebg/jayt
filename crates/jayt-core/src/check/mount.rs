@@ -614,11 +614,11 @@ fn record_instance(
         if skip_values || (f.enum_key.is_none() && f.range.is_none()) {
             continue;
         }
-        let Some(off) = view.file_offset(local + leaf.off) else {
-            continue;
-        };
         for (at, raw) in raw_values(f, b) {
-            let off = off + at;
+            // per element: the elements of an array can lie in different frames of a clone stream
+            let Some(off) = view.file_offset(local + leaf.off + at) else {
+                continue;
+            };
             if let Some(ek) = f.enum_key.as_deref() {
                 let known = spec.enumeration(ek).is_some_and(|e| {
                     e.values.iter().any(|v| v.value == raw) || e.raw_values.contains(&raw)
@@ -973,6 +973,68 @@ mod tests {
         check_mount(&mut ctx, &View::file(&img), &m).unwrap();
         assert_eq!(ctx.findings.len(), 1);
         assert_eq!(ctx.findings[0].rule, "field_range");
+    }
+
+    /// The image and the address of `function_list[0]` (44 elements, range 0 to 9).
+    fn image_and_function_list() -> (Vec<u8>, usize) {
+        let s = spec().unwrap();
+        let tail = s
+            .regions
+            .iter()
+            .find(|r| {
+                r.format == "ft3185_image" && r.record.as_deref() == Some("ft3185.set_mode_tail")
+            })
+            .unwrap();
+        let at = tail.offset + field("ft3185.set_mode_tail.function_list").offset;
+        (crate::check::testkit::ft3185_image(), at)
+    }
+
+    /// The offsets of the findings of an image seen through frames of (address, length, file offset).
+    fn frame_findings(img: &[u8], frames: &[(usize, usize, usize)]) -> Vec<(String, usize)> {
+        let view = View {
+            data: img,
+            map: super::super::view::OffMap::Segs(
+                frames
+                    .iter()
+                    .map(|&(local, len, file)| super::super::view::Seg { local, len, file })
+                    .collect(),
+            ),
+        };
+        let m = Mount {
+            format: "ft3185_image",
+            layout: "image",
+            base: 0,
+            prefix: "",
+        };
+        let mut ctx = Ctx::new().unwrap();
+        check_mount(&mut ctx, &view, &m).unwrap();
+        ctx.findings
+            .iter()
+            .map(|f| (f.rule.clone(), f.offset.unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn a_bad_element_in_a_later_frame_has_the_offset_of_its_byte() {
+        let (mut img, at) = image_and_function_list();
+        img[at + 20] = 10;
+        let split = at + 10;
+        // the second frame starts 7 bytes of framing after the end of the first
+        let found = frame_findings(
+            &img,
+            &[(0, split, 10), (split, img.len() - split, split + 17)],
+        );
+        assert_eq!(found, [("field_range".to_owned(), at + 20 + 17)]);
+    }
+
+    #[test]
+    fn a_bad_element_is_reported_when_no_frame_carries_the_first_one() {
+        let (mut img, at) = image_and_function_list();
+        img[at] = 10;
+        img[at + 20] = 10;
+        let rest = at + 1;
+        let found = frame_findings(&img, &[(0, at, 10), (rest, img.len() - rest, rest + 17)]);
+        assert_eq!(found, [("field_range".to_owned(), at + 20 + 17)]);
     }
 
     #[test]

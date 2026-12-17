@@ -4,4 +4,5 @@
 mod base64;
 pub mod ft3185_image;
 pub mod ft3185_rt;
+pub mod ft3185_wire;
 pub mod walker;

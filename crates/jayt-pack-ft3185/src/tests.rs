@@ -7,7 +7,7 @@ use crate::{ft3185_spec, FT3185, PACK_ID};
 
 static KIT: Kit = Kit::new(&[&FT3185]);
 
-const FORMATS: [&str; 2] = ["ft3185_image", "ft3185_rt"];
+const FORMATS: [&str; 3] = ["ft3185_image", "ft3185_rt", "ft3185_wire"];
 
 fn image_size() -> usize {
     ft3185_spec().format("ft3185_image").unwrap().layouts[0].size
@@ -37,7 +37,7 @@ fn the_pack_validates_in_a_kit_and_names_its_formats() {
     let keys: Vec<&str> = FT3185.formats().iter().map(|f| f.key()).collect();
     assert_eq!(keys, FORMATS);
     assert!(FT3185.field_types().is_empty());
-    assert_eq!(FT3185.check_rules().len(), 2);
+    assert_eq!(FT3185.check_rules().len(), 3);
     assert_eq!(FT3185.descriptor()["id"], "ft3185");
 }
 
@@ -121,6 +121,13 @@ fn same_as_source(file: &str, table: &str, id: &str) {
         }
         let from = find(&src, o).unwrap_or_else(|| panic!("{file} {table}: {o} has no source"));
         let mut want = reshaped(from);
+        if table == "formats" {
+            // the one move of the selection: `wire` is `params.wire`
+            if let Some(wire) = want.as_object_mut().and_then(|m| m.remove("wire")) {
+                assert_eq!(key, "ft3185_wire");
+                want["params"] = json!({ "wire": wire });
+            }
+        }
         let mut got = o.clone();
         if table == "regions" {
             if let Some((_, keys)) = RESHAPED.iter().find(|(k, _)| *k == key) {
@@ -210,12 +217,21 @@ fn the_selection_holds_only_the_formats_and_what_they_reach() {
         s.format("ft3185_rt").unwrap().embeds.as_deref(),
         Some("ft3185_image")
     );
+    let wire_rules = s
+        .check_rules
+        .iter()
+        .filter(|r| r.key.starts_with("ft3185_wire_"));
+    assert_eq!(wire_rules.count(), 9);
+    assert!(s.records.iter().any(|r| r.key == "ft3185_wire.data_frame"));
+    let wire = &s.format("ft3185_wire").unwrap().params["wire"];
+    for frame in wire["frames"].as_array().unwrap() {
+        assert!(s.record(frame["record"].as_str().unwrap()).is_some());
+    }
     assert!(s.check_codes.iter().all(|c| c.key != "missing-country"));
     let n = s.normalisation["rules"].as_array().unwrap();
     assert!(n.iter().all(|r| {
         let k = r["key"].as_str().unwrap();
-        (k.starts_with("ft3185_") && !k.starts_with("ft3185_wire_"))
-            || ["import_merge", "tx_derivation", "template_free"].contains(&k)
+        k.starts_with("ft3185_") || ["import_merge", "tx_derivation", "template_free"].contains(&k)
     }));
     assert!(s.normalisation.get("countries").is_none());
     assert_eq!(s.info.radios, ["FT-3185"]);
@@ -287,15 +303,17 @@ fn an_image_import_refuses_what_it_cannot_build() {
             }
         )
         .is_ok());
+    // a format of the radio that the pack does not have is refused, and not identified loosely
     assert!(KIT
         .import(
             &doc,
             &ImportOptions {
-                to: Some("no_such_format".into()),
+                to: Some("ft3185_demo".into()),
                 ..ImportOptions::default()
             }
         )
         .is_err());
+    assert!(!crate::detect::loose("ft3185_demo", &image()));
 }
 
 #[test]

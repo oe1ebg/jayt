@@ -12,14 +12,22 @@
 //! - `radios` is left out of fields and enums;
 //! - `countries` is left out of the normalisation file;
 //! - each `formats` list keeps only the formats of [`FORMATS`];
-//! - `radios` in `version.json` names the FT-3185 only.
+//! - `radios` in `version.json` names the FT-3185 only;
+//! - the set-mode copy of `ft3185_rt` (a `copy_of` region that is larger than its original) is split: it keeps its key,
+//!   offset and record with the size of the original and without `copy_of`, and one own region follows for each image
+//!   region after the original, with its size and record, until the block is covered;
+//! - the other stored copies of `ft3185_rt` lose `copy_of` (the kit refuses it when the layout names differ; the pack
+//!   reads and writes both copies itself);
+//! - the embedded image region has kind `structure` (the kit's loader finds the embedded part by it).
 
 use std::collections::BTreeSet;
 
 use serde_json::{json, Map, Value};
 
 /// The formats of the pack.
-pub const FORMATS: [&str; 1] = ["ft3185_image"];
+pub const FORMATS: [&str; 2] = ["ft3185_image", "ft3185_rt"];
+/// The format that embeds the image and holds stored copies of parts of it.
+const CONTAINER: &str = "ft3185_rt";
 /// The radio of the pack, as the shared dictionaries name it.
 pub const RADIO: &str = "FT-3185";
 /// The shared dictionaries the selection reads, in the order of its output.
@@ -105,13 +113,93 @@ pub fn select(sources: &[Value]) -> Result<Vec<(&'static str, Value)>, String> {
     ])
 }
 
+fn number(v: &Value, key: &str) -> u64 {
+    v.get(key).and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// The regions of the pack's formats, with the shape changes of the container (see the module docs).
+fn reshape_regions(src: &Value) -> Result<Vec<Value>, String> {
+    let all = list(src, "regions");
+    let embeds = list(src, "formats")
+        .iter()
+        .find(|f| s(f, "key") == CONTAINER)
+        .map(|f| s(f, "embeds"))
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for r in all.iter().filter(|r| is_ours(s(r, "format"))) {
+        let mut r = r.clone();
+        if s(&r, "format") != CONTAINER {
+            out.push(r);
+            continue;
+        }
+        let original = r
+            .get("copy_of")
+            .and_then(Value::as_str)
+            .and_then(|k| all.iter().find(|o| s(o, "key") == k));
+        let image_size = list(src, "formats")
+            .iter()
+            .find(|f| s(f, "key") == embeds)
+            .and_then(|f| f.pointer("/layouts/0/size"))
+            .and_then(Value::as_u64);
+        if let Some(m) = r.as_object_mut() {
+            if m.get("record").is_none() && image_size == m.get("size").and_then(Value::as_u64) {
+                m.insert("kind".into(), "structure".into());
+            }
+            m.remove("copy_of");
+        }
+        match original {
+            Some(o) if number(o, "size") < number(&r, "size") => out.extend(split(all, &r, o)?),
+            _ => out.push(r),
+        }
+    }
+    Ok(out)
+}
+
+/// The block `copy` as one region per image region from `original` on, with their sizes and records. The first keeps
+/// the key of the copy. An error when the image regions do not cover the block exactly.
+fn split(all: &[Value], copy: &Value, original: &Value) -> Result<Vec<Value>, String> {
+    let (key, size) = (s(copy, "key"), number(copy, "size"));
+    let uncovered = || format!("fields.json: the image regions do not cover the region {key}");
+    let mut out = Vec::new();
+    let (mut done, mut at) = (0, number(original, "offset"));
+    while done < size {
+        let part = all
+            .iter()
+            .find(|r| s(r, "format") == s(original, "format") && number(r, "offset") == at)
+            .ok_or_else(uncovered)?;
+        let n = number(part, "size");
+        if n == 0 || done + n > size {
+            return Err(uncovered());
+        }
+        let mut new = copy.clone();
+        let m = new
+            .as_object_mut()
+            .ok_or_else(|| format!("fields.json: the region {key} is not an object"))?;
+        m.insert("offset".into(), (number(copy, "offset") + done).into());
+        m.insert("size".into(), n.into());
+        if done > 0 {
+            let suffix = s(part, "key")
+                .strip_prefix(s(original, "key"))
+                .ok_or_else(uncovered)?;
+            m.insert("key".into(), format!("{key}{suffix}").into());
+            for k in ["name", "record"] {
+                match part.get(k) {
+                    Some(v) => m.insert(k.into(), v.clone()),
+                    None => m.remove(k),
+                };
+            }
+            m.remove("doc_name");
+        }
+        out.push(new);
+        done += n;
+        at += n;
+    }
+    Ok(out)
+}
+
 /// `fields.json`: the formats, regions, records and fields of the pack; with the enums its fields name.
 fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
-    let regions: Vec<Value> = list(src, "regions")
-        .iter()
-        .filter(|r| is_ours(s(r, "format")))
-        .cloned()
-        .collect();
+    let regions = reshape_regions(src)?;
     // the records of the regions, and the records those nest (a sub-record, an element or a union case)
     let mut records: BTreeSet<String> = regions
         .iter()
@@ -282,8 +370,9 @@ mod tests {
     fn sources() -> Vec<Value> {
         vec![
             json!({"spec_version": "1", "formats": [
-                {"key": "ft3185_image", "ksy": "k"}, {"key": "ft3185_rt", "embeds": "ft3185_image"}],
-                "regions": [region("a", "ft3185_image", Some("outer")), region("b", "ft3185_rt", Some("other"))],
+                {"key": "ft3185_image", "ksy": "k"}, {"key": "ft3185_rt", "embeds": "ft3185_image"},
+                {"key": "ft3185_wire"}],
+                "regions": [region("a", "ft3185_image", Some("outer")), region("b", "ft3185_wire", Some("other"))],
                 "records": [{"key": "outer", "ksy": "k"}, {"key": "inner"}, {"key": "other"}],
                 "fields": [
                     {"record": "outer", "key": "x", "element": "inner", "enum": "e1", "ksy": "k"},
@@ -295,12 +384,12 @@ mod tests {
             json!({"spec_version": "1", "enums": [
                 {"key": "e1", "radios": ["FTX-1"]}, {"key": "e2"},
                 {"key": "e3", "radios": ["FT-3185", "FTX-1"]}]}),
-            json!({"spec_version": "1", "ranges": [{"format": "ft3185_image"}, {"format": "ft3185_rt"}]}),
+            json!({"spec_version": "1", "ranges": [{"format": "ft3185_image"}, {"format": "ft3185_wire"}]}),
             json!({"spec_version": "1", "conventions": {}, "codes": [{"key": "c1"}, {"key": "c2"}], "rules": [
-                {"key": "r1", "code": "c1", "formats": ["ft3185_image", "ft3185_rt"]},
-                {"key": "r2", "code": "c2", "formats": ["ft3185_rt"]}]}),
+                {"key": "r1", "code": "c1", "formats": ["ft3185_image", "ft3185_wire"]},
+                {"key": "r2", "code": "c2", "formats": ["ft3185_wire"]}]}),
             json!({"spec_version": "1", "countries": [1], "rules": [
-                {"key": "ft3185_undecoded_listing"}, {"key": "ft3185_rt_header"},
+                {"key": "ft3185_undecoded_listing"}, {"key": "ft3185_wire_frames"},
                 {"key": "ftx1_image_document"}, {"key": "tx_derivation"}, {"key": "rt_name"}]}),
             json!({"spec_version": "1", "date": "d", "radios": ["FTX-1", "FT-3185"]}),
         ]
@@ -318,7 +407,7 @@ mod tests {
         let out = select(&sources()).unwrap();
         let by = |n: &str| out.iter().find(|(k, _)| *k == n).unwrap().1.clone();
         let f = by("fields.json");
-        assert_eq!(keys(&f, "formats"), ["ft3185_image"]);
+        assert_eq!(keys(&f, "formats"), ["ft3185_image", "ft3185_rt"]);
         assert_eq!(keys(&f, "regions"), ["a"]);
         assert_eq!(
             keys(&f, "records"),
@@ -360,6 +449,65 @@ mod tests {
         assert_eq!(f["spec_version"], "1");
     }
 
+    fn copies(tail: u64) -> Vec<Value> {
+        let part = |key: &str, offset: u64, size: u64| {
+            json!({"key": key, "format": "ft3185_image", "offset": offset, "size": size, "name": key,
+                "kind": "decoded"})
+        };
+        let mut src = sources();
+        let mut tail_part = part("ft3185_image.block_tail", 3, tail);
+        tail_part["record"] = "tail".into();
+        src[0]["formats"][0]["layouts"] = json!([{"size": 40}]);
+        src[0]["regions"] = json!([
+            part("ft3185_image.block", 0, 3),
+            tail_part,
+            {"key": "ft3185_rt.copy", "format": "ft3185_rt", "offset": 100, "size": 10, "record": "r",
+                "kind": "decoded", "doc_name": "rs:Block", "copy_of": "ft3185_image.block"},
+            {"key": "ft3185_rt.same", "format": "ft3185_rt", "offset": 110, "size": 3, "kind": "decoded",
+                "copy_of": "ft3185_image.block"},
+            {"key": "ft3185_rt.image", "format": "ft3185_rt", "offset": 113, "size": 40, "kind": "decoded"},
+        ]);
+        src
+    }
+
+    #[test]
+    fn a_larger_copy_is_split_by_the_image_regions() {
+        let out = select(&copies(7)).unwrap();
+        let regions = list(&out[0].1, "regions");
+        let got: Vec<_> = regions
+            .iter()
+            .filter(|r| s(r, "format") == "ft3185_rt")
+            .map(|r| {
+                (
+                    s(r, "key"),
+                    number(r, "offset"),
+                    number(r, "size"),
+                    s(r, "record"),
+                    s(r, "kind"),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("ft3185_rt.copy", 100, 3, "r", "decoded"),
+                ("ft3185_rt.copy_tail", 103, 7, "tail", "decoded"),
+                ("ft3185_rt.same", 110, 3, "", "decoded"),
+                ("ft3185_rt.image", 113, 40, "", "structure"),
+            ]
+        );
+        assert!(regions.iter().all(|r| r.get("copy_of").is_none()));
+    }
+
+    #[test]
+    fn image_regions_that_do_not_cover_a_copy_are_an_error() {
+        // too short (a gap follows) and too long
+        for tail in [4, 8, 0] {
+            let e = select(&copies(tail)).unwrap_err();
+            assert!(e.contains("ft3185_rt.copy"), "{e}");
+        }
+    }
+
     #[test]
     fn a_bad_input_names_the_file() {
         assert!(select(&[]).is_err());
@@ -377,8 +525,9 @@ mod tests {
 
     #[test]
     fn a_rule_of_another_format_is_not_ours() {
-        let all = ["ft3185_image".to_owned(), "ft3185_rt".to_owned()];
-        assert!(of_other_format("ft3185_rt_header", &all));
+        let all = ["ft3185_image", "ft3185_rt", "ft3185_wire"].map(str::to_owned);
+        assert!(of_other_format("ft3185_wire_frames", &all));
+        assert!(!of_other_format("ft3185_rt_header", &all));
         assert!(!of_other_format("ft3185_image_x", &all));
         assert!(!of_other_format("ft3185_undecoded_listing", &all));
     }

@@ -42,8 +42,8 @@ pub(super) fn model_code(out: &mut Out, view: &View, base: usize) -> Result<()> 
     Ok(())
 }
 
-/// The image at `base` of `view`: model code and the byte accounting.
-pub(super) fn embedded(out: &mut Out, view: &View, base: usize) -> Result<()> {
+/// The image at `base` of `view`: model code and the byte accounting. `prefix`: the document path of the image.
+pub(super) fn embedded(out: &mut Out, view: &View, base: usize, prefix: &str) -> Result<()> {
     model_code(out, view, base)?;
     let mount = Mount {
         format: "ft3185_image",
@@ -53,7 +53,12 @@ pub(super) fn embedded(out: &mut Out, view: &View, base: usize) -> Result<()> {
     let regions = regions::in_use(out.ctx.spec, &mount, view.data)?;
     let first = out.findings.len();
     out.account(view, &mount, &regions);
-    regions::add_paths(out.ctx.spec, &regions, &mut out.findings[first..]);
+    regions::add_paths(
+        out.ctx.spec,
+        (base, prefix),
+        &regions,
+        &mut out.findings[first..],
+    );
     Ok(())
 }
 
@@ -76,5 +81,5 @@ pub(super) fn check(out: &mut Out, bytes: &[u8]) -> Result<()> {
         );
         return Ok(());
     }
-    embedded(out, &View::file(bytes), 0)
+    embedded(out, &View::file(bytes), 0, "")
 }

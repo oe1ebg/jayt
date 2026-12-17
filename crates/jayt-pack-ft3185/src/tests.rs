@@ -7,7 +7,7 @@ use crate::{ft3185_spec, FT3185, PACK_ID};
 
 static KIT: Kit = Kit::new(&[&FT3185]);
 
-const FORMATS: [&str; 1] = ["ft3185_image"];
+const FORMATS: [&str; 2] = ["ft3185_image", "ft3185_rt"];
 
 fn image_size() -> usize {
     ft3185_spec().format("ft3185_image").unwrap().layouts[0].size
@@ -30,14 +30,14 @@ fn rules_of(bytes: &[u8]) -> Vec<String> {
 }
 
 #[test]
-fn the_pack_validates_in_a_kit_and_names_its_one_format() {
+fn the_pack_validates_in_a_kit_and_names_its_formats() {
     KIT.validate().unwrap();
     assert_eq!(FT3185.id(), PACK_ID);
     assert_eq!(FT3185.display_name(), "FT-3185");
     let keys: Vec<&str> = FT3185.formats().iter().map(|f| f.key()).collect();
     assert_eq!(keys, FORMATS);
     assert!(FT3185.field_types().is_empty());
-    assert_eq!(FT3185.check_rules().len(), 1);
+    assert_eq!(FT3185.check_rules().len(), 2);
     assert_eq!(FT3185.descriptor()["id"], "ft3185");
 }
 
@@ -86,6 +86,20 @@ fn reshaped(mut v: Value) -> Value {
     v
 }
 
+/// The regions whose shape the selection changes, with the keys that differ from the source.
+const RESHAPED: [(&str, &[&str]); 3] = [
+    ("ft3185_rt.rs_set_mode", &["size", "copy_of"]),
+    ("ft3185_rt.rs_pmg_image", &["copy_of"]),
+    ("ft3185_rt.image", &["kind"]),
+];
+/// The regions the selection adds: the rest of the set-mode block.
+const ADDED: [&str; 4] = [
+    "ft3185_rt.rs_set_mode_reserved_a",
+    "ft3185_rt.rs_set_mode_tail",
+    "ft3185_rt.rs_set_mode_reserved_b",
+    "ft3185_rt.rs_set_mode_reserved_c",
+];
+
 /// Every object of `table` in the selection equals its source object, apart from the shape changes.
 fn same_as_source(file: &str, table: &str, id: &str) {
     let src = source(file);
@@ -100,9 +114,24 @@ fn same_as_source(file: &str, table: &str, id: &str) {
     };
     assert!(!sel[table].as_array().unwrap().is_empty(), "{file} {table}");
     for o in sel[table].as_array().unwrap() {
+        let key = o["key"].as_str().unwrap_or_default();
+        if table == "regions" && ADDED.contains(&key) {
+            assert!(find(&src, o).is_none(), "{key} is in the source");
+            continue;
+        }
         let from = find(&src, o).unwrap_or_else(|| panic!("{file} {table}: {o} has no source"));
         let mut want = reshaped(from);
         let mut got = o.clone();
+        if table == "regions" {
+            if let Some((_, keys)) = RESHAPED.iter().find(|(k, _)| *k == key) {
+                for k in *keys {
+                    assert_ne!(got.get(*k), want.get(*k), "{key}: `{k}` does not differ");
+                    for side in [&mut want, &mut got] {
+                        side.as_object_mut().unwrap().remove(*k);
+                    }
+                }
+            }
+        }
         // `formats` lists are cut to the formats of the pack: compare them separately
         for side in [&mut want, &mut got] {
             if let Some(m) = side.as_object_mut() {
@@ -144,7 +173,7 @@ fn every_selected_object_equals_its_source_apart_from_the_shape_changes() {
 }
 
 #[test]
-fn the_selection_holds_only_the_format_and_what_it_reaches() {
+fn the_selection_holds_only_the_formats_and_what_they_reach() {
     let s = ft3185_spec();
     let formats: Vec<&str> = s.formats.iter().map(|f| f.key.as_str()).collect();
     assert_eq!(formats, FORMATS);
@@ -162,11 +191,30 @@ fn the_selection_holds_only_the_format_and_what_it_reaches() {
         .check_rules
         .iter()
         .all(|r| !r.formats.is_empty() && r.formats.iter().all(|f| FORMATS.contains(&f.as_str()))));
+    for rule in [
+        "ft3185_rt_layout",
+        "ft3185_rt_header_checksum",
+        "ft3185_rt_header_constants",
+        "ft3185_rt_program_versions",
+        "ft3185_rt_struct_version",
+        "ft3185_rt_image_marker",
+    ] {
+        assert!(s.check_rule(rule).is_some(), "{rule}");
+    }
+    for rule in ["ft3185_rt_layout_detection", "ft3185_rt_header"] {
+        assert!(s.normalisation_rule(rule).is_some(), "{rule}");
+    }
+    assert!(s.records.iter().any(|r| r.key.starts_with("ft3185_rt.")));
+    assert!(s.undecoded.iter().any(|u| u.format == "ft3185_rt"));
+    assert_eq!(
+        s.format("ft3185_rt").unwrap().embeds.as_deref(),
+        Some("ft3185_image")
+    );
     assert!(s.check_codes.iter().all(|c| c.key != "missing-country"));
     let n = s.normalisation["rules"].as_array().unwrap();
     assert!(n.iter().all(|r| {
         let k = r["key"].as_str().unwrap();
-        (k.starts_with("ft3185_") && !k.starts_with("ft3185_rt_") && !k.starts_with("ft3185_wire_"))
+        (k.starts_with("ft3185_") && !k.starts_with("ft3185_wire_"))
             || ["import_merge", "tx_derivation", "template_free"].contains(&k)
     }));
     assert!(s.normalisation.get("countries").is_none());
@@ -548,3 +596,5 @@ fn the_check_reports_the_bits_of_a_derived_field_as_undecoded() {
     let found = offsets_of(&bytes, "known-undecoded");
     assert!(found.contains(&59), "{found:?}");
 }
+
+mod rt;

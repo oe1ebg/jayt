@@ -10,6 +10,7 @@
 //!   findings.
 
 use rigpack_codec::check::accounting::{spec_regions, Mount};
+use rigpack_codec::check::view::Seg;
 use rigpack_codec::Finding;
 use rigpack_spec::{Region, Spec};
 
@@ -67,29 +68,170 @@ pub(super) fn in_use(spec: &Spec, mount: &Mount, bytes: &[u8]) -> Result<Vec<Reg
             continue;
         }
         out.push(r.clone());
-        for f in spec.record_fields(&record.key) {
-            let Some(element) = f.element.as_deref().and_then(|k| spec.record(k)) else {
-                continue;
-            };
-            for i in 0..f.count.unwrap_or(1) {
-                let mut child = r.clone();
-                child.parent = Some(r.key.clone());
-                // neither `decoded` nor `structure`: the values are checked once, through the parent region
-                child.kind = "unknown".into();
-                child.offset = r.offset + f.offset + i * element.size;
-                child.size = element.size;
-                child.count = None;
-                child.record = Some(element.key.clone());
-                out.push(child);
-            }
-        }
+        // the values of the sub-records are checked once, through the parent region
+        push_elements(spec, r, &mut out);
     }
     Ok(out)
 }
 
+/// The `used` flag of an RT document record.
+const DR: &str = "ft3185_rt.document_record";
+const DR_USED: &str = "ft3185_rt.document_record.used";
+/// The regions of the RT document that hold a stored copy of a part of the image.
+pub(super) const COPIES: [(&str, &str); 2] = [
+    ("ft3185_rt.rs_set_mode", "ft3185_image.set_mode"),
+    ("ft3185_rt.rs_pmg_image", "ft3185_image.pmg"),
+];
+
+/// The regions of the RT document for the byte accounting:
+///
+/// - one region per document record, without a record layout when its `used` flag is clear;
+/// - no record for a region of kind `structure` (the header rules of the pack check those values);
+/// - no record for the stored copies and the rest of the set-mode block: the copies are accounted in [`copies`], and
+///   the values of the image are checked in the image.
+pub(crate) fn document(spec: &Spec, mount: &Mount, bytes: &[u8]) -> Result<Vec<Region>> {
+    let used = spec
+        .field(DR_USED)
+        .and_then(|f| {
+            rigpack_spec::mask_of(f)
+                .ok()
+                .flatten()
+                .map(|m| (f.offset, m))
+        })
+        .ok_or_else(|| Error::Spec(format!("field {DR_USED} has no mask")))?;
+    let block = copy_of_set_mode(spec)?;
+    let mut out = Vec::new();
+    for mut r in spec_regions(spec, mount) {
+        if r.record.as_deref() == Some(DR) {
+            let size = spec
+                .record(DR)
+                .map(|x| x.size)
+                .ok_or_else(|| Error::Spec(format!("record {DR} missing")))?;
+            for i in 0..r.count.unwrap_or(1) {
+                let mut one = r.clone();
+                one.offset = r.offset + i * size;
+                one.size = size;
+                one.count = Some(1);
+                if bytes
+                    .get(mount.base + one.offset + used.0)
+                    .is_some_and(|b| u64::from(*b) & used.1 == 0)
+                {
+                    one.record = None;
+                }
+                out.push(one);
+            }
+            continue;
+        }
+        let copy = block.contains(&r.offset) || COPIES.iter().any(|(k, _)| *k == r.key);
+        if r.kind == "structure" || copy {
+            r.record = None;
+            r.kind = if copy { "unknown".into() } else { r.kind };
+        }
+        out.push(r);
+    }
+    Ok(out)
+}
+
+/// The bytes of the set-mode block in the RT document: from `rs_set_mode` up to the PMG image copy.
+fn copy_of_set_mode(spec: &Spec) -> Result<std::ops::Range<usize>> {
+    let at = |key: &str| {
+        spec.region(key)
+            .map(|r| r.offset)
+            .ok_or_else(|| Error::Spec(format!("region {key} missing")))
+    };
+    Ok(at("ft3185_rt.rs_set_mode")?..at("ft3185_rt.rs_pmg_image")?)
+}
+
+/// The stored copies of the RT document as an image: a buffer of image size that holds each copy at the place of its
+/// original, the regions of that image (the copies under their own keys, the rest without content rules) and the map
+/// of its offsets to the offsets of the file. The ranges that the image places by field apply to the copies this way.
+pub(super) fn copies(spec: &Spec, bytes: &[u8]) -> Result<(Vec<u8>, Vec<Seg>, Vec<Region>)> {
+    let size = spec
+        .format("ft3185_image")
+        .and_then(|f| f.layouts.first())
+        .map(|l| l.size)
+        .ok_or_else(|| Error::Spec("format ft3185_image has no layout".into()))?;
+    let mount = Mount {
+        format: "ft3185_image",
+        layout: "image",
+        base: 0,
+    };
+    let mut image = vec![0u8; size];
+    let (mut segs, mut placed) = (Vec::new(), Vec::new());
+    for (copy, original) in COPIES {
+        let missing = |k: &str| Error::Spec(format!("region {k} missing"));
+        let c = spec.region(copy).ok_or_else(|| missing(copy))?;
+        let o = spec.region(original).ok_or_else(|| missing(original))?;
+        let from = bytes.get(c.offset..c.offset + c.size);
+        let to = image.get_mut(o.offset..o.offset + o.size);
+        let (Some(from), Some(to)) = (from, to) else {
+            return Err(Error::Spec(format!("region {copy} does not fit")));
+        };
+        if from.len() != to.len() {
+            return Err(Error::Spec(format!("region {copy} has another size")));
+        }
+        to.copy_from_slice(from);
+        segs.push(Seg {
+            local: o.offset,
+            len: o.size,
+            file: c.offset,
+        });
+        placed.push((original, copy));
+    }
+    let mut regions = Vec::new();
+    for r in spec_regions(spec, &mount) {
+        match placed.iter().find(|(original, _)| *original == r.key) {
+            Some((_, copy)) => {
+                let mut one = r.clone();
+                one.key = (*copy).to_owned();
+                // the values are checked in the embedded image, not a second time in the copy
+                one.kind = "unknown".into();
+                regions.push(one.clone());
+                push_elements(spec, &one, &mut regions);
+            }
+            None => {
+                let mut filler = r.clone();
+                filler.key = format!("filler.{}", r.key);
+                filler.kind = "unused".into();
+                filler.record = None;
+                regions.push(filler);
+            }
+        }
+    }
+    Ok((image, segs, regions))
+}
+
+/// Child regions for the sub-records of the record of `r`, so that the ranges placed by field apply to them too.
+fn push_elements(spec: &Spec, r: &Region, out: &mut Vec<Region>) {
+    let Some(record) = r.record.as_deref() else {
+        return;
+    };
+    for f in spec.record_fields(record) {
+        let Some(element) = f.element.as_deref().and_then(|k| spec.record(k)) else {
+            continue;
+        };
+        for i in 0..f.count.unwrap_or(1) {
+            let mut child = r.clone();
+            child.parent = Some(r.key.clone());
+            // neither `decoded` nor `structure`: the values are not checked here
+            child.kind = "unknown".into();
+            child.offset = r.offset + f.offset + i * element.size;
+            child.size = element.size;
+            child.count = None;
+            child.record = Some(element.key.clone());
+            out.push(child);
+        }
+    }
+}
+
 /// Give each value finding of a memory channel its document path (`$.channels[<n>].<key>`, `n` counting the slots in
 /// use), from the field that its message names (the enum, or the field key).
-pub(super) fn add_paths(spec: &Spec, regions: &[Region], findings: &mut [Finding]) {
+pub(super) fn add_paths(
+    spec: &Spec,
+    (base, prefix): (usize, &str),
+    regions: &[Region],
+    findings: &mut [Finding],
+) {
     let memories: Vec<&Region> = regions
         .iter()
         .filter(|r| r.key == MEMORIES && r.record.is_some())
@@ -98,7 +240,8 @@ pub(super) fn add_paths(spec: &Spec, regions: &[Region], findings: &mut [Finding
         if f.region != MEMORIES || f.code != "value" {
             continue;
         }
-        let Some((offset, (rank, region))) = f.offset.and_then(|o| {
+        let local = f.offset.and_then(|o| o.checked_sub(base));
+        let Some((offset, (rank, region))) = local.and_then(|o| {
             let found = memories
                 .iter()
                 .enumerate()
@@ -116,7 +259,7 @@ pub(super) fn add_paths(spec: &Spec, regions: &[Region], findings: &mut [Finding
                         .is_some_and(|e| f.message.ends_with(&format!("enum {e}"))))
         });
         if let Some(key) = field.and_then(|x| x.doc_key.as_deref()) {
-            f.path = Some(format!("$.channels[{rank}].{key}"));
+            f.path = Some(format!("$.{prefix}channels[{rank}].{key}"));
         }
     }
 }

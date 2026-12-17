@@ -1,6 +1,6 @@
 [package]
 name = "jayt-pack-ft3185"
-description = "FT-3185 file-layer pack of the rigpack kit: the image format, with its spec selected from the shared dictionaries at build time"
+description = "FT-3185 file-layer pack of the rigpack kit: the image and RT document formats, with its spec selected from the shared dictionaries at build time"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

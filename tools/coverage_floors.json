@@ -137,6 +137,18 @@
         "min": 90
       },
       {
+        "name": "jayt-pack-ftx1",
+        "include": [
+          "crates/jayt-pack-ftx1/src/*.rs",
+          "crates/jayt-pack-ftx1/src/*/*.rs"
+        ],
+        "exclude": [
+          "*_tests.rs",
+          "*/tests.rs"
+        ],
+        "min": 90
+      },
+      {
         "name": "jayt-core api, link, ports",
         "include": [
           "crates/jayt-core/src/api/*.rs",

@@ -1931,6 +1931,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "jayt-pack-ftx1"
+version = "0.1.0"
+dependencies = [
+ "jayt-core",
+ "rigpack-codec",
+ "rigpack-spec",
+ "serde_json",
+]
+
+[[package]]
 name = "jayt-py"
 version = "0.1.0"
 dependencies = [

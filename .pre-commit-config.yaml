@@ -50,6 +50,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^(spec/|conformance/|tools/make_fixtures\.py)
+      - id: kit-pin
+        name: kit pin is consistent (tools/kit_pin.json)
+        entry: uv run -q tools/check_kit_pin.py
+        language: system
+        pass_filenames: false
+        files: ^(tools/kit_pin\.json|tools/check_kit_pin\.py|Cargo\.(toml|lock)|crates/.*/Cargo\.toml)
       - id: kit-port
         name: Kit-Port trailer on a commit that touches a path frozen for the kit (ADR 0019)
         entry: uv run -q tools/check_kit_port.py --commit-msg

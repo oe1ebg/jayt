@@ -1,0 +1,114 @@
+//! The FTX-1 file-layer pack of the rigpack kit, for the format `ftx1_image` (the bare radio image, in the layouts
+//! `old` and `new`).
+//!
+//! The pack's spec is the FTX-1 selection of the shared dictionaries `spec/dictionary/`, made by `build.rs` with the
+//! code of `select.rs`; the menu dictionary of the radio (`menu_ftx1.json`) and `countries.json` are pack data. The
+//! format is that of the earlier core library, ported onto the kit's codec, which the integration tier proves over
+//! `conformance/`.
+
+mod check;
+mod image;
+mod normalise;
+#[cfg(test)]
+mod select;
+mod spec;
+#[cfg(test)]
+mod tests;
+
+use rigpack_codec::{
+    CheckRule, Detected, Document, Error, FieldType, Format, ImportOptions, Pack, Parsed, Result,
+    Spec,
+};
+
+pub use crate::spec::pack_spec as ftx1_spec;
+
+/// The id of the pack.
+pub const PACK_ID: &str = "ftx1";
+
+/// The FTX-1 pack.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Ftx1Pack;
+
+/// The pack, for a [`rigpack_codec::Kit`] (`Kit::new(&[&FTX1])`).
+pub static FTX1: Ftx1Pack = Ftx1Pack;
+
+impl Pack for Ftx1Pack {
+    fn id(&self) -> &'static str {
+        PACK_ID
+    }
+
+    fn display_name(&self) -> &'static str {
+        "FTX-1"
+    }
+
+    fn spec(&self) -> &'static Spec {
+        spec::pack_spec()
+    }
+
+    fn formats(&self) -> &'static [&'static dyn Format] {
+        &[&ImageFormat]
+    }
+
+    fn field_types(&self) -> &'static [&'static dyn FieldType] {
+        &[]
+    }
+
+    fn check_rules(&self) -> &'static [&'static dyn CheckRule] {
+        check::rules()
+    }
+}
+
+/// Detect a file of the pack by content.
+pub fn detect(bytes: &[u8]) -> Result<Detected> {
+    let hits: Vec<Detected> = FTX1
+        .formats()
+        .iter()
+        .filter_map(|f| f.detect(bytes))
+        .collect();
+    rigpack_codec::detect::decide(bytes.len(), hits)
+}
+
+/// Parse a file of the pack.
+pub fn parse(bytes: &[u8]) -> Result<Parsed> {
+    ImageFormat.parse(detect(bytes)?, bytes)
+}
+
+/// The format `ftx1_image`.
+struct ImageFormat;
+
+impl Format for ImageFormat {
+    fn key(&self) -> &'static str {
+        image::FORMAT
+    }
+
+    fn detect(&self, bytes: &[u8]) -> Option<Detected> {
+        image::detect(bytes)
+    }
+
+    /// No loose test exists for this format: the image has no identity other than its size.
+    fn identify_loose(&self, _bytes: &[u8]) -> bool {
+        false
+    }
+
+    fn parse(&self, mut detected: Detected, bytes: &[u8]) -> Result<Parsed> {
+        detected.pack = PACK_ID.to_owned();
+        image::parse(&detected, bytes)
+    }
+
+    fn build(&self, parsed: &Parsed) -> Result<Vec<u8>> {
+        let d = parsed
+            .decoded()
+            .ok_or(Error::Unsupported("build of this format"))?;
+        image::encode(&d.plain)
+    }
+
+    fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
+        if options.template.is_some() {
+            return Err(Error::Document(format!(
+                "this pack does not support a template for the format {}",
+                image::FORMAT
+            )));
+        }
+        image::encode(doc)
+    }
+}

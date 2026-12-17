@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["spec", "crates/jayt-core", "crates/jayt-pack-ft3185", "crates/jayt-serial", "crates/jayt-cli", "crates/jayt-py", "crates/jayt-wasm", "apps/desktop/src-tauri"]
+members = ["spec", "crates/jayt-core", "crates/jayt-pack-ft3185", "crates/jayt-pack-ftx1", "crates/jayt-serial", "crates/jayt-cli", "crates/jayt-py", "crates/jayt-wasm", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

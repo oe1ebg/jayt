@@ -1,0 +1,32 @@
+[package]
+name = "jayt-pack-ftx1"
+description = "FTX-1 file-layer pack of the rigpack kit: the bare radio image format, with its spec selected from the shared dictionaries at build time"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[features]
+# integration tier (SPEC R22): the parity test over conformance/ against jayt-core
+integration = []
+
+[dependencies]
+rigpack-spec.workspace = true
+rigpack-codec.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+jayt-core = { path = "../jayt-core" }
+
+[build-dependencies]
+rigpack-spec.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+required-features = ["integration"]

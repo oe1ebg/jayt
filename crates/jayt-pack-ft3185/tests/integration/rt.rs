@@ -268,10 +268,10 @@ fn the_kit_findings_show_in_an_rt_document_and_only_they_are_set_aside() {
     let (kit, core) = offsets_of(&k1, "value");
     assert!(kit.contains(&at) && !core.contains(&at), "{kit:?} {core:?}");
     assert_eq!(findings_difference("k1", &k1), None);
-    // K2
+    // K2: rigpack #414 fixed it at the pin, so neither path has a finding at the byte
     let k2 = with(b.clone(), image + k2_offset(), &[0x04]);
     let (kit, core) = offsets_of(&k2, "known-undecoded");
-    assert!(kit.contains(&(image + k2_offset())), "{kit:?}");
+    assert!(!kit.contains(&(image + k2_offset())), "{kit:?}");
     assert!(!core.contains(&(image + k2_offset())), "{core:?}");
     assert_eq!(findings_difference("k2", &k2), None);
     // K3

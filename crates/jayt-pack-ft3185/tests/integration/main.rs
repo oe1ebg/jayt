@@ -7,13 +7,12 @@
 //! format that the pack does not have fails the test; FTX-1 files are ignored. A test fails when a folder holds fewer
 //! files of a format than it did when the test was written, and when such a file is not compared.
 //!
-//! The findings are compared strictly, apart from the three kit findings of `SPEC.notes.md` (R26). Only this test sets
+//! The findings are compared strictly, apart from the two kit findings of `SPEC.notes.md` (R26) that are still open. Only this test sets
 //! them aside, and only where jayt lacks them, in a bare image, in an RT document and the image it embeds, and in the image inside a clone stream. An image
 //! byte has its place in the file from the [`ImageMap`] of the file: the same offset, a shift, or the frame that carries
 //! it.
 //!
 //! * K1: a `value` finding for a stored 0 in a field whose range starts above 0.
-//! * K2: a `known-undecoded` finding at the byte of the undecoded range [`K2_RANGE`].
 //! * K3: a `value` finding (range or enum) at element 2 or later of a field with `count` of 2 or more, when both paths
 //!   have a `value` finding at an earlier element of the same field in the same record.
 
@@ -35,7 +34,7 @@ const IMAGE: &str = "ft3185_image";
 const RT: &str = "ft3185_rt";
 const WIRE: &str = "ft3185_wire";
 
-/// The undecoded range of K2: the bits of a byte that a derived field covers.
+/// The undecoded range of K2 (fixed by rigpack #414): the bits of a byte that a derived field covers.
 const K2_RANGE: &str = "ft3185_image.backup_byte_59_byte_59_other";
 
 fn conformance() -> PathBuf {
@@ -347,12 +346,6 @@ fn in_field(field: &Field, local: usize) -> bool {
         })
 }
 
-/// K2: a `known-undecoded` finding at the byte of [`K2_RANGE`].
-fn is_k2(bytes: &[u8], f: &KitFinding) -> bool {
-    let at = ImageMap::of(bytes).file_offset(k2_offset());
-    f.row.0 == "known-undecoded" && at.is_some() && f.row.2 == at
-}
-
 /// Whether the message of a `value` finding of the kit is about `field`. A range message names the field; an enum
 /// message names the enum only, so the caller also matches the offset.
 fn names_field(f: &KitFinding, field: &Field) -> bool {
@@ -404,7 +397,7 @@ fn is_k3(spec: &Spec, map: &ImageMap, f: &KitFinding, kit: &[KitFinding], core: 
     })
 }
 
-/// The difference between the findings of the two paths, `None` when they are equal in order once the K1, K2 and K3
+/// The difference between the findings of the two paths, `None` when they are equal in order once the K1 and K3
 /// findings that jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
 fn difference_of(spec: &Spec, bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
     let mut spare = core.to_vec();
@@ -416,7 +409,7 @@ fn difference_of(spec: &Spec, bytes: &[u8], kit: &[KitFinding], core: &[Row]) ->
                 spare.remove(i);
                 true
             }
-            None => !(is_k1(bytes, f) || is_k2(bytes, f) || is_k3(spec, &map, f, kit, core)),
+            None => !(is_k1(bytes, f) || is_k3(spec, &map, f, kit, core)),
         })
         .map(|f| &f.row)
         .collect();
@@ -570,19 +563,20 @@ fn only_the_kit_reports_k1() {
 }
 
 #[test]
-fn only_the_kit_reports_k2() {
+fn the_kit_no_longer_reports_k2() {
+    // rigpack #414 fixed K2 at the pin: neither path has a finding at the byte
     let at = k2_offset();
     assert_eq!(at, 59);
     let mut bytes = blank_image();
     bytes[at] = 0x04;
     let (kit, core) = offsets_of(&bytes, "known-undecoded");
-    assert!(kit.contains(&at), "{kit:?}");
+    assert!(!kit.contains(&at), "{kit:?}");
     assert!(!core.contains(&at), "{core:?}");
     assert_eq!(findings_difference("k2", &bytes), None);
 }
 
 #[test]
-fn the_set_aside_step_takes_out_k1_and_k2_and_nothing_else() {
+fn the_set_aside_step_takes_out_k1_and_nothing_else() {
     let at = pag_cdr_offset();
     let mut bytes = blank_image();
     bytes[at + 1] = 0x33;
@@ -598,7 +592,10 @@ fn the_set_aside_step_takes_out_k1_and_k2_and_nothing_else() {
     let k2 = || found("known-undecoded", k2_offset(), "content");
 
     let spec = ft3185_spec();
-    assert_eq!(difference_of(spec, &bytes, &[k1(), k2()], &[]), None);
+    assert_eq!(difference_of(spec, &bytes, &[k1()], &[]), None);
+    // K2 is fixed by the kit (rigpack #414): a finding at its byte is a difference
+    assert!(difference_of(spec, &bytes, &[k2()], &[]).is_some());
+    assert!(difference_of(spec, &bytes, &[k1(), k2()], &[]).is_some());
     // a finding of both paths stays and is compared
     assert_eq!(
         difference_of(

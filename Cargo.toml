@@ -42,8 +42,8 @@ tauri-plugin-dialog = { version = "2.8.3", default-features = false, features = 
 
 # rigpack, the radio-neutral kit (R23, ADR 0020): git dependencies pinned to one full commit; the pin record is
 # tools/kit_pin.json and tools/check_kit_pin.py keeps every reference equal to it.
-rigpack-spec = { git = "https://github.com/oe1ebg/rigpack", rev = "ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7" }
-rigpack-codec = { git = "https://github.com/oe1ebg/rigpack", rev = "ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7" }
+rigpack-spec = { git = "https://github.com/oe1ebg/rigpack", rev = "b057f450dbc230b9b8f19117625b7347b713a8ad" }
+rigpack-codec = { git = "https://github.com/oe1ebg/rigpack", rev = "b057f450dbc230b9b8f19117625b7347b713a8ad" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

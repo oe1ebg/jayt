@@ -879,3 +879,10 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **DTMF memories.** The plain value of a 33-byte DTMF memory of an RT document is the stored text, a trailing `-` included, when the field is printable ASCII of at most 16 characters followed only by NUL. Any other content is `{"hex"}` of all 33 bytes, which the build writes unchanged. A string is written as the text padded with NUL. A converted document with a 33-byte hex memory fails with an error that names `settings.dt_mem`; no value is cut or padded.
 - No conformance file and no existing expected output changes. The Kit-Port trailer of the commit is `not-needed`: the key is in the FT-3185 vendor part.
 - Follow-up, not in this change: converting an RT document to the image format still takes the HOME flag bits from the document.
+
+## 2026-12-18 — Kit pin b057f450: K2 and K5 fixed by the kit (R23, R26)
+
+- The kit pin moves from `ece11e67a60c9dbfeea8a24820a34a0a1d81d4f7` to `b057f450dbc230b9b8f19117625b7347b713a8ad` in `tools/kit_pin.json`, the workspace manifest and the lock file. The lock file changes only the two kit sources.
+- **K2 is fixed by the kit** (rigpack #414, issue #407): the kit no longer reports a `known-undecoded` finding for the bits of a byte that a derived field covers. Effect on jayt: the K2 set-aside is removed from the parity test (`is_k2` and its cases), and the five FT-3185 pack tests that expected the K2 finding now expect none. A K2 finding would show as a difference.
+- **K5 is fixed by the kit** (rigpack #430, issue #426): a record field without `element` loads as an opaque record. Effect on jayt: K5 no longer blocks the FTX-1 work.
+- K1, K3 and K4 are still open and their set-asides do not change.

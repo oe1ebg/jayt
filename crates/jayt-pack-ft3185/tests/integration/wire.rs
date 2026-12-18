@@ -190,7 +190,7 @@ fn damage_at_every_place_of_a_detection_rule_is_identified_alike() {
 }
 
 #[test]
-fn only_the_kit_reports_k1_and_k2_in_a_stream() {
+fn only_the_kit_reports_k1_in_a_stream() {
     let at = pag_cdr_offset();
     let mut image = blank_image();
     image[at..at + 2].copy_from_slice(&[0x00, 0x33]);
@@ -208,8 +208,12 @@ fn only_the_kit_reports_k1_and_k2_in_a_stream() {
         "{kit:?} {core:?}"
     );
     let (kit, core) = offsets_of(&bytes, "known-undecoded");
-    assert!(kit.contains(&k2) && !core.contains(&k2), "{kit:?} {core:?}");
-    assert_eq!(findings_difference("k1 k2", &bytes), None);
+    // K2: rigpack #414 fixed it at the pin, so neither path has a finding at the byte
+    assert!(
+        !kit.contains(&k2) && !core.contains(&k2),
+        "{kit:?} {core:?}"
+    );
+    assert_eq!(findings_difference("k1", &bytes), None);
 }
 
 #[test]
@@ -247,7 +251,8 @@ fn a_finding_outside_the_conditions_is_a_difference_in_a_stream() {
     let spec = ft3185_spec();
     let differs = |f: KitFinding| difference_of(spec, &bytes, &[f], &[]).is_some();
     assert!(!differs(found("value", pag, zero)));
-    assert!(!differs(found("known-undecoded", k2, "content")));
+    // K2 is fixed by the kit (rigpack #414): a finding at its byte is a difference
+    assert!(differs(found("known-undecoded", k2, "content")));
     // at the offsets that a linear mapping would give
     assert!(differs(found("value", at, zero)));
     assert!(differs(found("known-undecoded", k2_offset(), "content")));

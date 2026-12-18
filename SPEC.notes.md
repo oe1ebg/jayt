@@ -886,3 +886,9 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **K2 is fixed by the kit** (rigpack #414, issue #407): the kit no longer reports a `known-undecoded` finding for the bits of a byte that a derived field covers. Effect on jayt: the K2 set-aside is removed from the parity test (`is_k2` and its cases), and the five FT-3185 pack tests that expected the K2 finding now expect none. A K2 finding would show as a difference.
 - **K5 is fixed by the kit** (rigpack #430, issue #426): a record field without `element` loads as an opaque record. Effect on jayt: K5 no longer blocks the FTX-1 work.
 - K1, K3 and K4 are still open and their set-asides do not change.
+
+## 2026-12-18 — The FTX-1 pack with the ADMS-19 container (R24, R25, R26)
+
+- `jayt-pack-ftx1` supplies a second format, `ftx1_adms` (layout `adms19`, minimum 136,969 bytes): detection, parse, info, build and import, the six container rules, and the image code and rules of `ftx1_image` applied at the image offset. The parity test covers it. The kit pin, `spec/`, `conformance/` and `jayt-core` do not change. The pack takes the workspace `base64` dependency; only `Cargo.lock` and the pack manifest change. No Kit-Port trailer is needed.
+- K1 applies to this format. Only the parity test sets it aside, at offsets inside the image (1,308 per container). K3 and K4 are not set aside. K2 is fixed by the kit and has no set-aside.
+- **Kit findings:** none new.

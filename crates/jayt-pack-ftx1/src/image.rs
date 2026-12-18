@@ -23,7 +23,7 @@ pub(crate) const MEM_CH_INFO: &str = "ftx1.mem_ch_info";
 pub(crate) const FORMAT: &str = "ftx1_image";
 
 /// The codec of the pack: its spec and no field types of its own (every field is of a built-in type).
-fn codec() -> Codec<'static> {
+pub(crate) fn codec() -> Codec<'static> {
     Codec::new(pack_spec(), FieldTypes::NONE)
 }
 
@@ -49,35 +49,58 @@ pub(crate) fn record_size() -> Result<usize> {
         .ok_or_else(|| Error::Spec(format!("record {CHANNEL} missing")))
 }
 
-/// Parse a bare image (rule `ftx1_image_document`). Plain and lossless documents are the same.
-pub(crate) fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
-    let layout = layout_of_len(bytes.len())?.0;
-    let listing = normalise::params("ftx1_image_document")?["listing_container"]
-        .as_str()
-        .ok_or_else(|| Error::Spec("ftx1_image_document.listing_container missing".into()))?;
-    let dec = decode(bytes, listing)?;
+/// The part of a radio document that an image supplies, with the facts `info` needs.
+pub(crate) struct ImageDocument {
+    /// Everything but `radio`, `layout`, `source` and what a container adds.
+    pub doc: Map<String, Value>,
+    pub layout: String,
+    /// Listed entries per category name.
+    pub slots: Map<String, Value>,
+    pub home_count: usize,
+}
+
+/// Decode `image`, which lies at offset `base` of its file; `container` names the undecoded listing.
+pub(crate) fn document(image: &[u8], container: &str, base: usize) -> Result<ImageDocument> {
+    let layout = layout_of_len(image.len())?.0;
+    let dec = decode(image, container, base)?;
     let mut doc = dec.doc;
-    doc.insert("radio".into(), detected.radio.clone().into());
-    doc.insert("layout".into(), layout.clone().into());
-    doc.insert(
-        "source".into(),
-        serde_json::json!({"format": FORMAT, "file": {"size": bytes.len(), "sha256": sha256_hex(bytes)}}),
-    );
     set_path(
         &mut doc,
         "vendor.adms19.unused_slot_records",
         Value::Array(dec.unused_slot_records),
     );
     doc.insert("unknown_hex".into(), Value::Array(dec.unknown));
-    normalise::apply_tx(&mut doc, bytes)?;
+    normalise::apply_tx(&mut doc, image)?;
     let slots: Map<String, Value> = dec
         .counts
         .iter()
         .map(|(k, v)| (k.clone(), (*v).into()))
         .collect();
+    Ok(ImageDocument {
+        doc,
+        layout,
+        slots,
+        home_count: dec.home_count,
+    })
+}
+
+/// Parse a bare image (rule `ftx1_image_document`). Plain and lossless documents are the same.
+pub(crate) fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
+    let listing = normalise::params("ftx1_image_document")?["listing_container"]
+        .as_str()
+        .ok_or_else(|| Error::Spec("ftx1_image_document.listing_container missing".into()))?;
+    let img = document(bytes, listing, 0)?;
+    let layout = img.layout;
+    let mut doc = img.doc;
+    doc.insert("radio".into(), detected.radio.clone().into());
+    doc.insert("layout".into(), layout.clone().into());
+    doc.insert(
+        "source".into(),
+        serde_json::json!({"format": FORMAT, "file": {"size": bytes.len(), "sha256": sha256_hex(bytes)}}),
+    );
     let info = serde_json::json!({
         "format": FORMAT, "radio": detected.radio, "layout": layout, "file_size": bytes.len(),
-        "slots_used": slots, "home_count": dec.home_count,
+        "slots_used": img.slots, "home_count": img.home_count,
     });
     Ok(
         Parsed::new(detected.clone(), bytes.to_vec()).with_decoded(Decoded {
@@ -282,8 +305,9 @@ pub(crate) fn bits_of(v: Option<Value>) -> BTreeSet<usize> {
     }
 }
 
-/// Decode the memory channels, HOME, MEM-CH INFO and the undecoded listing of the `container` document from `image`.
-fn decode(image: &[u8], container: &str) -> Result<ImageDecoded> {
+/// Decode the memory channels, HOME, MEM-CH INFO and the undecoded listing of the `container` document from `image`,
+/// which lies at offset `base` of its file (errors name file offsets; `unknown_hex` offsets are image offsets).
+fn decode(image: &[u8], container: &str, base: usize) -> Result<ImageDecoded> {
     let s = pack_spec();
     let lname = layout_of_len(image.len())?.0;
     let lname = lname.as_str();
@@ -294,11 +318,11 @@ fn decode(image: &[u8], container: &str) -> Result<ImageDecoded> {
     let mut info = Map::new();
     let mi_bytes = image
         .get(mi.offset..mi.offset + mi.size)
-        .ok_or_else(|| Error::parse(mi.offset, &mi.key, "image ends before the region"))?;
+        .ok_or_else(|| Error::parse(base + mi.offset, &mi.key, "image ends before the region"))?;
     codec().decode_record(
         MEM_CH_INFO,
         mi_bytes,
-        At::new(mi.offset, &mi.key),
+        At::new(base + mi.offset, &mi.key),
         &mut info,
     )?;
     let used = bits_of(info.remove("used"));
@@ -318,7 +342,7 @@ fn decode(image: &[u8], container: &str) -> Result<ImageDecoded> {
             let off = cat.offset + i * rec_size;
             let rec = image.get(off..off + rec_size).ok_or_else(|| {
                 Error::parse(
-                    off,
+                    base + off,
                     format!("{FORMAT}.mem_ch_{lname}.{}", cat.name),
                     "image ends before the record",
                 )
@@ -334,7 +358,7 @@ fn decode(image: &[u8], container: &str) -> Result<ImageDecoded> {
             head.insert("scan_skip".into(), scan_skip.contains(&slot).into());
             head.insert("mgrp".into(), mgrp.contains(&slot).into());
             let region_key = format!("{FORMAT}.mem_ch_{lname}.{}", cat.name);
-            list.push(entry(rec, At::new(off, &region_key), head)?);
+            list.push(entry(rec, At::new(base + off, &region_key), head)?);
             *counts.entry(cat.name.clone()).or_default() += 1;
         }
         // an empty category still has its list
@@ -351,7 +375,7 @@ fn decode(image: &[u8], container: &str) -> Result<ImageDecoded> {
         let off = home.offset + i * rec_size;
         let rec = image
             .get(off..off + rec_size)
-            .ok_or_else(|| Error::parse(off, &home.key, "image ends before the record"))?;
+            .ok_or_else(|| Error::parse(base + off, &home.key, "image ends before the record"))?;
         let mut head = Map::new();
         let band = bands
             .values
@@ -360,7 +384,7 @@ fn decode(image: &[u8], container: &str) -> Result<ImageDecoded> {
             .map_or(Value::from(i), |v| Value::String(v.name.clone()));
         head.insert("band".into(), band);
         head.insert("index".into(), i.into());
-        home_list.push(entry(rec, At::new(off, &home.key), head)?);
+        home_list.push(entry(rec, At::new(base + off, &home.key), head)?);
     }
     let home_count = home_list.len();
     doc.insert("home".into(), Value::Array(home_list));

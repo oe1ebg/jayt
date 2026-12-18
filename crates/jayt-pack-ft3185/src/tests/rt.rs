@@ -451,13 +451,15 @@ fn the_kit_findings_in_the_embedded_image_are_reported() {
     let spec = ft3185_spec();
     b[img + offset("ft3185_image.backup_arts")] = 0x04;
     let found = findings(&b);
-    for want in [
-        at,
-        at + 1,
-        img + spec.region("ft3185_image.backup_arts").unwrap().offset,
-    ] {
+    for want in [at, at + 1] {
         assert!(found.iter().any(|f| f.1 == want), "{want}: {found:?}");
     }
+    // K2 (rigpack #414 fixed it at the pin): the bits of the derived field give no known-undecoded finding
+    let k2 = img + spec.region("ft3185_image.backup_arts").unwrap().offset;
+    assert!(
+        !found.iter().any(|f| f.0 == "known-undecoded" && f.1 == k2),
+        "{k2}: {found:?}"
+    );
 }
 
 // ---- the HOME flag bits and the DTMF memory bytes of a document survive parse, build and import

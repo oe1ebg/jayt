@@ -3074,6 +3074,21 @@ mod tests {
     }
 
     #[test]
+    fn a_build_takes_home_info_unknown_from_the_document_and_defaults_it_to_zero() {
+        let (_, doc) = blank();
+        let home = |d: &Value| embedded_image_doc(d).unwrap()["home"][0]["info_unknown"].clone();
+        let mut absent = doc.clone();
+        absent["vendor"]["rtsystems"]["image"]["home_info"]
+            .as_object_mut()
+            .unwrap()
+            .remove("info_unknown");
+        assert_eq!(home(&absent), json!(0));
+        let mut set = doc.clone();
+        set["vendor"]["rtsystems"]["image"]["home_info"]["info_unknown"] = json!(1);
+        assert_eq!(home(&set), json!(1));
+    }
+
+    #[test]
     fn a_wrong_size_is_refused_with_an_offset() {
         let d = Detected {
             format: FORMAT.into(),

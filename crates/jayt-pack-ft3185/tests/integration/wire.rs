@@ -213,7 +213,7 @@ fn only_the_kit_reports_k1_in_a_stream() {
         !kit.contains(&k2) && !core.contains(&k2),
         "{kit:?} {core:?}"
     );
-    assert_eq!(findings_difference("k1 k2", &bytes), None);
+    assert_eq!(findings_difference("k1",&bytes), None);
 }
 
 #[test]

@@ -617,7 +617,7 @@ fn the_check_reports_a_stored_zero_below_a_range() {
 /// Kit finding K2 (SPEC.notes.md): rigpack #414 fixed it at the pin, so the bits that a derived field covers give no
 /// `known-undecoded` finding.
 #[test]
-fn the_check_reports_the_bits_of_a_derived_field_as_undecoded() {
+fn the_check_does_not_report_the_bits_of_a_derived_field_as_undecoded() {
     let mut bytes = image();
     bytes[59] = 0x04;
     let found = offsets_of(&bytes, "known-undecoded");

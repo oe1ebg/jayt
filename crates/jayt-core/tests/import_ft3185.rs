@@ -295,3 +295,164 @@ fn refusals_name_the_problem() {
     doc["pmg"]["channels"] = json!([]);
     assert!(jayt_core::import(&doc, opts("ft3185_rt", None)).is_err());
 }
+
+// ---- RT document: HOME flag bits and DTMF memory bytes survive parse, build and import (R9)
+
+/// The file offsets of the HOME flag byte of the embedded image and of the DTMF memories of an RT document.
+fn rt_offsets() -> (usize, usize, usize) {
+    let s = jayt_core::spec::spec().unwrap();
+    let region = |k: &str| s.region(k).unwrap_or_else(|| panic!("{k}")).offset;
+    (
+        region("ft3185_rt.image") + region("ft3185_image.home_info"),
+        region("ft3185_rt.dtmf"),
+        33,
+    )
+}
+
+fn rt_basic() -> Vec<u8> {
+    fs::read(conformance().join("files/synthetic_ft3185_rt_basic.FT3185")).unwrap()
+}
+
+/// `bytes` -> parse -> build, lossless -> import, plain -> import with the file as template: all the same bytes.
+fn assert_round_trips(bytes: &[u8], what: &str) {
+    assert!(
+        jayt_core::parse(bytes).unwrap().build().unwrap() == bytes,
+        "{what}: build"
+    );
+    let doc = export(bytes, ExportMode::Lossless);
+    assert!(
+        jayt_core::import(&doc, opts("ft3185_rt", None)).unwrap() == bytes,
+        "{what}: lossless import"
+    );
+    let plain = export(bytes, ExportMode::Plain);
+    assert!(
+        jayt_core::import(&plain, opts("ft3185_rt", Some(bytes))).unwrap() == bytes,
+        "{what}: plain import with a template"
+    );
+}
+
+#[test]
+fn rt_home_flag_high_bits_survive_and_follow_info_unknown() {
+    let (home, _, _) = rt_offsets();
+    let base = rt_basic();
+    let home_info = |d: &Value| d["vendor"]["rtsystems"]["image"]["home_info"].clone();
+    let doc = export(&base, ExportMode::Lossless);
+    assert!(home_info(&doc).get("info_unknown").is_none());
+
+    let mut b = base.clone();
+    b[home] = (b[home] & 0x0F) | 0x10;
+    assert_round_trips(&b, "0x1_");
+    let doc = export(&b, ExportMode::Lossless);
+    assert_eq!(home_info(&doc)["info_unknown"], json!(1));
+    for k in ["used", "show_name", "priority", "scan_skip"] {
+        assert_eq!(
+            home_info(&doc)[k],
+            home_info(&export(&base, ExportMode::Lossless))[k]
+        );
+    }
+
+    // a named flag changes alone
+    let mut edited = doc.clone();
+    let shown = edited["vendor"]["rtsystems"]["image"]["home_info"]["show_name"]
+        .as_bool()
+        .unwrap();
+    edited["vendor"]["rtsystems"]["image"]["home_info"]["show_name"] = json!(!shown);
+    let out = jayt_core::import(&edited, opts("ft3185_rt", Some(&b))).unwrap();
+    assert_eq!((out[home] ^ b[home]).count_ones(), 1);
+    assert_eq!(out[home] & 0xF0, 0x10);
+
+    // the key sets the bits, and its absence clears them (with and without a template)
+    let mut set = doc.clone();
+    set["vendor"]["rtsystems"]["image"]["home_info"]["info_unknown"] = json!(3);
+    assert_eq!(
+        jayt_core::import(&set, opts("ft3185_rt", None)).unwrap()[home] >> 4,
+        3
+    );
+    let mut gone = doc;
+    gone["vendor"]["rtsystems"]["image"]["home_info"]
+        .as_object_mut()
+        .unwrap()
+        .remove("info_unknown");
+    for template in [None, Some(&b[..])] {
+        let out = jayt_core::import(&gone, opts("ft3185_rt", template)).unwrap();
+        assert_eq!(out[home] >> 4, 0, "{}", template.is_some());
+    }
+}
+
+/// An RT file with the DTMF memory `i` set to `field` (33 bytes).
+fn with_dtmf(base: &[u8], i: usize, field: &[u8]) -> Vec<u8> {
+    let (_, o, n) = rt_offsets();
+    let mut b = base.to_vec();
+    b[o + n * i..o + n * (i + 1)].fill(0);
+    b[o + n * i..o + n * i + field.len()].copy_from_slice(field);
+    b
+}
+
+#[test]
+fn rt_dtmf_memories_keep_their_stored_bytes() {
+    let (_, o, n) = rt_offsets();
+    let base = rt_basic();
+    // a stored trailing '-'
+    let dash = with_dtmf(&base, 0, b"12-");
+    assert_round_trips(&dash, "12-");
+    assert_eq!(
+        export(&dash, ExportMode::Plain)["settings"]["dt_mem"][0],
+        json!("12-")
+    );
+    // bytes after the first NUL
+    let mut tail = vec![0u8; 33];
+    tail[..3].copy_from_slice(b"123");
+    tail[10..13].copy_from_slice(&[7, 8, 9]);
+    let odd = with_dtmf(&base, 1, &tail);
+    assert_round_trips(&odd, "tail after NUL");
+    let doc = export(&odd, ExportMode::Plain);
+    let hex = doc["settings"]["dt_mem"][1]["hex"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(hex.len(), 66);
+    // a hex value is written unchanged; a text replaces it, padded with NUL
+    let built =
+        jayt_core::import(&export(&odd, ExportMode::Lossless), opts("ft3185_rt", None)).unwrap();
+    assert_eq!(built[o + n..o + 2 * n], tail[..]);
+    let mut text = export(&odd, ExportMode::Lossless);
+    text["settings"]["dt_mem"][1] = json!("45");
+    let built = jayt_core::import(&text, opts("ft3185_rt", None)).unwrap();
+    let mut want = vec![0u8; 33];
+    want[..2].copy_from_slice(b"45");
+    assert_eq!(built[o + n..o + 2 * n], want[..]);
+    // plain text without a trailing '-' reads as before
+    let plain = with_dtmf(&base, 2, b"A*#9");
+    assert_round_trips(&plain, "plain text");
+    assert_eq!(
+        export(&plain, ExportMode::Plain)["settings"]["dt_mem"][2],
+        json!("A*#9")
+    );
+    // a wrong length of hex is refused, with the memory named
+    let mut bad = export(&odd, ExportMode::Lossless);
+    bad["settings"]["dt_mem"][1] = json!({"hex": "3132"});
+    let e = jayt_core::import(&bad, opts("ft3185_rt", None))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("dt_mem[1]"), "{e}");
+}
+
+#[test]
+fn rt_dtmf_hex_does_not_convert_to_the_image_format() {
+    let base = rt_basic();
+    let mut tail = vec![0u8; 33];
+    tail[..3].copy_from_slice(b"123");
+    tail[10] = 7;
+    let doc = export(&with_dtmf(&base, 1, &tail), ExportMode::Lossless);
+    let e = jayt_core::import(&doc, opts("ft3185_image", None))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("dt_mem"), "{e}");
+    // the stored text with a trailing '-' converts to the same image bytes as the text without it
+    let dash = export(&with_dtmf(&base, 0, b"12-"), ExportMode::Lossless);
+    let none = export(&with_dtmf(&base, 0, b"12"), ExportMode::Lossless);
+    assert!(
+        jayt_core::import(&dash, opts("ft3185_image", None)).unwrap()
+            == jayt_core::import(&none, opts("ft3185_image", None)).unwrap()
+    );
+}

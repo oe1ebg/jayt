@@ -876,6 +876,33 @@ fn bool_or_raw(v: u8) -> Value {
     }
 }
 
+/// `vendor.rtsystems.image.home_info`: the four named flags of the HOME flag byte, and `info_unknown` (the high
+/// nibble) when it is not 0.
+fn home_info_value(f: &img::Flags) -> Value {
+    let mut m = Map::new();
+    m.insert("used".into(), f.used.into());
+    m.insert("show_name".into(), f.show_name.into());
+    m.insert("priority".into(), f.priority.into());
+    m.insert("scan_skip".into(), f.scan_skip.into());
+    if f.unknown != 0 {
+        m.insert("info_unknown".into(), f.unknown.into());
+    }
+    Value::Object(m)
+}
+
+/// The plain value of a DTMF memory field of the RT file: the stored text (a trailing `-` included) when the field is
+/// printable ASCII of at most `max_text` characters followed only by NUL; else `{"hex": all bytes}`.
+fn dtmf_plain(field: &[u8], max_text: usize) -> Value {
+    let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
+    let (text, tail) = field.split_at(end);
+    if end <= max_text && text.iter().all(|c| (32..127).contains(c)) && tail.iter().all(|&b| b == 0)
+    {
+        Value::String(text.iter().map(|&c| char::from(c)).collect())
+    } else {
+        json!({"hex": walker::hex(field)})
+    }
+}
+
 /// `vendor.rtsystems.image`: the embedded image as far as the radio sections of the document do not hold it.
 fn image_section(image: &[u8], state: &str) -> Result<Map<String, Value>> {
     let g = Geo::load()?;
@@ -947,10 +974,7 @@ fn image_section(image: &[u8], state: &str) -> Result<Map<String, Value>> {
     out.insert("home_name".into(), img::fixed_text(&image[hn..hn + g.name]));
     let hi = img::off("home_info")?;
     let f = img::flags(image[hi], At::new(hi, "ft3185_image.home_info"))?;
-    out.insert(
-        "home_info".into(),
-        json!({"used": f.used, "show_name": f.show_name, "priority": f.priority, "scan_skip": f.scan_skip}),
-    );
+    out.insert("home_info".into(), home_info_value(&f));
     Ok(out)
 }
 
@@ -1116,26 +1140,18 @@ pub fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
     tmp[sm..sm + s_set].copy_from_slice(&bytes[o_set..o_set + s_set]);
     let dtmf_img = img::off("dtmf")?;
     let dtmf_rec = spec()?.record("ft3185.dtmf").map_or(160, |r| r.size) / n_dtmf.max(1);
+    let mut dtmf_values = Vec::with_capacity(n_dtmf);
     for i in 0..n_dtmf {
         let o = o_dtmf + dtmf_size * i;
-        let raw = bytes[o..o + dtmf_size]
-            .split(|&b| b == 0)
-            .next()
-            .unwrap_or_default();
-        let text = std::str::from_utf8(raw)
-            .ok()
-            .filter(|t| t.is_ascii())
-            .ok_or_else(|| Error::parse(o, "ft3185_rt.dtmf", "DTMF memory is not ASCII"))?;
-        let b = img::dtmf_bytes(text, dtmf_rec).ok_or_else(|| {
-            Error::parse(
-                o,
-                "ft3185_rt.dtmf",
-                "DTMF memory is longer than the image holds",
-            )
-        })?;
-        tmp[dtmf_img + dtmf_rec * i..dtmf_img + dtmf_rec * (i + 1)].copy_from_slice(&b);
+        let value = dtmf_plain(&bytes[o..o + dtmf_size], dtmf_rec);
+        // the image form of the memory: a text only (the image cannot hold the other contents)
+        if let Some(b) = value.as_str().and_then(|t| img::dtmf_bytes(t, dtmf_rec)) {
+            tmp[dtmf_img + dtmf_rec * i..dtmf_img + dtmf_rec * (i + 1)].copy_from_slice(&b);
+        }
+        dtmf_values.push(value);
     }
     let mut settings = img::settings_doc(&tmp)?;
+    settings.insert("dt_mem".into(), Value::Array(dtmf_values));
     let arts_raw = bytes[o_flags];
     let arts = menu::dictionary()?["other_items"]
         .as_array()
@@ -1711,7 +1727,8 @@ fn embedded_image_doc(doc: &Value) -> Result<Value> {
         Value::Object(m)
     };
     let hinfo = get("home_info")?;
-    let mut home_head = json!({"index": 0, "name": get("home_name")?});
+    // `info_unknown` absent means 0: the bits of a template image do not stay
+    let mut home_head = json!({"index": 0, "name": get("home_name")?, "info_unknown": 0});
     if let (Some(h), Some(i)) = (home_head.as_object_mut(), hinfo.as_object()) {
         h.extend(i.clone());
     }
@@ -1961,7 +1978,8 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
     if let Some(settings) = doc.get("settings") {
         let mut tmp = vec![0u8; g.size];
         for it in menu::ft3185_items()? {
-            if it.key == "arts_enable" {
+            // the ARTS byte and the DTMF memories have their own storage in the file
+            if it.key == "arts_enable" || it.key == "dt_mem" {
                 continue;
             }
             if let Some(v) = walker::get_path(doc, it.doc_key) {
@@ -1979,17 +1997,26 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                 )));
             }
             for (i, m) in mems.iter().enumerate() {
-                let text = match m.get("hex").and_then(Value::as_str) {
-                    Some(h) => walker::from_hex(h).unwrap_or_default(),
-                    None => m.as_str().unwrap_or_default().as_bytes().to_vec(),
+                let b = if let Some(h) = m.get("hex").and_then(Value::as_str) {
+                    // the field as it is
+                    walker::from_hex(h)
+                        .filter(|b| b.len() == dtmf_size)
+                        .ok_or_else(|| {
+                            Error::Document(format!(
+                                "settings.dt_mem[{i}]: {{\"hex\"}} must be {dtmf_size} bytes of hex"
+                            ))
+                        })?
+                } else {
+                    let text = m.as_str().unwrap_or_default().as_bytes().to_vec();
+                    if text.len() >= dtmf_size || !text.is_ascii() || text.contains(&0) {
+                        return Err(Error::Document(format!(
+                            "settings.dt_mem[{i}] is not ASCII text of fewer than {dtmf_size} characters"
+                        )));
+                    }
+                    let mut b = text;
+                    b.resize(dtmf_size, 0);
+                    b
                 };
-                if text.len() >= dtmf_size || !text.is_ascii() || text.contains(&0) {
-                    return Err(Error::Document(format!(
-                        "settings.dt_mem[{i}] is not ASCII text of fewer than {dtmf_size} characters"
-                    )));
-                }
-                let mut b = text;
-                b.resize(dtmf_size, 0);
                 put_at(&mut out, o_dtmf + i * dtmf_size, &b)?;
             }
         }

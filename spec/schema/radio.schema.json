@@ -15873,6 +15873,12 @@
                 },
                 "scan_skip": {
                   "type": "boolean"
+                },
+                "info_unknown": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Unnamed bits 4-7 of the flag byte (value of the high nibble), when not 0. fields: ft3185.mem_info.unnamed_0_0xf0",
+                  "maximum": 15
                 }
               }
             }

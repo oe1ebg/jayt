@@ -154,3 +154,40 @@ fn truncated_or_damaged_ft3185_files_are_errors_or_parses_never_panics() {
         }
     }
 }
+
+// ---- RT document: the HOME flag bits and DTMF memories in the exported documents (R9, R10)
+
+#[test]
+fn rt_export_shows_info_unknown_and_the_dtmf_forms() {
+    let s = jayt_core::spec::spec().unwrap();
+    let region = |k: &str| s.region(k).unwrap_or_else(|| panic!("{k}")).offset;
+    let home = region("ft3185_rt.image") + region("ft3185_image.home_info");
+    let dtmf = region("ft3185_rt.dtmf");
+    let mut b = fs::read(conformance().join("files/synthetic_ft3185_rt_basic.FT3185")).unwrap();
+    b[home] = (b[home] & 0x0F) | 0x20;
+    b[dtmf..dtmf + 33].fill(0);
+    b[dtmf..dtmf + 3].copy_from_slice(b"9--");
+    b[dtmf + 33 + 20] = 1; // a byte behind the NUL of memory 1
+    let doc = |mode| {
+        jayt_core::parse(&b)
+            .unwrap()
+            .export(ExportOptions {
+                mode,
+                country: None,
+            })
+            .unwrap()
+    };
+    for mode in [ExportMode::Plain, ExportMode::Lossless] {
+        let d = doc(mode);
+        assert_eq!(d["settings"]["dt_mem"][0], "9--");
+        assert_eq!(
+            d["settings"]["dt_mem"][1]["hex"].as_str().unwrap().len(),
+            66
+        );
+    }
+    let d = doc(ExportMode::Lossless);
+    assert_eq!(
+        d["vendor"]["rtsystems"]["image"]["home_info"]["info_unknown"],
+        2
+    );
+}

@@ -308,15 +308,13 @@ fn an_import_refuses_each_malformed_part() {
 }
 
 #[test]
-fn a_document_that_cannot_be_decoded_names_offset_and_region() {
+fn a_dtmf_memory_that_is_not_text_is_kept_as_hex() {
     let at = offset("ft3185_rt.dtmf");
     let mut b = rt();
     b[at] = 0xC3;
-    let e = crate::parse(&b).unwrap_err().to_string();
-    assert!(
-        e.contains("ft3185_rt.dtmf") && e.contains(&at.to_string()),
-        "{e}"
-    );
+    assert_eq!(KIT.build(&crate::parse(&b).unwrap()).unwrap(), b);
+    let hex = lossless(&b)["settings"]["dt_mem"][0]["hex"].clone();
+    assert_eq!(hex.as_str().unwrap().len(), 66);
 }
 
 #[test]
@@ -460,4 +458,95 @@ fn the_kit_findings_in_the_embedded_image_are_reported() {
     ] {
         assert!(found.iter().any(|f| f.1 == want), "{want}: {found:?}");
     }
+}
+
+// ---- the HOME flag bits and the DTMF memory bytes of a document survive parse, build and import
+
+fn home_flag() -> usize {
+    offset("ft3185_rt.image") + offset("ft3185_image.home_info")
+}
+
+fn with_dtmf(base: &[u8], i: usize, field: &[u8]) -> Vec<u8> {
+    let at = offset("ft3185_rt.dtmf") + 33 * i;
+    let mut b = base.to_vec();
+    b[at..at + 33].fill(0);
+    b[at..at + field.len()].copy_from_slice(field);
+    b
+}
+
+/// parse -> build and export(lossless) -> import give the same bytes.
+fn assert_identical(b: &[u8], what: &str) {
+    assert!(
+        KIT.build(&crate::parse(b).unwrap()).unwrap() == b,
+        "{what}: build"
+    );
+    assert!(import(&lossless(b), None).unwrap() == b, "{what}: import");
+}
+
+#[test]
+fn the_home_flag_high_bits_are_kept_and_follow_info_unknown() {
+    let b = rt();
+    let info = |d: &Value| d["vendor"]["rtsystems"]["image"]["home_info"].clone();
+    assert!(info(&lossless(&b)).get("info_unknown").is_none());
+    let mut high = b.clone();
+    high[home_flag()] = (high[home_flag()] & 0x0F) | 0x10;
+    assert_identical(&high, "0x1_");
+    let doc = lossless(&high);
+    assert_eq!(info(&doc)["info_unknown"], 1);
+
+    let mut edited = doc.clone();
+    let shown = info(&doc)["show_name"].as_bool().unwrap();
+    edited["vendor"]["rtsystems"]["image"]["home_info"]["show_name"] = json!(!shown);
+    let out = import(&edited, Some(&high)).unwrap();
+    assert_eq!((out[home_flag()] ^ high[home_flag()]).count_ones(), 1);
+    assert_eq!(out[home_flag()] & 0xF0, 0x10);
+
+    let mut set = doc.clone();
+    set["vendor"]["rtsystems"]["image"]["home_info"]["info_unknown"] = json!(3);
+    assert_eq!(import(&set, None).unwrap()[home_flag()] >> 4, 3);
+    let mut gone = doc;
+    gone["vendor"]["rtsystems"]["image"]["home_info"]
+        .as_object_mut()
+        .unwrap()
+        .remove("info_unknown");
+    for template in [None, Some(&high[..])] {
+        assert_eq!(import(&gone, template).unwrap()[home_flag()] >> 4, 0);
+    }
+}
+
+#[test]
+fn dtmf_memories_keep_their_stored_bytes() {
+    let base = rt();
+    let at = offset("ft3185_rt.dtmf");
+    let dash = with_dtmf(&base, 0, b"12-");
+    assert_identical(&dash, "12-");
+    assert_eq!(lossless(&dash)["settings"]["dt_mem"][0], "12-");
+
+    let mut tail = vec![0u8; 33];
+    tail[..3].copy_from_slice(b"123");
+    tail[10..13].copy_from_slice(&[7, 8, 9]);
+    let odd = with_dtmf(&base, 1, &tail);
+    assert_identical(&odd, "bytes after the NUL");
+    let doc = lossless(&odd);
+    assert_eq!(
+        doc["settings"]["dt_mem"][1]["hex"].as_str().unwrap().len(),
+        66
+    );
+    let mut text = doc.clone();
+    text["settings"]["dt_mem"][1] = json!("45");
+    let out = import(&text, None).unwrap();
+    let mut want = [0u8; 33];
+    want[..2].copy_from_slice(b"45");
+    assert_eq!(out[at + 33..at + 66], want[..]);
+
+    let plain = with_dtmf(&base, 2, b"A*#9");
+    assert_identical(&plain, "plain text");
+    assert_eq!(lossless(&plain)["settings"]["dt_mem"][2], "A*#9");
+
+    let mut bad = doc;
+    bad["settings"]["dt_mem"][1] = json!({"hex": "3132"});
+    assert!(import(&bad, None)
+        .unwrap_err()
+        .to_string()
+        .contains("dt_mem[1]"));
 }

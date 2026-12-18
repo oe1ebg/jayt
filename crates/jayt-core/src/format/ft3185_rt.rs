@@ -3015,6 +3015,55 @@ mod tests {
     }
 
     #[test]
+    fn a_build_stores_dtmf_text_and_hex_and_refuses_what_does_not_fit() {
+        let (bytes, doc) = blank();
+        let n = doc["settings"]["dt_mem"].as_array().unwrap().len();
+        let size = 33;
+        let reread = |d: &Value| {
+            let out = import(d, Some(&bytes)).unwrap();
+            let again = crate::parse(&out)
+                .unwrap()
+                .export(crate::ExportOptions {
+                    mode: crate::ExportMode::Lossless,
+                    country: None,
+                })
+                .unwrap();
+            (out, again["settings"]["dt_mem"].clone())
+        };
+        // text
+        let mut d = doc.clone();
+        d["settings"]["dt_mem"][0] = json!("12A*#");
+        let (_, back) = reread(&d);
+        assert_eq!(back[0], json!("12A*#"));
+        // a field with a non-ASCII byte comes back as hex and rebuilds the same bytes
+        let mut raw = vec![0u8; size];
+        raw[..2].copy_from_slice(&[b'1', 0xC3]);
+        let mut d = doc.clone();
+        d["settings"]["dt_mem"][1] = json!({"hex": walker::hex(&raw)});
+        let (out, back) = reread(&d);
+        assert_eq!(back[1], json!({"hex": walker::hex(&raw)}));
+        let mut d2 = doc.clone();
+        d2["settings"]["dt_mem"] = back;
+        assert_eq!(import(&d2, Some(&bytes)).unwrap(), out);
+        // refused: too long, non-ASCII text, wrong hex length, wrong count
+        for bad in [
+            json!("0".repeat(size)),
+            json!("\u{e9}"),
+            json!({"hex": "00"}),
+        ] {
+            let mut d = doc.clone();
+            d["settings"]["dt_mem"][0] = bad;
+            assert!(import(&d, Some(&bytes)).is_err());
+        }
+        let mut d = doc.clone();
+        d["settings"]["dt_mem"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(n - 1);
+        assert!(import(&d, Some(&bytes)).is_err());
+    }
+
+    #[test]
     fn the_home_flag_value_has_info_unknown_only_when_set() {
         let at = At::new(0, "t");
         let plain = home_info_value(&img::flags(0x02, at).unwrap());

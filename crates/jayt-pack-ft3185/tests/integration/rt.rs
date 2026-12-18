@@ -171,15 +171,16 @@ fn a_malformed_document_is_refused_by_both_paths() {
 }
 
 #[test]
-fn an_undecodable_document_is_refused_by_both_paths() {
+fn a_non_text_dtmf_memory_is_kept_as_hex_by_both_paths() {
     let dtmf = offset("ft3185_rt.dtmf");
     let bytes = with(base(), dtmf, &[0xC3, 0xA4]);
-    let e = KIT.parse(&bytes).unwrap_err().to_string();
-    assert!(
-        e.contains("ft3185_rt.dtmf") && e.contains(&dtmf.to_string()),
-        "{e}"
+    let doc = lossless(&bytes);
+    assert_eq!(
+        doc["settings"]["dt_mem"][0]["hex"].as_str().unwrap().len(),
+        66
     );
-    assert!(jayt_core::parse(&bytes).is_err());
+    assert!(import_both(&doc, None, "non-text dtmf").unwrap() == bytes);
+    assert!(jayt_core::parse(&bytes).unwrap().build().unwrap() == bytes);
 }
 
 #[test]
@@ -299,4 +300,91 @@ fn the_kit_findings_show_in_an_rt_document_and_only_they_are_set_aside() {
     assert!(differs(found("value", at + 1, later), &[]));
     let row: Row = ("value".into(), "error".into(), Some(at), "region".into());
     assert!(difference_of(ft3185_spec(), &k3, &[], &[row]).is_some());
+}
+
+// ---- the HOME flag bits and the DTMF memory bytes: pack and core give the same documents and bytes
+
+fn home_flag() -> usize {
+    offset("ft3185_rt.image") + offset("ft3185_image.home_info")
+}
+
+fn with_dtmf(mut b: Vec<u8>, i: usize, field: &[u8]) -> Vec<u8> {
+    let at = offset("ft3185_rt.dtmf") + 33 * i;
+    b[at..at + 33].fill(0);
+    b[at..at + field.len()].copy_from_slice(field);
+    b
+}
+
+/// Both codecs: the same documents (plain and lossless), the same rebuilt bytes, and the file back from the lossless
+/// document and from the plain document with the file as template.
+fn assert_parity(b: &[u8], what: &str) {
+    let parsed = KIT.parse(b).unwrap();
+    assert!(KIT.build(&parsed).unwrap() == b, "{what}: build");
+    assert!(
+        jayt_core::parse(b).unwrap().build().unwrap() == b,
+        "{what}: core build"
+    );
+    for (kit_mode, core_mode) in [
+        (ExportMode::Lossless, jayt_core::ExportMode::Lossless),
+        (ExportMode::Plain, jayt_core::ExportMode::Plain),
+    ] {
+        let kit = parsed.export(ExportOptions { mode: kit_mode }).unwrap();
+        let core = jayt_core::parse(b)
+            .unwrap()
+            .export(jayt_core::ExportOptions {
+                mode: core_mode,
+                country: None,
+            })
+            .unwrap();
+        assert_eq!(kit, core, "{what}: documents");
+    }
+    let doc = lossless(b);
+    assert!(
+        import_both(&doc, None, what).unwrap() == b,
+        "{what}: import"
+    );
+    let plain = KIT
+        .parse(b)
+        .unwrap()
+        .export(ExportOptions {
+            mode: ExportMode::Plain,
+        })
+        .unwrap();
+    assert!(
+        import_both(&plain, Some(b), what).unwrap() == b,
+        "{what}: plain import"
+    );
+}
+
+#[test]
+fn home_flag_high_bits_and_dtmf_bytes_are_the_same_in_both_codecs() {
+    let b = base();
+    let mut high = b.clone();
+    high[home_flag()] = (high[home_flag()] & 0x0F) | 0x10;
+    assert_parity(&high, "home 0x1_");
+    let doc = lossless(&high);
+    assert_eq!(
+        doc["vendor"]["rtsystems"]["image"]["home_info"]["info_unknown"],
+        1
+    );
+    // a changed doc: both codecs write the same bytes
+    let mut set = doc.clone();
+    set["vendor"]["rtsystems"]["image"]["home_info"]["info_unknown"] = json!(5);
+    let out = import_both(&set, None, "info_unknown 5").unwrap();
+    assert_eq!(out[home_flag()] >> 4, 5);
+
+    let mut tail = vec![0u8; 33];
+    tail[..3].copy_from_slice(b"123");
+    tail[12] = 9;
+    for (i, field) in [(0, &b"12-"[..]), (1, &tail[..]), (2, &b"A*#9"[..])] {
+        assert_parity(&with_dtmf(b.clone(), i, field), &format!("dtmf {i}"));
+    }
+    let mut text = lossless(&with_dtmf(b.clone(), 1, &tail));
+    text["settings"]["dt_mem"][1] = json!("45");
+    let out = import_both(&text, None, "hex to text").unwrap();
+    let at = offset("ft3185_rt.dtmf") + 33;
+    assert_eq!(out[at..at + 3], [b'4', b'5', 0]);
+    let mut bad = text;
+    bad["settings"]["dt_mem"][1] = json!({"hex": "3132"});
+    assert!(import_both(&bad, None, "short hex").is_none());
 }

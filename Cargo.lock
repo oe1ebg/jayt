@@ -1934,6 +1934,7 @@ dependencies = [
 name = "jayt-pack-ftx1"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "jayt-core",
  "rigpack-codec",
  "rigpack-spec",

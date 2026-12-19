@@ -7,6 +7,7 @@ use std::path::Path;
 use rigpack_codec::{ExportMode, ExportOptions, ImportOptions, Kit, Pack};
 use serde_json::{json, Value};
 
+use crate::adms;
 use crate::image::{self, CHANNEL, FORMAT};
 use crate::{detect, ftx1_spec, parse, FTX1, PACK_ID};
 
@@ -208,7 +209,7 @@ fn the_kit_validates_the_pack_and_describes_it() {
         .iter()
         .map(|f| f["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, [FORMAT]);
+    assert_eq!(keys, [FORMAT, adms::FORMAT]);
 }
 
 const SELECTED: [(&str, &str); 6] = [
@@ -239,6 +240,7 @@ fn the_selected_files_follow_the_kit_schemas() {
 
 #[test]
 fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
+    let pack_formats = [json!(FORMAT), json!(adms::FORMAT)];
     for (file, table) in [
         ("fields.json", "formats"),
         ("fields.json", "regions"),
@@ -269,7 +271,10 @@ fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
                     m.remove("radios");
                 }
                 if file == "check.json" && table == "rules" {
-                    m.insert("formats".into(), json!([FORMAT]));
+                    let ours = m["formats"].as_array().unwrap().iter();
+                    let ours: Vec<&Value> = ours.filter(|f| pack_formats.contains(f)).collect();
+                    let ours = json!(ours);
+                    m.insert("formats".into(), ours);
                 }
                 x
             })
@@ -278,13 +283,13 @@ fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
         assert!(!selected.is_empty(), "{file} {table}");
         for x in selected {
             assert!(all.contains(x), "{file} {table}: {x}");
-            if let Some(f) = x.get("formats") {
-                assert_eq!(f, &json!([FORMAT]));
+            if let Some(f) = x.get("formats").and_then(Value::as_array) {
+                assert!(f.iter().all(|f| pack_formats.contains(f)), "{f:?}");
             }
         }
     }
     let formats = &ftx1_spec().dictionary("fields.json").unwrap()["formats"];
-    assert_eq!(formats.as_array().unwrap().len(), 1);
+    assert_eq!(formats.as_array().unwrap().len(), 2);
 }
 
 #[test]
@@ -351,7 +356,7 @@ fn the_selection_of_the_shared_dictionaries_succeeds() {
     let out = crate::select::select(&sources).unwrap();
     assert_eq!(out.files.len(), 6);
     assert_eq!(out.countries, sources[4]["countries"]);
-    assert_eq!(crate::select::FORMATS, [FORMAT]);
+    assert_eq!(crate::select::FORMATS, [FORMAT, crate::adms::FORMAT]);
     assert_eq!(crate::select::RADIO, "FTX-1");
 }
 
@@ -651,4 +656,143 @@ fn unused_slots_and_placeholder_records_give_no_record_finding() {
         set_bit(&mut img, layout, "used", 4);
         assert_eq!(findings(&img), clean);
     }
+}
+
+// ------------------------------------------------------------------------------------------------- ADMS container
+
+/// A made-up container around `img`, written by the pack from the facts a document would hold.
+fn container(img: &[u8], change: &dyn Fn(&mut Value)) -> Vec<u8> {
+    let mut doc = KIT
+        .parse(img)
+        .unwrap()
+        .export(ExportOptions {
+            mode: ExportMode::Plain,
+        })
+        .unwrap();
+    doc["source"]["format"] = json!(adms::FORMAT);
+    doc["model_code"] = json!("AH084M");
+    doc["vendor"]["adms19"]["container"] = json!({
+        "stream": {"root_id": 1, "header_id": -1, "major": 1, "minor": 0},
+        "library": adms::known_libraries()[0],
+        "root_class": "ADMS19.FObject",
+        "memory_usage": img.len(),
+        "comments_dictionary": {"version": 1, "hash_size": 3},
+    });
+    let comments = json!({"length": 5, "null_runs": [[1, 3]], "text": {"0": "made up"}});
+    doc["vendor"]["adms19"]["comments"] = json!({"MEM-CH": comments, "HOME": comments});
+    change(&mut doc);
+    KIT.import(&doc, &ImportOptions::default()).unwrap()
+}
+
+/// Both paths give the same findings, at least one.
+fn differs_from_clean(bytes: &[u8]) {
+    assert!(!findings(bytes).is_empty());
+}
+
+#[test]
+fn a_container_gives_the_documents_and_bytes_of_the_core() {
+    for layout in LAYOUTS {
+        let bytes = container(&used_image(layout), &|_| {});
+        assert_eq!(detect(&bytes).unwrap().format, adms::FORMAT);
+        same_as_core(&bytes);
+        findings(&bytes);
+    }
+}
+
+#[test]
+fn another_library_name_is_no_container() {
+    let mut bytes = container(&used_image("new"), &|_| {});
+    let name = adms::known_libraries()[0].as_bytes();
+    let at = bytes.windows(name.len()).position(|w| w == name).unwrap();
+    bytes[at] = b'X';
+    assert!(detect(&bytes).is_err());
+    assert!(jayt_core::detect(&bytes).is_err());
+}
+
+#[test]
+fn container_findings_equal_those_of_the_core() {
+    let img = used_image("new");
+    let good = container(&img, &|_| {});
+    // a record type that the grammar does not accept, after the image
+    let mut broken = good.clone();
+    let after = jayt_core::parse(&good).unwrap().info().unwrap();
+    let after = (after["image_offset"].as_u64().unwrap() as usize) + img.len();
+    broken[after] = 0x63;
+    differs_from_clean(&broken);
+    for (path, value) in [
+        ("stream.root_id", json!(7)),
+        ("stream.header_id", json!(7)),
+        ("stream.major", json!(7)),
+        ("stream.minor", json!(7)),
+        ("root_class", json!("Made.Up")),
+        ("memory_usage", json!(12)),
+    ] {
+        differs_from_clean(&container(&img, &|d| {
+            let mut at = &mut d["vendor"]["adms19"]["container"];
+            for key in path.split('.') {
+                at = &mut at[key];
+            }
+            *at = value.clone();
+        }));
+    }
+    differs_from_clean(&container(&img, &|d| d["model_code"] = json!("ZZ000Z")));
+    // an array length that is the size of no layout
+    let mut short = good.clone();
+    let start = after - img.len();
+    short[start - 5..start - 1].copy_from_slice(&(img.len() as i32 - 1).to_le_bytes());
+    short.remove(start);
+    differs_from_clean(&short);
+}
+
+#[test]
+fn a_container_around_an_old_layout_image_rebuilds_in_both_paths() {
+    let bytes = container(&used_image("old"), &|_| {});
+    same_as_core(&bytes);
+    assert_eq!(jayt_core::parse(&bytes).unwrap().build().unwrap(), bytes);
+}
+
+/// The import bytes of both paths for `doc`.
+fn import_of_both(doc: &Value) -> Vec<u8> {
+    let kit = KIT.import(doc, &ImportOptions::default()).unwrap();
+    let core = jayt_core::import(doc, jayt_core::ImportOptions::default()).unwrap();
+    assert!(kit == core);
+    kit
+}
+
+#[test]
+fn an_edited_document_does_not_reuse_the_raw_container() {
+    let bytes = container(&used_image("new"), &|_| {});
+    let lossless = KIT
+        .parse(&bytes)
+        .unwrap()
+        .export(ExportOptions {
+            mode: ExportMode::Lossless,
+        })
+        .unwrap();
+    assert!(import_of_both(&lossless) == bytes);
+    let mut edited = lossless.clone();
+    edited["vendor"]["adms19"]["comments"]["HOME"]["text"]["4"] = json!("another");
+    edited["vendor"]["adms19"]["container"]["comments_dictionary"]["hash_size"] = json!(7);
+    assert!(import_of_both(&edited) != bytes);
+    // a comment whose length prefix has two bytes
+    edited["vendor"]["adms19"]["comments"]["MEM-CH"]["text"]["0"] = json!("x".repeat(200));
+    let long = import_of_both(&edited);
+    findings(&long);
+}
+
+#[test]
+fn a_container_template_or_incomplete_document_is_refused() {
+    let bytes = container(&used_image("new"), &|_| {});
+    let mut doc = same_as_core(&bytes);
+    let options = ImportOptions {
+        template: Some(bytes.clone()),
+        ..ImportOptions::default()
+    };
+    let e = KIT.import(&doc, &options).unwrap_err();
+    assert!(e.to_string().contains("does not support a template"), "{e}");
+    doc["vendor"]["adms19"]
+        .as_object_mut()
+        .unwrap()
+        .remove("container");
+    assert!(KIT.import(&doc, &ImportOptions::default()).is_err());
 }

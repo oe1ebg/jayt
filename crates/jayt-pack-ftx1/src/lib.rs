@@ -1,17 +1,21 @@
-//! The FTX-1 file-layer pack of the rigpack kit, for the format `ftx1_image` (the bare radio image, in the layouts
-//! `old` and `new`).
+//! The FTX-1 file-layer pack of the rigpack kit, for the formats `ftx1_image` (the bare radio image, in the layouts
+//! `old` and `new`) and `ftx1_adms` (the ADMS-19 container around such an image).
 //!
 //! The pack's spec is the FTX-1 selection of the shared dictionaries `spec/dictionary/`, made by `build.rs` with the
 //! code of `select.rs`; the menu dictionary of the radio (`menu_ftx1.json`) and `countries.json` are pack data. The
 //! format is that of the earlier core library, ported onto the kit's codec, which the integration tier proves over
 //! `conformance/`.
 
+mod adms;
 mod check;
 mod image;
 mod normalise;
+mod nrbf;
 #[cfg(test)]
 mod select;
 mod spec;
+#[cfg(test)]
+mod tally;
 #[cfg(test)]
 mod tests;
 
@@ -46,7 +50,7 @@ impl Pack for Ftx1Pack {
     }
 
     fn formats(&self) -> &'static [&'static dyn Format] {
-        &[&ImageFormat]
+        &[&ImageFormat, &AdmsFormat]
     }
 
     fn field_types(&self) -> &'static [&'static dyn FieldType] {
@@ -70,7 +74,11 @@ pub fn detect(bytes: &[u8]) -> Result<Detected> {
 
 /// Parse a file of the pack.
 pub fn parse(bytes: &[u8]) -> Result<Parsed> {
-    ImageFormat.parse(detect(bytes)?, bytes)
+    let detected = detect(bytes)?;
+    match detected.format.as_str() {
+        adms::FORMAT => AdmsFormat.parse(detected, bytes),
+        _ => ImageFormat.parse(detected, bytes),
+    }
 }
 
 /// The format `ftx1_image`.
@@ -103,12 +111,45 @@ impl Format for ImageFormat {
     }
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        if options.template.is_some() {
-            return Err(Error::Document(format!(
-                "this pack does not support a template for the format {}",
-                image::FORMAT
-            )));
-        }
+        refuse_template(options, image::FORMAT)?;
         image::encode(doc)
+    }
+}
+
+/// The pack reads no template and has no built-in defaults (rule `template_free`).
+fn refuse_template(options: &ImportOptions, format: &str) -> Result<()> {
+    if options.template.is_some() {
+        return Err(Error::Document(format!(
+            "this pack does not support a template for the format {format}"
+        )));
+    }
+    Ok(())
+}
+
+/// The format `ftx1_adms`.
+struct AdmsFormat;
+
+impl Format for AdmsFormat {
+    fn key(&self) -> &'static str {
+        adms::FORMAT
+    }
+
+    fn detect(&self, bytes: &[u8]) -> Option<Detected> {
+        adms::detect(bytes)
+    }
+
+    /// No loose test: the detection already accepts a truncated container.
+    fn identify_loose(&self, _bytes: &[u8]) -> bool {
+        false
+    }
+
+    fn parse(&self, mut detected: Detected, bytes: &[u8]) -> Result<Parsed> {
+        detected.pack = PACK_ID.to_owned();
+        adms::parse(&detected, bytes)
+    }
+
+    fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
+        refuse_template(options, adms::FORMAT)?;
+        adms::encode(doc)
     }
 }

@@ -3,7 +3,7 @@
 //! The build script includes this file with `#[path]` and the unit tests call it, so the logic lives in one place. It
 //! has no dependency on the rest of the crate.
 //!
-//! The format of the pack is the constant [`FORMATS`]. The selection holds it and every region, record, field, enum,
+//! The formats of the pack are the constant [`FORMATS`]. The selection holds them and every region, record, field, enum,
 //! undecoded range, check rule and normalisation rule that it needs, records and enums reached through other records
 //! and fields included, and the enums and rules that the code of the pack reads by name. It changes no value. The
 //! shape changes are exactly these:
@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Map, Value};
 
 /// The formats of the pack.
-pub const FORMATS: [&str; 1] = ["ftx1_image"];
+pub const FORMATS: [&str; 2] = ["ftx1_image", "ftx1_adms"];
 /// The radio of the pack, as the shared dictionaries name it.
 pub const RADIO: &str = "FTX-1";
 /// The shared dictionaries the selection reads, in the order of its output.
@@ -303,8 +303,9 @@ mod tests {
             .map(|k| json!({"key": k}))
             .collect();
         vec![
-            json!({"spec_version": "1", "formats": [{"key": "ftx1_image", "ksy": "k"}, {"key": "ftx1_rt"}],
+            json!({"spec_version": "1", "formats": [{"key": "ftx1_image", "ksy": "k"}, {"key": "ftx1_adms"}, {"key": "ftx1_rt"}],
                 "regions": [{"key": "a", "format": "ftx1_image", "record": "outer", "ksy": "k"},
+                    {"key": "c", "format": "ftx1_adms"},
                     {"key": "b", "format": "ftx1_rt", "record": "other"}],
                 "records": [{"key": "outer", "ksy": "k"}, {"key": "inner"}, {"key": "other"}],
                 "fields": [
@@ -315,10 +316,11 @@ mod tests {
                     {"record": "other", "key": "w", "enum": "e2"}]}),
             json!({"spec_version": "1", "enums": [
                 {"key": "e1", "radios": ["FTX-1"]}, {"key": "e2"}, {"key": "ftx1.home_band"}]}),
-            json!({"spec_version": "1", "ranges": [{"format": "ftx1_image"}, {"format": "ftx1_rt"}]}),
+            json!({"spec_version": "1", "ranges": [{"format": "ftx1_image"}, {"format": "ftx1_adms"}, {"format": "ftx1_rt"}]}),
             json!({"spec_version": "1", "conventions": {}, "codes": [{"key": "c1"}, {"key": "c2"}], "rules": [
                 {"key": "r1", "code": "c1", "formats": ["ftx1_image", "ftx1_rt"]},
-                {"key": "r2", "code": "c2", "formats": ["ftx1_rt"]}]}),
+                {"key": "r2", "code": "c2", "formats": ["ftx1_rt"]},
+                {"key": "r3", "code": "c1", "formats": ["ftx1_adms"]}]}),
             json!({"spec_version": "1", "countries": [1], "rules": named}),
             json!({"spec_version": "1", "date": "d", "radios": ["FTX-1", "FT-3185"]}),
         ]
@@ -336,8 +338,8 @@ mod tests {
         let out = select(&sources()).unwrap();
         let by = |n: &str| out.files.iter().find(|(k, _)| *k == n).unwrap().1.clone();
         let f = by("fields.json");
-        assert_eq!(keys(&f, "formats"), ["ftx1_image"]);
-        assert_eq!(keys(&f, "regions"), ["a"]);
+        assert_eq!(keys(&f, "formats"), ["ftx1_image", "ftx1_adms"]);
+        assert_eq!(keys(&f, "regions"), ["a", "c"]);
         assert_eq!(keys(&f, "records"), ["outer", "inner"]);
         assert_eq!(keys(&f, "fields"), ["x", "y", "u"]);
         assert_eq!(
@@ -345,9 +347,9 @@ mod tests {
             json!({"record": "outer", "key": "x", "element": "inner", "enum": "e1"})
         );
         assert_eq!(keys(&by("enums.json"), "enums"), ["e1", "ftx1.home_band"]);
-        assert_eq!(list(&by("undecoded.json"), "ranges").len(), 1);
+        assert_eq!(list(&by("undecoded.json"), "ranges").len(), 2);
         let c = by("check.json");
-        assert_eq!(keys(&c, "rules"), ["r1"]);
+        assert_eq!(keys(&c, "rules"), ["r1", "r3"]);
         assert_eq!(list(&c, "rules")[0]["formats"], json!(["ftx1_image"]));
         assert_eq!(keys(&c, "codes"), ["c1"]);
         let n = by("normalisation.json");

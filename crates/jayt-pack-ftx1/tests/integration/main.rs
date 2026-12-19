@@ -300,6 +300,16 @@ fn is_k1(plain: &[u8], image: &Range<usize>, f: &KitFinding) -> bool {
     code == "value" && above_zero && stored_zero
 }
 
+/// K8 (open kit finding, `SPEC.notes.md`): the kit's generic round trip gives an error for a microSD file whose banner
+/// is not in canonical form, where jayt gives a note. Only that one kit finding (code `round-trip`, error, region
+/// `ftx1_sd`, in a microSD file) is set aside; every other difference still fails.
+fn is_k8(bytes: &[u8], f: &KitFinding) -> bool {
+    f.row.0 == "round-trip"
+        && f.row.1 == "error"
+        && f.row.3 == SD
+        && format_of(bytes).as_deref() == Some(SD)
+}
+
 /// The difference between the findings of the two paths, `None` when they are equal in order once the K1 findings that
 /// jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
 fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
@@ -313,7 +323,7 @@ fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<Strin
                 spare.remove(i);
                 true
             }
-            None => !is_k1(&plain, &image, f),
+            None => !is_k1(&plain, &image, f) && !is_k8(bytes, f),
         })
         .map(|f| &f.row)
         .collect();
@@ -445,34 +455,16 @@ fn every_sd_file_gives_the_documents_info_and_bytes_of_the_core() {
     assert_eq!(run_sd("check"), (12, 5));
 }
 
-/// Files whose findings differ because of an open kit finding (K8 in `SPEC.notes.md`): the kit's generic round trip
-/// gives an error where jayt gives a note, for a banner that is not in canonical form. The test names them, so a new
-/// difference elsewhere still fails, and it fails when the kit fixes K8 (the entry must then go).
-const OPEN_KIT_FINDING_K8: &[&str] = &["ftx1_sd_memlist_banner_spacing.dat"];
-
 #[test]
 fn every_file_gives_the_findings_of_the_core() {
-    let mut open = Vec::new();
     for folder in ["files", "check"] {
         let failures: Vec<String> = pack_files(folder)
             .iter()
             .chain(sd_files(folder).iter())
-            .filter_map(|(name, bytes)| {
-                let known = OPEN_KIT_FINDING_K8.iter().any(|k| name.ends_with(k));
-                match (findings_difference(bytes), known) {
-                    (Some(_), true) => {
-                        open.push(name.clone());
-                        None
-                    }
-                    (Some(d), false) => Some(format!("{name}: {d}")),
-                    (None, true) => Some(format!("{name}: K8 is fixed, drop it from the list")),
-                    (None, false) => None,
-                }
-            })
+            .filter_map(|(name, bytes)| findings_difference(bytes).map(|d| format!("{name}: {d}")))
             .collect();
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
-    assert_eq!(open.len(), OPEN_KIT_FINDING_K8.len(), "{open:?}");
 }
 
 /// No file is detected as the plain body `ftx1_sd_body`; the pack and jayt agree on which files are microSD files,

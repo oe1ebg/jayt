@@ -300,16 +300,6 @@ fn is_k1(plain: &[u8], image: &Range<usize>, f: &KitFinding) -> bool {
     code == "value" && above_zero && stored_zero
 }
 
-/// K8 (open kit finding, `SPEC.notes.md`): the kit's generic round trip gives an error for a microSD file whose banner
-/// is not in canonical form, where jayt gives a note. Only that one kit finding (code `round-trip`, error, region
-/// `ftx1_sd`, in a microSD file) is set aside; every other difference still fails.
-fn is_k8(bytes: &[u8], f: &KitFinding) -> bool {
-    f.row.0 == "round-trip"
-        && f.row.1 == "error"
-        && f.row.3 == SD
-        && format_of(bytes).as_deref() == Some(SD)
-}
-
 /// The difference between the findings of the two paths, `None` when they are equal in order once the K1 findings that
 /// jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
 fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
@@ -323,7 +313,7 @@ fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<Strin
                 spare.remove(i);
                 true
             }
-            None => !is_k1(&plain, &image, f) && !is_k8(bytes, f),
+            None => !is_k1(&plain, &image, f),
         })
         .map(|f| &f.row)
         .collect();

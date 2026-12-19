@@ -1,5 +1,6 @@
 //! The FTX-1 file-layer pack of the rigpack kit, for the formats `ftx1_image` (the bare radio image, in the layouts
-//! `old` and `new`) and `ftx1_adms` (the ADMS-19 container around such an image).
+//! `old` and `new`), `ftx1_adms` (the ADMS-19 container around such an image) and `ftx1_sd` (the microSD MEM LIST and
+//! MENU files; their plain body `ftx1_sd_body` is a format of the spec but no file), with the menu codec of the FTX-1.
 //!
 //! The pack's spec is the FTX-1 selection of the shared dictionaries `spec/dictionary/`, made by `build.rs` with the
 //! code of `select.rs`; the menu dictionary of the radio (`menu_ftx1.json`) and `countries.json` are pack data. The
@@ -9,8 +10,13 @@
 mod adms;
 mod check;
 mod image;
+mod menu;
 mod normalise;
 mod nrbf;
+mod sd;
+mod sd_check;
+#[cfg(test)]
+mod sd_tests;
 #[cfg(test)]
 mod select;
 mod spec;
@@ -50,7 +56,7 @@ impl Pack for Ftx1Pack {
     }
 
     fn formats(&self) -> &'static [&'static dyn Format] {
-        &[&ImageFormat, &AdmsFormat]
+        &[&ImageFormat, &AdmsFormat, &SdFormat]
     }
 
     fn field_types(&self) -> &'static [&'static dyn FieldType] {
@@ -77,6 +83,7 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed> {
     let detected = detect(bytes)?;
     match detected.format.as_str() {
         adms::FORMAT => AdmsFormat.parse(detected, bytes),
+        sd::FORMAT => SdFormat.parse(detected, bytes),
         _ => ImageFormat.parse(detected, bytes),
     }
 }
@@ -151,5 +158,39 @@ impl Format for AdmsFormat {
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
         refuse_template(options, adms::FORMAT)?;
         adms::encode(doc)
+    }
+}
+
+/// The format `ftx1_sd`.
+struct SdFormat;
+
+impl Format for SdFormat {
+    fn key(&self) -> &'static str {
+        sd::FORMAT
+    }
+
+    fn detect(&self, bytes: &[u8]) -> Option<Detected> {
+        sd::detect(bytes)
+    }
+
+    fn identify_loose(&self, bytes: &[u8]) -> bool {
+        sd::identify_loose(bytes)
+    }
+
+    fn parse(&self, mut detected: Detected, bytes: &[u8]) -> Result<Parsed> {
+        detected.pack = PACK_ID.to_owned();
+        sd::parse(&detected, bytes)
+    }
+
+    /// Parse then build keeps the length field and the prefix of a MENU file and writes the canonical banner.
+    fn build(&self, parsed: &Parsed) -> Result<Vec<u8>> {
+        sd::build(parsed)
+    }
+
+    /// Import always writes the length field `00 00 10 63` of a MENU file. The builder's note that the stored value was
+    /// another has no channel: the kit's import returns bytes only (finding K7 of `SPEC.notes.md`).
+    fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
+        refuse_template(options, sd::FORMAT)?;
+        sd::compose(doc, sd::Mode::Import).map(|b| b.bytes)
     }
 }

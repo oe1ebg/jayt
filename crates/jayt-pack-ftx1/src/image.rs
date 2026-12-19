@@ -113,7 +113,7 @@ pub(crate) fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
 }
 
 /// `(name, size)` of the layout of `ftx1_image` whose size is `len`.
-fn layout_of_len(len: usize) -> Result<(String, usize)> {
+pub(crate) fn layout_of_len(len: usize) -> Result<(String, usize)> {
     pack_spec()
         .format(FORMAT)
         .and_then(|f| f.layouts.iter().find(|l| l.size == len))
@@ -207,7 +207,7 @@ struct ImageDecoded {
 }
 
 /// A channel entry of the radio document: the record decoded below `head`, its unnamed bits as `unknown_hex`.
-fn entry(rec: &[u8], at: At, head: Map<String, Value>) -> Result<Value> {
+pub(crate) fn entry(rec: &[u8], at: At, head: Map<String, Value>) -> Result<Value> {
     let mut m = head;
     codec().decode_record(CHANNEL, rec, at, &mut m)?;
     if let Some(h) = codec().residual_hex(CHANNEL, rec)? {
@@ -235,7 +235,7 @@ pub(crate) fn mag_keys() -> Result<Vec<String>> {
 
 /// Rule `derived_bitmaps_follow_slots`, parse side: the bits of the derived bitmaps for slots that no listed channel
 /// owns (`owned` false) leave the document and go to `extra` under the bitmap's key.
-fn park_unowned_derived(
+pub(crate) fn park_unowned_derived(
     doc: &mut Map<String, Value>,
     extra: &mut Map<String, Value>,
     owned: impl Fn(usize) -> bool,
@@ -486,7 +486,7 @@ fn leaf_paths(m: &Map<String, Value>, prefix: &str, out: &mut BTreeSet<String>) 
 }
 
 /// The `doc_key`s a channel entry may carry, found by decoding a zero record.
-fn entry_keys() -> Result<BTreeSet<String>> {
+pub(crate) fn entry_keys() -> Result<BTreeSet<String>> {
     let mut m = Map::new();
     codec().decode_record(
         CHANNEL,
@@ -500,7 +500,7 @@ fn entry_keys() -> Result<BTreeSet<String>> {
 }
 
 /// Refuse a key of an entry that no field of the record owns (a typo must not be dropped silently).
-fn check_entry_keys(e: &Value, known: &BTreeSet<String>, prefix: &str) -> Result<()> {
+pub(crate) fn check_entry_keys(e: &Value, known: &BTreeSet<String>, prefix: &str) -> Result<()> {
     let Value::Object(m) = e else {
         return Err(Error::Document(format!(
             "{prefix}: an entry must be an object"
@@ -771,7 +771,7 @@ pub(crate) fn encode(doc: &Value) -> Result<Vec<u8>> {
 }
 
 /// Encode one channel entry into the record bytes `rec`: every key is required.
-fn encode_entry(e: &Value, rec: &mut [u8]) -> Result<()> {
+pub(crate) fn encode_entry(e: &Value, rec: &mut [u8]) -> Result<()> {
     rec.fill(0);
     codec().encode_record(CHANNEL, e, rec, 0, EncodeOptions::STRICT)?;
     codec().apply_residual(CHANNEL, rec, e.get("unknown_hex").and_then(Value::as_str))

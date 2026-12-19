@@ -209,7 +209,7 @@ fn the_kit_validates_the_pack_and_describes_it() {
         .iter()
         .map(|f| f["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, [FORMAT, adms::FORMAT]);
+    assert_eq!(keys, [FORMAT, adms::FORMAT, crate::sd::FORMAT]);
 }
 
 const SELECTED: [(&str, &str); 6] = [
@@ -221,7 +221,7 @@ const SELECTED: [(&str, &str); 6] = [
     ("version.json", "version.schema.json"),
 ];
 
-fn source(name: &str) -> Value {
+pub(crate) fn source(name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../spec/dictionary")
         .join(name);
@@ -240,7 +240,12 @@ fn the_selected_files_follow_the_kit_schemas() {
 
 #[test]
 fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
-    let pack_formats = [json!(FORMAT), json!(adms::FORMAT)];
+    let pack_formats = [
+        json!(FORMAT),
+        json!(adms::FORMAT),
+        json!(crate::sd::FORMAT),
+        json!(crate::sd::BODY),
+    ];
     for (file, table) in [
         ("fields.json", "formats"),
         ("fields.json", "regions"),
@@ -267,6 +272,28 @@ fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
                 if table == "fields" {
                     m.remove("menu");
                 }
+                // the moved members of the microSD formats (`params.codec`, `params.assembly`, `params.copies`)
+                if table == "regions" && m["format"] == crate::sd::BODY {
+                    m.remove("copy_of");
+                }
+                if table == "formats" && m["key"] == crate::sd::FORMAT {
+                    let codec = m.remove("codec").unwrap();
+                    m.insert("params".into(), json!({"codec": codec}));
+                }
+                if table == "formats" && m["key"] == crate::sd::BODY {
+                    let assembly = m.remove("assembly").unwrap();
+                    let copies: Vec<Value> = source("fields.json")["regions"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|r| r["format"] == crate::sd::BODY && r.get("copy_of").is_some())
+                        .map(|r| json!({"region": r["key"], "copy_of": r["copy_of"]}))
+                        .collect();
+                    m.insert(
+                        "params".into(),
+                        json!({"assembly": assembly, "copies": copies}),
+                    );
+                }
                 if table == "fields" || table == "enums" {
                     m.remove("radios");
                 }
@@ -289,7 +316,7 @@ fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
         }
     }
     let formats = &ftx1_spec().dictionary("fields.json").unwrap()["formats"];
-    assert_eq!(formats.as_array().unwrap().len(), 2);
+    assert_eq!(formats.as_array().unwrap().len(), 4);
 }
 
 #[test]
@@ -356,7 +383,15 @@ fn the_selection_of_the_shared_dictionaries_succeeds() {
     let out = crate::select::select(&sources).unwrap();
     assert_eq!(out.files.len(), 6);
     assert_eq!(out.countries, sources[4]["countries"]);
-    assert_eq!(crate::select::FORMATS, [FORMAT, crate::adms::FORMAT]);
+    assert_eq!(
+        crate::select::FORMATS,
+        [
+            FORMAT,
+            crate::adms::FORMAT,
+            crate::sd::FORMAT,
+            crate::sd::BODY
+        ]
+    );
     assert_eq!(crate::select::RADIO, "FTX-1");
 }
 

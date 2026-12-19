@@ -41,11 +41,12 @@ pub(crate) fn rules() -> &'static [&'static dyn CheckRule] {
         &ContainerRule("adms_memory_usage", "unknown-version", adms_memory_usage),
         &ContainerRule("adms_end", "structure", adms_end),
         &ImageRule,
+        &crate::sd_check::SdRule,
     ]
 }
 
 /// A defect of the pack (a rule that cannot read its spec) is reported, never dropped.
-fn report(result: Result<Vec<Finding>>) -> Vec<Finding> {
+pub(crate) fn report(result: Result<Vec<Finding>>) -> Vec<Finding> {
     result.unwrap_or_else(|e| {
         vec![Finding::new(
             "structure",
@@ -282,9 +283,9 @@ fn check_at(ctx: &Ctx, offset: usize, len: usize) -> Result<Vec<Finding>> {
 }
 
 /// A placeholder record: the record key, the byte offset in it and the bytes found there.
-type Placeholder = (String, usize, Vec<u8>);
+pub(crate) type Placeholder = (String, usize, Vec<u8>);
 
-fn placeholders(ctx: &Ctx) -> Result<Vec<Placeholder>> {
+pub(crate) fn placeholders(ctx: &Ctx) -> Result<Vec<Placeholder>> {
     let list = ctx
         .spec
         .check_rule("zero_range_nonzero")

@@ -300,29 +300,9 @@ fn is_k1(plain: &[u8], image: &Range<usize>, f: &KitFinding) -> bool {
     code == "value" && above_zero && stored_zero
 }
 
-/// K8: the kit's round-trip finding for a microSD file whose banner is not the canonical one, at an offset inside the
-/// banner, where jayt's report says that only the banner differs (it writes the canonical banner and notes it). Only
-/// this test sets it aside; the pack removes nothing.
-fn is_k8(image: &Range<usize>, f: &KitFinding, ref_notes: &[String]) -> bool {
-    let (code, _, Some(offset), _) = &f.row else {
-        return false;
-    };
-    code == "round-trip"
-        && image.start == SD_BANNER
-        && *offset < SD_BANNER
-        && ref_notes
-            .iter()
-            .any(|n| n.contains("the banner is written in its canonical form"))
-}
-
 /// The difference between the findings of the two paths, `None` when they are equal in order once the K1 findings that
 /// jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
-fn difference_of(
-    bytes: &[u8],
-    kit: &[KitFinding],
-    core: &[Row],
-    ref_notes: &[String],
-) -> Option<String> {
+fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
     let image = image_range(bytes);
     let plain = stored_view(bytes);
     let mut spare = core.to_vec();
@@ -333,7 +313,7 @@ fn difference_of(
                 spare.remove(i);
                 true
             }
-            None => !is_k1(&plain, &image, f) && !is_k8(&image, f, ref_notes),
+            None => !is_k1(&plain, &image, f),
         })
         .map(|f| &f.row)
         .collect();
@@ -404,7 +384,6 @@ fn findings_difference(bytes: &[u8]) -> Option<String> {
         bytes,
         &kit_findings(&kit.findings),
         &core_rows(&core.findings),
-        &core.notes,
     )
 }
 
@@ -466,16 +445,34 @@ fn every_sd_file_gives_the_documents_info_and_bytes_of_the_core() {
     assert_eq!(run_sd("check"), (12, 5));
 }
 
+/// Files whose findings differ because of an open kit finding (K8 in `SPEC.notes.md`): the kit's generic round trip
+/// gives an error where jayt gives a note, for a banner that is not in canonical form. The test names them, so a new
+/// difference elsewhere still fails, and it fails when the kit fixes K8 (the entry must then go).
+const OPEN_KIT_FINDING_K8: &[&str] = &["ftx1_sd_memlist_banner_spacing.dat"];
+
 #[test]
 fn every_file_gives_the_findings_of_the_core() {
+    let mut open = Vec::new();
     for folder in ["files", "check"] {
         let failures: Vec<String> = pack_files(folder)
             .iter()
             .chain(sd_files(folder).iter())
-            .filter_map(|(name, bytes)| findings_difference(bytes).map(|d| format!("{name}: {d}")))
+            .filter_map(|(name, bytes)| {
+                let known = OPEN_KIT_FINDING_K8.iter().any(|k| name.ends_with(k));
+                match (findings_difference(bytes), known) {
+                    (Some(_), true) => {
+                        open.push(name.clone());
+                        None
+                    }
+                    (Some(d), false) => Some(format!("{name}: {d}")),
+                    (None, true) => Some(format!("{name}: K8 is fixed, drop it from the list")),
+                    (None, false) => None,
+                }
+            })
             .collect();
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
+    assert_eq!(open.len(), OPEN_KIT_FINDING_K8.len(), "{open:?}");
 }
 
 /// No file is detected as the plain body `ftx1_sd_body`; the pack and jayt agree on which files are microSD files,
@@ -569,19 +566,15 @@ fn the_set_aside_step_removes_k1_only() {
     };
     let zeros = vec![0u8; 8];
     let ones = vec![1u8; 8];
-    assert_eq!(
-        difference_of(&zeros, &[finding("value", 0)], &[], &[]),
-        None
-    );
+    assert_eq!(difference_of(&zeros, &[finding("value", 0)], &[]), None);
     // a stored value other than 0, another code, and a finding of jayt that the kit lacks
-    assert!(difference_of(&ones, &[finding("value", 0)], &[], &[]).is_some());
-    assert!(difference_of(&ones, &[finding("value", 1)], &[], &[]).is_some());
-    assert!(difference_of(&zeros, &[finding("unknown-bytes", 0)], &[], &[]).is_some());
-    assert!(difference_of(&zeros, &[], &[finding("value", 0).row], &[]).is_some());
+    assert!(difference_of(&ones, &[finding("value", 0)], &[]).is_some());
+    assert!(difference_of(&ones, &[finding("value", 1)], &[]).is_some());
+    assert!(difference_of(&zeros, &[finding("unknown-bytes", 0)], &[]).is_some());
+    assert!(difference_of(&zeros, &[], &[finding("value", 0).row]).is_some());
 }
 
-/// A K1-like finding at another offset, and a K8-like finding without the note of jayt or outside the banner, are no
-/// set-aside: the step names only the conditions of K1 and K8 and the mapped offset.
+/// A K1-like finding at another offset is no set-aside: the step names only the conditions of K1 and the mapped offset.
 #[test]
 fn a_finding_at_another_offset_is_not_set_aside() {
     let spec = ftx1_spec();
@@ -602,29 +595,12 @@ fn a_finding_at_another_offset_is_not_set_aside() {
     };
     let zeros = vec![0u8; 8];
     // offset 0 is inside the whole file range of a plain image; an offset beyond the bytes is outside it
-    assert_eq!(difference_of(&zeros, &[at(0)], &[], &[]), None);
-    assert!(difference_of(&zeros, &[at(8)], &[], &[]).is_some());
+    assert_eq!(difference_of(&zeros, &[at(0)], &[]), None);
+    assert!(difference_of(&zeros, &[at(8)], &[]).is_some());
     // a finding without an offset is never set aside
     let none = KitFinding {
         row: ("value".into(), "error".into(), None, "r".into()),
         message: at(0).message,
     };
-    assert!(difference_of(&zeros, &[none], &[], &[]).is_some());
-    let round_trip = |offset: usize| KitFinding {
-        row: (
-            "round-trip".into(),
-            "error".into(),
-            Some(offset),
-            "ftx1_sd".into(),
-        ),
-        message: String::new(),
-    };
-    let note = [
-        "x: the banner is written in its canonical form (the body is rebuilt exactly)".to_owned(),
-    ];
-    let sd = SD_BANNER..SD_BANNER + 8;
-    assert!(is_k8(&sd, &round_trip(520), &note));
-    assert!(!is_k8(&sd, &round_trip(520), &[]));
-    assert!(!is_k8(&sd, &round_trip(600), &note));
-    assert!(!is_k8(&(0..8), &round_trip(1), &note));
+    assert!(difference_of(&zeros, &[none], &[]).is_some());
 }

@@ -497,6 +497,7 @@ fn stream(f: &Facts, doc: &Value, image: &[u8]) -> Result<Vec<u8>> {
 
 /// Import to a clone stream: the image of the document in the frames of its plan. The stream takes no template.
 pub(crate) fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    img::refuse_old_byte59_keys(doc)?;
     if template.is_some() {
         return Err(Error::Document(format!(
             "the {FORMAT} format takes no template in the pack; import without one"

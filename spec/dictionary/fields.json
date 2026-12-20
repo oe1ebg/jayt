@@ -3714,7 +3714,7 @@
       "doc": "First part of the radio working-state block BackupData (bytes 48 to 58)."
     },
     {
-      "key": "ft3185_image.backup_arts",
+      "key": "ft3185_image.operating_mode",
       "format": "ft3185_image",
       "layouts": [
         "image"
@@ -3722,14 +3722,14 @@
       "offset": 59,
       "size": 1,
       "kind": "decoded",
-      "name": "BackupData byte 59",
-      "record": "ft3185.backup_byte_59",
-      "ksy": "ft3185_image::ft3185_image.backup_arts",
-      "evidence": "C",
+      "name": "Operating mode (BackupData byte 59)",
+      "record": "ft3185.operating_mode",
+      "ksy": "ft3185_image::ft3185_image.operating_mode",
+      "evidence": "E",
       "source": [
-        "vendor-program"
+        "radio"
       ],
-      "doc": "The ARTS bit of the working-state block."
+      "doc": "Byte 59 (BackupData byte 11): the operating mode of the radio, one whole byte. 0 VFO, 1 MEMORY, 2 PMG, 3 ARTS; any other value stays a number. The codes of the other modes (HOME, weather, scan) are unknown."
     },
     {
       "key": "ft3185_image.backup_b",
@@ -5819,15 +5819,15 @@
       "doc": "The first seven bytes of the image: the model code and the region byte."
     },
     {
-      "key": "ft3185.backup_byte_59",
-      "name": "BackupData byte 59 (ARTS bit)",
+      "key": "ft3185.operating_mode",
+      "name": "Operating mode (BackupData byte 59)",
       "size": 1,
-      "ksy": "ft3185_image::backup_byte_59",
-      "evidence": "C",
+      "ksy": "ft3185_image::operating_mode_byte",
+      "evidence": "E",
       "source": [
-        "vendor-program"
+        "radio"
       ],
-      "doc": "The one byte of the radio working-state block that the vendor program edits: bit 1 is ARTS enabled."
+      "doc": "Image byte 59 as one whole byte: the operating mode of the radio."
     },
     {
       "key": "ft3185.set_mode",
@@ -25833,62 +25833,23 @@
       "doc": "Region byte: 0x00 in images read from a radio, 0x10 in the vendor program factory template. Kept as the number."
     },
     {
-      "key": "ft3185.backup_byte_59.raw",
-      "record": "ft3185.backup_byte_59",
+      "key": "ft3185.operating_mode.mode",
+      "record": "ft3185.operating_mode",
       "offset": 0,
       "size": 1,
       "type": "u8",
       "kind": "decoded",
+      "enum": "ft3185.operating_mode",
+      "doc_key": "other.operating_mode",
       "radios": [
         "FT-3185"
       ],
-      "ksy": "ft3185_image::backup_byte_59.raw",
-      "evidence": "C",
-      "source": [
-        "vendor-program"
-      ],
-      "doc": "The byte as stored; the two views below are Kaitai value instances over it."
-    },
-    {
-      "key": "ft3185.backup_byte_59.arts_enable",
-      "record": "ft3185.backup_byte_59",
-      "offset": 0,
-      "size": 1,
-      "mask": "0x02",
-      "type": "flag",
-      "kind": "decoded",
-      "derived": true,
-      "doc_key": "settings.other.arts_enable",
-      "radios": [
-        "FT-3185"
-      ],
-      "ksy": "ft3185_image::backup_byte_59.arts_enable",
-      "evidence": "C",
-      "source": [
-        "vendor-program"
-      ],
-      "doc": "ARTS enabled (bit 1, mask 0x02); the vendor program sets or clears it on a write."
-    },
-    {
-      "key": "ft3185.backup_byte_59.byte_59_other",
-      "record": "ft3185.backup_byte_59",
-      "offset": 0,
-      "size": 1,
-      "mask": "0xFD",
-      "type": "u8",
-      "kind": "unknown",
-      "derived": true,
-      "doc_key": "other.backup_data.byte_59_other",
-      "radios": [
-        "FT-3185"
-      ],
-      "ksy": "ft3185_image::backup_byte_59.byte_59_other",
+      "ksy": "ft3185_image::operating_mode_byte.mode",
       "evidence": "E",
       "source": [
-        "vendor-program",
-        "vendor-file"
+        "radio"
       ],
-      "doc": "The other seven bits (mask 0xFD), kept raw; their meaning is unknown."
+      "doc": "The operating mode: 0 VFO, 1 MEMORY, 2 PMG, 3 ARTS; any other value stays a number 0 to 255. The codes of the other modes (HOME, weather, scan) are unknown."
     },
     {
       "key": "ft3185.set_mode.apo",
@@ -30004,7 +29965,7 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "ARTS enable (checkbox of the settings dialog), 0 or 1; the image copy is bit 1 of image byte 59. Exported as settings.other.arts_enable: OFF or ON for 0 or 1, the number for any other value."
+      "doc": "ARTS enable (checkbox of the settings dialog), 0 or 1; the image has no ARTS flag (image byte 59 is the operating mode). Exported as settings.other.arts_enable: OFF or ON for 0 or 1, the number for any other value."
     },
     {
       "key": "ft3185_rt.flags.busy_carrier_lockout",

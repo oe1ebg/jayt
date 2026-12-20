@@ -633,7 +633,6 @@
       "F9": "-"
     },
     "other": {
-      "arts_enable": "OFF",
       "dtmf_selection": 0,
       "dtmf_edit": 0,
       "memory_mode_list": 0,
@@ -644,9 +643,7 @@
     "header": {
       "region": 0
     },
-    "backup_data": {
-      "byte_59_other": 0
-    },
+    "operating_mode": "VFO",
     "extra_info": [
       {
         "used": false,

@@ -605,30 +605,54 @@ pub(crate) fn unknown_list(buf: &[u8], ranges: &[(String, usize, usize)]) -> Res
     Ok(out)
 }
 
-/// The masks of byte 59 of the image (`ft3185.backup_byte_59`): the ARTS bit and the remaining bits.
-pub(crate) fn byte59_masks() -> Result<(u8, u8)> {
-    let mask = |k: &str| -> Result<u8> {
-        let f = spec()?
-            .fields
-            .iter()
-            .find(|f| f.key == format!("ft3185.backup_byte_59.{k}"))
-            .ok_or_else(|| spec_err(format!("field ft3185.backup_byte_59.{k} missing")))?;
-        f.mask
-            .as_deref()
-            .and_then(|m| u8::from_str_radix(m.trim_start_matches("0x"), 16).ok())
-            .ok_or_else(|| spec_err(format!("field {} has no mask", f.key)))
-    };
-    Ok((mask("arts_enable")?, mask("byte_59_other")?))
-}
+/// The enum of byte 59 of the image (the operating mode).
+const MODE_ENUM: &str = "ft3185.operating_mode";
 
-/// Byte 59 of the image: (the ARTS bit, the remaining bits) by the masks of `ft3185.backup_byte_59`.
-pub(crate) fn backup_byte_59(img: &[u8]) -> Result<(bool, i64)> {
-    let o = off("backup_arts")?;
+/// The document value of byte 59 of the image (region `ft3185_image.operating_mode`): the name of the mode in enum
+/// `ft3185.operating_mode`, else the number.
+pub(crate) fn operating_mode(img: &[u8]) -> Result<Value> {
+    let o = off("operating_mode")?;
     let b = *img
         .get(o)
-        .ok_or_else(|| Error::parse(o, "ft3185_image.backup_arts", "image ends"))?;
-    let (arts, other) = byte59_masks()?;
-    Ok((b & arts != 0, i64::from(b & other)))
+        .ok_or_else(|| Error::parse(o, "ft3185_image.operating_mode", "image ends"))?;
+    Ok(enum_name(MODE_ENUM, i64::from(b)).map_or_else(|| Value::from(b), Value::from))
+}
+
+/// Byte 59 of the image from the document value `v` of `path`: a name of enum `ft3185.operating_mode` exactly, or an
+/// integer 0 to 255; anything else is a document error.
+pub(crate) fn operating_mode_byte(v: &Value, path: &str) -> Result<u8> {
+    let e = spec()?
+        .enumeration(MODE_ENUM)
+        .ok_or_else(|| spec_err(format!("enum {MODE_ENUM} missing")))?;
+    let code = match v {
+        Value::String(s) => e
+            .values
+            .iter()
+            .find(|x| x.name == *s)
+            .and_then(|x| u8::try_from(x.value).ok()),
+        Value::Number(n) => n.as_u64().and_then(|n| u8::try_from(n).ok()),
+        _ => None,
+    };
+    code.ok_or_else(|| {
+        let names: Vec<&str> = e.values.iter().map(|x| x.name.as_str()).collect();
+        Error::Document(format!(
+            "{path}: {v} is neither one of the operating modes ({}) nor an integer 0 to 255",
+            names.join(", ")
+        ))
+    })
+}
+
+/// Refuse the keys that held byte 59 before it became the operating mode (`other.operating_mode`): there is no
+/// migration of their values. The image and the clone stream refuse `other.backup_data` and `settings.other.arts_enable`.
+pub(crate) fn refuse_old_byte59_keys(doc: &Value) -> Result<()> {
+    for key in ["other.backup_data", "settings.other.arts_enable"] {
+        if walker::get_path(doc, key).is_some() {
+            return Err(Error::Document(format!(
+                "{key} is not a key of an FT-3185 image any more: byte 59 is the operating mode, use other.operating_mode"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// The radio document of an image. `format` and `file` describe the file the image came from (the container's own
@@ -692,12 +716,12 @@ pub(crate) fn image_doc(
     );
     doc.insert("pmg".into(), pmg_doc(img, &g)?);
     doc.insert("settings".into(), Value::Object(settings_doc(img)?));
-    let (_, b59_other) = backup_byte_59(img)?;
+    let mode = operating_mode(img)?;
     let other = doc
         .entry("other")
         .or_insert_with(|| Value::Object(Map::new()));
     if let Value::Object(o) = other {
-        o.insert("backup_data".into(), json!({"byte_59_other": b59_other}));
+        o.insert("operating_mode".into(), mode);
         o.insert("extra_info".into(), extra_info(img)?);
     }
     walker::set_path(
@@ -822,6 +846,7 @@ const MERGED_FROM_TEMPLATE: [&str; 1] = ["vendor.image.unused_slot_records"];
 
 /// Import to a bare FT-3185 image (R9): [`encode`] of the document merged with the template.
 pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    refuse_old_byte59_keys(doc)?;
     let tpl = template.map(template_of).transpose()?;
     let merged = merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
     encode(
@@ -1116,8 +1141,9 @@ fn function_bytes(v: &Value, size: usize) -> Result<Vec<u8>> {
 /// Rules (each the inverse of a rule of the exporter, or a merge rule named here):
 ///
 /// * the image starts as the template image, else as zeros; `unknown_hex` entries are written at their `offset`;
-/// * header, set-mode items, DTMF memories and the ARTS bit are stored from `model_code`, `other.header`, `settings` and
-///   `other.backup_data`; a key the document lacks keeps the template's bytes (zero without one);
+/// * header, set-mode items, DTMF memories and the operating mode (byte 59) are stored from `model_code`,
+///   `other.header`, `settings` and `other.operating_mode`; a key the document lacks keeps the template's bytes (zero
+///   without one);
 /// * a listed channel (`channels`, `pms`) is encoded into its slot; without a template every key of the record is
 ///   required, an unknown key is a document error, `tx_hz` and `tx_derived_by` are ignored;
 /// * a slot with no entry takes its 25 bytes (flag byte, record, name) from `vendor.image.unused_slot_records`, else
@@ -1153,44 +1179,15 @@ pub(crate) fn encode(doc: &Value, base: Option<&[u8]>, raw_names: bool) -> Resul
 
     // settings, DTMF memories, function list
     for it in menu::ft3185_items()? {
-        if it.key == "arts_enable" {
-            continue;
-        }
         if let Some(v) = walker::get_path(doc, it.doc_key) {
             store_setting(it, v, &mut image)?;
         }
     }
-    // byte 59: the ARTS bit (settings.other.arts_enable) and the other bits
-    let (arts_mask, other_mask) = byte59_masks()?;
-    let o59 = off("backup_arts")?;
-    let arts = match walker::get_path(doc, "settings.other.arts_enable") {
-        Some(v) => {
-            let it = menu::ft3185_items()?
-                .iter()
-                .find(|i| i.key == "arts_enable")
-                .ok_or_else(|| spec_err("menu item arts_enable missing"))?;
-            let mut tmp = vec![0u8; g.size];
-            it.scatter(&mut tmp, &it.encode(v)?)?;
-            tmp[it.first_cell()?.offset] & arts_mask
-        }
-        None => image[o59] & arts_mask,
-    };
-    let other = match walker::get_path(doc, "other.backup_data.byte_59_other") {
-        Some(v) => {
-            let n = v
-                .as_u64()
-                .and_then(|n| u8::try_from(n).ok())
-                .filter(|n| n & !other_mask == 0)
-                .ok_or_else(|| {
-                    Error::Document(format!(
-                        "other.backup_data.byte_59_other: {v} does not fit the bits {other_mask:#04x}"
-                    ))
-                })?;
-            n
-        }
-        None => image[o59] & other_mask,
-    };
-    image[o59] = arts | other;
+    // byte 59: the operating mode, one whole byte; only `other.operating_mode` writes it, a missing key keeps the
+    // template's byte (zero, VFO, without one)
+    if let Some(v) = walker::get_path(doc, "other.operating_mode") {
+        image[off("operating_mode")?] = operating_mode_byte(v, "other.operating_mode")?;
+    }
 
     // VFO, HOME, PMG
     let vfo = off("vfo")?;
@@ -1640,13 +1637,12 @@ pub(crate) mod tests {
         doc["settings"]["dt_mem"][2] = json!("12A*#");
         doc["settings"]["dt_mem"][3] = json!({"hex": "2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d"});
         doc["settings"]["function_list"]["F2"] = json!(function_items().unwrap()[5]);
-        doc["settings"]["other"]["arts_enable"] = json!("ON");
-        doc["other"]["backup_data"]["byte_59_other"] = json!(0x11);
+        doc["other"]["operating_mode"] = json!(0x11);
         img = encode(&doc, Some(&img), false).unwrap();
         let back = doc_of(&img);
         assert_eq!(back["settings"], doc["settings"]);
-        assert_eq!(back["other"]["backup_data"]["byte_59_other"], json!(0x11));
-        assert_eq!(backup_byte_59(&img).unwrap(), (true, 0x11));
+        assert_eq!(back["other"]["operating_mode"], json!(0x11));
+        assert_eq!(img[off("operating_mode").unwrap()], 0x11);
         // a raw function list
         doc["settings"]["function_list"] = json!({"raw_enable_menus": vec![12; 44]});
         let img = encode(&doc, None, false).unwrap();
@@ -1672,8 +1668,122 @@ pub(crate) mod tests {
             assert!(encode(&bad, None, false).is_err(), "{path} {v}");
         }
         let mut bad = doc_of(&img);
-        bad["other"]["backup_data"]["byte_59_other"] = json!(2);
+        bad["other"]["operating_mode"] = json!(256);
         assert!(encode(&bad, None, false).is_err());
+    }
+
+    #[test]
+    fn byte_59_is_one_whole_operating_mode() {
+        let mut img = used_image();
+        let o = off("operating_mode").unwrap();
+        for (b, want) in [
+            (0u8, json!("VFO")),
+            (1, json!("MEMORY")),
+            (2, json!("PMG")),
+            (3, json!("ARTS")),
+            (7, json!(7)),
+            (255, json!(255)),
+        ] {
+            img[o] = b;
+            let doc = doc_of(&img);
+            assert_eq!(doc["other"]["operating_mode"], want);
+            // no ARTS reading of the byte: value 2 is PMG
+            assert!(doc["other"].get("backup_data").is_none());
+            assert!(doc["settings"]["other"].get("arts_enable").is_none());
+            // lossless in both directions, with and without the template
+            assert_eq!(encode(&doc, None, false).unwrap(), img);
+            assert_eq!(encode(&doc, Some(&img), false).unwrap(), img);
+            assert_eq!(import(&doc, Some(&img)).unwrap(), img);
+        }
+    }
+
+    #[test]
+    fn the_operating_mode_is_a_name_or_a_byte() {
+        for (v, want) in [
+            (json!("VFO"), 0u8),
+            (json!("MEMORY"), 1),
+            (json!("PMG"), 2),
+            (json!("ARTS"), 3),
+            (json!(0), 0),
+            (json!(1), 1),
+            (json!(2), 2),
+            (json!(3), 3),
+            (json!(7), 7),
+            (json!(255), 255),
+        ] {
+            assert_eq!(
+                operating_mode_byte(&v, "other.operating_mode").unwrap(),
+                want
+            );
+        }
+        for v in [
+            json!("vfo"),
+            json!("Pmg"),
+            json!(true),
+            json!(-1),
+            json!(256),
+            json!(1.5),
+            json!(null),
+        ] {
+            let e = operating_mode_byte(&v, "other.operating_mode").unwrap_err();
+            assert!(
+                matches!(&e, Error::Document(m) if m.contains("operating_mode")),
+                "{v}: {e}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_mode_builds_vfo_without_a_template_and_keeps_the_templates_byte() {
+        let mut img = used_image();
+        let o = off("operating_mode").unwrap();
+        img[o] = 3;
+        let mut doc = doc_of(&img);
+        doc["other"]
+            .as_object_mut()
+            .unwrap()
+            .remove("operating_mode");
+        assert_eq!(encode(&doc, None, false).unwrap()[o], 0);
+        assert_eq!(encode(&doc, Some(&img), false).unwrap()[o], 3);
+        assert_eq!(import(&doc, Some(&img)).unwrap()[o], 3);
+    }
+
+    #[test]
+    fn only_the_operating_mode_writes_byte_59_and_the_old_keys_are_refused() {
+        let img = used_image();
+        let o = off("operating_mode").unwrap();
+        // no other key reaches byte 59: the template's byte stays
+        let mut tpl = img.clone();
+        tpl[o] = 1;
+        let doc = doc_of(&tpl);
+        let mut no_mode = doc.clone();
+        no_mode["other"]
+            .as_object_mut()
+            .unwrap()
+            .remove("operating_mode");
+        assert_eq!(import(&no_mode, Some(&tpl)).unwrap()[o], 1);
+        // each old key is refused, with and without a template, with a message that names the new key
+        for (path, v) in [
+            ("other.backup_data", json!({"byte_59_other": 0})),
+            ("other.backup_data", json!({})),
+            ("settings.other.arts_enable", json!("ON")),
+            ("settings.other.arts_enable", json!("OFF")),
+        ] {
+            let mut bad = doc.clone();
+            let (parent, key) = path.rsplit_once('.').unwrap();
+            walker::get_path_mut(&mut bad, parent)
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .insert(key.into(), v.clone());
+            for template in [None, Some(&tpl[..])] {
+                let e = import(&bad, template).unwrap_err();
+                assert!(
+                    matches!(&e, Error::Document(m) if m.contains("operating_mode") && m.contains(path)),
+                    "{path} {v}: {e}"
+                );
+            }
+        }
     }
 
     #[test]

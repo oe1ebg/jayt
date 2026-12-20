@@ -31,11 +31,11 @@ seq:
       doc: "First part of the radio working-state block BackupData (bytes 48 to 58)."
       -evidence: E
       -source: [vendor-program, vendor-file, radio]
-    - id: backup_arts
-      type: backup_byte_59
-      doc: "The ARTS bit of the working-state block."
-      -evidence: C
-      -source: [vendor-program]
+    - id: operating_mode
+      type: operating_mode_byte
+      doc: "Byte 59 (BackupData byte 11): the operating mode of the radio, one whole byte. 0 VFO, 1 MEMORY, 2 PMG, 3 ARTS; any other value stays a number. The codes of the other modes (HOME, weather, scan) are unknown."
+      -evidence: E
+      -source: [radio]
     - id: backup_b
       size: 116
       doc: "Second part of the radio working-state block; changes on every read of the radio."
@@ -204,25 +204,14 @@ types:
       doc: "Region byte: 0x00 in images read from a radio, 0x10 in the vendor program factory template. Kept as the number."
       -evidence: E
       -source: [vendor-program, vendor-file, radio]
-  backup_byte_59:
-    doc: "The one byte of the radio working-state block that the vendor program edits: bit 1 is ARTS enabled."
+  operating_mode_byte:
+    doc: "Image byte 59 as one whole byte: the operating mode of the radio."
     seq:
-    - id: raw
+    - id: mode
       type: u1
-      doc: "The byte as stored; the two views below are Kaitai value instances over it."
-      -evidence: C
-      -source: [vendor-program]
-    instances:
-      arts_enable:
-        value: (raw & 2) != 0
-        doc: "ARTS enabled (bit 1, mask 0x02); the vendor program sets or clears it on a write."
-        -evidence: C
-        -source: [vendor-program]
-      byte_59_other:
-        value: raw & 253
-        doc: "The other seven bits (mask 0xFD), kept raw; their meaning is unknown."
-        -evidence: E
-        -source: [vendor-program, vendor-file]
+      doc: "0 VFO, 1 MEMORY, 2 PMG, 3 ARTS; any other value stays a number. The codes of the other modes (HOME, weather, scan) are unknown."
+      -evidence: E
+      -source: [radio]
   set_mode:
     doc: "Bytes 0 to 28 of the set-mode block: the values of the radio set-mode menu and two cursor bytes. Meaning, value codes and the vendor program copy are in menu_ft3185.json."
     seq:

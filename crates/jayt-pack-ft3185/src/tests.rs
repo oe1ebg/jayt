@@ -544,9 +544,7 @@ fn an_import_refuses_each_malformed_part_of_a_document() {
     refused("function list value", |d| {
         d["settings"]["function_list"] = json!({"F1": 5})
     });
-    refused("byte 59", |d| {
-        d["other"]["backup_data"]["byte_59_other"] = json!(0x1ff)
-    });
+    refused("byte 59", |d| d["other"]["operating_mode"] = json!(0x1ff));
     refused("extra info size", |d| d["other"]["extra_info"] = json!([]));
     refused("extra info not a list", |d| {
         d["other"]["extra_info"] = json!(5)
@@ -622,6 +620,143 @@ fn the_check_does_not_report_the_bits_of_a_derived_field_as_undecoded() {
     bytes[59] = 0x04;
     let found = offsets_of(&bytes, "known-undecoded");
     assert!(!found.contains(&59), "{found:?}");
+}
+
+// ---- byte 59 of the image is one whole operating mode (R9)
+
+/// The image offset of byte 59.
+fn mode_at() -> usize {
+    ft3185_spec()
+        .region("ft3185_image.operating_mode")
+        .unwrap()
+        .offset
+}
+
+fn lossless_doc(bytes: &[u8]) -> Value {
+    KIT.parse(bytes)
+        .unwrap()
+        .export(ExportOptions::default())
+        .unwrap()
+}
+
+fn import_to(doc: &Value, to: &str, template: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    KIT.import(
+        doc,
+        &ImportOptions {
+            to: Some(to.into()),
+            template: template.map(<[u8]>::to_vec),
+            ..ImportOptions::default()
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[test]
+fn byte_59_exports_as_the_operating_mode_and_stays_lossless() {
+    for (b, want) in [
+        (0u8, json!("VFO")),
+        (1, json!("MEMORY")),
+        (2, json!("PMG")),
+        (3, json!("ARTS")),
+        (7, json!(7)),
+        (255, json!(255)),
+    ] {
+        let mut bytes = image();
+        bytes[mode_at()] = b;
+        let doc = lossless_doc(&bytes);
+        assert_eq!(doc["other"]["operating_mode"], want, "{b}");
+        // value 2 is PMG: no ARTS key, no bit view
+        assert!(doc["other"].get("backup_data").is_none());
+        assert!(doc["settings"]["other"].get("arts_enable").is_none());
+        assert_eq!(KIT.build(&KIT.parse(&bytes).unwrap()).unwrap(), bytes);
+        assert_eq!(import_to(&doc, "ft3185_image", None).unwrap(), bytes);
+        assert_eq!(
+            import_to(&doc, "ft3185_image", Some(&bytes)).unwrap(),
+            bytes
+        );
+    }
+}
+
+#[test]
+fn the_operating_mode_is_a_name_or_a_byte_and_nothing_else() {
+    let doc = lossless_doc(&image());
+    for (v, want) in [
+        (json!("VFO"), Some(0u8)),
+        (json!("MEMORY"), Some(1)),
+        (json!("PMG"), Some(2)),
+        (json!("ARTS"), Some(3)),
+        (json!(0), Some(0)),
+        (json!(3), Some(3)),
+        (json!(7), Some(7)),
+        (json!(255), Some(255)),
+        (json!("vfo"), None),
+        (json!("Pmg"), None),
+        (json!(true), None),
+        (json!(-1), None),
+        (json!(256), None),
+        (json!(1.5), None),
+    ] {
+        let mut d = doc.clone();
+        d["other"]["operating_mode"] = v.clone();
+        match (import_to(&d, "ft3185_image", None), want) {
+            (Ok(out), Some(b)) => assert_eq!(out[mode_at()], b, "{v}"),
+            (Err(e), None) => assert!(e.contains("operating_mode"), "{v}: {e}"),
+            (r, _) => panic!("{v}: {r:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_missing_mode_builds_vfo_without_a_template_and_keeps_the_templates_byte() {
+    let mut tpl = image();
+    tpl[mode_at()] = 3;
+    let mut doc = lossless_doc(&tpl);
+    doc["other"]
+        .as_object_mut()
+        .unwrap()
+        .remove("operating_mode");
+    assert_eq!(import_to(&doc, "ft3185_image", None).unwrap()[mode_at()], 0);
+    assert_eq!(
+        import_to(&doc, "ft3185_image", Some(&tpl)).unwrap()[mode_at()],
+        3
+    );
+}
+
+#[test]
+fn the_old_byte_59_keys_are_refused_on_an_image_and_a_stream() {
+    let tpl = image();
+    for to in ["ft3185_image", "ft3185_wire"] {
+        for (parent, key, v) in [
+            ("other", "backup_data", json!({"byte_59_other": 0})),
+            ("other", "backup_data", json!({})),
+            ("settings.other", "arts_enable", json!("ON")),
+            ("settings.other", "arts_enable", json!("OFF")),
+        ] {
+            let mut d = lossless_doc(&tpl);
+            let mut node = &mut d;
+            for p in parent.split('.') {
+                node = node
+                    .as_object_mut()
+                    .unwrap()
+                    .entry(p)
+                    .or_insert_with(|| json!({}));
+            }
+            node.as_object_mut().unwrap().insert(key.into(), v);
+            // the stream takes no template in the pack
+            let templates: Vec<Option<&[u8]>> = if to == "ft3185_image" {
+                vec![None, Some(&tpl)]
+            } else {
+                vec![None]
+            };
+            for t in templates {
+                let e = import_to(&d, to, t).unwrap_err();
+                assert!(
+                    e.contains("operating_mode") && e.contains(key),
+                    "{to} {key}: {e}"
+                );
+            }
+        }
+    }
 }
 
 mod rt;

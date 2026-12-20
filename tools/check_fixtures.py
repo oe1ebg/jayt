@@ -505,10 +505,8 @@ def assert_field_ranges_clear(img, pre=0, rt_records=None):
             mask = int(f.get('mask', '0xFF'), 16)
             if r['field'].startswith('ft3185.channel_record'):
                 places = [pre + o + f['offset'] for o in recs]
-            elif r['field'].startswith('ft3185.mem_info'):
+            else:                                       # ft3185.mem_info
                 places = [pre + o + f['offset'] for o in infos]
-            else:                                       # ft3185.backup_byte_59
-                places = [pre + ff.img_off('backup_arts')]
             for at in places:
                 if img[at] & mask:
                     raise GeneratorError('base fixture has a bit in the undecoded range %s at %d' % (r['key'], at))

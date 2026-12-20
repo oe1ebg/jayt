@@ -445,9 +445,7 @@ def image_section(img, state):
     s = F.settings_doc(img)
     out = {'state': state, 'header': {'radio_id': bytes(img[:6]).decode('ascii'), 'region': img[6]},
            'set_mode': vendor_set_mode(s)}
-    b59 = img[img_off('backup_arts')]
-    out['arts_mode'] = bool(b59 & 2)
-    out['backup_59_other'] = b59 & 0xFD
+    out['operating_mode'] = F.operating_mode_out(img[img_off('operating_mode')])
     out['dtmf'] = s['dt_mem']
     out['vfo'] = strip_split(F.record_values(img[img_off('vfo'):img_off('vfo') + CR_SIZE]))
     out['home'] = strip_split(F.record_values(img[img_off('home'):img_off('home') + CR_SIZE]))

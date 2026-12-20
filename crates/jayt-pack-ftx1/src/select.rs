@@ -14,14 +14,22 @@
 //! - `menu` is left out of fields (the link also stands in the image cells of `menu_ftx1.json`);
 //! - `countries` of the normalisation file goes unchanged to its own file `countries.json`;
 //! - each `formats` list keeps only the formats of [`FORMATS`];
-//! - `radios` in `version.json` names the FTX-1 only.
+//! - `radios` in `version.json` names the FTX-1 only;
+//! - the `codec` of `ftx1_sd` moves whole to `params.codec`, the `assembly` of `ftx1_sd_body` moves whole to
+//!   `params.assembly`, and the `copy_of` pairs of the regions of `ftx1_sd_body` move to `params.copies` (a list of
+//!   `{region, copy_of}` in region order); the regions lose `copy_of`. A source that lacks one of these members is
+//!   refused with an error that names it.
 
 use std::collections::BTreeSet;
 
 use serde_json::{json, Map, Value};
 
 /// The formats of the pack.
-pub const FORMATS: [&str; 2] = ["ftx1_image", "ftx1_adms"];
+pub const FORMATS: [&str; 4] = ["ftx1_image", "ftx1_adms", "ftx1_sd", "ftx1_sd_body"];
+/// The format whose `codec` moves to `params.codec`.
+pub const SD_FORMAT: &str = "ftx1_sd";
+/// The format whose `assembly` moves to `params.assembly` and whose `copy_of` pairs move to `params.copies`.
+pub const SD_BODY_FORMAT: &str = "ftx1_sd_body";
 /// The radio of the pack, as the shared dictionaries name it.
 pub const RADIO: &str = "FTX-1";
 /// The shared dictionaries the selection reads, in the order of its output.
@@ -180,6 +188,7 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
         .filter_map(|f| f.get("enum").and_then(Value::as_str).map(str::to_owned))
         .chain(NAMED_ENUMS.map(str::to_owned))
         .collect();
+    let (formats, regions) = move_sd_members(formats, regions)?;
     let mut out = json!({
         "spec_version": src["spec_version"],
         "formats": formats,
@@ -199,6 +208,49 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
         }
     }
     Ok((out, enums))
+}
+
+/// Move the members of the microSD formats that the kit schema has no place for (see the module docs). A member that
+/// the source lacks is an error that names it.
+fn move_sd_members(
+    mut formats: Vec<Value>,
+    mut regions: Vec<Value>,
+) -> Result<(Vec<Value>, Vec<Value>), String> {
+    let mut copies = Vec::new();
+    for r in regions
+        .iter_mut()
+        .filter(|r| s(r, "format") == SD_BODY_FORMAT)
+    {
+        if let Some(m) = r.as_object_mut() {
+            if let Some(orig) = m.remove("copy_of") {
+                copies.push(json!({"region": m["key"], "copy_of": orig}));
+            }
+        }
+    }
+    for f in &mut formats {
+        let key = s(f, "key").to_owned();
+        let (member, value) = match key.as_str() {
+            SD_FORMAT => ("codec", None),
+            SD_BODY_FORMAT => ("assembly", Some(copies.clone())),
+            _ => continue,
+        };
+        let m = f
+            .as_object_mut()
+            .ok_or_else(|| format!("fields.json: format {key} is not an object"))?;
+        let moved = m
+            .remove(member)
+            .ok_or_else(|| format!("fields.json: format {key} has no {member}"))?;
+        let mut params = Map::new();
+        params.insert(member.to_owned(), moved);
+        if let Some(copies) = value {
+            if copies.is_empty() {
+                return Err(format!("fields.json: format {key} has no copies"));
+            }
+            params.insert("copies".into(), copies.into());
+        }
+        m.insert("params".into(), params.into());
+    }
+    Ok((formats, regions))
 }
 
 /// `enums.json`: the enums that apply to the radio or that its fields name.
@@ -303,10 +355,14 @@ mod tests {
             .map(|k| json!({"key": k}))
             .collect();
         vec![
-            json!({"spec_version": "1", "formats": [{"key": "ftx1_image", "ksy": "k"}, {"key": "ftx1_adms"}, {"key": "ftx1_rt"}],
+            json!({"spec_version": "1", "formats": [{"key": "ftx1_image", "ksy": "k"}, {"key": "ftx1_adms"}, {"key": "ftx1_rt"},
+                    {"key": "ftx1_sd", "codec": {"c": 1}}, {"key": "ftx1_sd_body", "assembly": {"a": 2}}],
                 "regions": [{"key": "a", "format": "ftx1_image", "record": "outer", "ksy": "k"},
                     {"key": "c", "format": "ftx1_adms"},
-                    {"key": "b", "format": "ftx1_rt", "record": "other"}],
+                    {"key": "b", "format": "ftx1_rt", "record": "other"},
+                    {"key": "d", "format": "ftx1_sd_body", "copy_of": "a"},
+                    {"key": "e", "format": "ftx1_sd_body"},
+                    {"key": "f", "format": "ftx1_sd_body", "copy_of": "c"}],
                 "records": [{"key": "outer", "ksy": "k"}, {"key": "inner"}, {"key": "other"}],
                 "fields": [
                     {"record": "outer", "key": "x", "element": "inner", "enum": "e1", "menu": "m", "ksy": "k"},
@@ -338,8 +394,23 @@ mod tests {
         let out = select(&sources()).unwrap();
         let by = |n: &str| out.files.iter().find(|(k, _)| *k == n).unwrap().1.clone();
         let f = by("fields.json");
-        assert_eq!(keys(&f, "formats"), ["ftx1_image", "ftx1_adms"]);
-        assert_eq!(keys(&f, "regions"), ["a", "c"]);
+        assert_eq!(
+            keys(&f, "formats"),
+            ["ftx1_image", "ftx1_adms", "ftx1_sd", "ftx1_sd_body"]
+        );
+        assert_eq!(keys(&f, "regions"), ["a", "c", "d", "e", "f"]);
+        // the moved members: `codec`, `assembly` and the copy pairs live in `params`, `copy_of` is gone
+        assert_eq!(list(&f, "formats")[2]["params"], json!({"codec": {"c": 1}}));
+        assert!(list(&f, "formats")[2].get("codec").is_none());
+        assert_eq!(
+            list(&f, "formats")[3]["params"],
+            json!({"assembly": {"a": 2}, "copies": [
+                {"region": "d", "copy_of": "a"}, {"region": "f", "copy_of": "c"}]})
+        );
+        assert!(list(&f, "formats")[3].get("assembly").is_none());
+        assert!(list(&f, "regions")
+            .iter()
+            .all(|r| r.get("copy_of").is_none()));
         assert_eq!(keys(&f, "records"), ["outer", "inner"]);
         assert_eq!(keys(&f, "fields"), ["x", "y", "u"]);
         assert_eq!(
@@ -384,6 +455,24 @@ mod tests {
                 .retain(|r| r["key"] != rule);
             assert!(error(&src).contains(rule), "{rule}");
         }
+        // a moved member that the source lacks is named in the error
+        let mut no_codec = sources();
+        no_codec[0]["formats"][3]
+            .as_object_mut()
+            .unwrap()
+            .remove("codec");
+        assert!(error(&no_codec).contains("codec"));
+        let mut no_assembly = sources();
+        no_assembly[0]["formats"][4]
+            .as_object_mut()
+            .unwrap()
+            .remove("assembly");
+        assert!(error(&no_assembly).contains("assembly"));
+        let mut no_copies = sources();
+        for r in no_copies[0]["regions"].as_array_mut().unwrap() {
+            r.as_object_mut().unwrap().remove("copy_of");
+        }
+        assert!(error(&no_copies).contains("copies"));
         assert!(take_object(&mut json!(1), "x.json")
             .unwrap_err()
             .contains("x.json"));

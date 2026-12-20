@@ -7,9 +7,17 @@
 //! (allowed only with a fatal jayt finding) or difference. Both paths agree on which files are `ftx1_adms`. Files of
 //! other FTX-1 formats are counted per folder and printed as not covered yet; FT-3185 files are ignored.
 //!
-//! The findings are compared strictly, apart from the kit finding K1 of `SPEC.notes.md` (R26). Only this test sets it
-//! aside, and only where jayt lacks it: a `value` finding of the kit for a stored 0 in a field whose range starts
-//! above 0, at an offset inside the image.
+//! The same comparison runs for the `ftx1_sd` files, with two differences: parse then build and the lossless import
+//! are compared with the bytes that jayt builds (and are the file when jayt's are), because both paths write the
+//! canonical banner and the canonical length field; and a refusal by both paths is explained by an error finding of
+//! jayt, not only by a fatal one (a wrong checksum and a wrong kind are errors that do not end the check).
+//!
+//! The findings are compared strictly, with two exceptions, the kit findings K1 and K8 of `SPEC.notes.md` (R26). Only
+//! this test sets them aside. K1, only where jayt lacks it: a `value` finding of the kit for a stored 0 in a field
+//! whose range starts above 0, at an offset inside the image (inside the plain body of a microSD file, where the
+//! stored bytes are read after removing the key). K8 (owner decision 2026-12-20): one `round-trip` error finding at
+//! offset 520, in the one memory-list fixture with non-canonical banner spacing, and nowhere else; the test fails
+//! unless exactly one K8 finding is set aside across the whole corpus.
 
 use std::fs;
 use std::ops::Range;
@@ -27,6 +35,9 @@ static KIT: Kit = Kit::new(&[&FTX1]);
 
 const IMAGE: &str = "ftx1_image";
 const ADMS: &str = "ftx1_adms";
+const SD: &str = "ftx1_sd";
+/// The length of the banner of a microSD file: the body, and the stored bytes of the copies, start there.
+const SD_BANNER: usize = 576;
 
 fn conformance() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -58,22 +69,32 @@ fn format_of(bytes: &[u8]) -> Option<String> {
     jayt_core::check_report(bytes).ok().and_then(|r| r.format)
 }
 
-/// The files of the pack's formats in a folder; the files of other FTX-1 formats are counted and printed.
-fn pack_files(folder: &str) -> Vec<(String, Vec<u8>)> {
+/// The files of the given formats in a folder; the files of other FTX-1 formats are counted and printed.
+fn files_of(folder: &str, formats: &[&str]) -> Vec<(String, Vec<u8>)> {
     let mut files = Vec::new();
     let mut others = 0;
     for (name, bytes) in byte_files(folder) {
         match format_of(&bytes).as_deref() {
-            Some(IMAGE | ADMS) => files.push((name, bytes)),
+            Some(f) if formats.contains(&f) => files.push((name, bytes)),
             Some(f) if f.starts_with("ftx1_") => others += 1,
             _ => {}
         }
     }
     println!(
-        "{folder}: {} files of the pack's formats; {others} files of other FTX-1 formats are not covered yet",
+        "{folder}: {} files of {formats:?}; {others} files of other FTX-1 formats are not compared here",
         files.len()
     );
     files
+}
+
+/// The files of the image and container formats in a folder.
+fn pack_files(folder: &str) -> Vec<(String, Vec<u8>)> {
+    files_of(folder, &[IMAGE, ADMS])
+}
+
+/// The files of the microSD format in a folder.
+fn sd_files(folder: &str) -> Vec<(String, Vec<u8>)> {
+    files_of(folder, &[SD])
 }
 
 fn core_doc(bytes: &[u8], mode: jayt_core::ExportMode) -> Result<Value, String> {
@@ -85,6 +106,40 @@ fn core_doc(bytes: &[u8], mode: jayt_core::ExportMode) -> Result<Value, String> 
             })
         })
         .map_err(|e| e.to_string())
+}
+
+/// The path of the first difference of two JSON values, with both values (cut short).
+fn json_difference(path: &str, a: &Value, b: &Value) -> Option<String> {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            for (k, v) in x {
+                match y.get(k) {
+                    Some(w) => {
+                        if let Some(d) = json_difference(&format!("{path}.{k}"), v, w) {
+                            return Some(d);
+                        }
+                    }
+                    None => return Some(format!("{path}.{k}: only in the kit's")),
+                }
+            }
+            y.keys()
+                .find(|k| !x.contains_key(*k))
+                .map(|k| format!("{path}.{k}: only in jayt's"))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            for (i, (v, w)) in x.iter().zip(y).enumerate() {
+                if let Some(d) = json_difference(&format!("{path}[{i}]"), v, w) {
+                    return Some(d);
+                }
+            }
+            (x.len() != y.len()).then(|| format!("{path}: lengths {} and {}", x.len(), y.len()))
+        }
+        _ if a == b => None,
+        _ => {
+            let cut = |v: &Value| v.to_string().chars().take(80).collect::<String>();
+            Some(format!("{path}: kit {}, jayt {}", cut(a), cut(b)))
+        }
+    }
 }
 
 fn first_difference(a: &[u8], b: &[u8]) -> String {
@@ -126,7 +181,10 @@ fn steps(
             .map_err(|e| e.to_string())?;
         let c = core_doc(bytes, core_mode)?;
         if k != c {
-            return Err(format!("{mode:?} document differs: {k} / {c}"));
+            return Err(format!(
+                "{mode:?} document differs at {}",
+                json_difference("$", &k, &c).unwrap_or_default()
+            ));
         }
         if k.get("pack").is_some() {
             return Err("a document has a `pack` key".into());
@@ -145,18 +203,27 @@ fn steps(
             Err(format!("{what}: {}", first_difference(&got, want)))
         }
     };
+    let is_sd = kit.detected().format == SD;
     let built = KIT
         .build(kit)
         .map_err(|e| format!("the kit refuses to build: {e}"))?;
-    same("the kit's build is not the input", built, bytes)?;
-    let built = core
+    let core_built = core
         .build()
         .map_err(|e| format!("jayt refuses to build: {e}"))?;
-    same("jayt's build is not the input", built, bytes)?;
     let back = KIT
         .import(&lossless, &ImportOptions::default())
         .map_err(|e| format!("lossless import refused: {e}"))?;
-    same("lossless import is not the input", back, bytes)?;
+    if is_sd {
+        // both paths write the canonical banner, and import writes the canonical length field of a MENU file
+        let core_back = jayt_core::import(&lossless, jayt_core::ImportOptions::default())
+            .map_err(|e| format!("jayt refuses the lossless import: {e}"))?;
+        same("the kit's build is not jayt's", built, &core_built)?;
+        same("the kit's lossless import is not jayt's", back, &core_back)?;
+    } else {
+        same("the kit's build is not the input", built, bytes)?;
+        same("jayt's build is not the input", core_built, bytes)?;
+        same("lossless import is not the input", back, bytes)?;
+    }
     let k = KIT.import(&plain, &ImportOptions::default());
     let c = jayt_core::import(&plain, jayt_core::ImportOptions::default());
     match (k, c) {
@@ -182,8 +249,10 @@ struct KitFinding {
 
 /// Where the radio image of a file is: in a container from the facts of jayt's document, else the whole file.
 fn image_range(bytes: &[u8]) -> Range<usize> {
-    if format_of(bytes).as_deref() != Some(ADMS) {
-        return 0..bytes.len();
+    match format_of(bytes).as_deref() {
+        Some(SD) => return SD_BANNER..bytes.len(),
+        Some(ADMS) => {}
+        _ => return 0..bytes.len(),
     }
     let Ok(doc) = core_doc(bytes, jayt_core::ExportMode::Plain) else {
         return 0..0;
@@ -193,9 +262,21 @@ fn image_range(bytes: &[u8]) -> Range<usize> {
     at..at + c["image_length"].as_u64().unwrap_or(0) as usize
 }
 
+/// The bytes as the spec's offsets see them: the file itself, and for a microSD file the plain body (the key removed)
+/// after the banner, so that a file offset still indexes the stored value.
+fn stored_view(bytes: &[u8]) -> Vec<u8> {
+    if format_of(bytes).as_deref() != Some(SD) {
+        return bytes.to_vec();
+    }
+    let codec = jayt_core::format::ftx1_sd::Codec::load(jayt_core::spec::spec().unwrap()).unwrap();
+    let mut out = bytes[..SD_BANNER].to_vec();
+    out.extend(codec.decrypt(&bytes[SD_BANNER..]));
+    out
+}
+
 /// K1: a `value` finding for a stored 0 in a field whose range starts above 0. The range comes from the spec and the
 /// stored bytes from the file.
-fn is_k1(bytes: &[u8], image: &Range<usize>, f: &KitFinding) -> bool {
+fn is_k1(plain: &[u8], image: &Range<usize>, f: &KitFinding) -> bool {
     let (code, _, Some(offset), _) = &f.row else {
         return false;
     };
@@ -215,17 +296,38 @@ fn is_k1(bytes: &[u8], image: &Range<usize>, f: &KitFinding) -> bool {
         .and_then(Value::as_f64)
         .is_some_and(|min| min > 0.0);
     let each = (field.size / field.count.unwrap_or(1).max(1)).max(1);
-    let stored_zero = bytes
+    let stored_zero = plain
         .get(*offset..*offset + each)
         .is_some_and(|b| b.iter().all(|&x| x == 0));
     code == "value" && above_zero && stored_zero
 }
 
+/// The only file with the K8 difference: the memory-list file whose banner has non-canonical spacing.
+const K8_FILE: &str = "ftx1_sd_memlist_banner_spacing.dat";
+
+/// K8 (owner decision 2026-12-19): the kit's generic round trip reports one error at offset 520 for the banner that
+/// jayt writes in canonical form. Only that one finding, only in the named file.
+fn is_k8(name: &str, f: &KitFinding) -> bool {
+    name.ends_with(K8_FILE) && f.row.0 == "round-trip" && f.row.1 == "error" && f.row.2 == Some(520)
+}
+
 /// The difference between the findings of the two paths, `None` when they are equal in order once the K1 findings that
-/// jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
-fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
+/// jayt lacks and the one K8 finding are set aside. A finding of jayt that the kit lacks is always a difference.
+fn difference_of(name: &str, bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
+    compare_findings(name, bytes, kit, core).0
+}
+
+/// The difference of `difference_of`, and the number of K8 findings that were set aside to reach it.
+fn compare_findings(
+    name: &str,
+    bytes: &[u8],
+    kit: &[KitFinding],
+    core: &[Row],
+) -> (Option<String>, usize) {
     let image = image_range(bytes);
+    let plain = stored_view(bytes);
     let mut spare = core.to_vec();
+    let mut k8_left = 1;
     let k: Vec<&Row> = kit
         .iter()
         .filter(|f| match spare.iter().position(|x| *x == f.row) {
@@ -233,25 +335,31 @@ fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<Strin
                 spare.remove(i);
                 true
             }
-            None => !is_k1(bytes, &image, f),
+            None if is_k8(name, f) && k8_left > 0 => {
+                k8_left -= 1;
+                false
+            }
+            None => !is_k1(&plain, &image, f),
         })
         .map(|f| &f.row)
         .collect();
+    let set_aside = 1 - k8_left;
     if k.iter().copied().eq(core) {
-        return None;
+        return (None, set_aside);
     }
     let at = k
         .iter()
         .zip(core)
         .position(|(a, b)| *a != b)
         .unwrap_or(k.len().min(core.len()));
-    Some(format!(
+    let message = format!(
         "first difference at finding {at}: kit {:?}, jayt {:?} ({} and {} findings)",
         k.get(at),
         core.get(at),
         k.len(),
         core.len()
-    ))
+    );
+    (Some(message), set_aside)
 }
 
 fn kit_findings(findings: &[rigpack_codec::Finding]) -> Vec<KitFinding> {
@@ -291,16 +399,17 @@ fn core_rows(findings: &[jayt_core::Finding]) -> Vec<Row> {
         .collect()
 }
 
-fn findings_difference(bytes: &[u8]) -> Option<String> {
+fn findings_difference(name: &str, bytes: &[u8]) -> (Option<String>, usize) {
     let core = jayt_core::check_report(bytes);
     let kit = KIT.check(bytes);
     let (kit, core) = match (kit, core) {
         (Ok(k), Ok(c)) => (k, c),
-        (Err(_), Err(_)) => return None,
-        (Ok(_), Err(e)) => return Some(format!("the kit checks, jayt refuses: {e}")),
-        (Err(e), Ok(_)) => return Some(format!("jayt checks, the kit refuses: {e}")),
+        (Err(_), Err(_)) => return (None, 0),
+        (Ok(_), Err(e)) => return (Some(format!("the kit checks, jayt refuses: {e}")), 0),
+        (Err(e), Ok(_)) => return (Some(format!("jayt checks, the kit refuses: {e}")), 0),
     };
-    difference_of(
+    compare_findings(
+        name,
         bytes,
         &kit_findings(&kit.findings),
         &core_rows(&core.findings),
@@ -318,10 +427,32 @@ fn has_fatal(bytes: &[u8]) -> bool {
     })
 }
 
+/// Has the jayt path an error finding for the file? (A refusal of a microSD file by both paths is explained by an
+/// error finding that is not fatal: a wrong checksum or a wrong kind.)
+fn has_error(bytes: &[u8]) -> bool {
+    jayt_core::check_report(bytes).is_ok_and(|r| {
+        r.findings
+            .iter()
+            .any(|f| f.severity == jayt_core::Severity::Error)
+    })
+}
+
 fn run(folder: &str) -> (usize, usize) {
-    let results: Vec<_> = pack_files(folder)
+    tally_of(folder, pack_files(folder), has_fatal)
+}
+
+fn run_sd(folder: &str) -> (usize, usize) {
+    tally_of(folder, sd_files(folder), has_error)
+}
+
+fn tally_of(
+    folder: &str,
+    files: Vec<(String, Vec<u8>)>,
+    explains: fn(&[u8]) -> bool,
+) -> (usize, usize) {
+    let results: Vec<_> = files
         .into_iter()
-        .map(|(name, bytes)| (name, compare_file(&bytes), has_fatal(&bytes)))
+        .map(|(name, bytes)| (name, compare_file(&bytes), explains(&bytes)))
         .collect();
     let (compared, refused) = tally(&results).unwrap_or_else(|e| panic!("{e}"));
     println!("{folder}: {compared} compared, {refused} refused by both");
@@ -336,15 +467,59 @@ fn every_file_gives_the_documents_info_and_bytes_of_the_core() {
     assert_eq!(run("check"), (10, 1));
 }
 
+/// The microSD files: each is compared, or both paths refuse it (REQ-7).
+#[test]
+fn every_sd_file_gives_the_documents_info_and_bytes_of_the_core() {
+    assert_eq!(run_sd("files"), (11, 0));
+    assert_eq!(run_sd("check"), (12, 5));
+}
+
 #[test]
 fn every_file_gives_the_findings_of_the_core() {
+    let mut k8_total = 0;
     for folder in ["files", "check"] {
-        let failures: Vec<String> = pack_files(folder)
-            .iter()
-            .filter_map(|(name, bytes)| findings_difference(bytes).map(|d| format!("{name}: {d}")))
-            .collect();
+        let mut failures: Vec<String> = Vec::new();
+        for (name, bytes) in pack_files(folder).iter().chain(sd_files(folder).iter()) {
+            let (difference, k8) = findings_difference(name, bytes);
+            k8_total += k8;
+            if let Some(d) = difference {
+                failures.push(format!("{name}: {d}"));
+            }
+        }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
+    // K8 is set aside exactly once in the whole corpus: if the kit stops reporting it, or reports it again, look again.
+    assert_eq!(k8_total, 1, "K8 findings set aside across the corpus");
+}
+
+/// No file is detected as the plain body `ftx1_sd_body`; the pack and jayt agree on which files are microSD files,
+/// and on their layout and detection by the banner (loose identification included).
+#[test]
+fn both_paths_detect_the_same_sd_files() {
+    let mut sd = 0;
+    for folder in ["files", "check"] {
+        for (name, bytes) in byte_files(folder) {
+            let of = |format: String, layout: String| (format == SD).then_some(layout);
+            let kit = jayt_pack_ftx1::detect(&bytes)
+                .ok()
+                .and_then(|d| of(d.format, d.layout));
+            let core = jayt_core::detect(&bytes)
+                .ok()
+                .and_then(|d| of(d.format, d.layout));
+            assert_eq!(kit, core, "{name}");
+            sd += usize::from(core.is_some());
+            if let Ok(d) = jayt_pack_ftx1::detect(&bytes) {
+                assert_ne!(d.format, "ftx1_sd_body", "{name}");
+            }
+            // loose identification: the kit's check names the format that jayt's check names, for the microSD files
+            let core_format = jayt_core::check_report(&bytes).ok().and_then(|r| r.format);
+            if core_format.as_deref() == Some(SD) {
+                let kit_format = KIT.check(&bytes).ok().and_then(|r| r.format);
+                assert_eq!(kit_format.as_deref(), Some(SD), "{name}");
+            }
+        }
+    }
+    assert!(sd >= 20, "{sd} microSD files");
 }
 
 /// The pack and jayt agree on which files are ADMS containers, and on their layout.
@@ -408,10 +583,60 @@ fn the_set_aside_step_removes_k1_only() {
     };
     let zeros = vec![0u8; 8];
     let ones = vec![1u8; 8];
-    assert_eq!(difference_of(&zeros, &[finding("value", 0)], &[]), None);
+    assert_eq!(difference_of("", &zeros, &[finding("value", 0)], &[]), None);
     // a stored value other than 0, another code, and a finding of jayt that the kit lacks
-    assert!(difference_of(&ones, &[finding("value", 0)], &[]).is_some());
-    assert!(difference_of(&ones, &[finding("value", 1)], &[]).is_some());
-    assert!(difference_of(&zeros, &[finding("unknown-bytes", 0)], &[]).is_some());
-    assert!(difference_of(&zeros, &[], &[finding("value", 0).row]).is_some());
+    assert!(difference_of("", &ones, &[finding("value", 0)], &[]).is_some());
+    assert!(difference_of("", &ones, &[finding("value", 1)], &[]).is_some());
+    assert!(difference_of("", &zeros, &[finding("unknown-bytes", 0)], &[]).is_some());
+    assert!(difference_of("", &zeros, &[], &[finding("value", 0).row]).is_some());
+}
+
+/// A K1-like finding at another offset is no set-aside: the step names only the conditions of K1 and the mapped offset.
+#[test]
+fn a_finding_at_another_offset_is_not_set_aside() {
+    let spec = ftx1_spec();
+    let field = spec
+        .fields
+        .iter()
+        .find(|f| {
+            f.count.is_none()
+                && f.range
+                    .as_ref()
+                    .and_then(|r| r["min"].as_f64())
+                    .is_some_and(|m| m > 0.0)
+        })
+        .expect("a field whose range starts above 0");
+    let at = |offset: usize| KitFinding {
+        row: ("value".into(), "error".into(), Some(offset), "r".into()),
+        message: format!("{}: 0 is outside its range", field.key),
+    };
+    let zeros = vec![0u8; 8];
+    // offset 0 is inside the whole file range of a plain image; an offset beyond the bytes is outside it
+    assert_eq!(difference_of("", &zeros, &[at(0)], &[]), None);
+    assert!(difference_of("", &zeros, &[at(8)], &[]).is_some());
+    // a finding without an offset is never set aside
+    let none = KitFinding {
+        row: ("value".into(), "error".into(), None, "r".into()),
+        message: at(0).message,
+    };
+    assert!(difference_of("", &zeros, &[none], &[]).is_some());
+}
+
+/// K8 sets aside exactly one round-trip error at offset 520, in the named file only.
+#[test]
+fn the_k8_set_aside_is_narrow() {
+    let k8 = |offset: usize| KitFinding {
+        row: (
+            "round-trip".into(),
+            "error".into(),
+            Some(offset),
+            "r".into(),
+        ),
+        message: String::new(),
+    };
+    let zeros = vec![0u8; 8];
+    assert_eq!(difference_of(K8_FILE, &zeros, &[k8(520)], &[]), None);
+    assert!(difference_of(K8_FILE, &zeros, &[k8(520), k8(520)], &[]).is_some());
+    assert!(difference_of(K8_FILE, &zeros, &[k8(521)], &[]).is_some());
+    assert!(difference_of("other.dat", &zeros, &[k8(520)], &[]).is_some());
 }

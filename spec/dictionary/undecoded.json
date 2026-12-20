@@ -2423,22 +2423,6 @@
       "doc": "High nibble of the slot flag byte."
     },
     {
-      "key": "ft3185_image.backup_byte_59_byte_59_other",
-      "format": "ft3185_image",
-      "layouts": [
-        "image"
-      ],
-      "kind": "unknown",
-      "seen": "Zero in the files seen; the other seven bits of the byte whose bit 1 is the ARTS flag.",
-      "field": "ft3185.backup_byte_59.byte_59_other",
-      "evidence": "E",
-      "source": [
-        "vendor-program",
-        "vendor-file"
-      ],
-      "doc": "Seven bits of BackupData byte 59 besides ARTS; the document keeps them as other.backup_data.byte_59_other."
-    },
-    {
       "key": "ft3185_rt.document_record_unknown_70",
       "format": "ft3185_rt",
       "layouts": [

@@ -892,3 +892,13 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - `jayt-pack-ftx1` supplies a second format, `ftx1_adms` (layout `adms19`, minimum 136,969 bytes): detection, parse, info, build and import, the six container rules, and the image code and rules of `ftx1_image` applied at the image offset. The parity test covers it. The kit pin, `spec/`, `conformance/` and `jayt-core` do not change. The pack takes the workspace `base64` dependency; only `Cargo.lock` and the pack manifest change. No Kit-Port trailer is needed.
 - K1 applies to this format. Only the parity test sets it aside, at offsets inside the image (1,308 per container). K3 and K4 are not set aside. K2 is fixed by the kit and has no set-aside.
 - **Kit findings:** none new.
+
+## 2026-12-20 — FT-3185 image byte 59 is one operating mode (R1-R4, R6, R8, R9)
+
+- **Reinterpretation.** Image byte 59 (BackupData byte 11) is one whole-byte value, `operating_mode`: 0 VFO, 1 MEMORY, 2 PMG, 3 ARTS. Any other value stays a plain number 0 to 255. Evidence [E], source `radio`. The earlier reading, bit 1 = ARTS, was wrong for the radio: value 2 is PMG, so an ARTS-on write over VFO put the radio into PMG. The enum is `ft3185.operating_mode`; the check does not report the other codes (`raw_values`).
+- **Keys.** `other.operating_mode` in image and clone-stream documents, `vendor.rtsystems.image.operating_mode` in RT documents. The ARTS menu item keeps only its RT-copy storage; `settings.other.arts_enable` is the flag of the RT document and never changes byte 59 of the embedded image.
+- **Refused keys (no migration of old values).** An import to an image or a clone stream refuses `other.backup_data` (any content) and `settings.other.arts_enable`. An import to an RT document refuses `vendor.rtsystems.image.arts_mode` and `vendor.rtsystems.image.backup_59_other`. Each message names `operating_mode`. Consequence: an RT document converted to an image must drop `settings.other.arts_enable` first.
+- **Import rules.** A name must match one of VFO, MEMORY, PMG, ARTS exactly; an integer must be 0 to 255; a boolean, another string or an out-of-range number is a document error. Without a template a missing key builds VFO (0); with a template the existing merge rule applies and the template's byte stays.
+- **Corpus.** The fixture bytes do not change. Only the expected documents and the manifest change. The fixture that set the ARTS bit now shows PMG; the fixture with other bits shows the plain number 167.
+- **Not tested.** Writing 3 (ARTS) to a radio is untested. The codes of the other radio modes (HOME, weather, scan) are unknown. No radio session took part.
+- Kit-Port: `not-needed`. `spec/schema/radio.schema.json` is a frozen path and changes only for FT-3185 document keys.

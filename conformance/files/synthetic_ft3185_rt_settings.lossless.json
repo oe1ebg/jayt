@@ -311,11 +311,11 @@
       "F9": "tx_pwr"
     },
     "other": {
-      "arts_enable": 2,
       "dtmf_selection": 2,
       "dtmf_edit": 0,
       "memory_mode_list": 3,
-      "last_func_key": 0
+      "last_func_key": 0,
+      "arts_enable": 2
     }
   },
   "vendor": {
@@ -654,8 +654,7 @@
             "F9": "-"
           }
         },
-        "arts_mode": false,
-        "backup_59_other": 0,
+        "operating_mode": "VFO",
         "dtmf": [
           "",
           "",

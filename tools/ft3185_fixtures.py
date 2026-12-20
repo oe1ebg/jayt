@@ -401,7 +401,7 @@ def settings_doc(img):
         put_doc(out, it['doc_key'][len('settings.'):], setting_value(it, img))
     other = {}
     for it in MENU['other_items']:
-        if it['doc_key'].startswith('settings.other.'):
+        if it['doc_key'].startswith('settings.other.') and 'image' in it['storage']:
             other[it['doc_key'][len('settings.other.'):]] = setting_value(it, img)
     out['other'] = other
     # the function list comes before `other` in the document? keep the dictionary order: items (incl. function list), other
@@ -561,10 +561,14 @@ def unknown_list(buf, regions):
     return out
 
 
+def operating_mode_out(raw):
+    """Document value of image byte 59: the name of enum ft3185.operating_mode, else the number."""
+    return ENUM_VAL['ft3185.operating_mode'].get(raw, raw)
+
+
 def image_doc(img, fmt, size, digest):
     """The radio document of an image (plain; the lossless one is the same)."""
     img = bytes(img)
-    arts = ENUM_VAL  # noqa: F841 (documentation: enum names come from the dictionary)
     doc = {'radio': RADIO, 'model_code': img[:6].decode('ascii'),
            'source': {'format': fmt, 'file': {'size': size, 'sha256': digest}}}
     used = [s for s in range(NSLOT) if img[info_off(s)] & 1]
@@ -575,8 +579,8 @@ def image_doc(img, fmt, size, digest):
     doc['vfo'] = [vfo_entry(img[img_off('vfo'):img_off('vfo') + CR_SIZE])]
     doc['pmg'] = pmg_doc(img)
     doc['settings'] = settings_doc(img)
-    b59 = img[img_off('backup_arts')]
-    other = {'header': {'region': img[6]}, 'backup_data': {'byte_59_other': b59 & 0xFD}, 'extra_info': extra_info(img)}
+    mode = img[img_off('operating_mode')]
+    other = {'header': {'region': img[6]}, 'operating_mode': operating_mode_out(mode), 'extra_info': extra_info(img)}
     doc['other'] = other
     doc['vendor'] = {'image': {'unused_slot_records': unused_runs(img)}}
     doc['unknown_hex'] = unknown_list(img, undecoded_regions(prefix_names=True))
@@ -697,7 +701,7 @@ def case_image_unknown_bits():
     c.raw(7 - 1, b'\x09')                                              # region byte
     c.raw(img_off('adjustment'), b'\xcc' * 32)
     c.raw(img_off('backup_a'), bytes([0x77, 0, 0, 0, 1, 0, 0, 0, 0, 0, 5]))
-    c.raw(img_off('backup_arts'), bytes([0xA7]))
+    c.raw(img_off('operating_mode'), bytes([0xA7]))
     c.raw(img_off('backup_b') + 3, b'\x10\x20\x30')
     c.raw(img_off('set_mode_reserved_a') + 2, b'\x01')
     c.raw(img_off('reserved_1085') + 47, b'\x02')
@@ -715,9 +719,10 @@ def case_image_settings():
     for k, v in (('apo', '8.0H'), ('ar_mod', 'OUTRNG'), ('ar_int', '1 MIN'), ('bclo', 'ON'), ('beep', 'HIGH'), ('dimmer', 'MAX'), ('dtmf', 'AUTO'),
                  ('dt_dly', '1SEC'), ('dt_spd', '100MS'), ('mcgain', 'MAX'), ('prg_p1', 'WX-CH'), ('prg_p2', 'ARTS'), ('prg_p3', 'DW'), ('prg_p4', 'T-CALL'),
                  ('rpt_ars', 'ON'), ('dw_rvt', 'ON'), ('sql_exp', 'ON'), ('ts_mut', 'ON'), ('ts_spd', 'SLOW'), ('tot', '30MIN'), ('wx_alt', 'ON'),
-                 ('wx_vol', 'MAX.VOL'), ('pag_cdr', '50.01'), ('pag_cdt', '12.34'), ('arts_enable', 'ON'), ('dtmf_selection', 3), ('dtmf_edit', 4),
+                 ('wx_vol', 'MAX.VOL'), ('pag_cdr', '50.01'), ('pag_cdt', '12.34'), ('dtmf_selection', 3), ('dtmf_edit', 4),
                  ('memory_mode_list', 5), ('last_func_key', 6)):
         c.setting(k, v)
+    c.raw(img_off('operating_mode'), bytes([ENUM_NAME['ft3185.operating_mode']['PMG']]))      # the byte the old ARTS bit set
     names = list(ITEMS['dt_mem']['value'].keys()) and ['0123456789ABCD*#', '12', '', '12A*#', '---', {'hex': '31320000' + '2d' * 12}, 'D', '#', '*A', '99']
     c.setting('dt_mem', names)
     c.raw(img_off('dtmf') + 2 * 16, b'\x00' * 16)

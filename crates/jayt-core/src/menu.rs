@@ -221,7 +221,11 @@ fn ft3185_list(menu: &'static Value) -> Result<Vec<MenuItem>> {
             .and_then(Value::as_array)
             .ok_or_else(|| Error::Spec(format!("menu_ft3185.json: no {name}")))?;
         let mut part = Vec::new();
-        for it in list.iter().filter(|it| is_value(it)) {
+        // an item without image storage (the ARTS flag lives only in the RT document) is no image item
+        for it in list
+            .iter()
+            .filter(|it| is_value(it) && it.pointer("/storage/image").is_some())
+        {
             let base_name = it
                 .pointer("/storage/image/base")
                 .and_then(Value::as_str)
@@ -929,15 +933,8 @@ mod tests {
         assert_eq!(apo.cells[0].offset, 176);
         assert_eq!(apo.decode(&[1]).value, json!("0.5H"));
         assert_eq!(apo.decode(&[99]).value_or_number(), json!(99));
-        // an item that owns some bits of a byte
-        let masked = items
-            .iter()
-            .find(|i| i.cells[0].mask.is_some())
-            .expect("a masked item");
-        let m = masked.cells[0].mask.unwrap();
-        let d = masked.decode(&[0xFF]);
-        assert_eq!(d.number, i64::from(m >> m.trailing_zeros()));
-        assert_eq!(d.legacy, json!(255));
+        // the ARTS flag lives only in the RT document: it has no image storage and is no image item
+        assert!(items.iter().all(|i| i.key != "arts_enable"));
     }
 
     #[test]

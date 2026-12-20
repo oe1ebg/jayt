@@ -428,11 +428,11 @@
       "F9": "-"
     },
     "other": {
-      "arts_enable": "ON",
       "dtmf_selection": 0,
       "dtmf_edit": 0,
       "memory_mode_list": 0,
-      "last_func_key": 0
+      "last_func_key": 0,
+      "arts_enable": "ON"
     }
   },
   "vendor": {
@@ -831,8 +831,7 @@
             "F9": "-"
           }
         },
-        "arts_mode": false,
-        "backup_59_other": 0,
+        "operating_mode": "VFO",
         "dtmf": [
           "",
           "",

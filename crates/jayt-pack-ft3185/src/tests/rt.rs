@@ -449,17 +449,14 @@ fn the_kit_findings_in_the_embedded_image_are_reported() {
     // a stored 0 below the range, and both elements of an array above it
     b[at..at + 2].copy_from_slice(&[0, 0x33]);
     let spec = ft3185_spec();
-    b[img + offset("ft3185_image.backup_arts")] = 0x04;
+    b[img + offset("ft3185_image.operating_mode")] = 0x04;
     let found = findings(&b);
     for want in [at, at + 1] {
         assert!(found.iter().any(|f| f.1 == want), "{want}: {found:?}");
     }
-    // K2 (rigpack #414 fixed it at the pin): the bits of the derived field give no known-undecoded finding
-    let k2 = img + spec.region("ft3185_image.backup_arts").unwrap().offset;
-    assert!(
-        !found.iter().any(|f| f.0 == "known-undecoded" && f.1 == k2),
-        "{k2}: {found:?}"
-    );
+    // byte 59 is one whole byte, the operating mode: no path reports a finding there
+    let k2 = img + spec.region("ft3185_image.operating_mode").unwrap().offset;
+    assert!(!found.iter().any(|f| f.1 == k2), "{k2}: {found:?}");
 }
 
 // ---- the HOME flag bits and the DTMF memory bytes of a document survive parse, build and import
@@ -551,4 +548,59 @@ fn dtmf_memories_keep_their_stored_bytes() {
         .unwrap_err()
         .to_string()
         .contains("dt_mem[1]"));
+}
+
+// ---- byte 59 of the embedded image is one whole operating mode (R9)
+
+#[test]
+fn the_embedded_operating_mode_exports_imports_and_ignores_the_rt_arts_flag() {
+    let img = offset("ft3185_rt.image");
+    let at = img + offset("ft3185_image.operating_mode");
+    for (b, want) in [
+        (0u8, json!("VFO")),
+        (1, json!("MEMORY")),
+        (2, json!("PMG")),
+        (3, json!("ARTS")),
+        (7, json!(7)),
+    ] {
+        let mut bytes = rt();
+        bytes[at] = b;
+        let doc = lossless(&bytes);
+        let vi = &doc["vendor"]["rtsystems"]["image"];
+        assert_eq!(vi["operating_mode"], want, "{b}");
+        assert!(vi.get("arts_mode").is_none() && vi.get("backup_59_other").is_none());
+        assert_eq!(import(&doc, None).unwrap(), bytes);
+        // the ARTS flag of the document is the RT byte only
+        for flag in ["ON", "OFF"] {
+            let mut d = doc.clone();
+            d["settings"]["other"]["arts_enable"] = json!(flag);
+            let out = import(&d, None).unwrap();
+            assert_eq!(out[at], b, "{b} {flag}");
+            assert_eq!(lossless(&out)["settings"]["other"]["arts_enable"], flag);
+        }
+        // a missing mode builds VFO without a template and keeps the template's byte
+        let mut gone = doc.clone();
+        gone["vendor"]["rtsystems"]["image"]
+            .as_object_mut()
+            .unwrap()
+            .remove("operating_mode");
+        assert_eq!(import(&gone, None).unwrap()[at], 0);
+        assert_eq!(import(&gone, Some(&bytes)).unwrap()[at], b);
+    }
+}
+
+#[test]
+fn the_old_embedded_byte_59_keys_are_refused() {
+    let bytes = rt();
+    for key in ["arts_mode", "backup_59_other"] {
+        let mut d = lossless(&bytes);
+        d["vendor"]["rtsystems"]["image"][key] = json!(0);
+        for template in [None, Some(&bytes[..])] {
+            let e = import(&d, template).unwrap_err().to_string();
+            assert!(
+                e.contains("operating_mode") && e.contains(key),
+                "{key}: {e}"
+            );
+        }
+    }
 }

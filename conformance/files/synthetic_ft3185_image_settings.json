@@ -315,7 +315,6 @@
       "F9": "tx_pwr"
     },
     "other": {
-      "arts_enable": "ON",
       "dtmf_selection": 3,
       "dtmf_edit": 4,
       "memory_mode_list": 5,
@@ -326,9 +325,7 @@
     "header": {
       "region": 0
     },
-    "backup_data": {
-      "byte_59_other": 0
-    },
+    "operating_mode": "PMG",
     "extra_info": [
       {
         "used": false,

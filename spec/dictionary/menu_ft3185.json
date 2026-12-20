@@ -10,12 +10,6 @@
       "size": 112,
       "doc": "The set-mode block of the radio image. Offsets of storage.image cells with this base are relative to the block."
     },
-    "image_backup_data": {
-      "within": "image",
-      "offset": 48,
-      "size": 128,
-      "doc": "The BackupData block of the radio image."
-    },
     "image_dtmf": {
       "within": "image",
       "offset": 288,
@@ -2186,22 +2180,6 @@
       },
       "doc_key": "settings.other.arts_enable",
       "storage": {
-        "image": {
-          "encoding": "u8",
-          "base": "image_backup_data",
-          "cells": [
-            {
-              "offset": 11,
-              "size": 1,
-              "mask": "0x02"
-            }
-          ],
-          "evidence": "C",
-          "source": [
-            "vendor-program",
-            "vendor-file"
-          ]
-        },
         "rt_copy": {
           "base": "radio_specific",
           "cells": [
@@ -2221,7 +2199,7 @@
         "vendor-program",
         "vendor-file"
       ],
-      "doc": "One bit (0x02) of BackupData byte 11 in the image and a whole byte in the vendor program copy. No manual or file shows the factory state of the bit (the vendor program edits a working copy); OFF is a guess."
+      "doc": "A whole byte in the vendor program copy (RT document) only. The image has no ARTS flag: image byte 59 is the operating mode (ft3185.operating_mode). No manual or file shows the factory state (the vendor program edits a working copy); OFF is a guess."
     },
     {
       "key": "dtmf_selection",

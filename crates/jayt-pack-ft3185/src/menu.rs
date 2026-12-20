@@ -170,7 +170,11 @@ fn ft3185_list(menu: &'static Value) -> Result<Vec<MenuItem>> {
             .and_then(Value::as_array)
             .ok_or_else(|| Error::Spec(format!("menu_ft3185.json: no {name}")))?;
         let mut part = Vec::new();
-        for it in list.iter().filter(|it| is_value(it)) {
+        // an item without image storage (the ARTS flag lives only in the RT document) is no image item
+        for it in list
+            .iter()
+            .filter(|it| is_value(it) && it.pointer("/storage/image").is_some())
+        {
             let base_name = it
                 .pointer("/storage/image/base")
                 .and_then(Value::as_str)

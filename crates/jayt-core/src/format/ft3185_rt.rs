@@ -897,7 +897,6 @@ fn dtmf_plain(field: &[u8], max_text: usize) -> Value {
 fn image_section(image: &[u8], state: &str) -> Result<Map<String, Value>> {
     let g = Geo::load()?;
     let settings = img::settings_doc(image)?;
-    let (arts, b59_other) = img::backup_byte_59(image)?;
     let rec_at = |key: &str| -> Result<Map<String, Value>> {
         let o = img::off(key)?;
         Ok(strip_derived(img::record_values(
@@ -915,8 +914,7 @@ fn image_section(image: &[u8], state: &str) -> Result<Map<String, Value>> {
         "set_mode".into(),
         Value::Object(vendor_set_mode(&settings)?),
     );
-    out.insert("arts_mode".into(), arts.into());
-    out.insert("backup_59_other".into(), b59_other.into());
+    out.insert("operating_mode".into(), img::operating_mode(image)?);
     out.insert(
         "dtmf".into(),
         settings.get("dt_mem").cloned().unwrap_or(Value::Null),
@@ -1557,11 +1555,7 @@ fn vendor_by<'a>(
 
 /// Settings from the vendor program's form `set_mode` (inverse of [`vendor_set_mode`]) plus the DTMF memories: the
 /// `settings` object of the image document.
-fn settings_from_vendor(
-    set_mode: &Map<String, Value>,
-    dtmf: Option<&Value>,
-    arts: Option<bool>,
-) -> Result<Value> {
+fn settings_from_vendor(set_mode: &Map<String, Value>, dtmf: Option<&Value>) -> Result<Value> {
     let r = rule("ft3185_rt_image_set_mode")?;
     let t = &r["texts"];
     let items = menu::ft3185_items()?;
@@ -1675,9 +1669,6 @@ fn settings_from_vendor(
     if let Some(d) = dtmf {
         put("dt_mem", d.clone())?;
     }
-    if let Some(a) = arts {
-        put("arts_enable", Value::from(if a { "ON" } else { "OFF" }))?;
-    }
     Ok(Value::Object(out))
 }
 
@@ -1693,8 +1684,16 @@ fn embedded_image_doc(doc: &Value) -> Result<Value> {
     let set_mode = get("set_mode")?.as_object().ok_or_else(|| {
         Error::Document("vendor.rtsystems.image.set_mode must be an object".into())
     })?;
-    let arts = get("arts_mode")?.as_bool();
-    let settings = settings_from_vendor(set_mode, vi.get("dtmf"), arts)?;
+    // the keys that held byte 59 before it became the operating mode: no migration
+    for old in ["arts_mode", "backup_59_other"] {
+        if vi.get(old).is_some() {
+            return Err(Error::Document(format!(
+                "vendor.rtsystems.image.{old} is not a key any more: byte 59 of the embedded image is the operating mode, use vendor.rtsystems.image.operating_mode"
+            )));
+        }
+    }
+    // the ARTS flag of the document (settings.other.arts_enable) has its own byte in the file; the image has none
+    let settings = settings_from_vendor(set_mode, vi.get("dtmf"))?;
     let (mut channels, mut pms) = (Vec::new(), Vec::new());
     for e in get("channels")?
         .as_array()
@@ -1731,6 +1730,14 @@ fn embedded_image_doc(doc: &Value) -> Result<Value> {
     {
         chans.push(with(json!({ "index": i }), c));
     }
+    let mut other = json!({
+        "header": {"region": walker::lookup(vi, "header.region")?},
+        "extra_info": get("extra_info")?,
+    });
+    // a missing mode keeps the template's byte (VFO, 0, without one)
+    if let (Some(m), Some(v)) = (other.as_object_mut(), vi.get("operating_mode")) {
+        m.insert("operating_mode".into(), v.clone());
+    }
     Ok(json!({
         "radio": "FT-3185",
         "model_code": walker::lookup(vi, "header.radio_id")?,
@@ -1744,11 +1751,7 @@ fn embedded_image_doc(doc: &Value) -> Result<Value> {
             "current": get("pmg_current")?, "channels": chans,
         },
         "settings": settings,
-        "other": {
-            "header": {"region": walker::lookup(vi, "header.region")?},
-            "backup_data": {"byte_59_other": get("backup_59_other")?},
-            "extra_info": get("extra_info")?,
-        },
+        "other": other,
         "vendor": {"image": {"unused_slot_records": get("unused_slot_records")?}},
     }))
 }
@@ -2001,8 +2004,8 @@ fn build_file_noted(doc: &Value, base: Option<&[u8]>) -> Result<(Vec<u8>, Vec<St
     if let Some(settings) = doc.get("settings") {
         let mut tmp = vec![0u8; g.size];
         for it in menu::ft3185_items()? {
-            // the ARTS byte and the DTMF memories have their own storage in the file
-            if it.key == "arts_enable" || it.key == "dt_mem" {
+            // the DTMF memories have their own storage in the file
+            if it.key == "dt_mem" {
                 continue;
             }
             if let Some(v) = walker::get_path(doc, it.doc_key) {
@@ -2044,13 +2047,15 @@ fn build_file_noted(doc: &Value, base: Option<&[u8]>) -> Result<(Vec<u8>, Vec<St
             }
         }
         if let Some(v) = walker::get_path(settings, "other.arts_enable") {
-            let it = menu::ft3185_items()?
-                .iter()
-                .find(|i| i.key == "arts_enable")
+            let it = spec()?.menu_ft3185["other_items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|i| i["key"] == "arts_enable")
                 .ok_or_else(|| spec_err("menu item arts_enable missing"))?;
             // a whole byte in the program's copy: the code of the enum value (rt_copy storage)
             let code = match v {
-                Value::String(s) => it.value["values"]
+                Value::String(s) => it["value"]["values"]
                     .as_array()
                     .into_iter()
                     .flatten()
@@ -2627,7 +2632,7 @@ mod tests {
         img_bytes[..6].copy_from_slice(b"AH087N");
         let settings = img::settings_doc(&img_bytes).unwrap();
         let vendor = vendor_set_mode(&settings).unwrap();
-        let back = settings_from_vendor(&vendor, settings.get("dt_mem"), Some(false)).unwrap();
+        let back = settings_from_vendor(&vendor, settings.get("dt_mem")).unwrap();
         for (k, v) in &settings {
             if k != "other" {
                 assert_eq!(&back[k], v, "{k}");
@@ -2637,11 +2642,11 @@ mod tests {
         let mut vm = vendor.clone();
         vm.insert("scan_resume".into(), json!("3 s"));
         vm.insert("pager_rx_code".into(), json!([0, 99]));
-        let b = settings_from_vendor(&vm, None, None).unwrap();
+        let b = settings_from_vendor(&vm, None).unwrap();
         assert_eq!(b["scn_rsm"], json!("3SEC"));
         assert_eq!(b["pag_cdr"], json!([0, 99]));
         vm.insert("scan_resume".into(), json!("never"));
-        assert!(settings_from_vendor(&vm, None, None).is_err());
+        assert!(settings_from_vendor(&vm, None).is_err());
     }
 
     #[test]

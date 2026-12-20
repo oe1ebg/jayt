@@ -71,14 +71,14 @@ FT-3185 files (`synthetic_ft3185_<kind>_<case>`, written by `tools/ft3185_fixtur
 | `image_empty` | no used slot, every slot the default record, names `ff`, reserved ranges at the values seen |
 | `image_basic` | channels 0-8 and 199 and two PMS slots: simplex, minus and plus repeater, 1 MHz offset, narrow, split, every tone mode class (ENC, TSQ, REV TONE, DCS with decode code and invert, PAGER, D CODE, T DCS, D TONE), power levels, steps, show-name, priority, skip, bell, names padded with blanks and with `ff`, an empty name |
 | `image_values` | edge values: the largest and smallest BCD frequency and offset, every step, raw tone, power, step and tone-index values outside the tables, names of blanks, six characters, leading blanks |
-| `image_unknown_bits` | the unnamed bits of a record and of a flag byte, non-zero bytes in every reserved, adjustment and BackupData range, byte 59 other bits, extra flag bytes |
+| `image_unknown_bits` | the unnamed bits of a record and of a flag byte, non-zero bytes in every reserved, adjustment and BackupData range, the operating mode byte 59 with a value that is no named mode (a plain number), extra flag bytes |
 | `image_settings` | every menu value non-default, DTMF memories (full, short, empty, all `-`, text after a NUL), function list HOME/RPT.REV/TX PWR |
 | `image_settings_raw` | values the menu cannot show (raw numbers), pager codes out of range, an unclean function list (`raw_enable_menus`) |
 | `image_blocks` | PMS slots, HOME with name and flags, VFO, the programmable memory group with count and current, weather names |
 | `wire_basic` | the clone stream (start, one 16-byte frame, 32-byte frames from 0x30, end) of the `image_basic` image with bytes 0x10-0x2F zero |
 | `rt_basic`, `rt_new` | the same document with the image state `READIMAGE` and `NEWIMAGE-`: simplex, repeater minus and plus, split, a PMS entry, HOME, DTMF memory, comments |
 | `rt_values` | every lossy map of the `ft3185_rt_*` rules: power, step, tone, DCS polarity, direction and the 0-offset substitution, names (long, empty, non-ASCII, lower case), skip, every RT-only flag and integer, unnamed record bits, a stale unused record, split PMG records, the grid row of a PMG special memory (`rt.pmg_source_row`) and four bytes that are not a row (`rt.rpt_freq`) |
-| `rt_settings` | the settings copy of the document: values, function list, DTMF memories, ARTS byte 2, busy-carrier lockout, PMG image copy, weather names |
+| `rt_settings` | the settings copy of the document: values, function list, DTMF memories, the ARTS flag of the document, the operating mode of the embedded image (PMG), busy-carrier lockout, PMG image copy, weather names |
 
 Cross-radio normalisation cases (`normalisation/cross_ftx1_to_ft3185_*`, `cross_ft3185_to_ftx1_*`, SPEC R6) apply the rules `cross_*` of `normalisation.json`; the optional case fields `template` and `refusal` are in `normalisation_case.schema.json`.
 

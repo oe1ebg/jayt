@@ -443,16 +443,235 @@ fn rt_dtmf_hex_does_not_convert_to_the_image_format() {
     let mut tail = vec![0u8; 33];
     tail[..3].copy_from_slice(b"123");
     tail[10] = 7;
-    let doc = export(&with_dtmf(&base, 1, &tail), ExportMode::Lossless);
+    // the image has no ARTS flag: the RT flag is dropped before the conversion
+    let image_form = |mut d: Value| {
+        d["settings"]["other"]
+            .as_object_mut()
+            .unwrap()
+            .remove("arts_enable");
+        d
+    };
+    let doc = image_form(export(&with_dtmf(&base, 1, &tail), ExportMode::Lossless));
     let e = jayt_core::import(&doc, opts("ft3185_image", None))
         .unwrap_err()
         .to_string();
     assert!(e.contains("dt_mem"), "{e}");
     // the stored text with a trailing '-' converts to the same image bytes as the text without it
-    let dash = export(&with_dtmf(&base, 0, b"12-"), ExportMode::Lossless);
-    let none = export(&with_dtmf(&base, 0, b"12"), ExportMode::Lossless);
+    let dash = image_form(export(&with_dtmf(&base, 0, b"12-"), ExportMode::Lossless));
+    let none = image_form(export(&with_dtmf(&base, 0, b"12"), ExportMode::Lossless));
     assert!(
         jayt_core::import(&dash, opts("ft3185_image", None)).unwrap()
             == jayt_core::import(&none, opts("ft3185_image", None)).unwrap()
     );
+}
+
+// ---- byte 59 of the image is one operating mode (R9, R8)
+
+/// The modes of byte 59 and the document value of each.
+fn modes() -> Vec<(u8, Value)> {
+    vec![
+        (0, json!("VFO")),
+        (1, json!("MEMORY")),
+        (2, json!("PMG")),
+        (3, json!("ARTS")),
+        (7, json!(7)),
+        (255, json!(255)),
+    ]
+}
+
+fn byte59_at(file: &str) -> usize {
+    let s = jayt_core::spec::spec().unwrap();
+    let region = |k: &str| s.region(k).unwrap_or_else(|| panic!("{k}")).offset;
+    let at = region("ft3185_image.operating_mode");
+    if file == "rt" {
+        region("ft3185_rt.image") + at
+    } else {
+        at
+    }
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    fs::read(conformance().join("files").join(name)).unwrap()
+}
+
+/// The image, the RT document and the clone stream with byte 59 of their image set to `b`.
+fn with_mode(kind: &str, b: u8) -> (Vec<u8>, &'static str) {
+    match kind {
+        "image" => {
+            let mut v = fixture("synthetic_ft3185_image_basic.bin");
+            v[byte59_at("image")] = b;
+            (v, "ft3185_image")
+        }
+        "rt" => {
+            let mut v = rt_basic();
+            v[byte59_at("rt")] = b;
+            (v, "ft3185_rt")
+        }
+        _ => {
+            // a clone stream: build it from the document of the stream with the mode changed
+            let wire = fixture("synthetic_ft3185_wire_basic.bin");
+            let mut doc = export(&wire, ExportMode::Lossless);
+            doc["other"]["operating_mode"] = json!(b);
+            (
+                jayt_core::import(&doc, opts("ft3185_wire", Some(&wire))).unwrap(),
+                "ft3185_wire",
+            )
+        }
+    }
+}
+
+fn mode_of(doc: &Value, kind: &str) -> Value {
+    if kind == "rt" {
+        doc["vendor"]["rtsystems"]["image"]["operating_mode"].clone()
+    } else {
+        doc["other"]["operating_mode"].clone()
+    }
+}
+
+#[test]
+fn byte_59_survives_every_round_trip_in_every_format() {
+    for kind in ["image", "wire", "rt"] {
+        for (b, want) in modes() {
+            let (bytes, fmt) = with_mode(kind, b);
+            let at = byte59_at(if kind == "rt" { "rt" } else { "image" });
+            if kind != "wire" {
+                assert_eq!(bytes[at], b);
+            }
+            let lossless = export(&bytes, ExportMode::Lossless);
+            assert_eq!(mode_of(&lossless, kind), want, "{kind} {b}");
+            assert_eq!(mode_of(&export(&bytes, ExportMode::Plain), kind), want);
+            assert!(
+                jayt_core::parse(&bytes).unwrap().build().unwrap() == bytes,
+                "{kind} {b}: build"
+            );
+            assert!(
+                jayt_core::import(&lossless, opts(fmt, None)).unwrap() == bytes,
+                "{kind} {b}: lossless import"
+            );
+            // the old keys are gone from the documents, and the image has no ARTS setting
+            assert!(lossless["other"].get("backup_data").is_none());
+            let vi = &lossless["vendor"]["rtsystems"]["image"];
+            assert!(vi.get("arts_mode").is_none() && vi.get("backup_59_other").is_none());
+            if kind != "rt" {
+                assert!(lossless["settings"]["other"].get("arts_enable").is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn value_2_is_pmg_and_no_arts_key_reports_it() {
+    let (bytes, _) = with_mode("image", 2);
+    let doc = export(&bytes, ExportMode::Plain);
+    assert_eq!(doc["other"]["operating_mode"], "PMG");
+    assert!(doc["settings"]["other"].get("arts_enable").is_none());
+}
+
+#[test]
+fn a_missing_mode_builds_vfo_without_a_template_and_keeps_the_templates_byte() {
+    for kind in ["image", "wire", "rt"] {
+        let (bytes, fmt) = with_mode(kind, 3);
+        let mut doc = export(&bytes, ExportMode::Lossless);
+        if kind == "rt" {
+            doc["vendor"]["rtsystems"]["image"]
+                .as_object_mut()
+                .unwrap()
+                .remove("operating_mode");
+        } else {
+            doc["other"]
+                .as_object_mut()
+                .unwrap()
+                .remove("operating_mode");
+        }
+        let without = jayt_core::import(&doc, opts(fmt, None)).unwrap();
+        let (vfo, _) = with_mode(kind, 0);
+        assert!(without == vfo, "{kind}: no template builds VFO");
+        let with = jayt_core::import(&doc, opts(fmt, Some(&bytes))).unwrap();
+        assert!(with == bytes, "{kind}: the template's byte stays");
+    }
+}
+
+#[test]
+fn an_operating_mode_is_a_name_or_a_byte_and_nothing_else() {
+    let (bytes, fmt) = with_mode("image", 0);
+    for (v, want) in [
+        (json!("PMG"), Some(2u8)),
+        (json!("ARTS"), Some(3)),
+        (json!(7), Some(7)),
+        (json!("vfo"), None),
+        (json!("Pmg"), None),
+        (json!(true), None),
+        (json!(-1), None),
+        (json!(256), None),
+        (json!(1.5), None),
+    ] {
+        let mut doc = export(&bytes, ExportMode::Lossless);
+        doc["other"]["operating_mode"] = v.clone();
+        match (jayt_core::import(&doc, opts(fmt, None)), want) {
+            (Ok(out), Some(b)) => assert_eq!(out[byte59_at("image")], b, "{v}"),
+            (Err(e), None) => assert!(e.to_string().contains("operating_mode"), "{v}: {e}"),
+            (r, _) => panic!("{v}: {r:?}"),
+        }
+    }
+}
+
+#[test]
+fn each_old_key_is_refused_with_a_message_that_names_the_new_one() {
+    for kind in ["image", "wire", "rt"] {
+        let (bytes, fmt) = with_mode(kind, 1);
+        let base = export(&bytes, ExportMode::Lossless);
+        let mut cases: Vec<(&str, Value)> = Vec::new();
+        for (path, v) in [
+            ("other.backup_data", json!({"byte_59_other": 0})),
+            ("settings.other.arts_enable", json!("ON")),
+            ("vendor.rtsystems.image.arts_mode", json!(true)),
+            ("vendor.rtsystems.image.backup_59_other", json!(0)),
+        ] {
+            // an image or a stream refuses the first two, an RT document the last two
+            if (kind == "rt") == path.starts_with("vendor.rtsystems") {
+                let mut d = base.clone();
+                let (parent, key) = path.rsplit_once('.').unwrap();
+                let mut node = &mut d;
+                for p in parent.split('.') {
+                    node = node
+                        .as_object_mut()
+                        .unwrap()
+                        .entry(p)
+                        .or_insert_with(|| json!({}));
+                }
+                node.as_object_mut().unwrap().insert(key.into(), v);
+                cases.push((path, d));
+            }
+        }
+        assert_eq!(cases.len(), 2, "{kind}");
+        for (path, d) in cases {
+            for template in [None, Some(&bytes[..])] {
+                let e = jayt_core::import(&d, opts(fmt, template)).unwrap_err();
+                assert!(
+                    e.to_string().contains("operating_mode"),
+                    "{kind} {path}: {e}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_rt_arts_flag_never_changes_byte_59_of_the_embedded_image() {
+    let at = byte59_at("rt");
+    for mode in [0u8, 2, 3] {
+        let (bytes, fmt) = with_mode("rt", mode);
+        let flag = |v: &str| {
+            let mut doc = export(&bytes, ExportMode::Lossless);
+            doc["settings"]["other"]["arts_enable"] = json!(v);
+            let out = jayt_core::import(&doc, opts(fmt, None)).unwrap();
+            let again = export(&out, ExportMode::Plain);
+            assert_eq!(again["settings"]["other"]["arts_enable"], json!(v));
+            out
+        };
+        let (on, off) = (flag("ON"), flag("OFF"));
+        assert_eq!(on[at], mode);
+        assert_eq!(off[at], mode);
+        assert!(on != off, "the RT flag byte differs");
+    }
 }

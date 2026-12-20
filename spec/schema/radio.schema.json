@@ -15018,8 +15018,7 @@
             "state",
             "header",
             "set_mode",
-            "arts_mode",
-            "backup_59_other",
+            "operating_mode",
             "dtmf",
             "vfo",
             "home",
@@ -15064,24 +15063,24 @@
               "additionalProperties": true,
               "description": "The set-mode block of the embedded image in the vendor program's names and value texts (rule ft3185_rt_image_set_mode). fields: ft3185.set_mode, ft3185.set_mode_tail"
             },
-            "arts_mode": {
+            "operating_mode": {
               "anyOf": [
                 {
-                  "type": "boolean"
+                  "type": "string",
+                  "enum": [
+                    "VFO",
+                    "MEMORY",
+                    "PMG",
+                    "ARTS"
+                  ]
                 },
                 {
                   "type": "integer",
-                  "minimum": 2,
+                  "minimum": 0,
                   "maximum": 255
                 }
               ],
-              "description": "ARTS bit of BackupData byte 59. fields: ft3185.backup_byte_59.arts_enable"
-            },
-            "backup_59_other": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Other bits of BackupData byte 59. fields: ft3185.backup_byte_59.byte_59_other",
-              "maximum": 253
+              "description": "Operating mode of the embedded image (byte 59): a name of the enum or the number. fields: ft3185_image.operating_mode"
             },
             "dtmf": {
               "type": "array",
@@ -16716,17 +16715,24 @@
                 }
               }
             },
-            "backup_data": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "byte_59_other": {
+            "operating_mode": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "VFO",
+                    "MEMORY",
+                    "PMG",
+                    "ARTS"
+                  ]
+                },
+                {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Bits of BackupData byte 59 other than the ARTS bit (mask 0xFD). fields: ft3185.backup_byte_59.byte_59_other",
-                  "maximum": 253
+                  "maximum": 255
                 }
-              }
+              ],
+              "description": "Operating mode of the radio (byte 59): a name of the enum or the number. fields: ft3185_image.operating_mode"
             },
             "extra_info": {
               "type": "array",

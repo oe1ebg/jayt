@@ -130,6 +130,11 @@ fn the_adms_fixtures_convert_and_build_the_three_ft3185_formats_without_a_templa
                     + back["pms"].as_array().map_or(0, Vec::len);
                 assert_eq!(got, listed, "{name} {to} {region}: listed slots");
                 for (path, want) in expected_settings(region) {
+                    // the ARTS flag is a setting of the RT document only; the image has no such flag
+                    if path == "other.arts_enable" && to != "ft3185_rt" {
+                        assert!(back["settings"]["other"].get("arts_enable").is_none());
+                        continue;
+                    }
                     if path == "function_list" {
                         for (k, v) in want.as_object().unwrap() {
                             assert_eq!(

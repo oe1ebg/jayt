@@ -295,6 +295,7 @@ fn stream(doc: &Value, image: &[u8]) -> Result<Vec<u8>> {
 
 /// Import to a clone stream (R9): the image of the document ([`ft3185_image::encode`]) in the frames of its plan.
 pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    ft3185_image::refuse_old_byte59_keys(doc)?;
     let tpl = template.map(ft3185_image::template_of).transpose()?;
     let merged = ft3185_image::merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
     let image = ft3185_image::encode(

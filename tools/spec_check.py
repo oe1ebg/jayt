@@ -2054,8 +2054,6 @@ def _compare_ft3185_image(fx, exp, img, by_rec, enums, menu, rep, rt=False):
             bad.append('extra_info differs')
         if _ft_name_text(img.header.model_code) != exp['model_code'] or img.header.region != _get(exp, 'other.header.region'):
             bad.append('header differs')
-        if img.backup_arts.byte_59_other != _get(exp, 'other.backup_data.byte_59_other'):
-            bad.append('backup byte 59 other bits differ')
         # settings: the stored byte of every set-mode value against the document value
         for it in menu:
             if it.get('kind') != 'value' or it['key'] in ('dt_mem', 'function_list', 'arts_enable') or 'image' not in (it.get('storage') or {}):
@@ -2091,6 +2089,12 @@ def _compare_ft3185_image(fx, exp, img, by_rec, enums, menu, rep, rt=False):
                 bad.append('function list differs')
         if [_ft_dtmf(x) for x in img.dtmf.memories] != exp['settings']['dt_mem']:
             bad.append('DTMF memories differ')
+    # byte 59: the operating mode, one whole byte (a name of the enum, else the number)
+    mode_enum = enums.get('ft3185.operating_mode', {})
+    mode = img.operating_mode.mode
+    mode_key = 'vendor.rtsystems.image.operating_mode' if rt else 'other.operating_mode'
+    if mode_enum.get(mode, mode) != _get(exp, mode_key):
+        bad.append('operating mode differs: expected %r, parser %r' % (_get(exp, mode_key), mode_enum.get(mode, mode)))
     for b in bad[:10]:
         rep.error(fx, b)
     return not bad

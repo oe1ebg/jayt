@@ -805,7 +805,7 @@ types:
     seq:
     - id: arts_mode
       type: u1
-      doc: "ARTS enable (checkbox of the settings dialog), 0 or 1; the image copy is bit 1 of image byte 59."
+      doc: "ARTS enable (checkbox of the settings dialog), 0 or 1; the image has no ARTS flag (image byte 59 is the operating mode)."
       -evidence: C
       -source: [vendor-program, vendor-file]
     - id: busy_carrier_lockout

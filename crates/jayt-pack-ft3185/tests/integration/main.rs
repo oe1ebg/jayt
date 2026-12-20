@@ -34,8 +34,8 @@ const IMAGE: &str = "ft3185_image";
 const RT: &str = "ft3185_rt";
 const WIRE: &str = "ft3185_wire";
 
-/// The undecoded range of K2 (fixed by rigpack #414): the bits of a byte that a derived field covers.
-const K2_RANGE: &str = "ft3185_image.backup_byte_59_byte_59_other";
+/// The region of image byte 59 (the operating mode, one whole byte).
+const OPERATING_MODE: &str = "ft3185_image.operating_mode";
 
 fn conformance() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -279,23 +279,13 @@ impl ImageMap {
     }
 }
 
-/// The offset in the image of the byte of [`K2_RANGE`], from the spec.
+/// The offset in the image of the byte that K2 once concerned: byte 59, the operating mode (one whole byte, no
+/// undecoded range), from the spec.
 fn k2_offset() -> usize {
-    let spec = ft3185_spec();
-    let range = spec
-        .undecoded
-        .iter()
-        .find(|u| u.key == K2_RANGE)
-        .expect("the undecoded range of K2");
-    let field = spec
-        .field(range.field.as_deref().expect("a range placed by field"))
-        .expect("the field of the range");
-    let region = spec
-        .regions
-        .iter()
-        .find(|r| r.format == IMAGE && r.record.as_deref() == Some(field.record.as_str()))
-        .expect("the region of the record");
-    region.offset + field.offset
+    ft3185_spec()
+        .region(OPERATING_MODE)
+        .expect("the region of byte 59")
+        .offset
 }
 
 /// K1: a `value` finding for a stored 0 in a field whose range starts above 0.

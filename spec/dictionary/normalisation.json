@@ -1509,7 +1509,7 @@
           },
           {
             "image": "backup data 48-175",
-            "source": "factory; only byte 59 bit 1 = document ARTSMode"
+            "source": "factory; byte 59 is the operating mode of the radio, no flag of the document"
           },
           {
             "image": "set mode 176-287",

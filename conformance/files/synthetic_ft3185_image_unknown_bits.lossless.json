@@ -345,7 +345,6 @@
       "F9": "-"
     },
     "other": {
-      "arts_enable": "ON",
       "dtmf_selection": 0,
       "dtmf_edit": 0,
       "memory_mode_list": 0,
@@ -356,9 +355,7 @@
     "header": {
       "region": 9
     },
-    "backup_data": {
-      "byte_59_other": 165
-    },
+    "operating_mode": 167,
     "extra_info": [
       {
         "used": false,

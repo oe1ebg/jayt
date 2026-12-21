@@ -310,7 +310,9 @@ fn the_direction_rules_give_the_documents_of_the_core() {
         assert!(doc["channels"][0]["tx_hz"].is_i64());
         // the split carries its own transmit frequency
         assert_eq!(doc["channels"][2]["tx_derived_by"], "split");
-        assert_eq!(findings(&b, layout), findings(&b, layout));
+        // the findings of both paths are equal, and no value of these channels is a bad one
+        let rows = findings(&b, layout);
+        assert!(rows.iter().all(|r| r.0 != "value"), "{rows:?}");
     }
 }
 
@@ -391,6 +393,50 @@ fn stored_shifts_outside_the_valid_range_give_the_documents_of_the_core() {
     assert_eq!(factory.len(), 4);
 }
 
+/// A stored shift above 100 MHz, or of 0, is replaced by the factory shift of its band before the direction is judged;
+/// a shift of exactly 100 MHz is valid and used as stored.
+#[test]
+fn a_stored_shift_out_of_range_is_replaced_by_the_factory_shift_and_the_largest_valid_one_is_not() {
+    // stored shift of the 144 and 430 MHz bands in kHz -> how the document derives the transmit frequency
+    let cases = [
+        (0, "band-shift"),
+        (100_050, "band-shift"),
+        (100_000, "split"),
+    ];
+    // channels with the factory shift of their band, outside the ranges of the automatic repeater shift
+    let channels = [
+        (0, 146_500_000, 145_900_000, 600_000),
+        (1, 445_000_000, 440_000_000, 5_000_000),
+    ];
+    for layout in LAYOUTS {
+        for (khz, derived_by) in cases {
+            let mut b = blank(layout);
+            put_shifts(&mut b, [100, 500, khz, khz]);
+            for (slot, rx, tx, off) in channels {
+                put_slot(
+                    &mut b,
+                    slot,
+                    &[
+                        ("rx", rx),
+                        ("tx", tx),
+                        ("offset", off),
+                        ("direction", 1),
+                        ("mode", 5),
+                    ],
+                );
+            }
+            let doc = same_as_core(&b);
+            for (slot, ..) in channels {
+                let channel = &doc["channels"][slot];
+                assert_eq!(
+                    channel["tx_derived_by"], derived_by,
+                    "{layout} {khz} {slot}"
+                );
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------- findings
 
 #[test]
@@ -429,6 +475,7 @@ fn container_findings_equal_those_of_the_core() {
         // an unknown program version
         let mut b = blank(layout);
         let at = region("common").offset;
+        let mut majors = Vec::new();
         for f in ftx1_spec().record_fields("ftx1_rt.common") {
             if f.doc_part.is_some()
                 && f.doc_key
@@ -436,28 +483,32 @@ fn container_findings_equal_those_of_the_core() {
                     .is_some_and(|k| k.ends_with(".version"))
             {
                 b[at + f.offset] = 0x63;
+                if f.key.ends_with("_major") {
+                    majors.push(at + f.offset);
+                }
             }
         }
-        assert!(findings(&b, layout).len() >= clean.len());
+        assert_eq!(majors.len(), 4);
+        let rows = findings(&b, layout);
+        for major in majors {
+            assert!(!has(&clean, "unknown-version", major), "{clean:?}");
+            assert!(has(&rows, "unknown-version", major), "{rows:?}");
+        }
     }
 }
 
 #[test]
 fn a_bad_value_in_a_stored_copy_gives_no_finding_but_one_in_the_document_and_the_image_does() {
     for layout in LAYOUTS {
-        let base = findings(&blank(layout), layout);
-        // a code that no enum has, in the copy of the settings: checked in the image, not in the copy
-        let mut b = blank(layout);
-        let copy = region("rs_menu_radio");
-        let rec = ftx1_spec().record("ftx1.menu_radio").unwrap();
-        for f in ftx1_spec().record_fields("ftx1.menu_radio") {
-            if f.enum_key.is_some() && f.size == 1 {
-                b[copy.offset + f.offset] = 0xEE;
-            }
+        // a code that no enum has, in the two copies that hold channel records: checked in the image, not in the copy
+        for key in ["rs_vfo", "rs_status"] {
+            let copy = region(key);
+            let mut b = blank(layout);
+            b[copy.offset..copy.offset + copy.size].fill(0xEE);
+            let rows = findings(&b, layout);
+            assert!(rows.iter().all(|r| r.0 != "value"), "{key}: {rows:?}");
+            same_as_core(&b);
         }
-        assert!(rec.size > 0);
-        assert_eq!(findings(&b, layout), base);
-        same_as_core(&b);
         // the same bad value in a document field outside a copy is a finding in both paths
         let mut b = blank(layout);
         let f = ftx1_spec()
@@ -467,9 +518,10 @@ fn a_bad_value_in_a_stored_copy_gives_no_finding_but_one_in_the_document_and_the
             .unwrap();
         let at = slot_at(0) + f.offset;
         put_slot(&mut b, 0, &[("rx", 145_000_000)]);
+        assert!(!has(&findings(&b, layout), "value", at));
         b[at] = 0xEE;
         let rows = findings(&b, layout);
-        assert!(rows.len() >= base.len());
+        assert!(has(&rows, "value", at), "{rows:?}");
         same_as_core(&b);
     }
 }

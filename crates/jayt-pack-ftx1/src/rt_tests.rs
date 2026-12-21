@@ -838,6 +838,26 @@ fn a_menu_setting_that_differs_between_the_copy_and_the_image_survives() {
 }
 
 #[test]
+fn a_menu_item_without_a_value_is_refused_even_when_the_image_copy_is_kept() {
+    for layout in LAYOUTS {
+        let (b, m) = differing_item(layout, false);
+        let mut doc = lossless(&b);
+        let v = &doc["vendor"]["rtsystems"];
+        assert!(
+            v["settings_image"].get(m.key).is_some(),
+            "{}: the image value is not kept",
+            m.key
+        );
+        walker_set(&mut doc, m.doc_key, Value::Null);
+        if let Some(raw) = doc["vendor"]["rtsystems"]["settings_raw"].as_object_mut() {
+            raw.remove(m.key);
+        }
+        let message = refused(&doc, m.key);
+        assert!(message.contains(m.doc_key), "{message}");
+    }
+}
+
+#[test]
 fn an_other_field_that_differs_between_the_copy_and_the_image_survives() {
     for layout in LAYOUTS {
         let b = used(layout);

@@ -529,17 +529,26 @@ pub(crate) fn region(key: &str) -> Result<&'static Region> {
 
 /// The pairs (region of the body, region of the image it copies) of `params.copies` of `ftx1_sd_body`, of `layout`.
 pub(crate) fn copy_pairs(layout: &str) -> Result<Vec<(&'static Region, &'static Region)>> {
+    copy_pairs_of(BODY, layout)
+}
+
+/// The pairs (region of `format`, region of the image it copies) of `params.copies` of `format`, of `layout`: the
+/// microSD body and the RT document keep their copies there.
+pub(crate) fn copy_pairs_of(
+    format: &str,
+    layout: &str,
+) -> Result<Vec<(&'static Region, &'static Region)>> {
     let list = pack_spec()
-        .format(BODY)
+        .format(format)
         .and_then(|f| f.params.get("copies"))
         .and_then(Value::as_array)
-        .ok_or_else(|| Error::Spec(format!("{BODY}: params.copies missing")))?;
+        .ok_or_else(|| Error::Spec(format!("{format}: params.copies missing")))?;
     let mut v = Vec::new();
     for c in list {
         let key = |name: &str| {
             c.get(name)
                 .and_then(Value::as_str)
-                .ok_or_else(|| Error::Spec(format!("{BODY}: params.copies.{name} missing")))
+                .ok_or_else(|| Error::Spec(format!("{format}: params.copies.{name} missing")))
         };
         let copy = region(key("region")?)?;
         if copy.layouts.iter().any(|l| l == layout) {

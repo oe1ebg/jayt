@@ -36,6 +36,7 @@ static KIT: Kit = Kit::new(&[&FTX1]);
 const IMAGE: &str = "ftx1_image";
 const ADMS: &str = "ftx1_adms";
 const SD: &str = "ftx1_sd";
+const RT: &str = "ftx1_rt";
 /// The length of the banner of a microSD file: the body, and the stored bytes of the copies, start there.
 const SD_BANNER: usize = 576;
 
@@ -95,6 +96,11 @@ fn pack_files(folder: &str) -> Vec<(String, Vec<u8>)> {
 /// The files of the microSD format in a folder.
 fn sd_files(folder: &str) -> Vec<(String, Vec<u8>)> {
     files_of(folder, &[SD])
+}
+
+/// The files of the RT document format in a folder.
+fn rt_files(folder: &str) -> Vec<(String, Vec<u8>)> {
+    files_of(folder, &[RT])
 }
 
 fn core_doc(bytes: &[u8], mode: jayt_core::ExportMode) -> Result<Value, String> {
@@ -203,6 +209,9 @@ fn steps(
             Err(format!("{what}: {}", first_difference(&got, want)))
         }
     };
+    if kit.detected().format == RT {
+        return unsupported_build_and_import(kit, &plain, &lossless);
+    }
     let is_sd = kit.detected().format == SD;
     let built = KIT
         .build(kit)
@@ -238,6 +247,27 @@ fn steps(
     }
 }
 
+/// Build and import of an RT document are refused as unsupported until part E adds them.
+fn unsupported_build_and_import(
+    kit: &rigpack_codec::Parsed,
+    plain: &Value,
+    lossless: &Value,
+) -> Result<(), String> {
+    let unsupported = |what: &str, r: Result<Vec<u8>, rigpack_codec::Error>| match r {
+        Err(rigpack_codec::Error::Unsupported(_)) => Ok(()),
+        other => Err(format!(
+            "{what}: expected the unsupported error, got {:?}",
+            other.map(|b| b.len()).map_err(|e| e.to_string())
+        )),
+    };
+    unsupported("build", KIT.build(kit))?;
+    unsupported("plain import", KIT.import(plain, &ImportOptions::default()))?;
+    unsupported(
+        "lossless import",
+        KIT.import(lossless, &ImportOptions::default()),
+    )
+}
+
 /// `(code, severity, offset, region)` of each finding, in order.
 type Row = (String, String, Option<usize>, String);
 
@@ -251,6 +281,14 @@ struct KitFinding {
 fn image_range(bytes: &[u8]) -> Range<usize> {
     match format_of(bytes).as_deref() {
         Some(SD) => return SD_BANNER..bytes.len(),
+        Some(RT) => {
+            // the embedded image: its offset and length are facts of jayt's info
+            let Ok(info) = jayt_core::parse(bytes).and_then(|p| p.info()) else {
+                return 0..0;
+            };
+            let at = info["image_offset"].as_u64().unwrap_or(0) as usize;
+            return at..at + info["image_length"].as_u64().unwrap_or(0) as usize;
+        }
         Some(ADMS) => {}
         _ => return 0..bytes.len(),
     }
@@ -441,6 +479,10 @@ fn run(folder: &str) -> (usize, usize) {
     tally_of(folder, pack_files(folder), has_fatal)
 }
 
+fn run_rt(folder: &str) -> (usize, usize) {
+    tally_of(folder, rt_files(folder), has_fatal)
+}
+
 fn run_sd(folder: &str) -> (usize, usize) {
     tally_of(folder, sd_files(folder), has_error)
 }
@@ -474,12 +516,24 @@ fn every_sd_file_gives_the_documents_info_and_bytes_of_the_core() {
     assert_eq!(run_sd("check"), (12, 5));
 }
 
+/// The RT document files: each is compared (documents, info, the unsupported build and import), or both paths refuse
+/// it, and a refusal is explained by a fatal finding of jayt.
+#[test]
+fn every_rt_file_gives_the_documents_and_info_of_the_core() {
+    assert_eq!(run_rt("files"), (10, 0));
+    assert_eq!(run_rt("check"), (14, 1));
+}
+
 #[test]
 fn every_file_gives_the_findings_of_the_core() {
     let mut k8_total = 0;
     for folder in ["files", "check"] {
         let mut failures: Vec<String> = Vec::new();
-        for (name, bytes) in pack_files(folder).iter().chain(sd_files(folder).iter()) {
+        for (name, bytes) in pack_files(folder)
+            .iter()
+            .chain(sd_files(folder).iter())
+            .chain(rt_files(folder).iter())
+        {
             let (difference, k8) = findings_difference(name, bytes);
             k8_total += k8;
             if let Some(d) = difference {
@@ -490,6 +544,33 @@ fn every_file_gives_the_findings_of_the_core() {
     }
     // K8 is set aside exactly once in the whole corpus: if the kit stops reporting it, or reports it again, look again.
     assert_eq!(k8_total, 1, "K8 findings set aside across the corpus");
+}
+
+/// The pack and jayt agree on which files are RT documents, and on their layout; a file that jayt places in no FTX-1
+/// format, or in an FT-3185 format, is no RT document of the pack.
+#[test]
+fn both_paths_detect_the_same_rt_files() {
+    let mut rt = 0;
+    for folder in ["files", "check"] {
+        for (name, bytes) in byte_files(folder) {
+            let of = |format: String, layout: String| (format == RT).then_some(layout);
+            let kit = jayt_pack_ftx1::detect(&bytes)
+                .ok()
+                .and_then(|d| of(d.format, d.layout));
+            let core = jayt_core::detect(&bytes)
+                .ok()
+                .and_then(|d| of(d.format, d.layout));
+            assert_eq!(kit, core, "{name}");
+            rt += usize::from(core.is_some());
+            // loose identification: the kit's check names the format that jayt's check names
+            let core_format = jayt_core::check_report(&bytes).ok().and_then(|r| r.format);
+            if core_format.as_deref() == Some(RT) {
+                let kit_format = KIT.check(&bytes).ok().and_then(|r| r.format);
+                assert_eq!(kit_format.as_deref(), Some(RT), "{name}");
+            }
+        }
+    }
+    assert_eq!(rt, 24, "RT documents that both paths detect");
 }
 
 /// No file is detected as the plain body `ftx1_sd_body`; the pack and jayt agree on which files are microSD files,

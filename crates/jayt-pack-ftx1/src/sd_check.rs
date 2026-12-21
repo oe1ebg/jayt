@@ -277,7 +277,7 @@ fn check_file(out: &mut Out, bytes: &[u8]) -> Result<()> {
         .and_then(|t| c.kinds.iter().find(|k| k.body_type == t))
         .map_or_else(|| kind.layout.clone(), |k| k.layout.clone());
 
-    mount(out, &plain, &layout, banner_size)?;
+    mount(out, &plain, (BODY, &layout), banner_size)?;
     if layout == "menu" {
         menu_rules(out, spec, &plain, banner_size)?;
     }
@@ -575,20 +575,31 @@ fn is_used(
 
 // ---------------------------------------------------------------------------------------------- the mount
 
-/// Apply the generic rules to the plain body `body` of `layout`; file offsets are body offsets plus `shift`.
-fn mount(out: &mut Out, body: &[u8], layout: &str, shift: usize) -> Result<()> {
+/// The generic rules on the bytes of a whole file of `format` in `layout` (the RT document), offsets as in the file.
+pub(crate) fn check_file_bytes(ctx: &Ctx, format: &str, layout: &str) -> Result<Vec<Finding>> {
+    let mut out = Out {
+        ctx,
+        found: Vec::new(),
+    };
+    mount(&mut out, ctx.bytes, (format, layout), 0)?;
+    Ok(out.found)
+}
+
+/// Apply the generic rules to the bytes `body` of `format` in `layout` (the plain body of a microSD file, or a whole
+/// file); file offsets are body offsets plus `shift`.
+fn mount(out: &mut Out, body: &[u8], (format, layout): (&str, &str), shift: usize) -> Result<()> {
     let spec = pack_spec();
     let t = tables()?;
     let regions: Vec<&'static Region> = spec
         .regions
         .iter()
-        .filter(|r| r.format == BODY && r.layouts.iter().any(|l| l == layout))
+        .filter(|r| r.format == format && r.layouts.iter().any(|l| l == layout))
         .collect();
     let mut listed = vec![false; body.len()];
     let own: Vec<_> = spec
         .undecoded
         .iter()
-        .filter(|u| u.format == BODY && u.layouts.iter().any(|l| l == layout))
+        .filter(|u| u.format == format && u.layouts.iter().any(|l| l == layout))
         .collect();
 
     // 1. ranges placed by region and offset
@@ -633,7 +644,8 @@ fn mount(out: &mut Out, body: &[u8], layout: &str, shift: usize) -> Result<()> {
         }
     }
     // 2. copies of regions of the image: the ranges of the copied region account for the bytes of the copy
-    for (r, src) in sd::copy_pairs(layout)? {
+    let copies = sd::copy_pairs_of(format, layout)?;
+    for &(r, src) in &copies {
         copy_ranges(out, body, shift, (r, src), &regions, &own, &mut listed);
     }
 
@@ -653,6 +665,14 @@ fn mount(out: &mut Out, body: &[u8], layout: &str, shift: usize) -> Result<()> {
         let own_used = spec
             .fields_of(rk)
             .find(|f| f.key == format!("{rk}.used") && f.ty == "flag");
+        // a copy of an image region inside a file that embeds the whole image (the settings copy of an RT document)
+        // is checked in the image, not a second time in the copy
+        let skip_values = copies.iter().any(|(c, src)| {
+            c.key == r.key
+                && spec
+                    .format(format)
+                    .is_some_and(|f| f.file && f.embeds.as_deref() == Some(src.format.as_str()))
+        });
         let mut rank = 0;
         for idx in 0..r.count.unwrap_or(1) {
             let local = r.offset + idx * rec.size;
@@ -677,7 +697,7 @@ fn mount(out: &mut Out, body: &[u8], layout: &str, shift: usize) -> Result<()> {
                 (body, shift),
                 (r, t, plan),
                 (local, idx, rank),
-                &listed,
+                (&listed, skip_values),
             );
             rank += 1;
         }
@@ -706,6 +726,9 @@ fn copy_ranges(
     listed: &mut [bool],
 ) {
     let spec = out.ctx.spec;
+    if src.format == r.format {
+        return;
+    }
     let has_own = own.iter().any(|u| u.regions.contains(&r.key));
     let children: Vec<(usize, usize)> = regions
         .iter()
@@ -730,7 +753,8 @@ fn copy_ranges(
         }
         let at = r.offset + (uo - src.offset);
         mark(listed, at, us);
-        if has_own || u.kind != "zero" {
+        // only a microSD body has its copied zero ranges checked
+        if has_own || r.format != BODY || u.kind != "zero" {
             continue;
         }
         // split around the child regions
@@ -792,7 +816,7 @@ fn record_instance(
     (body, shift): (&[u8], usize),
     (r, t, plan): (&Region, &Tables, &Plan),
     (local, idx, rank): (usize, usize, usize),
-    listed: &[bool],
+    (listed, skip_values): (&[bool], bool),
 ) {
     let spec = out.ctx.spec;
     let Some(bytes) = body.get(local..local + plan.size) else {
@@ -821,7 +845,7 @@ fn record_instance(
                 }
             }
         }
-        if f.enum_key.is_none() && f.range.is_none() {
+        if skip_values || (f.enum_key.is_none() && f.range.is_none()) {
             continue;
         }
         for (at, raw) in raw_values(f, b) {
@@ -972,7 +996,7 @@ mod tests {
             (data, 0),
             (r, tables().unwrap(), &plan),
             (0, 0, 0),
-            listed,
+            (listed, false),
         );
         out.found
     }

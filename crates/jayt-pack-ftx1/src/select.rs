@@ -18,18 +18,32 @@
 //! - the `codec` of `ftx1_sd` moves whole to `params.codec`, the `assembly` of `ftx1_sd_body` moves whole to
 //!   `params.assembly`, and the `copy_of` pairs of the regions of `ftx1_sd_body` move to `params.copies` (a list of
 //!   `{region, copy_of}` in region order); the regions lose `copy_of`. A source that lacks one of these members is
-//!   refused with an error that names it.
+//!   refused with an error that names it;
+//! - the 19 `copy_of` pairs of the regions of `ftx1_rt` move the same way to `params.copies` of `ftx1_rt` (in region
+//!   order), and its regions lose `copy_of`; a source without copy pairs for `ftx1_rt` is refused;
+//! - the regions `ftx1_rt.image_old` and `ftx1_rt.image_new`, which hold the embedded radio image, change their kind
+//!   from `decoded` to `structure` (the image is checked as a format of its own).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
 /// The formats of the pack.
-pub const FORMATS: [&str; 4] = ["ftx1_image", "ftx1_adms", "ftx1_sd", "ftx1_sd_body"];
+pub const FORMATS: [&str; 5] = [
+    "ftx1_image",
+    "ftx1_adms",
+    "ftx1_sd",
+    "ftx1_sd_body",
+    "ftx1_rt",
+];
 /// The format whose `codec` moves to `params.codec`.
 pub const SD_FORMAT: &str = "ftx1_sd";
 /// The format whose `assembly` moves to `params.assembly` and whose `copy_of` pairs move to `params.copies`.
 pub const SD_BODY_FORMAT: &str = "ftx1_sd_body";
+/// The format whose `copy_of` pairs move to `params.copies` and whose image regions become `structure`.
+pub const RT_FORMAT: &str = "ftx1_rt";
+/// The regions of `ftx1_rt` that hold the embedded radio image.
+const RT_IMAGE_REGIONS: [&str; 2] = ["ftx1_rt.image_old", "ftx1_rt.image_new"];
 /// The radio of the pack, as the shared dictionaries name it.
 pub const RADIO: &str = "FTX-1";
 /// The shared dictionaries the selection reads, in the order of its output.
@@ -44,15 +58,37 @@ pub const SOURCES: [&str; 6] = [
 /// The key prefix of the normalisation rules of the radio.
 const RULE_PREFIX: &str = "ftx1_";
 /// The normalisation rules that the code of the pack reads by name; each must be in the source.
-const NAMED_RULES: [&str; 5] = [
+const NAMED_RULES: [&str; 18] = [
     "tx_derivation",
     "rt_country",
     "rt_band_shifts",
     "rt_undecoded_listing",
     "ftx1_image_document",
+    "rt_layout_detection",
+    "rt_header",
+    "rt_direction",
+    "rt_mode_map",
+    "rt_tone_map",
+    "rt_name",
+    "rt_five_mhz_usb",
+    "rt_clarifier",
+    "rt_noise_blanker_byte",
+    "rt_filter_record",
+    "rt_document_slots",
+    "rt_vendor_only_keys",
+    "rt_filter_limits",
 ];
 /// The enums that the code of the pack reads by name.
-const NAMED_ENUMS: [&str; 1] = ["ftx1.home_band"];
+const NAMED_ENUMS: [&str; 8] = [
+    "ftx1.home_band",
+    "ftx1.band_stack_band",
+    "ftx1.dcs",
+    "ftx1.rpt_dir",
+    "ftx1.mode",
+    "ftx1.sql_type",
+    "ftx1_rt.mode",
+    "ftx1_rt.tone_mode",
+];
 
 /// What [`select`] makes.
 pub struct Selection {
@@ -210,43 +246,61 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
     Ok((out, enums))
 }
 
-/// Move the members of the microSD formats that the kit schema has no place for (see the module docs). A member that
-/// the source lacks is an error that names it.
+/// Move the members of the microSD formats and of `ftx1_rt` that the kit schema has no place for (see the module docs).
+/// A member that the source lacks is an error that names it.
 fn move_sd_members(
     mut formats: Vec<Value>,
     mut regions: Vec<Value>,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
-    let mut copies = Vec::new();
-    for r in regions
-        .iter_mut()
-        .filter(|r| s(r, "format") == SD_BODY_FORMAT)
-    {
+    let mut copies: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
+    for r in &mut regions {
+        let format = s(r, "format").to_owned();
+        let Some(format) = [SD_BODY_FORMAT, RT_FORMAT]
+            .into_iter()
+            .find(|f| *f == format)
+        else {
+            continue;
+        };
         if let Some(m) = r.as_object_mut() {
             if let Some(orig) = m.remove("copy_of") {
-                copies.push(json!({"region": m["key"], "copy_of": orig}));
+                copies
+                    .entry(format)
+                    .or_default()
+                    .push(json!({"region": m["key"], "copy_of": orig}));
+            }
+        }
+    }
+    for r in &mut regions {
+        if RT_IMAGE_REGIONS.contains(&s(r, "key")) {
+            if let Some(m) = r.as_object_mut() {
+                m.insert("kind".into(), "structure".into());
             }
         }
     }
     for f in &mut formats {
         let key = s(f, "key").to_owned();
-        let (member, value) = match key.as_str() {
-            SD_FORMAT => ("codec", None),
-            SD_BODY_FORMAT => ("assembly", Some(copies.clone())),
+        let (member, with_copies) = match key.as_str() {
+            SD_FORMAT => (Some("codec"), false),
+            SD_BODY_FORMAT => (Some("assembly"), true),
+            RT_FORMAT => (None, true),
             _ => continue,
         };
         let m = f
             .as_object_mut()
             .ok_or_else(|| format!("fields.json: format {key} is not an object"))?;
-        let moved = m
-            .remove(member)
-            .ok_or_else(|| format!("fields.json: format {key} has no {member}"))?;
         let mut params = Map::new();
-        params.insert(member.to_owned(), moved);
-        if let Some(copies) = value {
-            if copies.is_empty() {
+        if let Some(member) = member {
+            let moved = m
+                .remove(member)
+                .ok_or_else(|| format!("fields.json: format {key} has no {member}"))?;
+            params.insert(member.to_owned(), moved);
+        }
+        if with_copies {
+            let list = copies.get(key.as_str()).cloned().unwrap_or_default();
+            if list.is_empty() {
                 return Err(format!("fields.json: format {key} has no copies"));
             }
-            params.insert("copies".into(), copies.into());
+            params.insert("copies".into(), list.into());
         }
         m.insert("params".into(), params.into());
     }
@@ -356,10 +410,14 @@ mod tests {
             .collect();
         vec![
             json!({"spec_version": "1", "formats": [{"key": "ftx1_image", "ksy": "k"}, {"key": "ftx1_adms"}, {"key": "ftx1_rt"},
-                    {"key": "ftx1_sd", "codec": {"c": 1}}, {"key": "ftx1_sd_body", "assembly": {"a": 2}}],
+                    {"key": "ftx1_sd", "codec": {"c": 1}}, {"key": "ftx1_sd_body", "assembly": {"a": 2}},
+                    {"key": "ft3185_rt"}],
                 "regions": [{"key": "a", "format": "ftx1_image", "record": "outer", "ksy": "k"},
                     {"key": "c", "format": "ftx1_adms"},
-                    {"key": "b", "format": "ftx1_rt", "record": "other"},
+                    {"key": "b", "format": "ftx1_rt", "record": "other", "copy_of": "a"},
+                    {"key": "ftx1_rt.image_old", "format": "ftx1_rt", "kind": "decoded"},
+                    {"key": "ftx1_rt.image_new", "format": "ftx1_rt", "kind": "decoded"},
+                    {"key": "other_rt", "format": "ft3185_rt", "record": "alien"},
                     {"key": "d", "format": "ftx1_sd_body", "copy_of": "a"},
                     {"key": "e", "format": "ftx1_sd_body"},
                     {"key": "f", "format": "ftx1_sd_body", "copy_of": "c"}],
@@ -396,35 +454,67 @@ mod tests {
         let f = by("fields.json");
         assert_eq!(
             keys(&f, "formats"),
-            ["ftx1_image", "ftx1_adms", "ftx1_sd", "ftx1_sd_body"]
+            [
+                "ftx1_image",
+                "ftx1_adms",
+                "ftx1_rt",
+                "ftx1_sd",
+                "ftx1_sd_body"
+            ]
         );
-        assert_eq!(keys(&f, "regions"), ["a", "c", "d", "e", "f"]);
-        // the moved members: `codec`, `assembly` and the copy pairs live in `params`, `copy_of` is gone
-        assert_eq!(list(&f, "formats")[2]["params"], json!({"codec": {"c": 1}}));
-        assert!(list(&f, "formats")[2].get("codec").is_none());
         assert_eq!(
-            list(&f, "formats")[3]["params"],
+            keys(&f, "regions"),
+            [
+                "a",
+                "c",
+                "b",
+                "ftx1_rt.image_old",
+                "ftx1_rt.image_new",
+                "d",
+                "e",
+                "f"
+            ]
+        );
+        // the copy pairs of the RT document move to its params, and its image regions become `structure`
+        assert_eq!(
+            list(&f, "formats")[2]["params"],
+            json!({"copies": [{"region": "b", "copy_of": "a"}]})
+        );
+        assert_eq!(list(&f, "regions")[3]["kind"], json!("structure"));
+        assert_eq!(list(&f, "regions")[4]["kind"], json!("structure"));
+        // the moved members: `codec`, `assembly` and the copy pairs live in `params`, `copy_of` is gone
+        assert_eq!(list(&f, "formats")[3]["params"], json!({"codec": {"c": 1}}));
+        assert!(list(&f, "formats")[3].get("codec").is_none());
+        assert_eq!(
+            list(&f, "formats")[4]["params"],
             json!({"assembly": {"a": 2}, "copies": [
                 {"region": "d", "copy_of": "a"}, {"region": "f", "copy_of": "c"}]})
         );
-        assert!(list(&f, "formats")[3].get("assembly").is_none());
+        assert!(list(&f, "formats")[4].get("assembly").is_none());
         assert!(list(&f, "regions")
             .iter()
             .all(|r| r.get("copy_of").is_none()));
-        assert_eq!(keys(&f, "records"), ["outer", "inner"]);
-        assert_eq!(keys(&f, "fields"), ["x", "y", "u"]);
+        assert_eq!(keys(&f, "records"), ["outer", "inner", "other"]);
+        assert_eq!(keys(&f, "fields"), ["x", "y", "u", "w"]);
         assert_eq!(
             f["fields"][0],
             json!({"record": "outer", "key": "x", "element": "inner", "enum": "e1"})
         );
-        assert_eq!(keys(&by("enums.json"), "enums"), ["e1", "ftx1.home_band"]);
-        assert_eq!(list(&by("undecoded.json"), "ranges").len(), 2);
+        assert_eq!(
+            keys(&by("enums.json"), "enums"),
+            ["e1", "e2", "ftx1.home_band"]
+        );
+        assert_eq!(list(&by("undecoded.json"), "ranges").len(), 3);
         let c = by("check.json");
-        assert_eq!(keys(&c, "rules"), ["r1", "r3"]);
-        assert_eq!(list(&c, "rules")[0]["formats"], json!(["ftx1_image"]));
-        assert_eq!(keys(&c, "codes"), ["c1"]);
+        assert_eq!(keys(&c, "rules"), ["r1", "r2", "r3"]);
+        assert_eq!(
+            list(&c, "rules")[0]["formats"],
+            json!(["ftx1_image", "ftx1_rt"])
+        );
+        assert_eq!(keys(&c, "codes"), ["c1", "c2"]);
         let n = by("normalisation.json");
         let mut want: Vec<&str> = NAMED_RULES.to_vec();
+        want.push("ftx1_rt_demo");
         want.push("ftx1_image_x");
         assert_eq!(keys(&n, "rules"), want);
         assert!(n.get("countries").is_none());
@@ -473,6 +563,17 @@ mod tests {
             r.as_object_mut().unwrap().remove("copy_of");
         }
         assert!(error(&no_copies).contains("copies"));
+        // the RT document without copy pairs is refused, and the error names it
+        let mut no_rt_copies = sources();
+        no_rt_copies[0]["regions"][2]
+            .as_object_mut()
+            .unwrap()
+            .remove("copy_of");
+        let message = error(&no_rt_copies);
+        assert!(
+            message.contains("ftx1_rt") && message.contains("copies"),
+            "{message}"
+        );
         assert!(take_object(&mut json!(1), "x.json")
             .unwrap_err()
             .contains("x.json"));

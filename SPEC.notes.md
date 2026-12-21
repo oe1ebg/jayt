@@ -915,3 +915,8 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Corpus.** The fixture bytes do not change. Only the expected documents and the manifest change. The fixture that set the ARTS bit now shows PMG; the fixture with other bits shows the plain number 167.
 - **Not tested.** Writing 3 (ARTS) to a radio is untested. The codes of the other radio modes (HOME, weather, scan) are unknown. No radio session took part.
 - Kit-Port: `not-needed`. `spec/schema/radio.schema.json` is a frozen path and changes only for FT-3185 document keys.
+
+## 2026-12-20 — Spec 0.11.0 (owner decision)
+
+- `spec_version` 0.11.0 in every dictionary file, `version.json` dated 2026-12-20. A minor bump: #151 (PR #152) changed parse results and made the old FT-3185 byte-59 keys refused keys, a change a document user sees. No fact changed in this step.
+- Kit-Port: `not-needed`. `spec/dictionary/binding_api.json` is a frozen path; only its `spec_version` changes, which is jayt's own spec version.

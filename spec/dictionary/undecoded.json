@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/undecoded.schema.json",
-  "spec_version": "0.10.1",
+  "spec_version": "0.11.0",
   "ranges": [
     {
       "key": "ftx1_image.mgmt",

@@ -1,7 +1,7 @@
 //! The FTX-1 file-layer pack of the rigpack kit, for the formats `ftx1_image` (the bare radio image, in the layouts
 //! `old` and `new`), `ftx1_adms` (the ADMS-19 container around such an image) and `ftx1_sd` (the microSD MEM LIST and
 //! MENU files; their plain body `ftx1_sd_body` is a format of the spec but no file) and `ftx1_rt` (the RT Systems
-//! document; read only), with the menu codec of the FTX-1.
+//! document), with the menu codec of the FTX-1.
 //!
 //! The pack's spec is the FTX-1 selection of the shared dictionaries `spec/dictionary/`, made by `build.rs` with the
 //! code of `select.rs`; the menu dictionary of the radio (`menu_ftx1.json`) and `countries.json` are pack data. The
@@ -202,7 +202,7 @@ impl Format for SdFormat {
     }
 }
 
-/// The format `ftx1_rt`: the pack reads it; build and import are not supported yet.
+/// The format `ftx1_rt`: the pack parses, builds and imports it.
 struct RtFormat;
 
 impl Format for RtFormat {
@@ -223,13 +223,15 @@ impl Format for RtFormat {
         rt::parse(&detected, bytes)
     }
 
-    /// Not supported until the build of the format is added.
-    fn build(&self, _parsed: &Parsed) -> Result<Vec<u8>> {
-        Err(Error::Unsupported("build of ftx1_rt"))
+    /// Parse then build returns the bytes of the file.
+    fn build(&self, parsed: &Parsed) -> Result<Vec<u8>> {
+        rt::build(parsed)
     }
 
-    /// Not supported until the import of the format is added.
-    fn import(&self, _doc: &Document, _options: &ImportOptions) -> Result<Vec<u8>> {
-        Err(Error::Unsupported("import to ftx1_rt"))
+    /// Import needs the whole `vendor.rtsystems` section and refuses a template. The notes of the builder (rule
+    /// `rt_filter_limits`) have no channel: the kit's import returns bytes only (finding K7 of `SPEC.notes.md`).
+    fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
+        refuse_template(options, rt::FORMAT)?;
+        rt::import(doc)
     }
 }

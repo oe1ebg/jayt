@@ -5,7 +5,8 @@
 //! info facts, the rebuilt bytes (parse then build; lossless export then import; import of the plain document) and the
 //! check findings of the kit path equal those of the jayt path. Each file has one outcome: compared, both refuse
 //! (allowed only with a fatal jayt finding) or difference. Both paths agree on which files are `ftx1_adms`. Files of
-//! other FTX-1 formats are counted per folder and printed as not covered yet; FT-3185 files are ignored.
+//! other FTX-1 formats are in the same comparison: the test `every_ftx1_file_is_covered` fails for any FTX-1 file that is
+//! neither compared nor refused by both paths with a jayt finding that explains it; FT-3185 files are ignored.
 //!
 //! The same comparison runs for the `ftx1_sd` files, with two differences: parse then build and the lossless import
 //! are compared with the bytes that jayt builds (and are the file when jayt's are), because both paths write the
@@ -70,22 +71,67 @@ fn format_of(bytes: &[u8]) -> Option<String> {
     jayt_core::check_report(bytes).ok().and_then(|r| r.format)
 }
 
-/// The files of the given formats in a folder; the files of other FTX-1 formats are counted and printed.
+/// The files of the given formats in a folder.
 fn files_of(folder: &str, formats: &[&str]) -> Vec<(String, Vec<u8>)> {
-    let mut files = Vec::new();
-    let mut others = 0;
-    for (name, bytes) in byte_files(folder) {
-        match format_of(&bytes).as_deref() {
-            Some(f) if formats.contains(&f) => files.push((name, bytes)),
-            Some(f) if f.starts_with("ftx1_") => others += 1,
-            _ => {}
-        }
-    }
-    println!(
-        "{folder}: {} files of {formats:?}; {others} files of other FTX-1 formats are not compared here",
-        files.len()
+    byte_files(folder)
+        .into_iter()
+        .filter(|(_, bytes)| format_of(bytes).is_some_and(|f| formats.contains(&f.as_str())))
+        .collect()
+}
+
+/// Does the name of a file say FTX-1?
+fn name_says_ftx1(name: &str) -> bool {
+    let lower = name.rsplit('/').next().unwrap_or(name).to_ascii_lowercase();
+    lower.contains("ftx1") || lower.contains("ftx-1")
+}
+
+/// The set to cover: every byte file of a folder whose jayt format says FTX-1 or whose name does, so a file that no
+/// format places is in the set, too.
+fn ftx1_files(folder: &str) -> Vec<(String, Vec<u8>)> {
+    byte_files(folder)
+        .into_iter()
+        .filter(|(name, bytes)| {
+            name_says_ftx1(name) || format_of(bytes).is_some_and(|f| f.starts_with("ftx1_"))
+        })
+        .collect()
+}
+
+/// The names of the files that the comparison covers neither by comparing nor by a refusal of both paths that a jayt
+/// finding explains. Each row is `(name, outcome, a jayt finding explains a refusal)`.
+fn uncovered(rows: &[(String, Outcome, bool)]) -> Vec<String> {
+    rows.iter()
+        .filter(|(_, o, explained)| match o {
+            Outcome::Compared => false,
+            Outcome::BothRefuse => !explained,
+            _ => true,
+        })
+        .map(|(name, _, _)| name.clone())
+        .collect()
+}
+
+/// The coverage of a folder: `(FTX-1 files, compared, refused by both)`. An uncovered file fails.
+fn cover(folder: &str) -> (usize, usize, usize) {
+    let rows: Vec<_> = ftx1_files(folder)
+        .into_iter()
+        .map(|(name, bytes)| {
+            let explained = if format_of(&bytes).as_deref() == Some(SD) {
+                has_error(&bytes)
+            } else {
+                has_fatal(&bytes)
+            };
+            (name, compare_file(&bytes), explained)
+        })
+        .collect();
+    let missed = uncovered(&rows);
+    assert!(
+        missed.is_empty(),
+        "{folder}: FTX-1 files not covered: {missed:?}"
     );
-    files
+    let compared = rows
+        .iter()
+        .filter(|r| matches!(r.1, Outcome::Compared))
+        .count();
+    (rows.len(), compared, rows.len() - compared)
 }
 
 /// The files of the image and container formats in a folder.
@@ -209,9 +255,6 @@ fn steps(
             Err(format!("{what}: {}", first_difference(&got, want)))
         }
     };
-    if kit.detected().format == RT {
-        return unsupported_build_and_import(kit, &plain, &lossless);
-    }
     let is_sd = kit.detected().format == SD;
     let built = KIT
         .build(kit)
@@ -245,27 +288,6 @@ fn steps(
             c.map(|b| b.len()).map_err(|e| e.to_string())
         )),
     }
-}
-
-/// Build and import of an RT document are refused as unsupported until part E adds them.
-fn unsupported_build_and_import(
-    kit: &rigpack_codec::Parsed,
-    plain: &Value,
-    lossless: &Value,
-) -> Result<(), String> {
-    let unsupported = |what: &str, r: Result<Vec<u8>, rigpack_codec::Error>| match r {
-        Err(rigpack_codec::Error::Unsupported(_)) => Ok(()),
-        other => Err(format!(
-            "{what}: expected the unsupported error, got {:?}",
-            other.map(|b| b.len()).map_err(|e| e.to_string())
-        )),
-    };
-    unsupported("build", KIT.build(kit))?;
-    unsupported("plain import", KIT.import(plain, &ImportOptions::default()))?;
-    unsupported(
-        "lossless import",
-        KIT.import(lossless, &ImportOptions::default()),
-    )
 }
 
 /// `(code, severity, offset, region)` of each finding, in order.
@@ -516,12 +538,43 @@ fn every_sd_file_gives_the_documents_info_and_bytes_of_the_core() {
     assert_eq!(run_sd("check"), (12, 5));
 }
 
-/// The RT document files: each is compared (documents, info, the unsupported build and import), or both paths refuse
-/// it, and a refusal is explained by a fatal finding of jayt.
+/// The RT document files: each is compared (documents, info, build, lossless import and plain import), or both paths
+/// refuse it, and a refusal is explained by a fatal finding of jayt.
 #[test]
 fn every_rt_file_gives_the_documents_and_info_of_the_core() {
     assert_eq!(run_rt("files"), (10, 0));
     assert_eq!(run_rt("check"), (14, 1));
+}
+
+/// Every FTX-1 byte file of the corpus is covered (REQ-8): compared, or refused by both paths with a jayt finding.
+#[test]
+fn every_ftx1_file_is_covered() {
+    assert_eq!(cover("files"), (37, 37, 0));
+    assert_eq!(cover("check"), (43, 36, 7));
+}
+
+/// The coverage step names an uncovered file and passes when every file is covered.
+#[test]
+fn the_coverage_step_names_an_uncovered_file() {
+    let row = |name: &str, o: Outcome, explained: bool| (name.to_owned(), o, explained);
+    let all = [
+        row("a", Outcome::Compared, false),
+        row("b", Outcome::BothRefuse, true),
+    ];
+    assert!(uncovered(&all).is_empty());
+    let one = [
+        row("a", Outcome::Compared, false),
+        row("lost", Outcome::Skipped, true),
+    ];
+    assert_eq!(uncovered(&one), vec!["lost".to_owned()]);
+    let unexplained = [row("c", Outcome::BothRefuse, false)];
+    assert_eq!(uncovered(&unexplained), vec!["c".to_owned()]);
+    assert_eq!(
+        uncovered(&[row("d", Outcome::Difference("x".into()), true)]),
+        vec!["d".to_owned()]
+    );
+    assert!(name_says_ftx1("check/ftx1_rt_x.FTX1") && name_says_ftx1("files/a.FTX-1"));
+    assert!(!name_says_ftx1("check/ft3185_rt_x.FT3185"));
 }
 
 #[test]

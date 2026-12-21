@@ -267,7 +267,7 @@ pub(crate) fn park_unowned_derived(
 /// Rule `derived_bitmaps_follow_slots`, build side: the derived bitmaps to write. They start from the document's
 /// `derived_bits`, lose the bits of slots that have no channel (`owned` false) and gain the `extra` bits of the same
 /// key.
-fn derived_for_slots(
+pub(crate) fn derived_for_slots(
     doc_derived: Option<&Value>,
     extra: Option<&Value>,
     owned: impl Fn(usize) -> bool,

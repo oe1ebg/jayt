@@ -808,7 +808,24 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         put(buf, g.off("vfo")? + i * k.dr, &record_from(rd, y, false)?.0)?;
     }
     // the programmer's own PMG records
-    for e in list(vs, "blocks_rs.pmg")? {
+    let pmg = need_list(vs, "blocks_rs.pmg")?;
+    let mut pmg_seen = vec![false; k.pmg_count];
+    for e in pmg {
+        if let Some(s) = e
+            .get("index")
+            .and_then(Value::as_u64)
+            .and_then(|i| pmg_seen.get_mut(i as usize))
+        {
+            *s = true;
+        }
+    }
+    if let Some(i) = pmg_seen.iter().position(|s| !s) {
+        return Err(bad(format!(
+            "blocks_rs.pmg has no entry {i} of {}",
+            k.pmg_count
+        )));
+    }
+    for e in pmg {
         let y = entry(e, "blocks_rs.pmg")?;
         let i = uint(e, "index", "blocks_rs.pmg")?;
         if i >= k.pmg_count {

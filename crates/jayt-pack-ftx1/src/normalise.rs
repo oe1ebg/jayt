@@ -73,8 +73,12 @@ struct Tx {
 
 impl Tx {
     fn load(image: &[u8]) -> Result<Tx> {
+        Tx::with(stored_shifts(image)?, default_country()?)
+    }
+
+    /// The derivation with the band shifts `stored` (`None`: the factory shifts) and the ARS tables of `country`.
+    fn with(stored: Option<Vec<i64>>, country: i64) -> Result<Tx> {
         let shifts = params("rt_band_shifts")?;
-        let stored = stored_shifts(image)?;
         let mut bands = Vec::new();
         for (i, b) in entries(&shifts["bands"]).iter().enumerate() {
             let shift = match stored.as_ref().and_then(|s| s.get(i)) {
@@ -87,7 +91,6 @@ impl Tx {
                 shift,
             ));
         }
-        let sources = &params("tx_derivation")?["country_sources"];
         Ok(Tx {
             bands,
             tag: if stored.is_some() {
@@ -96,7 +99,7 @@ impl Tx {
                 "band-shift:factory"
             },
             none_marker: int(&shifts["none_marker_hz"], "none_marker_hz")?,
-            country: int(&sources["without_record"], "without_record")?,
+            country,
         })
     }
 
@@ -169,9 +172,30 @@ impl Tx {
     }
 }
 
+/// The country the rule uses when none is named (`country_sources.without_record`).
+pub(crate) fn default_country() -> Result<i64> {
+    int(
+        &params("tx_derivation")?["country_sources"]["without_record"],
+        "without_record",
+    )
+}
+
 /// Apply the rule to every entry of the lists it names (`applies_to`: dotted paths of `doc`).
 pub(crate) fn apply_tx(doc: &mut Map<String, Value>, image: &[u8]) -> Result<()> {
-    let tx = Tx::load(image)?;
+    apply(doc, &Tx::load(image)?)
+}
+
+/// Apply the rule with the stored band shifts and the country of an RT document (the tag is `band-shift` even when
+/// all four shifts are 0).
+pub(crate) fn apply_tx_shifts(
+    doc: &mut Map<String, Value>,
+    shifts: &[i64; 4],
+    country: i64,
+) -> Result<()> {
+    apply(doc, &Tx::with(Some(shifts.to_vec()), country)?)
+}
+
+fn apply(doc: &mut Map<String, Value>, tx: &Tx) -> Result<()> {
     let root = Value::Object(std::mem::take(doc));
     let mut changed = Vec::new();
     for path in entries(&params("tx_derivation")?["applies_to"]) {

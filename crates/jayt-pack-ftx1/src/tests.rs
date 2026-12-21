@@ -97,7 +97,10 @@ fn blank(layout: &str) -> Vec<u8> {
         let Some(record) = r.record.as_deref() else {
             continue;
         };
-        if !r.layouts.iter().any(|l| l == layout) || cats.iter().any(|c| c.offset == r.offset) {
+        if r.format != FORMAT
+            || !r.layouts.iter().any(|l| l == layout)
+            || cats.iter().any(|c| c.offset == r.offset)
+        {
             continue;
         }
         let size = spec.record(record).unwrap().size;
@@ -209,7 +212,10 @@ fn the_kit_validates_the_pack_and_describes_it() {
         .iter()
         .map(|f| f["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, [FORMAT, adms::FORMAT, crate::sd::FORMAT]);
+    assert_eq!(
+        keys,
+        [FORMAT, adms::FORMAT, crate::sd::FORMAT, crate::rt::FORMAT]
+    );
 }
 
 const SELECTED: [(&str, &str); 6] = [
@@ -245,6 +251,7 @@ fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
         json!(adms::FORMAT),
         json!(crate::sd::FORMAT),
         json!(crate::sd::BODY),
+        json!(crate::rt::FORMAT),
     ];
     for (file, table) in [
         ("fields.json", "formats"),
@@ -273,8 +280,14 @@ fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
                     m.remove("menu");
                 }
                 // the moved members of the microSD formats (`params.codec`, `params.assembly`, `params.copies`)
-                if table == "regions" && m["format"] == crate::sd::BODY {
+                if table == "regions" && (m["format"] == crate::sd::BODY || m["format"] == RT) {
                     m.remove("copy_of");
+                }
+                if table == "regions" && RT_IMAGE.contains(&m["key"].as_str().unwrap_or_default()) {
+                    m.insert("kind".into(), json!("structure"));
+                }
+                if table == "formats" && m["key"] == RT {
+                    m.insert("params".into(), json!({"copies": rt_copies()}));
                 }
                 if table == "formats" && m["key"] == crate::sd::FORMAT {
                     let codec = m.remove("codec").unwrap();
@@ -316,7 +329,66 @@ fn each_selected_object_equals_its_source_apart_from_the_shape_changes() {
         }
     }
     let formats = &ftx1_spec().dictionary("fields.json").unwrap()["formats"];
-    assert_eq!(formats.as_array().unwrap().len(), 4);
+    assert_eq!(formats.as_array().unwrap().len(), 5);
+}
+
+const RT: &str = "ftx1_rt";
+const RT_IMAGE: [&str; 2] = ["ftx1_rt.image_old", "ftx1_rt.image_new"];
+
+/// The `{region, copy_of}` pairs of the regions of `ftx1_rt` in the shared dictionary, in region order.
+fn rt_copies() -> Vec<Value> {
+    source("fields.json")["regions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["format"] == RT && r.get("copy_of").is_some())
+        .map(|r| json!({"region": r["key"], "copy_of": r["copy_of"]}))
+        .collect()
+}
+
+/// The 21 regions of `ftx1_rt` that the build step changes: the 19 copies lose `copy_of` (their pairs stand in
+/// `params.copies` of the format, in source region order) and the two image regions are `structure`. Each of them
+/// equals its source in every other member (`ksy` is left out by the selection).
+#[test]
+fn the_rt_regions_that_change_equal_their_source_in_every_other_member() {
+    let src = source("fields.json");
+    let selected = ftx1_spec().dictionary("fields.json").unwrap()["regions"]
+        .as_array()
+        .unwrap();
+    let (mut copies, mut images) = (0, 0);
+    for r in src["regions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["format"] == RT)
+    {
+        let key = r["key"].as_str().unwrap();
+        let mut want = r.as_object().unwrap().clone();
+        want.remove("ksy");
+        let mut changed = false;
+        if want.remove("copy_of").is_some() {
+            copies += 1;
+            changed = true;
+        }
+        if RT_IMAGE.contains(&key) {
+            images += 1;
+            changed = true;
+            assert_eq!(r["kind"], "decoded", "{key}");
+            want.insert("kind".into(), json!("structure"));
+        }
+        let got = selected.iter().find(|x| x["key"] == key).unwrap();
+        // every region is in the selection and equals its source apart from the shape changes
+        assert_eq!(got, &Value::Object(want), "{key}");
+        assert!(ftx1_spec().region(key).unwrap().copy_of.is_none(), "{key}");
+        let _ = changed;
+    }
+    assert_eq!((copies, images), (19, 2));
+    let pairs = ftx1_spec().format(RT).unwrap().params["copies"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(pairs.len(), 19);
+    assert_eq!(pairs, rt_copies());
 }
 
 #[test]
@@ -368,6 +440,18 @@ fn countries_menu_and_named_rules_are_pack_data() {
         "rt_country",
         "rt_band_shifts",
         "rt_undecoded_listing",
+        "rt_layout_detection",
+        "rt_header",
+        "rt_direction",
+        "rt_mode_map",
+        "rt_tone_map",
+        "rt_name",
+        "rt_five_mhz_usb",
+        "rt_clarifier",
+        "rt_noise_blanker_byte",
+        "rt_filter_record",
+        "rt_document_slots",
+        "rt_vendor_only_keys",
     ] {
         assert!(spec.normalisation_rule(key).is_some(), "{key}");
     }
@@ -389,7 +473,8 @@ fn the_selection_of_the_shared_dictionaries_succeeds() {
             FORMAT,
             crate::adms::FORMAT,
             crate::sd::FORMAT,
-            crate::sd::BODY
+            crate::sd::BODY,
+            crate::rt::FORMAT
         ]
     );
     assert_eq!(crate::select::RADIO, "FTX-1");

@@ -920,3 +920,13 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 
 - `spec_version` 0.11.0 in every dictionary file, `version.json` dated 2026-12-20. A minor bump: #151 (PR #152) changed parse results and made the old FT-3185 byte-59 keys refused keys, a change a document user sees. No fact changed in this step.
 - Kit-Port: `not-needed`. `spec/dictionary/binding_api.json` is a frozen path; only its `spec_version` changes, which is jayt's own spec version.
+
+## 2026-12-21 — FTX-1 pack reads the RT document `ftx1_rt` (part D)
+
+- **Scope.** The FTX-1 pack detects, parses, reports info, checks and converts (document to radio and back) the RT Systems document `ftx1_rt`, and the parity test compares it with jayt's codec over the 25 rt corpus files (files: 10 compared, 0 refused; check: 14 compared, 1 refused by both, explained by a fatal jayt finding). Build and import return the kit's Unsupported error. The kit round trip then gives a note, not a finding.
+- **Shape changes of the selection.** The 19 `copy_of` pairs of `ftx1_rt` move to `params.copies` of the format, in source region order, and the regions lose `copy_of`. The regions `ftx1_rt.image_old` and `ftx1_rt.image_new` become kind `structure`. A test checks the 21 changed regions. A source without the `rt_*` named rules or without the copy pairs is refused with an error that names what is missing.
+- **Parity test.** K1 is set aside only in the test, only for rt files and only inside the embedded image. K3 and K4 are not set aside. K8 stays as narrow as before.
+- **Country.** The conversion uses the default country (value 4, `tx_derivation.country_sources.without_record`); the pack has no country option. `vendor.rtsystems.conversion` records the country and the four stored shifts. Stored shifts out of range give the factory shift in the document-to-radio conversion.
+- **Moved to part E.** The round trip (build and import of `ftx1_rt`) and the rebuild rule. The `rebuild` key is only in the lossless document.
+- **Not run yet.** `rt_country_recorded` is a document rule. The pack does not run it yet.
+- **Kit findings.** None new in this step. K1, K3, K4 and K8 are recorded above with their kit commit and reproduction; nothing was worked around in the pack.

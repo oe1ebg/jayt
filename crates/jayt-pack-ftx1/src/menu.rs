@@ -34,6 +34,8 @@ pub(crate) struct Cell {
     pub size: usize,
     /// Bit mask of the cell (an item that owns some bits of a byte).
     pub mask: Option<u8>,
+    /// The key of the field of the image that the cell holds (`field` of the dictionary cell), or empty.
+    pub field: &'static str,
 }
 
 /// One menu item that has a stored location and a document key.
@@ -53,6 +55,8 @@ pub(crate) struct MenuItem {
     add: i64,
     /// Cells in the radio image, in value order.
     pub cells: Vec<Cell>,
+    /// Cells of the program's settings copy (`storage.rt_copy`): `(offset in the RadioSpecific structure, size)`.
+    pub rt_cells: Vec<(usize, usize)>,
 }
 
 /// What a stored item reads as.
@@ -109,6 +113,7 @@ fn parse_cells(image: &'static Value, key: &str) -> Result<Vec<Cell>> {
                 offset: o as usize,
                 size: s as usize,
                 mask,
+                field: c.get("field").and_then(Value::as_str).unwrap_or(""),
             })
         })
         .collect()
@@ -149,6 +154,17 @@ fn parse_item(it: &'static Value, function: bool) -> Result<MenuItem> {
         mul: num("mul")?,
         add: num("add")?.unwrap_or(0),
         cells: parse_cells(image, key)?,
+        rt_cells: match it
+            .get("storage")
+            .and_then(|s| s.get("rt_copy"))
+            .filter(|r| r.is_object())
+        {
+            Some(rt) => parse_cells(rt, key)?
+                .into_iter()
+                .map(|c| (c.offset, c.size))
+                .collect(),
+            None => Vec::new(),
+        },
     })
 }
 
@@ -187,7 +203,20 @@ pub(crate) fn items() -> Result<&'static [MenuItem]> {
         .map_err(|e| Error::Spec(e.clone()))
 }
 
+/// The FTX-1 item with document key `doc_key`.
+pub(crate) fn item_by_doc_key(doc_key: &str) -> Option<&'static MenuItem> {
+    items().ok()?.iter().find(|m| m.doc_key == doc_key)
+}
+
 impl MenuItem {
+    /// The stored number times the unit of the item in kHz (`mul` of the transform, else `unit_scale` of the value).
+    pub fn kilohertz(&self, raw: &[u8]) -> i64 {
+        let n = raw.iter().fold(0i64, |a, &b| (a << 8) | i64::from(b));
+        n * self
+            .mul
+            .unwrap_or_else(|| self.value["unit_scale"].as_i64().unwrap_or(1))
+    }
+
     /// The stored bytes of the item from a radio image (zero for cells beyond the image).
     pub fn gather(&self, image: &[u8]) -> Vec<u8> {
         let mut raw = Vec::new();

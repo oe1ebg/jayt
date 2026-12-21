@@ -42,6 +42,7 @@ pub(crate) fn rules() -> &'static [&'static dyn CheckRule] {
         &ContainerRule("adms_end", "structure", adms_end),
         &ImageRule,
         &crate::sd_check::SdRule,
+        &crate::rt_check::RtRule,
     ]
 }
 
@@ -257,7 +258,7 @@ impl CheckRule for ImageRule {
 }
 
 /// Check the image of `len` bytes at `offset` of the file as a bare image, and give the findings file offsets.
-fn check_at(ctx: &Ctx, offset: usize, len: usize) -> Result<Vec<Finding>> {
+pub(crate) fn check_at(ctx: &Ctx, offset: usize, len: usize) -> Result<Vec<Finding>> {
     let (Some(bytes), Some((layout, _))) = (
         ctx.bytes.get(offset..offset + len),
         image_layout(ctx.spec, len),

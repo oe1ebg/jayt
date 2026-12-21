@@ -665,6 +665,34 @@ fn blank_and_used_documents_of_both_layouts_round_trip() {
 }
 
 #[test]
+fn an_incomplete_document_is_refused_not_filled() {
+    let b = used("old");
+    let base = lossless(&b);
+    let refused = |d: &serde_json::Value| import(d).is_err();
+    let mut d = base.clone();
+    d.as_object_mut().unwrap().remove("settings");
+    d["vendor"]["rtsystems"]
+        .as_object_mut()
+        .unwrap()
+        .remove("settings_raw");
+    assert!(refused(&d), "no settings");
+    for key in ["home", "pmg", "qmb", "vfo"] {
+        let mut d = base.clone();
+        d.as_object_mut().unwrap().remove(key);
+        assert!(refused(&d), "no {key}");
+        let mut d = base.clone();
+        d[key] = serde_json::json!(5);
+        assert!(refused(&d), "{key} not a list");
+    }
+    let mut d = base.clone();
+    d["channels"] = serde_json::json!(5);
+    assert!(refused(&d), "channels not a list");
+    let mut d = base;
+    d["vendor"]["rtsystems"]["container"]["total_size"] = serde_json::json!(1u64 << 63);
+    assert!(refused(&d), "huge total_size");
+}
+
+#[test]
 fn a_padded_old_document_and_a_tail_round_trip() {
     let mut padded = used("old");
     padded.resize(size_of("new"), 0);

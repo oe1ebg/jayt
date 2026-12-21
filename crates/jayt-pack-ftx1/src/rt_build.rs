@@ -55,10 +55,22 @@ fn put(buf: &mut [u8], off: usize, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn list<'a>(doc: &'a Value, path: &str) -> &'a [Value] {
-    get_path(doc, path)
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice)
+/// An optional list: absent or null is empty, anything else that is not an array is a document error.
+fn list<'a>(doc: &'a Value, path: &str) -> Result<&'a [Value]> {
+    match get_path(doc, path) {
+        None | Some(Value::Null) => Ok(&[]),
+        Some(Value::Array(a)) => Ok(a.as_slice()),
+        Some(_) => Err(bad(format!("{path} must be a list"))),
+    }
+}
+
+/// A list the document must hold (a section with a fixed count in the file).
+fn need_list<'a>(doc: &'a Value, path: &str) -> Result<&'a [Value]> {
+    match get_path(doc, path) {
+        Some(Value::Array(a)) => Ok(a.as_slice()),
+        Some(_) => Err(bad(format!("{path} must be a list"))),
+        None => Err(bad(format!("the document has no {path}"))),
+    }
 }
 
 fn entry<'a>(v: &'a Value, what: &str) -> Result<&'a Map<String, Value>> {
@@ -81,7 +93,7 @@ fn vendor_runs(
     size: usize,
     limit: usize,
 ) -> Result<Vec<(usize, usize, Vec<u8>)>> {
-    list(v, path)
+    list(v, path)?
         .iter()
         .map(|r| {
             let what = format!("{path} run");
@@ -304,6 +316,12 @@ fn build_doc(doc: &Value, layout: &str, country: i64) -> Result<Vec<u8>> {
             g0.total
         )));
     }
+    if total > g0.total.saturating_mul(4) {
+        return Err(bad(format!(
+            "container.total_size {total} is far above the {} bytes of layout {layout}",
+            g0.total
+        )));
+    }
     let mut buf = vec![0u8; total];
 
     // pass 1: no conversion
@@ -403,6 +421,12 @@ fn write_settings(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resul
         } else {
             vs.get("settings_image").and_then(|o| o.get(m.key))
         };
+        if copy.is_none() && over.is_none() {
+            return Err(bad(format!(
+                "the document has no value for the menu item {}: neither the item nor its raw entry",
+                m.doc_key
+            )));
+        }
         let image = match over {
             Some(l) => Some(m.legacy_bytes(l, iw)?),
             None => copy.clone(),
@@ -721,12 +745,12 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
     }
 
     // channels
-    let by_slot: HashMap<usize, &Value> = list(vs, "channels")
+    let by_slot: HashMap<usize, &Value> = list(vs, "channels")?
         .iter()
         .filter_map(|e| Some((e.get("slot")?.as_u64()? as usize, e)))
         .collect();
     for path in DOC_LISTS {
-        for e in list(doc, path) {
+        for e in list(doc, path)? {
             let r = entry(e, path)?;
             let slot = entry_slot(g, r, k.nslot)?;
             let inv = rd.to_rt(r, Some(slot), false)?;
@@ -740,11 +764,11 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         }
     }
     // HOME
-    let by_band: HashMap<&str, &Value> = list(vs, "home")
+    let by_band: HashMap<&str, &Value> = list(vs, "home")?
         .iter()
         .filter_map(|e| Some((e.get("band")?.as_str()?, e)))
         .collect();
-    for (pos, e) in list(doc, "home").iter().enumerate() {
+    for (pos, e) in need_list(doc, "home")?.iter().enumerate() {
         let r = entry(e, "home")?;
         let idx = r
             .get("index")
@@ -766,7 +790,7 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         }
     }
     // the VFO records
-    for e in list(vs, "vfo") {
+    for e in list(vs, "vfo")? {
         let y = entry(e, "vfo")?;
         let i = uint(e, "index", "vfo")?;
         if i >= k.vfo_count {
@@ -778,7 +802,7 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         put(buf, g.off("vfo")? + i * k.dr, &record_from(rd, y, false)?.0)?;
     }
     // the programmer's own PMG records
-    for e in list(vs, "blocks_rs.pmg") {
+    for e in list(vs, "blocks_rs.pmg")? {
         let y = entry(e, "blocks_rs.pmg")?;
         let i = uint(e, "index", "blocks_rs.pmg")?;
         if i >= k.pmg_count {
@@ -841,9 +865,9 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
     }
     let extra = |key: &str| bits(get_path(vs, &format!("image.mem_ch_info.extra_bits.{key}")));
     let (mut used, mut skip, mut mgrp) = (extra("used"), extra("scan_skip"), extra("mgrp"));
-    let image_entries = list(vs, "image.channels")
+    let image_entries = list(vs, "image.channels")?
         .iter()
-        .chain(list(doc, "special.wx"));
+        .chain(list(doc, "special.wx")?);
     for e in image_entries {
         let r = entry(e, "image channel")?;
         let slot = entry_slot(g, r, k.nimg)?;
@@ -886,7 +910,7 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
     put_entries(
         rd,
         buf,
-        list(vs, "image.home"),
+        list(vs, "image.home")?,
         g.image("home")?,
         k.home_count,
         "image.home",
@@ -899,23 +923,23 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
         put_entries(
             rd,
             buf,
-            list(doc, &format!("band_stack.{key}")),
+            need_list(doc, &format!("band_stack.{key}"))?,
             off,
             n,
             key,
         )?;
     }
     let (off, _) = rd.counted(g.image("pmg")?, "ftx1.pmg.channels")?;
-    put_entries(rd, buf, list(doc, "pmg"), off, k.pmg_count, "pmg")?;
+    put_entries(rd, buf, need_list(doc, "pmg")?, off, k.pmg_count, "pmg")?;
     let (off, _) = rd.counted(g.image("qmb")?, "ftx1.qmb.channels")?;
-    put_entries(rd, buf, list(doc, "qmb"), off, k.qmb_count, "qmb")?;
+    put_entries(rd, buf, need_list(doc, "qmb")?, off, k.qmb_count, "qmb")?;
     let (off, n) = rd.counted(g.image("vfo")?, "ftx1.vfo.work_channels")?;
-    put_entries(rd, buf, list(doc, "vfo"), off, n, "vfo")?;
+    put_entries(rd, buf, need_list(doc, "vfo")?, off, n, "vfo")?;
     let (off, n) = rd.counted(g.image_of_record("ftx1.status")?, "ftx1.status.band_memory")?;
     put_entries(
         rd,
         buf,
-        list(doc, "other.status_band_memory"),
+        need_list(doc, "other.status_band_memory")?,
         off,
         n,
         "status_band_memory",
@@ -924,18 +948,18 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
     put_entries(
         rd,
         buf,
-        list(vs, "blocks_rs.qmb"),
+        list(vs, "blocks_rs.qmb")?,
         g.rs("qmb")?,
         k.qmb_count,
         "blocks_rs.qmb",
     )?;
     let (off, n) = rd.counted(g.rs("vfo")?, "ftx1.vfo.work_channels")?;
-    put_entries(rd, buf, list(vs, "blocks_rs.vfo"), off, n, "blocks_rs.vfo")?;
+    put_entries(rd, buf, list(vs, "blocks_rs.vfo")?, off, n, "blocks_rs.vfo")?;
     let (off, n) = rd.counted(g.rs("status")?, "ftx1.status.band_memory")?;
     put_entries(
         rd,
         buf,
-        list(vs, "blocks_rs.status_band_memory"),
+        list(vs, "blocks_rs.status_band_memory")?,
         off,
         n,
         "blocks_rs.status_band_memory",

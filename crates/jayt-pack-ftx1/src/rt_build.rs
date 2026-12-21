@@ -421,7 +421,7 @@ fn write_settings(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resul
         } else {
             vs.get("settings_image").and_then(|o| o.get(m.key))
         };
-        if copy.is_none() && over.is_none() {
+        if copy.is_none() {
             return Err(bad(format!(
                 "the document has no value for the menu item {}: neither the item nor its raw entry",
                 m.doc_key
@@ -768,7 +768,9 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         .iter()
         .filter_map(|e| Some((e.get("band")?.as_str()?, e)))
         .collect();
-    for (pos, e) in need_list(doc, "home")?.iter().enumerate() {
+    let home = need_list(doc, "home")?;
+    let mut home_seen = vec![false; k.home_count];
+    for (pos, e) in home.iter().enumerate() {
         let r = entry(e, "home")?;
         let idx = r
             .get("index")
@@ -780,6 +782,7 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
                 k.home_count
             )));
         }
+        home_seen[idx] = true;
         let band = r.get("band").and_then(Value::as_str).unwrap_or_default();
         let inv = rd.to_rt(r, None, true)?;
         let y = apply_vendor(inv, by_band.get(band).copied(), r);
@@ -788,6 +791,9 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         if let Some(df) = df {
             put(buf, g.rs("df")? + (k.df_home + idx) * k.fr, &df)?;
         }
+    }
+    if let Some(i) = home_seen.iter().position(|s| !s) {
+        return Err(bad(format!("home has no entry {i} of {}", k.home_count)));
     }
     // the VFO records
     for e in list(vs, "vfo")? {
@@ -843,6 +849,33 @@ fn put_entries(
         put(buf, off + i * rd.k.cr, &rd.radio_record(r)?)?;
     }
     Ok(())
+}
+
+/// Like [`put_entries`] for a section with a fixed count: the list must hold an entry for every index.
+fn put_all(
+    rd: &Reader,
+    buf: &mut [u8],
+    doc: &Value,
+    path: &str,
+    off: usize,
+    n: usize,
+    what: &str,
+) -> Result<()> {
+    let entries = need_list(doc, path)?;
+    let mut seen = vec![false; n];
+    for (pos, e) in entries.iter().enumerate() {
+        let i = e
+            .get("index")
+            .and_then(Value::as_u64)
+            .map_or(pos, |n| n as usize);
+        if let Some(s) = seen.get_mut(i) {
+            *s = true;
+        }
+    }
+    if let Some(i) = seen.iter().position(|s| !s) {
+        return Err(bad(format!("{path} has no entry {i} of {n}")));
+    }
+    put_entries(rd, buf, entries, off, n, what)
 }
 
 fn bits(v: Option<&Value>) -> BTreeSet<usize> {
@@ -907,10 +940,11 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
         EncodeOptions::KEEP,
     )?;
     // HOME of the image
-    put_entries(
+    put_all(
         rd,
         buf,
-        list(vs, "image.home")?,
+        vs,
+        "image.home",
         g.image("home")?,
         k.home_count,
         "image.home",
@@ -920,46 +954,42 @@ fn write_image(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Result<(
     let bs = g.image("band_stack")?;
     for key in ["vfo_a", "vfo_b"] {
         let (off, n) = rd.counted(bs, &format!("ftx1.band_stack.{key}"))?;
-        put_entries(
-            rd,
-            buf,
-            need_list(doc, &format!("band_stack.{key}"))?,
-            off,
-            n,
-            key,
-        )?;
+        put_all(rd, buf, doc, &format!("band_stack.{key}"), off, n, key)?;
     }
     let (off, _) = rd.counted(g.image("pmg")?, "ftx1.pmg.channels")?;
-    put_entries(rd, buf, need_list(doc, "pmg")?, off, k.pmg_count, "pmg")?;
+    put_all(rd, buf, doc, "pmg", off, k.pmg_count, "pmg")?;
     let (off, _) = rd.counted(g.image("qmb")?, "ftx1.qmb.channels")?;
-    put_entries(rd, buf, need_list(doc, "qmb")?, off, k.qmb_count, "qmb")?;
+    put_all(rd, buf, doc, "qmb", off, k.qmb_count, "qmb")?;
     let (off, n) = rd.counted(g.image("vfo")?, "ftx1.vfo.work_channels")?;
-    put_entries(rd, buf, need_list(doc, "vfo")?, off, n, "vfo")?;
+    put_all(rd, buf, doc, "vfo", off, n, "vfo")?;
     let (off, n) = rd.counted(g.image_of_record("ftx1.status")?, "ftx1.status.band_memory")?;
-    put_entries(
+    put_all(
         rd,
         buf,
-        need_list(doc, "other.status_band_memory")?,
+        doc,
+        "other.status_band_memory",
         off,
         n,
         "status_band_memory",
     )?;
     // the copies in the RadioSpecific structure
-    put_entries(
+    put_all(
         rd,
         buf,
-        list(vs, "blocks_rs.qmb")?,
+        vs,
+        "blocks_rs.qmb",
         g.rs("qmb")?,
         k.qmb_count,
         "blocks_rs.qmb",
     )?;
     let (off, n) = rd.counted(g.rs("vfo")?, "ftx1.vfo.work_channels")?;
-    put_entries(rd, buf, list(vs, "blocks_rs.vfo")?, off, n, "blocks_rs.vfo")?;
+    put_all(rd, buf, vs, "blocks_rs.vfo", off, n, "blocks_rs.vfo")?;
     let (off, n) = rd.counted(g.rs("status")?, "ftx1.status.band_memory")?;
-    put_entries(
+    put_all(
         rd,
         buf,
-        list(vs, "blocks_rs.status_band_memory")?,
+        vs,
+        "blocks_rs.status_band_memory",
         off,
         n,
         "blocks_rs.status_band_memory",

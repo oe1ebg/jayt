@@ -1136,6 +1136,16 @@ fn an_incomplete_or_invalid_document_is_refused_and_says_what_is_wrong() {
             "home entry",
         ),
         (
+            "home without its entries",
+            edit(&|d| d["home"] = json!([])),
+            "home has no entry",
+        ),
+        (
+            "pmg without its entries",
+            edit(&|d| d["pmg"] = json!([])),
+            "no entry",
+        ),
+        (
             "entry that is not an object",
             edit(&|d| d["channels"] = json!([5])),
             "object",

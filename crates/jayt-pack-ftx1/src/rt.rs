@@ -1,8 +1,8 @@
 //! Format `ftx1_rt`: the RT Systems FTX-1 Programmer `.FTX1` document, a raw dump of the program's StdSystemData
 //! structure (header, document records, common data, RadioSpecific structure with the program's copy of the radio
 //! settings, image-state marker, embedded radio image). The layouts (`old`, `new`, an old one padded to the new size)
-//! are told apart by the marker position (rule `rt_layout_detection`). The pack reads the format; build and import are
-//! refused as unsupported (part E of the plan adds them).
+//! are told apart by the marker position (rule `rt_layout_detection`). The pack parses, builds and imports the format
+//! (the builder is in [`build`]); it takes no template and has no built-in defaults.
 //!
 //! The document of the radio is built from the bytes: each used document slot goes through the conversion document ->
 //! radio of `normalisation.json` (see [`crate::rt_conv`]; the country of the ARS tables is the one the rule
@@ -30,6 +30,12 @@ use crate::menu;
 use crate::normalise;
 use crate::rt_conv::{conv, raw_get, utf16le_text, Conv, Rules, DR};
 use crate::spec::{pack_spec, Field, Region, Spec};
+
+#[path = "rt_build.rs"]
+mod build;
+pub(crate) use build::{build, import};
+#[cfg(test)]
+pub(crate) use build::{clamp_limits, filter_limit_notes};
 
 pub(crate) const FORMAT: &str = "ftx1_rt";
 const IMAGE: &str = "ftx1_image";
@@ -707,7 +713,8 @@ impl<'a> Reader<'a> {
         Ok(e)
     }
 
-    /// Radio entry -> 89 record bytes: `record_hex` wins while the keys still decode to the same entry.
+    /// Radio entry -> 89 record bytes: `record_hex` (exactly one record) wins while the keys still decode to the same
+    /// entry.
     fn radio_record(&self, entry: &Map<String, Value>) -> Result<Vec<u8>> {
         let text = |k: &str| {
             entry
@@ -733,8 +740,10 @@ impl<'a> Reader<'a> {
             .collect();
         let d = Value::Object(d);
         if let Some(h) = text("record_hex") {
-            let base =
-                from_hex(h).ok_or_else(|| Error::Document("record_hex is not hex".into()))?;
+            let cr = self.k.cr;
+            let base = from_hex(h)
+                .filter(|b| b.len() == cr)
+                .ok_or_else(|| Error::Document(format!("record_hex must be {cr} bytes of hex")))?;
             let mut again = Map::new();
             decode_doc(CR, &base, 0, &mut again)?;
             if Value::Object(again) == d {
@@ -1743,6 +1752,24 @@ impl<'a> Reader<'a> {
         doc.insert("vendor".into(), json!({ "rtsystems": v }));
         Ok((doc, rebuild))
     }
+}
+
+/// For the tests: the `other.*` fields held in both copies of a document: `(document key, offset in the program's copy,
+/// offset in the image, size)`.
+#[cfg(test)]
+pub(crate) fn other_locations(
+    bytes: &[u8],
+    layout: &str,
+) -> Result<Vec<(String, usize, usize, usize)>> {
+    let rd = Reader::new(bytes, layout, normalise::default_country()?)?;
+    let (rs, im) = (rd.locate_other(true)?, rd.locate_other(false)?);
+    Ok(rs
+        .iter()
+        .filter_map(|(dk, (f, base))| {
+            let (fi, bi) = im.get(dk)?;
+            Some((dk.clone(), base + f.offset, bi + fi.offset, f.size))
+        })
+        .collect())
 }
 
 /// Fields by document key with the absolute offset of the record that holds each.

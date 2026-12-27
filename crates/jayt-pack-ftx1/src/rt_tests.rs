@@ -1,8 +1,8 @@
 //! Unit tests of the RT document format (`ftx1_rt`) with made-up bytes, built in code from the spec and compared with
 //! `jayt-core`. They read no file and no real data.
 
-use rigpack_codec::{Detected, ExportMode, ExportOptions, ImportOptions, Kit, Pack};
-use serde_json::Value;
+use rigpack_codec::{Detected, Error, ExportMode, ExportOptions, ImportOptions, Kit, Pack};
+use serde_json::{json, Value};
 
 use crate::image::{self, CHANNEL};
 use crate::rt::{self, FORMAT};
@@ -593,21 +593,756 @@ fn a_bad_value_in_an_image_channel_has_the_path_and_the_offset_of_the_core() {
     }
 }
 
-#[test]
-fn build_and_import_are_unsupported_and_the_round_trip_is_a_note() {
-    let b = blank("new");
-    let kit = KIT.parse(&b).unwrap();
-    assert!(matches!(
-        KIT.build(&kit),
-        Err(rigpack_codec::Error::Unsupported(_))
-    ));
-    for mode in [ExportMode::Plain, ExportMode::Lossless] {
-        let doc = kit.export(ExportOptions { mode }).unwrap();
-        assert!(matches!(
-            KIT.import(&doc, &ImportOptions::default()),
-            Err(rigpack_codec::Error::Unsupported(_))
-        ));
-    }
-    let report = KIT.check(&b).unwrap();
+// ------------------------------------------------------------------------------------------------ build and import
+
+fn export_of(bytes: &[u8], mode: ExportMode) -> Value {
+    KIT.parse(bytes)
+        .unwrap()
+        .export(ExportOptions { mode })
+        .unwrap()
+}
+
+fn lossless(bytes: &[u8]) -> Value {
+    export_of(bytes, ExportMode::Lossless)
+}
+
+fn import(doc: &Value) -> Result<Vec<u8>, Error> {
+    KIT.import(doc, &ImportOptions::default())
+}
+
+/// Parse then build, and lossless export then import, return the input bytes, and the check has no `round-trip` finding.
+fn round_trips(bytes: &[u8]) {
+    let built = KIT.build(&KIT.parse(bytes).unwrap()).unwrap();
+    assert!(built == bytes, "parse then build differs");
+    let back = import(&lossless(bytes)).unwrap();
+    assert!(back == bytes, "lossless export then import differs");
+    let report = KIT.check(bytes).unwrap();
     assert!(report.findings.iter().all(|f| f.code != "round-trip"));
+}
+
+fn put_at(bytes: &mut [u8], at: usize, values: &[(&str, i64)]) {
+    let c = conv().unwrap();
+    let size = ftx1_spec().record(DR).unwrap().size;
+    let rec = &mut bytes[at..at + size];
+    c.p(rec, "used", 1).unwrap();
+    for (name, v) in values {
+        c.p(rec, name, *v).unwrap();
+    }
+}
+
+/// A made-up document with used records of every kind: memory, limit, 5 MHz, EMG, VFO and HOME.
+fn used(layout: &str) -> Vec<u8> {
+    let mut b = blank(layout);
+    let nmem = region("memory").count.unwrap();
+    let nlimit = region("limit").count.unwrap();
+    let values = [("rx", 145_500_000), ("tx", 145_500_000), ("mode", 5)];
+    for slot in [0, 1, nmem, nmem + nlimit] {
+        put_slot(&mut b, slot, &values);
+    }
+    put_at(&mut b, region("rs_emergency").offset, &values);
+    put_at(&mut b, region("vfo").offset, &values);
+    put_at(&mut b, region("home").offset, &values);
+    b
+}
+
+#[test]
+fn blank_and_used_documents_of_both_layouts_round_trip() {
+    for layout in LAYOUTS {
+        round_trips(&blank(layout));
+        let b = used(layout);
+        round_trips(&b);
+        let doc = lossless(&b);
+        assert_eq!(doc["channels"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            doc["vendor"]["rtsystems"]["vfo"].as_array().unwrap().len(),
+            1
+        );
+        // the import of the plain document equals the import of jayt
+        let plain = export_of(&b, ExportMode::Plain);
+        let core = jayt_core::import(&plain, jayt_core::ImportOptions::default()).unwrap();
+        assert!(import(&plain).unwrap() == core);
+    }
+}
+
+#[test]
+fn an_incomplete_document_is_refused_not_filled() {
+    let b = used("old");
+    let base = lossless(&b);
+    let refused = |d: &serde_json::Value| import(d).is_err();
+    let mut d = base.clone();
+    d.as_object_mut().unwrap().remove("settings");
+    d["vendor"]["rtsystems"]
+        .as_object_mut()
+        .unwrap()
+        .remove("settings_raw");
+    assert!(refused(&d), "no settings");
+    for key in ["home", "pmg", "qmb", "vfo"] {
+        let mut d = base.clone();
+        d.as_object_mut().unwrap().remove(key);
+        assert!(refused(&d), "no {key}");
+        let mut d = base.clone();
+        d[key] = serde_json::json!(5);
+        assert!(refused(&d), "{key} not a list");
+    }
+    let mut d = base.clone();
+    d["channels"] = serde_json::json!(5);
+    assert!(refused(&d), "channels not a list");
+    let mut d = base;
+    d["vendor"]["rtsystems"]["container"]["total_size"] = serde_json::json!(1u64 << 63);
+    assert!(refused(&d), "huge total_size");
+}
+
+#[test]
+fn a_padded_old_document_and_a_tail_round_trip() {
+    let mut padded = used("old");
+    padded.resize(size_of("new"), 0);
+    round_trips(&padded);
+    for fill in [0u8, 0x5A] {
+        for layout in LAYOUTS {
+            let mut b = used(layout);
+            b.extend([fill; 40]);
+            b.push(1);
+            round_trips(&b);
+        }
+    }
+}
+
+/// Set the bits that no decoded field names of the record of `record` at `at`.
+fn set_unnamed_bits(bytes: &mut [u8], record: &str, at: usize) {
+    let size = ftx1_spec().record(record).unwrap().size;
+    let mask = image::codec().residual_mask_sized(record, size).unwrap();
+    assert!(mask.iter().any(|&m| m != 0), "{record} has no unnamed bits");
+    for (b, m) in bytes[at..at + size].iter_mut().zip(mask) {
+        *b |= m;
+    }
+}
+
+#[test]
+fn unnamed_bits_and_bytes_behind_a_text_terminator_round_trip() {
+    for layout in LAYOUTS {
+        let mut b = used(layout);
+        // a document record, a filter record
+        set_unnamed_bits(&mut b, DR, slot_at(0));
+        set_unnamed_bits(&mut b, "ftx1_rt.filter_record", region("rs_df").offset);
+        round_trips(&b);
+        // an image record: slot 0 of the image is listed as used, its record holds the unnamed bits only
+        let used_bitmap = ftx1_spec()
+            .record_fields(image::MEM_CH_INFO)
+            .into_iter()
+            .find(|f| f.ty == "bitmap" && f.doc_key.as_deref() == Some("used"))
+            .expect("the used bitmap");
+        let base = region(&format!("image_{layout}")).offset;
+        let at = base + ftx1_spec().region("ftx1_image.mem_ch_info").unwrap().offset;
+        let mut c = b.clone();
+        c[at + used_bitmap.offset] |= 1;
+        let rec = base + image::categories(layout).unwrap()[0].offset;
+        let size = image::record_size().unwrap();
+        c[rec..rec + size].fill(0);
+        set_unnamed_bits(&mut c, CHANNEL, rec);
+        round_trips(&c);
+        // a text field with bytes behind its terminator
+        let f = conv().unwrap().dr_field("name").unwrap();
+        let name = slot_at(0) + f.offset;
+        b[name..name + 6].copy_from_slice(&[b'A', 0, 0, 0, b'B', 0]);
+        round_trips(&b);
+    }
+}
+
+/// Write `bytes` into the cells `(offset, size)` at `base`.
+fn put_cells(b: &mut [u8], base: usize, cells: impl Iterator<Item = (usize, usize)>, bytes: &[u8]) {
+    let mut at = 0;
+    for (o, n) in cells {
+        b[base + o..base + o + n].copy_from_slice(&bytes[at..at + n]);
+        at += n;
+    }
+}
+
+/// The first item of the menu dictionary that holds a number of two values in both copies, with the stored bytes of
+/// its low value in the program's copy and of its high value in the image.
+fn two_values(function: bool) -> Option<(&'static menu::MenuItem, Vec<u8>, Vec<u8>)> {
+    for m in menu::items().unwrap() {
+        let (min, max) = (m.value["min"].as_i64(), m.value["max"].as_i64());
+        if m.function != function
+            || m.value["type"] != "int"
+            || m.rt_cells.is_empty()
+            || m.cells.iter().any(|c| c.mask.is_some())
+        {
+            continue;
+        }
+        let (Some(min), Some(max)) = (min, max) else {
+            continue;
+        };
+        let enc = |v: i64, w: usize| m.encode_width(&json!(v), w).ok();
+        let (rw, iw) = (m.rt_width(), m.stored_len());
+        if let (Some(a), Some(b), Some(c), Some(d)) =
+            (enc(min, rw), enc(max, rw), enc(min, iw), enc(max, iw))
+        {
+            if a != b && c != d {
+                return Some((m, a, d));
+            }
+        }
+    }
+    None
+}
+
+/// A document in which a menu item differs between the program's copy and the image: the copy holds the low value,
+/// the image the high one.
+fn differing_item(layout: &str, function: bool) -> (Vec<u8>, &'static menu::MenuItem) {
+    let (m, low, high) = two_values(function).expect("a menu item that two values tell apart");
+    let mut b = used(layout);
+    let rs = region("radio_specific").offset;
+    put_cells(&mut b, rs, m.rt_cells.iter().copied(), &low);
+    let img = region(&format!("image_{layout}")).offset;
+    put_cells(
+        &mut b,
+        img,
+        m.cells.iter().map(|c| (c.offset, c.size)),
+        &high,
+    );
+    (b, m)
+}
+
+#[test]
+fn a_menu_setting_that_differs_between_the_copy_and_the_image_survives() {
+    for layout in LAYOUTS {
+        for function in [false, true] {
+            let (b, m) = differing_item(layout, function);
+            round_trips(&b);
+            // the document keeps the image value apart from the program's copy
+            let v = &lossless(&b)["vendor"]["rtsystems"];
+            let kept = if function {
+                &v["fields_image"]
+            } else {
+                &v["settings_image"]
+            };
+            assert!(
+                kept.as_object().is_some_and(|o| !o.is_empty()),
+                "{}: the image value is not kept",
+                m.key
+            );
+            // the copy is read from the program's copy, the image from the image
+            let out = import(&lossless(&b)).unwrap();
+            let rs = region("radio_specific").offset;
+            let img = region(&format!("image_{layout}")).offset;
+            let take = |base: usize, cells: Vec<(usize, usize)>| -> Vec<u8> {
+                cells
+                    .into_iter()
+                    .flat_map(|(o, n)| out[base + o..base + o + n].to_vec())
+                    .collect()
+            };
+            let copy = take(rs, m.rt_cells.clone());
+            let image = take(img, m.cells.iter().map(|c| (c.offset, c.size)).collect());
+            assert_ne!(copy, image);
+        }
+    }
+}
+
+#[test]
+fn a_menu_item_without_a_value_is_refused_even_when_the_image_copy_is_kept() {
+    for layout in LAYOUTS {
+        let (b, m) = differing_item(layout, false);
+        let mut doc = lossless(&b);
+        let v = &doc["vendor"]["rtsystems"];
+        assert!(
+            v["settings_image"].get(m.key).is_some(),
+            "{}: the image value is not kept",
+            m.key
+        );
+        walker_set(&mut doc, m.doc_key, Value::Null);
+        if let Some(raw) = doc["vendor"]["rtsystems"]["settings_raw"].as_object_mut() {
+            raw.remove(m.key);
+        }
+        let message = refused(&doc, m.key);
+        assert!(message.contains(m.doc_key), "{message}");
+    }
+}
+
+#[test]
+fn an_other_field_that_differs_between_the_copy_and_the_image_survives() {
+    for layout in LAYOUTS {
+        let b = used(layout);
+        let fields = rt::other_locations(&b, layout).unwrap();
+        // a one-byte field that both copies hold: the program's copy gets 1, the image 2
+        let (dk, rs, img, _) = fields
+            .iter()
+            .find(|(dk, rs, img, size)| {
+                *size == 1 && rs != img && dk.starts_with("other.function.")
+            })
+            .expect("a one-byte other field")
+            .clone();
+        let mut c = b.clone();
+        c[rs] = 1;
+        c[img] = 2;
+        round_trips(&c);
+        let v = &lossless(&c)["vendor"]["rtsystems"]["fields_image"];
+        assert!(v.as_object().is_some_and(|o| !o.is_empty()), "{dk}");
+    }
+}
+
+#[test]
+fn a_record_area_copy_that_differs_from_the_image_survives() {
+    let size = image::record_size().unwrap();
+    let dr = ftx1_spec().record(DR).unwrap().size;
+    let field = |k: &str| ftx1_spec().field(k).unwrap().offset;
+    for layout in LAYOUTS {
+        let b = used(layout);
+        // the program's copies of the QMB, VFO and status band-memory records, and of the PMG records
+        let places = [
+            ("qmb", region("rs_qmb").offset, size),
+            (
+                "vfo",
+                region("rs_vfo").offset + field("ftx1.vfo.work_channels"),
+                size,
+            ),
+            (
+                "status",
+                region("rs_status").offset + field("ftx1.status.band_memory"),
+                size,
+            ),
+            ("pmg", region("rs_pmg").offset, dr),
+        ];
+        for (what, at, n) in places {
+            let mut c = b.clone();
+            c[at..at + n].fill(0x5A);
+            c[at] = 0x5B;
+            round_trips(&c);
+            assert!(
+                KIT.build(&KIT.parse(&c).unwrap()).unwrap()[at..at + n] == c[at..at + n],
+                "{what}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_changed_repeater_shift_setting_converts_the_channels_with_the_new_shift_as_the_core_does() {
+    let b = used("new");
+    let mut plain = export_of(&b, ExportMode::Plain);
+    let key = crate::rt_conv::rules().unwrap().band_doc_keys()[0];
+    let before = rigpack_codec::format::walker::get_path(&plain, key).and_then(Value::as_i64);
+    let item = menu::item_by_doc_key(key).unwrap();
+    let max = item.value["max"].as_i64().unwrap();
+    let changed = if before == Some(max) { 0 } else { max };
+    walker_set(&mut plain, key, json!(changed));
+    let ours = import(&plain).unwrap();
+    let core = jayt_core::import(&plain, jayt_core::ImportOptions::default()).unwrap();
+    assert!(ours == core);
+    assert!(ours != b);
+}
+
+fn walker_set(doc: &mut Value, path: &str, v: Value) {
+    rigpack_codec::format::walker::set_path(doc.as_object_mut().unwrap(), path, v);
+}
+
+/// The first channel of the lossless document of `used`, with its vendor entry: a radio value is changed so that the
+/// `radio_digest` no longer matches, and the import equals the import of the core.
+#[test]
+fn a_changed_radio_value_drops_the_overrides_and_keeps_the_rt_values_as_the_core_does() {
+    let mut b = blank("new");
+    // an automatic shift that is degraded gives a document value that the radio value cannot tell (an override)
+    put_slot(
+        &mut b,
+        0,
+        &[
+            ("rx", 145_700_000),
+            ("tx", 145_700_000),
+            ("offset", 500_000),
+            ("direction", 6),
+            ("mode", 5),
+        ],
+    );
+    let mut doc = lossless(&b);
+    let ve = &mut doc["vendor"]["rtsystems"]["channels"][0];
+    assert!(ve.get("overrides").is_some(), "{ve}");
+    ve["comment"] = json!("kept");
+    ve["rt"] = json!({"skip_raw": 3});
+    let kept = import(&doc).unwrap();
+    assert!(kept == jayt_core::import(&doc, jayt_core::ImportOptions::default()).unwrap());
+    // the radio values change: the digest no longer matches
+    doc["channels"][0]["freq_hz"] = json!(145_800_000);
+    let changed = import(&doc).unwrap();
+    assert!(changed == jayt_core::import(&doc, jayt_core::ImportOptions::default()).unwrap());
+    assert!(changed != kept);
+    let again = lossless(&changed);
+    let ve = &again["vendor"]["rtsystems"]["channels"][0];
+    assert_eq!(ve["comment"], "kept");
+    assert_eq!(ve["rt"], json!({"skip_raw": 3}));
+    // the override of the old radio values (the degraded automatic shift) is gone, and no channel value carries it
+    assert!(ve.get("overrides").is_none(), "{ve}");
+    let ch = &again["channels"][0];
+    assert_eq!(ch["freq_hz"], 145_800_000);
+    assert_ne!(
+        ch["rpt"],
+        doc["vendor"]["rtsystems"]["channels"][0]["overrides"]["rpt"]
+    );
+}
+
+#[test]
+fn derived_bitmap_bits_of_slots_without_a_channel_are_dropped_and_extra_bits_kept() {
+    let mut doc = lossless(&used("new"));
+    let mi = &mut doc["vendor"]["rtsystems"]["image"]["mem_ch_info"];
+    mi["derived_bits"]["mag_all"] = json!([700]);
+    mi["extra_bits"] = json!({"mag_vhf": [701]});
+    let ours = import(&doc).unwrap();
+    assert!(ours == jayt_core::import(&doc, jayt_core::ImportOptions::default()).unwrap());
+    let back = lossless(&ours);
+    let mi = &back["vendor"]["rtsystems"]["image"]["mem_ch_info"];
+    assert_eq!(mi["derived_bits"]["mag_all"], json!([]));
+    assert_eq!(mi["extra_bits"]["mag_vhf"], json!([701]));
+}
+
+#[test]
+fn a_recorded_country_other_than_the_default_gives_the_bytes_of_the_core() {
+    // a channel with the automatic repeater shift on 145.7 MHz: the default country of the document (4) has an ARS
+    // range there, countries 1, 2 and 6 have none, so the transmit frequency the conversion writes differs
+    let mut base = lossless(&used("new"));
+    assert_eq!(
+        base["vendor"]["rtsystems"]["conversion"]["radio_country"],
+        4
+    );
+    base["channels"][0]["freq_hz"] = json!(145_700_000);
+    base["channels"][0]["rpt"] = json!("ARS");
+    let default = import(&base).unwrap();
+    assert!(default == jayt_core::import(&base, jayt_core::ImportOptions::default()).unwrap());
+    let mut built = 0;
+    for country in [1, 2, 6] {
+        let mut doc = base.clone();
+        doc["vendor"]["rtsystems"]["conversion"]["radio_country"] = json!(country);
+        let ours = import(&doc);
+        let core = jayt_core::import(&doc, jayt_core::ImportOptions::default());
+        match (ours, core) {
+            (Ok(o), Ok(c)) => {
+                assert!(o == c, "country {country}");
+                assert!(
+                    o != default,
+                    "country {country} gives the bytes of the default country"
+                );
+                built += 1;
+            }
+            (Err(_), Err(_)) => {}
+            (o, c) => panic!("country {country}: {:?} / {:?}", o.is_ok(), c.is_ok()),
+        }
+    }
+    assert!(built > 0, "no country other than the default was built");
+}
+
+// ------------------------------------------------------------------------------------------------ the header
+
+fn header_of(bytes: &[u8]) -> Value {
+    export_of(bytes, ExportMode::Plain)["vendor"]["rtsystems"]["header"].clone()
+}
+
+#[test]
+fn a_header_that_changed_is_rebuilt_with_its_checksum_and_one_that_did_not_is_kept() {
+    let b = used("new");
+    let hdr = ftx1_spec().record("ftx1_rt.header").unwrap().size;
+    let mut doc = lossless(&b);
+    doc["vendor"]["rtsystems"]["header"]["radio_name"] = json!("NEWNAME");
+    let out = import(&doc).unwrap();
+    assert_eq!(header_of(&out)["radio_name"], "NEWNAME");
+    let sum = out[..hdr - 1].iter().fold(0u8, |a, &x| a.wrapping_add(x));
+    assert_eq!(out[hdr - 1], sum);
+    assert_ne!(&out[..hdr], &b[..hdr]);
+    // unchanged fields: the header bytes of the source, also with a wrong checksum
+    let mut wrong = b.clone();
+    wrong[hdr - 1] = 7;
+    round_trips(&wrong);
+    assert_eq!(import(&lossless(&wrong)).unwrap()[hdr - 1], 7);
+    // a raw header that is no base64 or has the wrong length is ignored
+    for raw in ["!!not base64!!", "AAAA"] {
+        let mut doc = lossless(&blank("new"));
+        doc["vendor"]["rtsystems"]["rebuild"]["header_b64"] = json!(raw);
+        assert!(import(&doc).unwrap() == blank("new"));
+    }
+    // no header: refused
+    let mut doc = lossless(&b);
+    doc["vendor"]["rtsystems"]
+        .as_object_mut()
+        .unwrap()
+        .remove("header");
+    assert!(matches!(import(&doc), Err(Error::Document(_))));
+}
+
+// ------------------------------------------------------------------------------------------------ refusals
+
+fn refused(doc: &Value, what: &str) -> String {
+    match import(doc) {
+        Err(Error::Document(m)) => m,
+        other => panic!(
+            "{what}: expected a document error, got {:?}",
+            other.map(|b| b.len())
+        ),
+    }
+}
+
+#[test]
+fn a_template_is_refused_with_an_error_that_says_so() {
+    let doc = lossless(&blank("new"));
+    let options = ImportOptions {
+        template: Some(blank("new")),
+        ..ImportOptions::default()
+    };
+    match KIT.import(&doc, &options) {
+        Err(Error::Document(m)) => assert!(m.contains("template") && m.contains("ftx1_rt"), "{m}"),
+        other => panic!("{:?}", other.map(|b| b.len())),
+    }
+}
+
+#[test]
+fn an_incomplete_or_invalid_document_is_refused_and_says_what_is_wrong() {
+    let b = used("new");
+    let good = lossless(&b);
+    let edit = |f: &dyn Fn(&mut Value)| {
+        let mut d = good.clone();
+        f(&mut d);
+        d
+    };
+    let cases: Vec<(&str, Value, &str)> = vec![
+        (
+            "no vendor section",
+            edit(&|d| d["vendor"].as_object_mut().unwrap().clear()),
+            "vendor.rtsystems",
+        ),
+        (
+            "no vendor at all",
+            edit(&|d| {
+                d.as_object_mut().unwrap().remove("vendor");
+            }),
+            "vendor.rtsystems",
+        ),
+        (
+            "no country",
+            edit(&|d| {
+                d["vendor"]["rtsystems"]["conversion"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("radio_country");
+            }),
+            "country",
+        ),
+        (
+            "no layout",
+            edit(&|d| {
+                d.as_object_mut().unwrap().remove("layout");
+            }),
+            "layout",
+        ),
+        (
+            "unknown layout",
+            edit(&|d| d["layout"] = json!("huge")),
+            "layout",
+        ),
+        (
+            "no image state",
+            edit(&|d| {
+                d["source"].as_object_mut().unwrap().remove("image_state");
+                d["vendor"]["rtsystems"]["container"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("image_state");
+            }),
+            "image state",
+        ),
+        (
+            "image state of the wrong length",
+            edit(&|d| d["source"]["image_state"] = json!("READ")),
+            "image state",
+        ),
+        (
+            "total size below the layout",
+            edit(&|d| d["vendor"]["rtsystems"]["container"]["total_size"] = json!(100)),
+            "total_size",
+        ),
+        (
+            "unknown range outside the file",
+            edit(&|d| {
+                d["vendor"]["rtsystems"]["unknown_hex"] =
+                    json!([{"offset": 99_999_999, "length": 2, "unknown_hex": "0000"}]);
+            }),
+            "unknown_hex",
+        ),
+        (
+            "run beyond the last slot",
+            edit(&|d| {
+                let rec = "00".repeat(ftx1_spec().record(DR).unwrap().size);
+                d["vendor"]["rtsystems"]["unused_slot_records"] =
+                    json!([{"first_slot": 1_000_000, "count": 5, "record_hex": rec}]);
+            }),
+            "beyond",
+        ),
+        (
+            "slot out of range",
+            edit(&|d| d["channels"] = json!([{"slot": 1_000_000}])),
+            "slot",
+        ),
+        (
+            "index out of range",
+            edit(&|d| d["home"] = json!([{"index": 99, "band": "x"}])),
+            "home entry",
+        ),
+        (
+            "home without its entries",
+            edit(&|d| d["home"] = json!([])),
+            "home has no entry",
+        ),
+        (
+            "pmg without its entries",
+            edit(&|d| d["pmg"] = json!([])),
+            "no entry",
+        ),
+        (
+            "entry that is not an object",
+            edit(&|d| d["channels"] = json!([5])),
+            "object",
+        ),
+        (
+            "entry without a slot or a number",
+            edit(&|d| d["channels"] = json!([{"name": "x"}])),
+            "slot or a number",
+        ),
+        (
+            "entry with an unknown number label",
+            edit(&|d| d["channels"] = json!([{"number": "no such label"}])),
+            "labelled",
+        ),
+    ];
+    for (what, doc, word) in cases {
+        let m = refused(&doc, what);
+        assert!(m.contains(word), "{what}: {m}");
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ rt_filter_limits
+
+fn limit_params() -> (i64, i64, i64, i64) {
+    let p = crate::normalise::params("rt_filter_limits").unwrap();
+    let of = |key: &str, what: &str| {
+        p["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["key"] == key)
+            .unwrap()[what]
+            .as_i64()
+            .unwrap()
+    };
+    (
+        of("cont_hz", "min"),
+        of("cont_hz", "max"),
+        of("notch_hz", "min"),
+        of("notch_hz", "max"),
+    )
+}
+
+#[test]
+fn filter_limits_clamp_the_positions_and_the_notes_equal_those_of_the_core() {
+    let (cmin, cmax, nmin, nmax) = limit_params();
+    let doc = json!({
+        "channels": [
+            {"modes": {"ssb": {"cont_hz": cmin - 1, "notch_hz": nmax + 1}}},
+            {"modes": {"ssb": {"cont_hz": cmin - 1, "notch_hz": nmin + 1}, "cw": {"cont_hz": cmax + 7, "notch_hz": 0}}}
+        ],
+        "home": [{"modes": {"am": {"cont_hz": 0, "notch_hz": nmin - 1}}}],
+        "special": {"five_mhz": [], "emg": []},
+        "pms": []
+    });
+    let mut clamped = doc.clone();
+    let notes = rt::clamp_limits(&mut clamped).unwrap();
+    let m = |p: &str| clamped.pointer(p).and_then(Value::as_i64);
+    assert_eq!(m("/channels/0/modes/ssb/cont_hz"), Some(cmin));
+    assert_eq!(m("/channels/0/modes/ssb/notch_hz"), Some(nmax));
+    // a value inside the limits and a stored 0 do not change
+    assert_eq!(m("/channels/1/modes/ssb/notch_hz"), Some(nmin + 1));
+    assert_eq!(m("/channels/1/modes/cw/notch_hz"), Some(0));
+    assert_eq!(m(&format!("/{}/0/modes/am/cont_hz", "home")), Some(0));
+    assert_eq!(m("/channels/1/modes/cw/cont_hz"), Some(cmax));
+    assert_eq!(m(&format!("/{}/0/modes/am/notch_hz", "home")), Some(nmin));
+    // one note per distinct change, the same text and order as the core
+    assert_eq!(notes.len(), 4);
+    let core = jayt_core::format::ftx1_rt::filter_limit_notes(&doc).unwrap();
+    assert_eq!(notes, core);
+    assert_eq!(rt::filter_limit_notes(&doc).unwrap(), core);
+    // a document with a vendor.rtsystems section is not clamped and gives no notes
+    let mut with = doc.clone();
+    with["vendor"] = json!({"rtsystems": {}});
+    assert!(rt::filter_limit_notes(&with).unwrap().is_empty());
+    assert!(no_limit_notes(&with));
+}
+
+fn no_limit_notes(doc: &Value) -> bool {
+    jayt_core::format::ftx1_rt::filter_limit_notes(doc)
+        .unwrap()
+        .is_empty()
+}
+
+#[test]
+fn a_document_without_the_vendor_section_is_clamped_and_then_refused() {
+    let (cmin, ..) = limit_params();
+    let mut doc = lossless(&blank("new"));
+    doc.as_object_mut().unwrap().remove("vendor");
+    doc["channels"] = json!([{"slot": 0, "modes": {"ssb": {"cont_hz": cmin - 1}}}]);
+    let m = refused(&doc, "no vendor section");
+    assert!(
+        m.contains("vendor.rtsystems") && m.contains("template"),
+        "{m}"
+    );
+}
+
+/// A radio entry whose `record_hex` is longer than a radio record is refused, also when its first bytes decode to the
+/// entry: written whole it would overwrite the bytes behind the record.
+#[test]
+fn a_radio_record_hex_of_the_wrong_length_is_refused() {
+    let b = used("new");
+    let good = lossless(&b);
+    let cr = image::record_size().unwrap();
+    let home = good["vendor"]["rtsystems"]["image"]["home"][0].clone();
+    assert!(home.get("record_hex").is_none(), "{home}");
+    // the made-up image home record is all zero: a record_hex of exactly one record rebuilds the same file
+    let mut exact = good.clone();
+    exact["vendor"]["rtsystems"]["image"]["home"][0]["record_hex"] = json!("00".repeat(cr));
+    assert!(import(&exact).unwrap() == b);
+    // the same entry as an image channel of slot 0
+    let mut channel = home.clone();
+    for key in ["band", "index"] {
+        channel.as_object_mut().unwrap().remove(key);
+    }
+    channel["slot"] = json!(0);
+    for (what, long) in [
+        ("1 byte more", "00".repeat(cr) + "AA"),
+        ("1 byte less", "00".repeat(cr - 1)),
+    ] {
+        let mut d = good.clone();
+        d["vendor"]["rtsystems"]["image"]["home"][0]["record_hex"] = json!(long);
+        let m = refused(&d, what);
+        assert!(
+            m.contains("record_hex") && m.contains(&cr.to_string()),
+            "{what}: {m}"
+        );
+        let mut d = good.clone();
+        let mut c = channel.clone();
+        c["record_hex"] = json!(long);
+        d["vendor"]["rtsystems"]["image"]["channels"] = json!([c]);
+        let m = refused(&d, what);
+        assert!(
+            m.contains("record_hex") && m.contains(&cr.to_string()),
+            "{what}: {m}"
+        );
+    }
+}
+
+/// The fill byte of the image's extra area is one byte: a larger value is refused, not cut to its low byte.
+#[test]
+fn an_image_extra_fill_above_one_byte_is_refused() {
+    let b = used("new");
+    let mut d = lossless(&b);
+    d["vendor"]["rtsystems"]["container"]["image_extra_fill"] = json!(255);
+    assert!(import(&d).is_ok());
+    for fill in [256, 511] {
+        d["vendor"]["rtsystems"]["container"]["image_extra_fill"] = json!(fill);
+        let m = refused(&d, "fill");
+        assert!(
+            m.contains("image_extra_fill") && m.contains("255"),
+            "{fill}: {m}"
+        );
+    }
 }

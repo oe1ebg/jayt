@@ -239,8 +239,19 @@ impl MenuItem {
     /// [`MenuItem::scatter`]). The result is checked by reading it back: a value the cells cannot hold is a document
     /// error that names the item.
     pub fn encode(&self, value: &Value) -> Result<Vec<u8>> {
+        self.encode_width(value, self.stored_len())
+    }
+
+    /// Total size of the cells of the program's settings copy.
+    pub fn rt_width(&self) -> usize {
+        self.rt_cells.iter().map(|c| c.1).sum()
+    }
+
+    /// [`MenuItem::encode`] for `width` stored bytes: [`MenuItem::stored_len`] for the image cells, [`MenuItem::rt_width`]
+    /// for the settings copy of the program.
+    pub fn encode_width(&self, value: &Value, width: usize) -> Result<Vec<u8>> {
         let err = |m: String| Error::Document(format!("{}: {m}", self.doc_key));
-        let n = self.stored_len();
+        let n = width;
         if self.encoding == Encoding::Text {
             if let Some(h) = value.get("hex").and_then(Value::as_str) {
                 return from_hex(h)
@@ -344,7 +355,11 @@ impl MenuItem {
 
     /// The stored bytes of the `legacy` form of an item that is not shown (the stored number, or `{"hex": ...}`).
     pub fn encode_legacy(&self, legacy: &Value) -> Result<Vec<u8>> {
-        let width = self.stored_len();
+        self.legacy_bytes(legacy, self.stored_len())
+    }
+
+    /// [`MenuItem::encode_legacy`] for `width` stored bytes.
+    pub fn legacy_bytes(&self, legacy: &Value, width: usize) -> Result<Vec<u8>> {
         let bad = |what: String| Error::Document(format!("{}: {what}", self.doc_key));
         let out = match legacy {
             Value::String(t) if self.encoding == Encoding::Text => {

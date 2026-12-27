@@ -966,9 +966,15 @@ fn a_changed_radio_value_drops_the_overrides_and_keeps_the_rt_values_as_the_core
     let again = lossless(&changed);
     let ve = &again["vendor"]["rtsystems"]["channels"][0];
     assert_eq!(ve["comment"], "kept");
-    assert!(ve
-        .get("overrides")
-        .is_none_or(|o| o["rt"].is_null() || o.get("direction").is_none()));
+    assert_eq!(ve["rt"], json!({"skip_raw": 3}));
+    // the override of the old radio values (the degraded automatic shift) is gone, and no channel value carries it
+    assert!(ve.get("overrides").is_none(), "{ve}");
+    let ch = &again["channels"][0];
+    assert_eq!(ch["freq_hz"], 145_800_000);
+    assert_ne!(
+        ch["rpt"],
+        doc["vendor"]["rtsystems"]["channels"][0]["overrides"]["rpt"]
+    );
 }
 
 #[test]
@@ -987,18 +993,37 @@ fn derived_bitmap_bits_of_slots_without_a_channel_are_dropped_and_extra_bits_kep
 
 #[test]
 fn a_recorded_country_other_than_the_default_gives_the_bytes_of_the_core() {
-    let b = used("new");
+    // a channel with the automatic repeater shift on 145.7 MHz: the default country of the document (4) has an ARS
+    // range there, countries 1, 2 and 6 have none, so the transmit frequency the conversion writes differs
+    let mut base = lossless(&used("new"));
+    assert_eq!(
+        base["vendor"]["rtsystems"]["conversion"]["radio_country"],
+        4
+    );
+    base["channels"][0]["freq_hz"] = json!(145_700_000);
+    base["channels"][0]["rpt"] = json!("ARS");
+    let default = import(&base).unwrap();
+    assert!(default == jayt_core::import(&base, jayt_core::ImportOptions::default()).unwrap());
+    let mut built = 0;
     for country in [1, 2, 6] {
-        let mut doc = lossless(&b);
+        let mut doc = base.clone();
         doc["vendor"]["rtsystems"]["conversion"]["radio_country"] = json!(country);
         let ours = import(&doc);
         let core = jayt_core::import(&doc, jayt_core::ImportOptions::default());
         match (ours, core) {
-            (Ok(o), Ok(c)) => assert!(o == c, "country {country}"),
+            (Ok(o), Ok(c)) => {
+                assert!(o == c, "country {country}");
+                assert!(
+                    o != default,
+                    "country {country} gives the bytes of the default country"
+                );
+                built += 1;
+            }
             (Err(_), Err(_)) => {}
             (o, c) => panic!("country {country}: {:?} / {:?}", o.is_ok(), c.is_ok()),
         }
     }
+    assert!(built > 0, "no country other than the default was built");
 }
 
 // ------------------------------------------------------------------------------------------------ the header
@@ -1261,4 +1286,63 @@ fn a_document_without_the_vendor_section_is_clamped_and_then_refused() {
         m.contains("vendor.rtsystems") && m.contains("template"),
         "{m}"
     );
+}
+
+/// A radio entry whose `record_hex` is longer than a radio record is refused, also when its first bytes decode to the
+/// entry: written whole it would overwrite the bytes behind the record.
+#[test]
+fn a_radio_record_hex_of_the_wrong_length_is_refused() {
+    let b = used("new");
+    let good = lossless(&b);
+    let cr = image::record_size().unwrap();
+    let home = good["vendor"]["rtsystems"]["image"]["home"][0].clone();
+    assert!(home.get("record_hex").is_none(), "{home}");
+    // the made-up image home record is all zero: a record_hex of exactly one record rebuilds the same file
+    let mut exact = good.clone();
+    exact["vendor"]["rtsystems"]["image"]["home"][0]["record_hex"] = json!("00".repeat(cr));
+    assert!(import(&exact).unwrap() == b);
+    // the same entry as an image channel of slot 0
+    let mut channel = home.clone();
+    for key in ["band", "index"] {
+        channel.as_object_mut().unwrap().remove(key);
+    }
+    channel["slot"] = json!(0);
+    for (what, long) in [
+        ("1 byte more", "00".repeat(cr) + "AA"),
+        ("1 byte less", "00".repeat(cr - 1)),
+    ] {
+        let mut d = good.clone();
+        d["vendor"]["rtsystems"]["image"]["home"][0]["record_hex"] = json!(long);
+        let m = refused(&d, what);
+        assert!(
+            m.contains("record_hex") && m.contains(&cr.to_string()),
+            "{what}: {m}"
+        );
+        let mut d = good.clone();
+        let mut c = channel.clone();
+        c["record_hex"] = json!(long);
+        d["vendor"]["rtsystems"]["image"]["channels"] = json!([c]);
+        let m = refused(&d, what);
+        assert!(
+            m.contains("record_hex") && m.contains(&cr.to_string()),
+            "{what}: {m}"
+        );
+    }
+}
+
+/// The fill byte of the image's extra area is one byte: a larger value is refused, not cut to its low byte.
+#[test]
+fn an_image_extra_fill_above_one_byte_is_refused() {
+    let b = used("new");
+    let mut d = lossless(&b);
+    d["vendor"]["rtsystems"]["container"]["image_extra_fill"] = json!(255);
+    assert!(import(&d).is_ok());
+    for fill in [256, 511] {
+        d["vendor"]["rtsystems"]["container"]["image_extra_fill"] = json!(fill);
+        let m = refused(&d, "fill");
+        assert!(
+            m.contains("image_extra_fill") && m.contains("255"),
+            "{fill}: {m}"
+        );
+    }
 }

@@ -18,9 +18,17 @@
 //! the document and its vendor part; neither copy is overwritten with the other and no copy function of the kit is used.
 //!
 //! The pack has no template and no built-in defaults (rule `template_free`): a template, a document without a
-//! `vendor.rtsystems` section, a document without a recorded country, and any incomplete document are refused with an
-//! error that says what is missing. Rule `rt_filter_limits` clamps the contour and notch positions of a document without
-//! that section; the document is then refused anyway, so no import returns clamped bytes until the pack takes templates.
+//! `vendor.rtsystems` section, a document without a recorded country, and a document that lacks a part the builder
+//! needs (the layout, the image state, the header, a menu item with neither its value nor its raw entry, the `other.*`
+//! fields, `home`, the record areas, `image.home`, `blocks_rs.pmg` / `qmb` / `vfo`) are refused with an error that says
+//! what is missing. The optional parts are not checked: without them the builder writes zero bytes (the common data
+//! `vendor.rtsystems.common`, the VFO records of `vendor.rtsystems.vfo`, the `unknown_hex` ranges, the runs of unused
+//! records, the fill of the image's extra area) or an empty list (`channels`, `pms`, `special.*`, `image.channels`: no
+//! channel; unused image slots are 0xFF), and the RT-only values of `vendor.rtsystems.channels[]` / `home[]` are left
+//! out.
+//!
+//! Rule `rt_filter_limits` clamps the contour and notch positions of a document without `vendor.rtsystems`; the
+//! document is then refused anyway, so no import returns clamped bytes until the pack takes templates.
 //! The notes of the builder have no channel to the caller (kit finding K7 of `SPEC.notes.md`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -329,7 +337,12 @@ fn build_doc(doc: &Value, layout: &str, country: i64) -> Result<Vec<u8>> {
         .pointer("/container/image_extra_fill")
         .and_then(Value::as_u64)
     {
-        buf[g0.o_extra..g0.o_extra + g0.extra_size].fill(f as u8);
+        let f = u8::try_from(f).map_err(|_| {
+            bad(format!(
+                "container.image_extra_fill {f} is not a byte value (0 to 255)"
+            ))
+        })?;
+        buf[g0.o_extra..g0.o_extra + g0.extra_size].fill(f);
     }
     apply_unknown_hex(&mut buf, vs.get("unknown_hex"), 0)?;
     let marker = get_path(doc, "source.image_state")

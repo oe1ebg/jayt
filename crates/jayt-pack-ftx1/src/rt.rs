@@ -713,7 +713,8 @@ impl<'a> Reader<'a> {
         Ok(e)
     }
 
-    /// Radio entry -> 89 record bytes: `record_hex` wins while the keys still decode to the same entry.
+    /// Radio entry -> 89 record bytes: `record_hex` (exactly one record) wins while the keys still decode to the same
+    /// entry.
     fn radio_record(&self, entry: &Map<String, Value>) -> Result<Vec<u8>> {
         let text = |k: &str| {
             entry
@@ -739,8 +740,10 @@ impl<'a> Reader<'a> {
             .collect();
         let d = Value::Object(d);
         if let Some(h) = text("record_hex") {
-            let base =
-                from_hex(h).ok_or_else(|| Error::Document("record_hex is not hex".into()))?;
+            let cr = self.k.cr;
+            let base = from_hex(h)
+                .filter(|b| b.len() == cr)
+                .ok_or_else(|| Error::Document(format!("record_hex must be {cr} bytes of hex")))?;
             let mut again = Map::new();
             decode_doc(CR, &base, 0, &mut again)?;
             if Value::Object(again) == d {

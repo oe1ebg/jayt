@@ -941,3 +941,11 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Kit finding K7 also applies to the notes of the RT builder.** Kit commit `b057f450dbc230b9b8f19117625b7347b713a8ad`. Reproduction: build an RT file from a made-up document that has no `vendor.rtsystems` section and whose contour position is below the minimum of rule `rt_filter_limits`, with a template. jayt's import gives one note per distinct change ("... written as ..."). Expected: the import result carries notes. The pack computes the notes (`filter_limit_notes` equals jayt's in text and order) and has no channel for them; they are not passed on through a side channel.
 - **Not run yet.** `rt_country_recorded` is still a document rule that the pack does not run.
 - **No new kit defect.** Nothing was worked around in the pack. No commit trailer: no frozen path changed.
+
+## 2026-12-27 — Kit pin 923f246d: K1, K7 and K8 have a kit solution that jayt does not use yet (R23, R26)
+
+- The kit pin moves from `b057f450dbc230b9b8f19117625b7347b713a8ad` to `923f246dbf4da5cdad98a28559140e29db1244b8` in `tools/kit_pin.json`, the workspace manifest and the lock file. The lock file changes only the two kit sources. No pack code, test, `spec/` or `conformance/` file changes, and the parity tests pass with the same set-asides.
+- **K7 is fixed by the kit** (rigpack #448, issue #447): `Format::import_with_notes` returns the notes of an import. The FTX-1 pack still computes its notes without passing them on; it takes up the hook with the import slice (#100).
+- **K8 is fixed by the kit** (rigpack #448, issue #447): `Format::canonical_ranges` names bytes that a build writes in a canonical form, and a difference inside them is a note. The pack does not declare the banner yet, so the parity test still sets aside exactly one K8 finding. The set-aside ends when the pack declares it (#100).
+- **K1 has a kit solution** (rigpack #484, issue #475): the field property `unset_value` of fields schema 1.4.0 names one value outside the range that means "not set". jayt's dictionary does not declare it, so the kit still reports K1 and the set-aside stays. Declaring it is a spec change that needs evidence per field, because a wrong declaration hides an error.
+- K3 and K4 stay accepted differences (owner decisions 2026-12-16 and 2026-12-17). K6 stays a recorded gap (owner decision 2026-12-21).

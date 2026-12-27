@@ -3215,7 +3215,7 @@ dependencies = [
 [[package]]
 name = "rigpack-codec"
 version = "0.2.0"
-source = "git+https://github.com/oe1ebg/rigpack?rev=b057f450dbc230b9b8f19117625b7347b713a8ad#b057f450dbc230b9b8f19117625b7347b713a8ad"
+source = "git+https://github.com/oe1ebg/rigpack?rev=923f246dbf4da5cdad98a28559140e29db1244b8#923f246dbf4da5cdad98a28559140e29db1244b8"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -3230,7 +3230,7 @@ dependencies = [
 [[package]]
 name = "rigpack-spec"
 version = "0.2.0"
-source = "git+https://github.com/oe1ebg/rigpack?rev=b057f450dbc230b9b8f19117625b7347b713a8ad#b057f450dbc230b9b8f19117625b7347b713a8ad"
+source = "git+https://github.com/oe1ebg/rigpack?rev=923f246dbf4da5cdad98a28559140e29db1244b8#923f246dbf4da5cdad98a28559140e29db1244b8"
 dependencies = [
  "regex",
  "serde",

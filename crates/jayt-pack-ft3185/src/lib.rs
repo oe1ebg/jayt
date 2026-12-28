@@ -11,15 +11,19 @@ mod detect;
 mod error;
 mod format;
 mod menu;
+mod options;
 #[cfg(test)]
 mod select;
 mod spec;
 #[cfg(test)]
 mod tests;
+mod views;
 
 use crate::error::Error;
+use rigpack_codec::dump::View;
 use rigpack_codec::{
-    CheckRule, Detected, Document, FieldType, Format, ImportOptions, Pack, Parsed, Result, Spec,
+    CheckRule, Detected, Document, FieldType, Format, ImportOptions, Note, Pack, PackOption,
+    Parsed, Result, SeedSource, Spec,
 };
 
 pub use crate::spec::pack_spec as ft3185_spec;
@@ -58,6 +62,11 @@ impl Pack for Ft3185Pack {
     fn check_rules(&self) -> &'static [&'static dyn CheckRule] {
         check::rules()
     }
+
+    /// The pack option `region` (see `options.rs`).
+    fn options(&self) -> &'static [PackOption] {
+        options::declared()
+    }
 }
 
 /// Detect a file of the pack by content.
@@ -93,6 +102,10 @@ impl Format for ImageFormat {
         detect::IMAGE
     }
 
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
+    }
+
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {
         detect::image(bytes).ok().flatten()
     }
@@ -123,6 +136,10 @@ impl Format for RtFormat {
         detect::RT
     }
 
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
+    }
+
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {
         detect::rt(bytes).ok().flatten()
     }
@@ -143,6 +160,29 @@ impl Format for RtFormat {
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
         format::ft3185_rt::import(doc, options.template.as_deref())
     }
+
+    /// The notes name the `auto_step` and `bell` values the RT records cannot store (one note per value).
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        let (bytes, notes) = format::ft3185_rt::import_noted(doc, options.template.as_deref())?;
+        let notes = notes
+            .into_iter()
+            .map(|t| {
+                Note::new(
+                    rigpack_codec::notes::code::REWRITTEN,
+                    "",
+                    serde_json::Value::Null,
+                    serde_json::Value::Null,
+                    t,
+                )
+            })
+            .collect();
+        Ok((bytes, notes))
+    }
 }
 
 /// The format `ft3185_wire`.
@@ -151,6 +191,10 @@ struct WireFormat;
 impl Format for WireFormat {
     fn key(&self) -> &'static str {
         detect::WIRE
+    }
+
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
     }
 
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {

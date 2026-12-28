@@ -327,7 +327,7 @@ fn import_refuses_a_template_and_an_incomplete_document() {
 // ------------------------------------------------------------------------------------------------- the check
 
 #[test]
-fn a_banner_that_differs_only_in_spacing_is_a_warning_and_the_kit_adds_a_round_trip_finding() {
+fn a_banner_that_differs_only_in_spacing_is_a_warning_and_the_kit_adds_no_round_trip_finding() {
     let mut bytes = made_up("memlist", |_| {});
     let line: Vec<u8> = {
         let c = Codec::load().unwrap();
@@ -352,14 +352,20 @@ fn a_banner_that_differs_only_in_spacing_is_a_warning_and_the_kit_adds_a_round_t
             .collect()
     };
     assert_eq!(rule(&kit.findings), ["sd_banner_spacing"]);
-    // the kit's generic round trip reports the banner (finding K8 of `SPEC.notes.md`): nothing else differs
-    let round: Vec<_> = kit
-        .findings
-        .iter()
-        .filter(|f| f.code == "round-trip")
-        .collect();
-    assert_eq!(round.len(), 1);
-    assert_eq!(round[0].offset, Some(520));
+    // the pack names the banner as written in canonical form (K8, closed): the kit has no round-trip finding, and its
+    // report carries the note of the range
+    assert!(
+        kit.findings.iter().all(|f| f.code != "round-trip"),
+        "{:?}",
+        kit.findings
+    );
+    assert!(
+        kit.notes
+            .iter()
+            .any(|n| n.contains("the banner is written in the canonical form")),
+        "{:?}",
+        kit.notes
+    );
     // the build writes the canonical banner and the same body
     let built = KIT.build(&KIT.parse(&bytes).unwrap()).unwrap();
     assert_eq!(built[BANNER..], bytes[BANNER..]);

@@ -13,12 +13,14 @@
 //! canonical banner and the canonical length field; and a refusal by both paths is explained by an error finding of
 //! jayt, not only by a fatal one (a wrong checksum and a wrong kind are errors that do not end the check).
 //!
-//! The findings are compared strictly, with two exceptions, the kit findings K1 and K8 of `SPEC.notes.md` (R26). Only
-//! this test sets them aside. K1, only where jayt lacks it: a `value` finding of the kit for a stored 0 in a field
-//! whose range starts above 0, at an offset inside the image (inside the plain body of a microSD file, where the
-//! stored bytes are read after removing the key). K8 (owner decision 2026-12-20): one `round-trip` error finding at
-//! offset 520, in the one memory-list fixture with non-canonical banner spacing, and nowhere else; the test fails
-//! unless exactly one K8 finding is set aside across the whole corpus.
+//! The findings are compared strictly, with one exception, the kit finding K1 of `SPEC.notes.md` (R26). Only this test
+//! sets it aside, only where jayt lacks it: a `value` finding of the kit for a stored 0 in a field whose range starts
+//! above 0, at an offset inside the image (inside the plain body of a microSD file, where the stored bytes are read after
+//! removing the key). K8 is closed: the pack names the canonical banner bytes (`Format::canonical_ranges`), so the
+//! memory-list fixture with non-canonical banner spacing has no `round-trip` finding.
+//!
+//! The module `ops` runs the other operations of the kit against jayt's: export with its options, import with a
+//! template, a country and a region, the normalisation cases, diff, dump, YAML and the edits.
 
 use std::fs;
 use std::ops::Range;
@@ -31,6 +33,8 @@ use serde_json::Value;
 #[path = "../../src/tally.rs"]
 mod tally;
 use tally::{tally, Outcome};
+
+mod ops;
 
 static KIT: Kit = Kit::new(&[&FTX1]);
 
@@ -362,32 +366,12 @@ fn is_k1(plain: &[u8], image: &Range<usize>, f: &KitFinding) -> bool {
     code == "value" && above_zero && stored_zero
 }
 
-/// The only file with the K8 difference: the memory-list file whose banner has non-canonical spacing.
-const K8_FILE: &str = "ftx1_sd_memlist_banner_spacing.dat";
-
-/// K8 (owner decision 2026-12-19): the kit's generic round trip reports one error at offset 520 for the banner that
-/// jayt writes in canonical form. Only that one finding, only in the named file.
-fn is_k8(name: &str, f: &KitFinding) -> bool {
-    name.ends_with(K8_FILE) && f.row.0 == "round-trip" && f.row.1 == "error" && f.row.2 == Some(520)
-}
-
 /// The difference between the findings of the two paths, `None` when they are equal in order once the K1 findings that
-/// jayt lacks and the one K8 finding are set aside. A finding of jayt that the kit lacks is always a difference.
-fn difference_of(name: &str, bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
-    compare_findings(name, bytes, kit, core).0
-}
-
-/// The difference of `difference_of`, and the number of K8 findings that were set aside to reach it.
-fn compare_findings(
-    name: &str,
-    bytes: &[u8],
-    kit: &[KitFinding],
-    core: &[Row],
-) -> (Option<String>, usize) {
+/// jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
+fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
     let image = image_range(bytes);
     let plain = stored_view(bytes);
     let mut spare = core.to_vec();
-    let mut k8_left = 1;
     let k: Vec<&Row> = kit
         .iter()
         .filter(|f| match spare.iter().position(|x| *x == f.row) {
@@ -395,17 +379,12 @@ fn compare_findings(
                 spare.remove(i);
                 true
             }
-            None if is_k8(name, f) && k8_left > 0 => {
-                k8_left -= 1;
-                false
-            }
             None => !is_k1(&plain, &image, f),
         })
         .map(|f| &f.row)
         .collect();
-    let set_aside = 1 - k8_left;
     if k.iter().copied().eq(core) {
-        return (None, set_aside);
+        return None;
     }
     let at = k
         .iter()
@@ -419,7 +398,7 @@ fn compare_findings(
         k.len(),
         core.len()
     );
-    (Some(message), set_aside)
+    Some(message)
 }
 
 fn kit_findings(findings: &[rigpack_codec::Finding]) -> Vec<KitFinding> {
@@ -459,17 +438,16 @@ fn core_rows(findings: &[jayt_core::Finding]) -> Vec<Row> {
         .collect()
 }
 
-fn findings_difference(name: &str, bytes: &[u8]) -> (Option<String>, usize) {
+fn findings_difference(bytes: &[u8]) -> Option<String> {
     let core = jayt_core::check_report(bytes);
     let kit = KIT.check(bytes);
     let (kit, core) = match (kit, core) {
         (Ok(k), Ok(c)) => (k, c),
-        (Err(_), Err(_)) => return (None, 0),
-        (Ok(_), Err(e)) => return (Some(format!("the kit checks, jayt refuses: {e}")), 0),
-        (Err(e), Ok(_)) => return (Some(format!("jayt checks, the kit refuses: {e}")), 0),
+        (Err(_), Err(_)) => return None,
+        (Ok(_), Err(e)) => return Some(format!("the kit checks, jayt refuses: {e}")),
+        (Err(e), Ok(_)) => return Some(format!("jayt checks, the kit refuses: {e}")),
     };
-    compare_findings(
-        name,
+    difference_of(
         bytes,
         &kit_findings(&kit.findings),
         &core_rows(&core.findings),
@@ -579,7 +557,6 @@ fn the_coverage_step_names_an_uncovered_file() {
 
 #[test]
 fn every_file_gives_the_findings_of_the_core() {
-    let mut k8_total = 0;
     for folder in ["files", "check"] {
         let mut failures: Vec<String> = Vec::new();
         for (name, bytes) in pack_files(folder)
@@ -587,16 +564,12 @@ fn every_file_gives_the_findings_of_the_core() {
             .chain(sd_files(folder).iter())
             .chain(rt_files(folder).iter())
         {
-            let (difference, k8) = findings_difference(name, bytes);
-            k8_total += k8;
-            if let Some(d) = difference {
+            if let Some(d) = findings_difference(bytes) {
                 failures.push(format!("{name}: {d}"));
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
-    // K8 is set aside exactly once in the whole corpus: if the kit stops reporting it, or reports it again, look again.
-    assert_eq!(k8_total, 1, "K8 findings set aside across the corpus");
 }
 
 /// The pack and jayt agree on which files are RT documents, and on their layout; a file that jayt places in no FTX-1
@@ -717,12 +690,12 @@ fn the_set_aside_step_removes_k1_only() {
     };
     let zeros = vec![0u8; 8];
     let ones = vec![1u8; 8];
-    assert_eq!(difference_of("", &zeros, &[finding("value", 0)], &[]), None);
+    assert_eq!(difference_of(&zeros, &[finding("value", 0)], &[]), None);
     // a stored value other than 0, another code, and a finding of jayt that the kit lacks
-    assert!(difference_of("", &ones, &[finding("value", 0)], &[]).is_some());
-    assert!(difference_of("", &ones, &[finding("value", 1)], &[]).is_some());
-    assert!(difference_of("", &zeros, &[finding("unknown-bytes", 0)], &[]).is_some());
-    assert!(difference_of("", &zeros, &[], &[finding("value", 0).row]).is_some());
+    assert!(difference_of(&ones, &[finding("value", 0)], &[]).is_some());
+    assert!(difference_of(&ones, &[finding("value", 1)], &[]).is_some());
+    assert!(difference_of(&zeros, &[finding("unknown-bytes", 0)], &[]).is_some());
+    assert!(difference_of(&zeros, &[], &[finding("value", 0).row]).is_some());
 }
 
 /// A K1-like finding at another offset is no set-aside: the step names only the conditions of K1 and the mapped offset.
@@ -746,31 +719,12 @@ fn a_finding_at_another_offset_is_not_set_aside() {
     };
     let zeros = vec![0u8; 8];
     // offset 0 is inside the whole file range of a plain image; an offset beyond the bytes is outside it
-    assert_eq!(difference_of("", &zeros, &[at(0)], &[]), None);
-    assert!(difference_of("", &zeros, &[at(8)], &[]).is_some());
+    assert_eq!(difference_of(&zeros, &[at(0)], &[]), None);
+    assert!(difference_of(&zeros, &[at(8)], &[]).is_some());
     // a finding without an offset is never set aside
     let none = KitFinding {
         row: ("value".into(), "error".into(), None, "r".into()),
         message: at(0).message,
     };
-    assert!(difference_of("", &zeros, &[none], &[]).is_some());
-}
-
-/// K8 sets aside exactly one round-trip error at offset 520, in the named file only.
-#[test]
-fn the_k8_set_aside_is_narrow() {
-    let k8 = |offset: usize| KitFinding {
-        row: (
-            "round-trip".into(),
-            "error".into(),
-            Some(offset),
-            "r".into(),
-        ),
-        message: String::new(),
-    };
-    let zeros = vec![0u8; 8];
-    assert_eq!(difference_of(K8_FILE, &zeros, &[k8(520)], &[]), None);
-    assert!(difference_of(K8_FILE, &zeros, &[k8(520), k8(520)], &[]).is_some());
-    assert!(difference_of(K8_FILE, &zeros, &[k8(521)], &[]).is_some());
-    assert!(difference_of("other.dat", &zeros, &[k8(520)], &[]).is_some());
+    assert!(difference_of(&zeros, &[none], &[]).is_some());
 }

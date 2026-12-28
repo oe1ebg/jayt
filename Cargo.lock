@@ -1935,6 +1935,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "jayt-core",
+ "jayt-pack-ft3185",
  "rigpack-codec",
  "rigpack-spec",
  "serde_json",

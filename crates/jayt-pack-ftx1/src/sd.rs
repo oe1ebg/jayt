@@ -1158,12 +1158,11 @@ pub(crate) fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
 
 // ------------------------------------------------------------------------------------------------- build
 
-/// A built file and the notes of the builder (things it changed or defaulted that the caller should know). The kit's
-/// `import` returns bytes only, so the notes have no channel to the caller (finding K7 of `SPEC.notes.md`).
+/// A built file and the notes of the builder (things it changed or defaulted that the caller should know). The format
+/// returns them through `Format::import_with_notes` (finding K7 of `SPEC.notes.md`, closed).
 #[derive(Debug, Clone)]
 pub(crate) struct Built {
     pub bytes: Vec<u8>,
-    #[cfg_attr(not(test), allow(dead_code))]
     pub notes: Vec<String>,
 }
 
@@ -1561,4 +1560,23 @@ pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
         }
     }
     compose(&doc, Mode::Rebuild).map(|b| b.bytes)
+}
+
+/// The bytes of a parsed file that a build writes in canonical form (kit finding K8, closed): the banner of a file
+/// whose banner is not byte for byte the canonical one (other spacing or blank lines; check rule `sd_banner_spacing`).
+/// The radio reads both spellings the same.
+pub(crate) fn canonical_ranges(
+    parsed: &rigpack_codec::Parsed,
+) -> Vec<rigpack_codec::check::CanonicalRange> {
+    let Ok(codec) = Codec::load() else {
+        return Vec::new();
+    };
+    match read_banner(&codec, parsed.bytes()) {
+        Ok(line) if !line.canonical => vec![rigpack_codec::check::CanonicalRange::new(
+            0,
+            codec.banner_size,
+            "the banner is written in the canonical form (spacing and blank lines)",
+        )],
+        _ => Vec::new(),
+    }
 }

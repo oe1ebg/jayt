@@ -172,8 +172,29 @@ impl Tx {
     }
 }
 
-/// The country the rule uses when none is named (`country_sources.without_record`).
+thread_local! {
+    /// The country that a scoped override names (see [`with_country`]).
+    static OVERRIDE: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Run `f` with `country` as the country of the derivation instead of the default of the rule. The override ends when
+/// `f` returns, also on a panic.
+pub(crate) fn with_country<T>(country: i64, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<i64>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            OVERRIDE.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(OVERRIDE.with(|c| c.replace(Some(country))));
+    f()
+}
+
+/// The country the rule uses when none is named (`country_sources.without_record`), or the one of a scoped override.
 pub(crate) fn default_country() -> Result<i64> {
+    if let Some(c) = OVERRIDE.with(std::cell::Cell::get) {
+        return Ok(c);
+    }
     int(
         &params("tx_derivation")?["country_sources"]["without_record"],
         "without_record",

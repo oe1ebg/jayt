@@ -1811,6 +1811,34 @@ fn header_bytes(doc: &Value, size: usize) -> Result<Vec<u8>> {
 /// Build the RT file from a complete document (and the template file, if any, for the bytes the document does not
 /// describe). The inverse of [`parse`]: see [`Conv::build_record`] for the document records.
 fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
+    build_file_noted(doc, base).map(|(bytes, _)| bytes)
+}
+
+/// What an RT record stores of `auto_step` and `bell` (rule `ft3185_rt_channel_fields`, rows `auto_step` and `bell`:
+/// always set, cleared on HOME; `bell` zero).
+fn stored_value(key: &str, home: bool) -> Option<Value> {
+    match key {
+        "auto_step" => Some(Value::Bool(!home)),
+        "bell" => Some(Value::from(0)),
+        _ => None,
+    }
+}
+
+/// One note per `auto_step` or `bell` value of the entry `e` (`name`: its label, for example `pmg.channels[0]`; `home`:
+/// the HOME record) that differs from what the RT record stores; an absent key gives none.
+fn dropped_value_notes(e: &Value, name: &str, home: bool, notes: &mut Vec<String>) {
+    for key in ["auto_step", "bell"] {
+        if let (Some(v), Some(stored)) = (e.get(key), stored_value(key, home)) {
+            if *v != stored {
+                notes.push(format!("{name}: {key}={v} not stored by the RT file"));
+            }
+        }
+    }
+}
+
+/// [`build_file`] with the notes of the values the RT records cannot store (see [`dropped_value_notes`]).
+fn build_file_noted(doc: &Value, base: Option<&[u8]>) -> Result<(Vec<u8>, Vec<String>)> {
+    let mut notes: Vec<String> = Vec::new();
     img::check_radio(doc)?;
     let conv = Conv::load()?;
     let g = Geo::load()?;
@@ -1932,6 +1960,8 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                 &format!("slot {slot}"),
             )?;
             put_at(&mut out, o, &rec)?;
+            let list = if slot < n_mem { "channels" } else { "pms" };
+            dropped_value_notes(e, &format!("{list}[{slot}]"), false, &mut notes);
         } else if let Some(rec) = unused.get(&slot) {
             put_at(&mut out, o, rec)?;
         } else if base.is_some() {
@@ -1951,11 +1981,13 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
         let v = vendor_by(doc, "vfo", "index")?;
         let rec = conv.build_record(e, v.get(&0).copied(), Kind::Other, &known, "vfo")?;
         put_at(&mut out, o_vfo, &rec)?;
+        dropped_value_notes(e, "vfo[0]", false, &mut notes);
     }
     if let Some(e) = one("home")? {
         let v = vendor_by(doc, "home", "index")?;
         let rec = conv.build_record(e, v.get(&0).copied(), Kind::Home, &known, "home")?;
         put_at(&mut out, o_home, &rec)?;
+        dropped_value_notes(e, "home[0]", true, &mut notes);
     }
     let pmg = doc.get("pmg");
     if let Some(Value::Array(list)) = pmg.and_then(|p| p.get("channels")) {
@@ -1974,6 +2006,7 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                 &format!("pmg.channels[{i}]"),
             )?;
             put_at(&mut out, o_pmg + i * drs, &rec)?;
+            dropped_value_notes(e, &format!("pmg.channels[{i}]"), false, &mut notes);
         }
     }
 
@@ -2108,14 +2141,19 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
         walker::get_path(doc, "vendor.rtsystems.unknown_hex"),
         0,
     )?;
-    Ok(out)
+    Ok((out, notes))
 }
 
 /// Import to an RT document (R9): the document merged with the template, built by [`build_file`].
 pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    import_noted(doc, template).map(|(bytes, _)| bytes)
+}
+
+/// [`import`] with the notes of the `auto_step` and `bell` values the RT records cannot store (one per value).
+pub fn import_noted(doc: &Value, template: Option<&[u8]>) -> Result<(Vec<u8>, Vec<String>)> {
     let tpl = template.map(img::template_of).transpose()?;
     let merged = img::merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
-    build_file(&merged, tpl.as_ref().and_then(|t| t.rt_file.as_deref()))
+    build_file_noted(&merged, tpl.as_ref().and_then(|t| t.rt_file.as_deref()))
 }
 
 /// Build the file back from a parse (R8): the lossless document goes through the encoder of an import, with no template.

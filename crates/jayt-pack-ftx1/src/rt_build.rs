@@ -27,9 +27,8 @@
 //! channel; unused image slots are 0xFF), and the RT-only values of `vendor.rtsystems.channels[]` / `home[]` are left
 //! out.
 //!
-//! Rule `rt_filter_limits` clamps the contour and notch positions of a document without `vendor.rtsystems`; the
-//! document is then refused anyway, so no import returns clamped bytes until the pack takes templates.
-//! The notes of the builder have no channel to the caller (kit finding K7 of `SPEC.notes.md`).
+//! Rule `rt_filter_limits` clamps the contour and notch positions of the entries of a document; the import returns
+//! its notes through `Format::import_with_notes` (kit finding K7, closed).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -261,33 +260,45 @@ pub(crate) fn filter_limit_notes(doc: &Value) -> Result<Vec<String>> {
 
 // ---------------------------------------------------------------------------------------------------- entry points
 
-/// Build an RT Systems FTX-1 file from a radio document (the import of the format). The pack takes no template and has
-/// no built-in defaults, so the document must hold its whole `vendor.rtsystems` section and the country of its
-/// conversion; what is missing is a document error.
-pub(crate) fn import(document: &Document) -> Result<Vec<u8>> {
+/// Build an RT Systems FTX-1 file from a radio document (the import of the format) with the notes of the builder.
+///
+/// The pack takes no template and has no built-in defaults, so the document must hold its whole `vendor.rtsystems`
+/// section and the country of its conversion; what is missing is a document error. Rule `rt_filter_limits` clamps the
+/// contour and notch positions of the entries of a document without the section (the notes say what changed) and then
+/// refuses it. The kit puts a template under a document before this runs, so the section is always there then, and
+/// the rule has no effect on a merged document (kit finding K12 of `SPEC.notes.md`).
+///
+/// `country` is the RadioCountry the user names; it wins over the recorded one (rule `rt_country`).
+pub(crate) fn import_noted(
+    document: &Document,
+    country: Option<i64>,
+) -> Result<(Vec<u8>, Vec<String>)> {
     let mut doc = document.clone();
+    let notes = if get_path(&doc, RT).is_none() {
+        clamp_limits(&mut doc)?
+    } else {
+        Vec::new()
+    };
     if get_path(&doc, RT).is_none() {
-        // Rule rt_filter_limits applies to a document without the vendor section. The notes of the builder have no
-        // channel to the caller (kit finding K7), and the document is refused below, so no clamped bytes are returned.
-        clamp_limits(&mut doc)?;
         return Err(bad(format!(
             "the document has no {RT} section: the pack takes no template and has no built-in defaults for ftx1_rt"
         )));
     }
-    let country = get_path(&doc, "vendor.rtsystems.conversion.radio_country")
-        .and_then(Value::as_i64)
+    let country = country
+        .or_else(|| get_path(&doc, "vendor.rtsystems.conversion.radio_country").and_then(Value::as_i64))
         .ok_or_else(|| {
-            bad("the document does not record the RadioCountry of its conversion (vendor.rtsystems.conversion.radio_country); the pack has no country option")
+            bad("missing-country: the document does not record the RadioCountry of its conversion (vendor.rtsystems.conversion.radio_country); name it with the option country")
         })?;
     let layout = doc
         .get("layout")
         .and_then(Value::as_str)
         .ok_or_else(|| bad("the document names no layout"))?
         .to_owned();
-    build_doc(&doc, &layout, country)
+    build_doc(&doc, &layout, country).map(|bytes| (bytes, notes))
 }
 
-/// Build the file back from a parse: the lossless document of the parse goes through the same builder.
+/// Build the file back from a parse: the lossless document of the parse goes through the builder, with the values of
+/// the file as they are (no clamping).
 pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
     let d = parsed
         .decoded()
@@ -298,7 +309,15 @@ pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
             set_path(m, path, value.clone());
         }
     }
-    import(&doc)
+    let country = get_path(&doc, "vendor.rtsystems.conversion.radio_country")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| bad("the file records no RadioCountry"))?;
+    let layout = doc
+        .get("layout")
+        .and_then(Value::as_str)
+        .ok_or_else(|| bad("the document names no layout"))?
+        .to_owned();
+    build_doc(&doc, &layout, country)
 }
 
 // ---------------------------------------------------------------------------------------------------- the builder

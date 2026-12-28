@@ -14,6 +14,7 @@ mod image;
 mod menu;
 mod normalise;
 mod nrbf;
+mod options;
 mod rt;
 mod rt_check;
 mod rt_conv;
@@ -30,10 +31,13 @@ mod spec;
 mod tally;
 #[cfg(test)]
 mod tests;
+mod views;
 
+use rigpack_codec::check::CanonicalRange;
+use rigpack_codec::dump::View;
 use rigpack_codec::{
-    CheckRule, Detected, Document, Error, FieldType, Format, ImportOptions, Pack, Parsed, Result,
-    Spec,
+    CheckRule, Detected, Document, Error, ExportOptions, FieldType, Format, ImportOptions, Note,
+    Pack, PackOption, PackOptions, Parsed, Result, SeedSource, Spec,
 };
 
 pub use crate::spec::pack_spec as ftx1_spec;
@@ -72,6 +76,47 @@ impl Pack for Ftx1Pack {
     fn check_rules(&self) -> &'static [&'static dyn CheckRule] {
         check::rules()
     }
+
+    /// The pack option `country` (see `options.rs`).
+    fn options(&self) -> &'static [PackOption] {
+        options::declared()
+    }
+}
+
+/// The document of a parsed file under the option `country`: the derivation of `tx_hz` runs again with the ARS tables
+/// of that country. Without a country the document is the one of the parse.
+fn export_in_country(
+    format: &dyn Format,
+    parsed: &Parsed,
+    export: ExportOptions,
+    given: &PackOptions,
+) -> Result<Document> {
+    match options::country(given)? {
+        None => parsed.export(export),
+        Some(c) => {
+            let again = options::in_country(Some(c), || {
+                format.parse(parsed.detected().clone(), parsed.bytes())
+            })?;
+            again.export(export)
+        }
+    }
+}
+
+/// The notes of a builder as notes of the kit: a `rewritten` note names what the builder wrote in another form than
+/// the document holds, with the text of the builder.
+fn notes_of(texts: Vec<String>) -> Vec<Note> {
+    texts
+        .into_iter()
+        .map(|t| {
+            Note::new(
+                rigpack_codec::notes::code::REWRITTEN,
+                "",
+                serde_json::Value::Null,
+                serde_json::Value::Null,
+                t,
+            )
+        })
+        .collect()
 }
 
 /// Detect a file of the pack by content.
@@ -124,6 +169,15 @@ impl Format for ImageFormat {
         image::encode(&d.plain)
     }
 
+    fn export_with_options(
+        &self,
+        parsed: &Parsed,
+        export: ExportOptions,
+        options: &PackOptions,
+    ) -> Result<Document> {
+        export_in_country(self, parsed, export, options)
+    }
+
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
         refuse_template(options, image::FORMAT)?;
         image::encode(doc)
@@ -148,6 +202,10 @@ impl Format for AdmsFormat {
         adms::FORMAT
     }
 
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
+    }
+
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {
         adms::detect(bytes)
     }
@@ -162,6 +220,15 @@ impl Format for AdmsFormat {
         adms::parse(&detected, bytes)
     }
 
+    fn export_with_options(
+        &self,
+        parsed: &Parsed,
+        export: ExportOptions,
+        options: &PackOptions,
+    ) -> Result<Document> {
+        export_in_country(self, parsed, export, options)
+    }
+
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
         refuse_template(options, adms::FORMAT)?;
         adms::encode(doc)
@@ -174,6 +241,10 @@ struct SdFormat;
 impl Format for SdFormat {
     fn key(&self) -> &'static str {
         sd::FORMAT
+    }
+
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
     }
 
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {
@@ -194,11 +265,36 @@ impl Format for SdFormat {
         sd::build(parsed)
     }
 
-    /// Import always writes the length field `00 00 10 63` of a MENU file. The builder's note that the stored value was
-    /// another has no channel: the kit's import returns bytes only (finding K7 of `SPEC.notes.md`).
+    fn export_with_options(
+        &self,
+        parsed: &Parsed,
+        export: ExportOptions,
+        options: &PackOptions,
+    ) -> Result<Document> {
+        export_in_country(self, parsed, export, options)
+    }
+
+    /// The banner is written in canonical form: two spellings of it parse as equal (kit finding K8, closed).
+    fn canonical_ranges(&self, parsed: &Parsed) -> Vec<CanonicalRange> {
+        sd::canonical_ranges(parsed)
+    }
+
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
         refuse_template(options, sd::FORMAT)?;
         sd::compose(doc, sd::Mode::Import).map(|b| b.bytes)
+    }
+
+    /// Import always writes the length field `00 00 10 63` of a MENU file; the note says when the document held another
+    /// (kit finding K7, closed).
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        refuse_template(options, sd::FORMAT)?;
+        let b = sd::compose(doc, sd::Mode::Import)?;
+        Ok((b.bytes, notes_of(b.notes)))
     }
 }
 
@@ -208,6 +304,10 @@ struct RtFormat;
 impl Format for RtFormat {
     fn key(&self) -> &'static str {
         rt::FORMAT
+    }
+
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
     }
 
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {
@@ -228,10 +328,30 @@ impl Format for RtFormat {
         rt::build(parsed)
     }
 
-    /// Import needs the whole `vendor.rtsystems` section and refuses a template. The notes of the builder (rule
-    /// `rt_filter_limits`) have no channel: the kit's import returns bytes only (finding K7 of `SPEC.notes.md`).
+    fn export_with_options(
+        &self,
+        parsed: &Parsed,
+        export: ExportOptions,
+        options: &PackOptions,
+    ) -> Result<Document> {
+        export_in_country(self, parsed, export, options)
+    }
+
+    /// Import needs the whole `vendor.rtsystems` section (the kit's template merge supplies it) and refuses a template
+    /// of its own. The country is the one named by the option `country`, else the recorded one.
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    /// The notes are those of rule `rt_filter_limits` (kit finding K7, closed).
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
         refuse_template(options, rt::FORMAT)?;
-        rt::import(doc)
+        let (bytes, notes) = rt::import_noted(doc, options::country(&options.options)?)?;
+        Ok((bytes, notes_of(notes)))
     }
 }

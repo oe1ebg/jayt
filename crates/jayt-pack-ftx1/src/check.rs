@@ -43,6 +43,7 @@ pub(crate) fn rules() -> &'static [&'static dyn CheckRule] {
         &ImageRule,
         &crate::sd_check::SdRule,
         &crate::rt_check::RtRule,
+        &crate::rt_check::CountryRule,
     ]
 }
 

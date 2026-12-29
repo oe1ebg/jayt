@@ -17,6 +17,10 @@ function inConformance(parts: string[]): string {
   return file;
 }
 
+// The variables Playwright's own test runner reads; the vitest provider does not, so they are passed on here.
+const wsEndpoint = process.env['PW_TEST_CONNECT_WS_ENDPOINT'];
+const exposeNetwork = process.env['PW_TEST_CONNECT_EXPOSE_NETWORK'] ?? '<loopback>';
+
 const corpusCommands = {
   conformanceList: (_ctx: unknown, dir: string) => readdirSync(inConformance([dir])).sort(),
   conformanceBase64: (_ctx: unknown, ...parts: string[]) => readFileSync(inConformance(parts)).toString('base64'),
@@ -58,7 +62,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            provider: playwright(wsEndpoint ? { connectOptions: { wsEndpoint, exposeNetwork } } : {}),
             instances: [{ browser: 'chromium' }, { browser: 'firefox' }],
             commands: corpusCommands,
           },

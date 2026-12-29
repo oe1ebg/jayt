@@ -39,6 +39,9 @@ function markup(html: string): string {
 }
 
 function findBrowser(): string | null {
+  const own = process.env['JAYT_BROWSER'];
+  if (own === 'none') return null; // no local browser; packages/ui/tests/e2e/start.spec.ts makes the same check
+  if (process.platform === 'darwin') return own && existsSync(own) ? own : null; // macOS: only a browser the caller names
   const candidates = [
     process.env['JAYT_BROWSER'],
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

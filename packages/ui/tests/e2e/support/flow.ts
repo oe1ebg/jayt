@@ -3,7 +3,7 @@
 // Only what the page shows and downloads is read; the app's state is never touched.
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect } from './test.js';
+import { expect, test } from './test.js';
 import { edited, expectedDocument, firstChannel, loadFixture } from './fixtures.js';
 import { inMemoryFile, openFile, pageUrl } from './page.js';
 
@@ -50,7 +50,9 @@ export async function runMainFlow(page: Page, fixtureName: string): Promise<void
   // export as JSON and read the downloaded file
   await page.getByRole('button', { name: 'Export / import', exact: true }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save as JSON…' }).click()]);
-  const file = await download.path();
+  // saveAs, not path(): path() throws when the browser runs on a remote Playwright server
+  const file = test.info().outputPath('export.json');
+  await download.saveAs(file);
   const downloaded: unknown = JSON.parse(readFileSync(file, 'utf-8'));
 
   const expected = expectedDocument(fixture, { slot: channel.slot, name: NEW_NAME, setting: { path: id.slice('s-'.length), value } });

@@ -18,6 +18,20 @@ for a in "$@"; do
   esac
 done
 
+if [ "$E2E" = 1 ] && [ "$(uname -s)" = Darwin ]; then
+  # macOS never starts a browser itself (local browsers are suspected in crashes of the window server): Playwright connects to a server in a container
+  export PW_TEST_CONNECT_WS_ENDPOINT="${PW_TEST_CONNECT_WS_ENDPOINT:-ws://127.0.0.1:3893/}"
+  export PW_TEST_CONNECT_EXPOSE_NETWORK="${PW_TEST_CONNECT_EXPOSE_NETWORK:-<loopback>}"
+  export JAYT_DESKTOP_E2E="${JAYT_DESKTOP_E2E:-0}"
+  echo "   (macOS: browsers run on the Playwright server $PW_TEST_CONNECT_WS_ENDPOINT)"
+  hostport="${PW_TEST_CONNECT_WS_ENDPOINT#ws://}"; hostport="${hostport%%/*}"
+  if ! (exec 3<>"/dev/tcp/${hostport%:*}/${hostport##*:}") 2>/dev/null; then
+    echo "error: no Playwright server listens on $PW_TEST_CONNECT_WS_ENDPOINT; no browser is started on macOS. Start it (see AGENTS.md, Tests):" >&2
+    echo "  podman run -d --name playwright-1.64.1 --ipc=host --init -p 127.0.0.1:3893:3000 -v \"$PWD:$PWD:ro\" -v \"\$HOME/.archon/workspaces:\$HOME/.archon/workspaces:ro\" mcr.microsoft.com/playwright:v1.64.1-noble /bin/sh -c 'npx -y playwright@1.64.1 run-server --port 3000 --host 0.0.0.0'" >&2
+    exit 1
+  fi
+fi
+
 # Python tools: a text read/write without an explicit encoding is an error (Windows defaults to cp1252)
 export PYTHONWARNDEFAULTENCODING=1 PYTHONWARNINGS=error::EncodingWarning
 
@@ -135,7 +149,9 @@ else
     # desktop WebDriver tier: builds the e2e build of apps/desktop (scripted radio, embedded WebDriver server) and drives its window
     case "$(uname -s)" in
       Darwin | Linux | MINGW* | MSYS* | CYGWIN*)
-        if [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && ! command -v xvfb-run >/dev/null; then
+        if [ "${JAYT_DESKTOP_E2E:-1}" = 0 ]; then
+          echo "   (skipped: desktop WebDriver tier: JAYT_DESKTOP_E2E=0)"
+        elif [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && ! command -v xvfb-run >/dev/null; then
           echo "   (skipped: desktop WebDriver tier: Linux without a display; run under xvfb-run)"
         else
           pnpm -F desktop test:e2e

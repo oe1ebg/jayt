@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use rigpack_codec::{ExportMode, ExportOptions, ImportOptions, Kit, Pack};
+use rigpack_codec::{Error, ExportMode, ExportOptions, ImportOptions, Kit, Pack};
 use serde_json::{json, Value};
 
 use crate::adms;
@@ -163,8 +163,16 @@ fn same_as_core(img: &[u8]) -> Value {
     let core = jayt_core::parse(img).unwrap();
     assert_eq!(kit.info().unwrap(), core.info().unwrap());
     assert_eq!(KIT.build(&kit).unwrap(), img);
+    // the lossless document with the file as template gives the file back; the old layout cannot be built from defaults
     assert_eq!(
-        KIT.import(&lossless, &ImportOptions::default()).unwrap(),
+        KIT.import(
+            &lossless,
+            &ImportOptions {
+                template: Some(img.to_vec()),
+                ..ImportOptions::default()
+            }
+        )
+        .unwrap(),
         img
     );
     plain
@@ -613,7 +621,7 @@ fn tx_follows_the_rule_with_factory_and_stored_shifts() {
 }
 
 #[test]
-fn a_template_is_refused() {
+fn a_template_of_the_right_kind_is_merged_and_any_other_is_refused() {
     let img = used_image("new");
     let lossless = KIT
         .parse(&img)
@@ -627,22 +635,40 @@ fn a_template_is_refused() {
             template: Some(template),
             ..ImportOptions::default()
         };
+        let got = FTX1.formats()[0].import(&lossless, &options).unwrap();
+        assert_eq!(got, img);
+    }
+    // a file of another radio, of another size or another format is no template
+    for template in [vec![1u8, 2, 3], vec![0u8; 129_012], b"{ not json".to_vec()] {
+        let options = ImportOptions {
+            template: Some(template),
+            ..ImportOptions::default()
+        };
         let e = FTX1.formats()[0].import(&lossless, &options).unwrap_err();
-        assert!(e.to_string().contains("does not support a template"), "{e}");
+        assert!(matches!(e, Error::Document(_)), "{e}");
     }
 }
 
 #[test]
-fn a_document_that_the_core_refuses_without_a_template_is_refused() {
+fn a_document_without_a_template_is_refused_or_built_from_defaults_as_the_core_does() {
     let img = used_image("new");
     let doc = same_as_core(&img);
     let refused = |change: &dyn Fn(&mut Value)| {
         let mut d = doc.clone();
         change(&mut d);
         let kit = FTX1.formats()[0].import(&d, &ImportOptions::default());
-        // the codec of the core, not its `import`, which fills a document from built-in defaults first
-        let core = jayt_core::format::ftx1_image::import(&d, None);
-        assert!(kit.is_err() && core.is_err(), "{kit:?} {core:?}");
+        let core = jayt_core::import(
+            &d,
+            jayt_core::ImportOptions {
+                to: Some("ftx1_image".into()),
+                ..jayt_core::ImportOptions::default()
+            },
+        );
+        assert_eq!(kit.is_err(), core.is_err(), "{kit:?} {core:?}");
+        // a build from defaults gives the bytes of the core
+        if let (Ok(k), Ok(c)) = (&kit, &core) {
+            assert_eq!(k, c);
+        }
     };
     refused(&|d| d["radio"] = json!("FT-3185"));
     refused(&|d| d["layout"] = json!("nope"));
@@ -901,18 +927,25 @@ fn an_edited_document_does_not_reuse_the_raw_container() {
 }
 
 #[test]
-fn a_container_template_or_incomplete_document_is_refused() {
+fn a_container_template_is_merged_and_an_incomplete_document_builds_from_defaults() {
     let bytes = container(&used_image("new"), &|_| {});
     let mut doc = same_as_core(&bytes);
     let options = ImportOptions {
         template: Some(bytes.clone()),
         ..ImportOptions::default()
     };
-    let e = KIT.import(&doc, &options).unwrap_err();
-    assert!(e.to_string().contains("does not support a template"), "{e}");
+    assert_eq!(KIT.import(&doc, &options).unwrap(), bytes);
+    // without the container facts and without a template the build starts from the defaults of rule `template_free`
     doc["vendor"]["adms19"]
         .as_object_mut()
         .unwrap()
         .remove("container");
-    assert!(KIT.import(&doc, &ImportOptions::default()).is_err());
+    let (_, notes) = KIT
+        .import_with_notes(&doc, &ImportOptions::default())
+        .unwrap();
+    assert!(!notes.is_empty());
+    // a document of the old layout cannot be built from defaults
+    doc["layout"] = json!("old");
+    let e = KIT.import(&doc, &ImportOptions::default()).unwrap_err();
+    assert!(matches!(e, Error::Document(_)), "{e}");
 }

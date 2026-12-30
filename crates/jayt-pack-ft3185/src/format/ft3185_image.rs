@@ -819,6 +819,14 @@ pub(crate) fn template_of(bytes: &[u8]) -> Result<Template> {
             image: Some(bytes.to_vec()),
             rt_file: None,
         }),
+        crate::detect::WIRE => {
+            let f = super::ft3185_wire::Facts::load(crate::spec::pack_spec())?;
+            Ok(Template {
+                doc: Some(doc()?),
+                image: Some(super::ft3185_wire::assemble(&f, bytes)?.image),
+                rt_file: None,
+            })
+        }
         crate::detect::RT => {
             let r = spec()?
                 .region("ft3185_rt.image")

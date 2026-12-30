@@ -1158,12 +1158,11 @@ pub(crate) fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
 
 // ------------------------------------------------------------------------------------------------- build
 
-/// A built file and the notes of the builder (things it changed or defaulted that the caller should know). The kit's
-/// `import` returns bytes only, so the notes have no channel to the caller (finding K7 of `SPEC.notes.md`).
+/// A built file and the notes of the builder (things it changed or defaulted that the caller should know). The format
+/// returns them through `Format::import_with_notes` (finding K7 of `SPEC.notes.md`, closed).
 #[derive(Debug, Clone)]
 pub(crate) struct Built {
     pub bytes: Vec<u8>,
-    #[cfg_attr(not(test), allow(dead_code))]
     pub notes: Vec<String>,
 }
 
@@ -1265,6 +1264,7 @@ fn encode_list(
     region_key: &str,
     list_key: &str,
     image: &mut [u8],
+    strict: bool,
 ) -> Result<()> {
     let reg = region(region_key)?;
     let list = field_of(list_key)?;
@@ -1272,6 +1272,7 @@ fn encode_list(
     let known = entry_keys()?;
     let entries = match doc.get(path) {
         Some(Value::Array(a)) => a.as_slice(),
+        None if !strict => return Ok(()),
         None => return Err(doc_err(format!("the document has no {path}"))),
         Some(_) => return Err(doc_err(format!("{path} must be a list"))),
     };
@@ -1299,9 +1300,10 @@ fn encode_list(
         match by_index.get(&i) {
             Some(e) => {
                 check_entry_keys(e, &known, "")?;
-                encode_entry(e, dst)?;
+                encode_entry(e, dst, strict)?;
             }
-            None => return Err(doc_err(format!("{path} has no entry {i}"))),
+            None if strict => return Err(doc_err(format!("{path} has no entry {i}"))),
+            None => {}
         }
     }
     Ok(())
@@ -1309,7 +1311,7 @@ fn encode_list(
 
 /// The fields outside the menu and the channel lists that the copied blocks hold (document keys below `other.`): the
 /// inverse of [`other_section`].
-fn encode_other(layout: &str, doc: &Value, image: &mut [u8]) -> Result<()> {
+fn encode_other(layout: &str, doc: &Value, image: &mut [u8], strict: bool) -> Result<()> {
     for (r, src) in copy_pairs(layout)? {
         let Some(rk) = r.record.as_deref().filter(|_| r.count.is_none()) else {
             continue;
@@ -1323,7 +1325,8 @@ fn encode_other(layout: &str, doc: &Value, image: &mut [u8]) -> Result<()> {
             }
             match walker::get_path(doc, key) {
                 Some(v) => codec().encode_field(f, v, image, src.offset)?,
-                None => return Err(doc_err(format!("the document has no key {key}"))),
+                None if strict => return Err(doc_err(format!("the document has no key {key}"))),
+                None => {}
             }
         }
     }
@@ -1332,7 +1335,7 @@ fn encode_other(layout: &str, doc: &Value, image: &mut [u8]) -> Result<()> {
 
 /// The menu items: not shown ones from `settings_raw` / `function_raw` first, then the shown values, so a byte two
 /// items share ends with the shown bits. The inverse of the settings loop of `menu_sections`.
-fn encode_settings(doc: &Value, vk: &str, image: &mut [u8]) -> Result<()> {
+fn encode_settings(doc: &Value, vk: &str, image: &mut [u8], strict: bool) -> Result<()> {
     let raw_of = |item: &menu::MenuItem| -> Option<Value> {
         if item.function {
             let k = item
@@ -1354,12 +1357,13 @@ fn encode_settings(doc: &Value, vk: &str, image: &mut [u8]) -> Result<()> {
         }
         match raw_of(item) {
             Some(raw) => item.scatter(image, &item.encode_legacy(&raw)?)?,
-            None => {
+            None if strict => {
                 return Err(doc_err(format!(
                     "the document has no value for {} ({})",
                     item.doc_key, item.key
                 )))
             }
+            None => {}
         }
     }
     for item in items {
@@ -1370,7 +1374,7 @@ fn encode_settings(doc: &Value, vk: &str, image: &mut [u8]) -> Result<()> {
     Ok(())
 }
 
-fn memlist_image(doc: &Value) -> Result<Vec<u8>> {
+fn memlist_image(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
     // channels, HOME, MEM-CH INFO and the undecoded listing are those of the image: the image encoder takes them from
     // the `vendor.adms19` keys, which hold the same facts under `vendor.sd_memlist`
     let mut shim = doc.clone();
@@ -1382,20 +1386,33 @@ fn memlist_image(doc: &Value) -> Result<Vec<u8>> {
             }
         }
     }
-    let mut image = crate::image::encode(&shim)?;
+    let mut image = crate::image::encode(&shim, base)?;
+    let strict = base.is_none();
     encode_list(
         doc,
         "pmg",
         &format!("{IMAGE}.pmg"),
         "ftx1.pmg.channels",
         &mut image,
+        strict,
     )?;
-    encode_other("memlist", doc, &mut image)?;
+    encode_other("memlist", doc, &mut image, strict)?;
     Ok(image)
 }
 
-fn menu_image(doc: &Value) -> Result<Vec<u8>> {
-    let mut image = vec![0u8; image_size()?];
+fn menu_image(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
+    let size = image_size()?;
+    let strict = base.is_none();
+    let mut image = match base {
+        Some(b) if b.len() == size => b.to_vec(),
+        Some(b) => {
+            return Err(doc_err(format!(
+                "the template image has {} bytes, layout {IMAGE_LAYOUT} needs {size}",
+                b.len()
+            )))
+        }
+        None => vec![0u8; size],
+    };
     walker::apply_unknown_hex(&mut image, doc.get("unknown_hex"), 0)?;
     encode_list(
         doc,
@@ -1403,9 +1420,10 @@ fn menu_image(doc: &Value) -> Result<Vec<u8>> {
         &format!("{IMAGE}.qmb"),
         "ftx1.qmb.channels",
         &mut image,
+        strict,
     )?;
-    encode_other("menu", doc, &mut image)?;
-    encode_settings(doc, "sd_menu", &mut image)?;
+    encode_other("menu", doc, &mut image, strict)?;
+    encode_settings(doc, "sd_menu", &mut image, strict)?;
     Ok(image)
 }
 
@@ -1426,6 +1444,7 @@ fn assemble(
     kind: &Kind,
     doc: &Value,
     image: &[u8],
+    tpl: Option<&Tpl>,
     mode: Mode,
     notes: &mut Vec<String>,
 ) -> Result<Vec<u8>> {
@@ -1460,11 +1479,34 @@ fn assemble(
     }
 
     // MENU: prefix, length field, tail
+    let base = tpl.and_then(|t| t.image.as_deref());
     let prefix = slot("prefix")?;
-    let chosen = match hex_of(doc, "vendor.sd_menu.prefix_hex", prefix.size)? {
-        Some(n) => n,
-        None => {
-            // the pack takes no template, so there is no model word to put there
+    let word_at = assembly("/menu/prefix/model_word_image_offset")?
+        .as_u64()
+        .ok_or_else(|| Error::Spec("assembly.menu.prefix.model_word_image_offset missing".into()))?
+        as usize;
+    // rule `assembly.menu.prefix`: file order is image byte 0x10A, then 0x109; both 00 or both ff means none
+    let model_word = base.and_then(|b| {
+        let (hi, lo) = (*b.get(word_at + 1)?, *b.get(word_at)?);
+        match (hi, lo) {
+            (0, 0) | (0xFF, 0xFF) => None,
+            _ => Some(vec![hi, lo]),
+        }
+    });
+    let named = hex_of(doc, "vendor.sd_menu.prefix_hex", prefix.size)?;
+    if let (Some(n), Some(m), Mode::Import) = (&named, &model_word, mode) {
+        if n != m {
+            notes.push(format!(
+                "the prefix {} is not the model word {} of the template image; it is written as named",
+                walker::hex(n),
+                walker::hex(m)
+            ));
+        }
+    }
+    let chosen = match (named, model_word) {
+        (Some(n), _) => n,
+        (None, Some(m)) => m,
+        (None, None) => {
             let f = assembly_hex("/menu/prefix/fallback_hex")?;
             notes.push(format!(
                 "no model word available: the prefix is the fallback {}",
@@ -1477,11 +1519,25 @@ fn assemble(
 
     let lf = slot("length_field")?;
     let required = assembly_hex("/menu/length_field/value_hex")?;
-    let held = hex_of(doc, "vendor.sd_menu.length_field_hex", lf.size)?;
     let written = match mode {
-        Mode::Rebuild => held.unwrap_or_else(|| required.clone()),
+        Mode::Rebuild => hex_of(doc, "vendor.sd_menu.length_field_hex", lf.size)?
+            .unwrap_or_else(|| required.clone()),
         Mode::Import => {
-            if let Some(src) = held.filter(|v| *v != required) {
+            // the value the source held: the document's, else the template file's, else the template image's
+            let add = region(&format!("{BODY}.add"))?;
+            let img_add = region(&format!("{IMAGE}.add"))?;
+            let source = hex_of(doc, "vendor.sd_menu.length_field_hex", lf.size)?
+                .or_else(|| {
+                    tpl.and_then(|t| t.plain.as_deref())
+                        .and_then(|p| p.get(lf.offset..lf.offset + lf.size))
+                        .map(<[u8]>::to_vec)
+                })
+                .or_else(|| {
+                    let at = img_add.offset + (lf.offset - add.offset);
+                    base.and_then(|b| b.get(at..at + lf.size))
+                        .map(<[u8]>::to_vec)
+                });
+            if let Some(src) = source.filter(|v| *v != required) {
                 notes.push(format!(
                     "the length field of the source is {}, not the required {}: the required value is written",
                     walker::hex(&src),
@@ -1497,20 +1553,117 @@ fn assemble(
     let bytes = match walker::get_path(doc, "vendor.sd_menu.tail") {
         Some(v) => bytes_of_sd(v, tail.size, "vendor.sd_menu.tail")?,
         None => {
-            notes.push(
-                "no MemList data to leave in the tail (assembly.menu.tail): the tail is zero"
-                    .into(),
-            );
-            vec![0; tail.size]
+            // default of the spec (`assembly.menu.tail`): the bytes of the MemList body of the same image at the same
+            // body offsets; the alternative is zero, taken when no MemList data is at hand
+            let from_template = tpl
+                .and_then(|t| {
+                    t.plain
+                        .as_deref()
+                        .filter(|_| t.layout.as_deref() == Some("memlist"))
+                })
+                .map(<[u8]>::to_vec)
+                .or_else(|| {
+                    base.and_then(|b| {
+                        let mut m = vec![0u8; codec.body_size];
+                        copy_blocks("memlist", b, &mut m).map(|_| m).ok()
+                    })
+                });
+            match from_template {
+                Some(m) => m[tail.offset..tail.offset + tail.size].to_vec(),
+                None => {
+                    notes.push(
+                        "no MemList data to leave in the tail (assembly.menu.tail): the tail is zero".into(),
+                    );
+                    vec![0; tail.size]
+                }
+            }
         }
     };
     body[tail.offset..tail.offset + tail.size].copy_from_slice(&bytes);
     Ok(body)
 }
 
+/// What a template supplies: its lossless document, its radio image, its plain body (an SD file) and its kind.
+pub(crate) struct Tpl {
+    doc: Option<Value>,
+    image: Option<Vec<u8>>,
+    plain: Option<Vec<u8>>,
+    layout: Option<String>,
+}
+
+fn template_of(codec: &Codec, bytes: &[u8]) -> Result<Tpl> {
+    if let Some(doc) = rigpack_codec::yaml::sniff_document(bytes) {
+        let doc: Value = doc.map_err(crate::adms::template_error)?;
+        let layout = kind_layout_of_doc(&doc).map(str::to_owned);
+        return Ok(Tpl {
+            doc: Some(doc),
+            image: None,
+            plain: None,
+            layout,
+        });
+    }
+    let detected = crate::detect(bytes).map_err(crate::adms::template_error)?;
+    if detected.format == FORMAT {
+        let parsed = crate::parse(bytes).map_err(crate::adms::template_error)?;
+        let doc = parsed.export(rigpack_codec::ExportOptions {
+            mode: rigpack_codec::ExportMode::Lossless,
+        })?;
+        let layout = kind_layout_of_doc(&doc)
+            .ok_or_else(|| doc_err("the template file has no vendor.sd_* section"))?;
+        let plain = codec.decrypt(&bytes[codec.banner_size..]);
+        let image = image_from_body(layout, &plain)?;
+        return Ok(Tpl {
+            doc: Some(doc),
+            image: Some(image),
+            plain: Some(plain),
+            layout: Some(layout.to_owned()),
+        });
+    }
+    let t = crate::adms::template_of(bytes)?;
+    Ok(Tpl {
+        doc: t.doc,
+        image: t.image,
+        plain: None,
+        layout: None,
+    })
+}
+
+/// Which file kind the document is: its `vendor.sd_*` section, else the template's kind, else the sections it has.
+fn kind_of<'c>(codec: &'c Codec, doc: &Value, tpl: Option<&Tpl>) -> Result<&'c Kind> {
+    let layout = kind_layout_of_doc(doc)
+        .map(str::to_owned)
+        .or_else(|| tpl.and_then(|t| t.layout.clone()))
+        .or_else(|| doc_kind(doc).map(str::to_owned))
+        .ok_or_else(|| {
+            doc_err("the document does not say whether it is a MEM LIST or a MENU file")
+        })?;
+    codec
+        .kinds
+        .iter()
+        .find(|k| k.layout == layout)
+        .ok_or_else(|| Error::Spec(format!("{FORMAT}: no kind {layout}")))
+}
+
+/// The document with the keys of `vendor.<vk>` that rule `import_merge` lists for `ftx1_sd` filled in from a template of
+/// the same kind when the document lacks them.
+fn merge(doc: &Value, vk: &str, tpl: Option<&Tpl>) -> Result<Value> {
+    let mut merged = doc.clone();
+    if let (Some(t), Some(m)) = (tpl.and_then(|t| t.doc.as_ref()), merged.as_object_mut()) {
+        for key in crate::adms::rule_keys(FORMAT)? {
+            let path = format!("vendor.{vk}.{key}");
+            if walker::get_path(doc, &path).is_none() {
+                if let Some(v) = walker::get_path(t, &path) {
+                    walker::set_path(m, &path, v.clone());
+                }
+            }
+        }
+    }
+    Ok(merged)
+}
+
 /// Build the file of a document. A document of another radio, one that does not say which kind it is and one that
 /// lacks a required part are document errors.
-pub(crate) fn compose(doc: &Value, mode: Mode) -> Result<Built> {
+pub(crate) fn compose(doc: &Value, template: Option<&[u8]>, mode: Mode) -> Result<Built> {
     let codec = Codec::load()?;
     if let Some(r) = doc.get("radio").and_then(Value::as_str) {
         if r != "FTX-1" {
@@ -1519,29 +1672,38 @@ pub(crate) fn compose(doc: &Value, mode: Mode) -> Result<Built> {
             )));
         }
     }
-    let layout = doc_kind(doc).ok_or_else(|| {
-        doc_err("the document does not say whether it is a MEM LIST or a MENU file")
-    })?;
-    let kind = codec
-        .kinds
-        .iter()
-        .find(|k| k.layout == layout)
-        .ok_or_else(|| Error::Spec(format!("{FORMAT}: no kind {layout}")))?
-        .clone();
+    let tpl = template.map(|t| template_of(&codec, t)).transpose()?;
+    let kind = kind_of(&codec, doc, tpl.as_ref())?.clone();
     let vk = format!("sd_{}", kind.layout);
+    let same_kind = tpl.as_ref().and_then(|t| t.layout.as_deref()) == Some(kind.layout.as_str());
+    let merged = merge(
+        doc,
+        &vk,
+        tpl.as_ref().filter(|_| same_kind && mode == Mode::Import),
+    )?;
+    let base = tpl.as_ref().and_then(|t| t.image.as_deref());
     let image = if kind.layout == "memlist" {
-        memlist_image(doc)?
+        memlist_image(&merged, base)?
     } else {
-        menu_image(doc)?
+        menu_image(&merged, base)?
     };
     let mut notes = Vec::new();
-    let plain = assemble(&codec, &kind, doc, &image, mode, &mut notes)?;
+    let plain = assemble(
+        &codec,
+        &kind,
+        &merged,
+        &image,
+        tpl.as_ref(),
+        mode,
+        &mut notes,
+    )?;
     let enc = codec.encrypt(&plain);
     let crc = codec.body_checksum(&enc);
-    let banner_version = walker::get_path(doc, &format!("vendor.{vk}.container.banner_version"))
-        .and_then(Value::as_u64)
-        .map_or(Ok(codec.version), u32::try_from)
-        .map_err(|_| doc_err("container.banner_version is out of range"))?;
+    let banner_version =
+        walker::get_path(&merged, &format!("vendor.{vk}.container.banner_version"))
+            .and_then(Value::as_u64)
+            .map_or(Ok(codec.version), u32::try_from)
+            .map_err(|_| doc_err("container.banner_version is out of range"))?;
     let mut bytes = codec.banner(&kind.banner_name, banner_version, crc);
     bytes.extend(enc);
     Ok(Built { bytes, notes })
@@ -1560,5 +1722,24 @@ pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
             walker::set_path(m, path, value.clone());
         }
     }
-    compose(&doc, Mode::Rebuild).map(|b| b.bytes)
+    compose(&doc, None, Mode::Rebuild).map(|b| b.bytes)
+}
+
+/// The bytes of a parsed file that a build writes in canonical form (kit finding K8, closed): the banner of a file
+/// whose banner is not byte for byte the canonical one (other spacing or blank lines; check rule `sd_banner_spacing`).
+/// The radio reads both spellings the same.
+pub(crate) fn canonical_ranges(
+    parsed: &rigpack_codec::Parsed,
+) -> Vec<rigpack_codec::check::CanonicalRange> {
+    let Ok(codec) = Codec::load() else {
+        return Vec::new();
+    };
+    match read_banner(&codec, parsed.bytes()) {
+        Ok(line) if !line.canonical => vec![rigpack_codec::check::CanonicalRange::new(
+            0,
+            codec.banner_size,
+            "the banner is written in the canonical form (spacing and blank lines)",
+        )],
+        _ => Vec::new(),
+    }
 }

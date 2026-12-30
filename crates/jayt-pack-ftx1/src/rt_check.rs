@@ -6,14 +6,13 @@
 //! Constants come from the rules `rt_layout_detection` and `rt_header` of `normalisation.json` and from the `params`
 //! of the check rules; the places from `fields.json`. Every finding takes its code, severity and `fatal` flag from the
 //! rule of `check.json` it names; the pack removes no finding of the kit. The rule `rt_country_recorded` judges a
-//! document, not a file: the pack does not run it yet. The round trip of the kit is a note while the pack cannot
-//! build the format.
+//! document, not a file: `CountryRule` runs it in the kit's check of a radio document.
 
 use std::collections::BTreeMap;
 
 use rigpack_codec::check::sum8;
 use rigpack_codec::format::walker::stored_int;
-use rigpack_codec::{CheckRule, Ctx, Error, Finding, Result};
+use rigpack_codec::{CheckInput, CheckRule, Ctx, Error, Finding, Result, Severity};
 use serde_json::Value;
 
 use crate::check::{check_at, report};
@@ -42,6 +41,56 @@ impl CheckRule for RtRule {
 
     fn run(&self, ctx: &Ctx) -> Vec<Finding> {
         report(check(ctx))
+    }
+}
+
+/// Rule `rt_country_recorded` (code `missing-country`): a radio document with a `vendor.rtsystems` section records the
+/// RadioCountry of its conversion (the `recorded_in` key of rule `rt_country`).
+pub(crate) struct CountryRule;
+
+impl CheckRule for CountryRule {
+    fn key(&self) -> &'static str {
+        "rt_country_recorded"
+    }
+
+    fn code(&self) -> &'static str {
+        "missing-country"
+    }
+
+    fn input(&self) -> CheckInput {
+        CheckInput::Document
+    }
+
+    fn formats(&self) -> &'static [&'static str] {
+        &[FORMAT]
+    }
+
+    fn run(&self, ctx: &Ctx) -> Vec<Finding> {
+        let Some(doc) = ctx.document else {
+            return Vec::new();
+        };
+        let recorded_in = ctx
+            .spec
+            .normalisation_rule("rt_country")
+            .and_then(|r| r["params"]["recorded_in"].as_str())
+            .unwrap_or("vendor.rtsystems.conversion.radio_country");
+        let has = |path: &str| {
+            path.split('.')
+                .try_fold(doc, |cur, part| cur.get(part))
+                .is_some_and(|v| !v.is_null())
+        };
+        if has("vendor.rtsystems") && !has(recorded_in) {
+            return vec![Finding::new(
+                "missing-country",
+                Severity::Warning,
+                "rt_country_recorded",
+                None,
+                FORMAT,
+                "the document does not record the RadioCountry used for the conversion; name it before importing",
+            )
+            .with_path(format!("$.{recorded_in}"))];
+        }
+        Vec::new()
     }
 }
 

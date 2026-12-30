@@ -19,6 +19,9 @@ serde_json.workspace = true
 
 [dev-dependencies]
 jayt-core = { path = "../jayt-core" }
+# the kit with both packs, for the conversion and cross-pack tests (neither pack depends on the other at run time)
+jayt-pack-ft3185 = { path = "../jayt-pack-ft3185" }
+serde_json.workspace = true
 
 [build-dependencies]
 rigpack-spec.workspace = true

@@ -1,7 +1,9 @@
 //! Unit tests of the RT document format (`ftx1_rt`) with made-up bytes, built in code from the spec and compared with
 //! `jayt-core`. They read no file and no real data.
 
-use rigpack_codec::{Detected, Error, ExportMode, ExportOptions, ImportOptions, Kit, Pack};
+use rigpack_codec::{
+    Detected, Error, ExportMode, ExportOptions, ImportOptions, Kit, Pack, PackOptions,
+};
 use serde_json::{json, Value};
 
 use crate::image::{self, CHANNEL};
@@ -664,6 +666,40 @@ fn blank_and_used_documents_of_both_layouts_round_trip() {
     }
 }
 
+/// A list of a section with a fixed count that the document lacks, or holds only in part, is not refused: the
+/// entries it lacks keep the bytes of the base (zero without a template), as the core builds it.
+#[test]
+fn a_document_without_all_entries_of_a_section_builds_as_the_core_does() {
+    let b = used("old");
+    let base = lossless(&b);
+    let mut cases = Vec::new();
+    for key in ["home", "pmg", "qmb", "vfo"] {
+        let mut gone = base.clone();
+        gone.as_object_mut().unwrap().remove(key);
+        cases.push((format!("no {key}"), gone));
+        let mut empty = base.clone();
+        empty[key] = serde_json::json!([]);
+        cases.push((format!("empty {key}"), empty));
+    }
+    let mut one = base.clone();
+    let first = one["home"][0].clone();
+    one["home"] = serde_json::json!([first]);
+    cases.push(("one home entry".to_owned(), one));
+    let mut last_only = base.clone();
+    let n = last_only["home"].as_array().unwrap().len();
+    let last = last_only["home"][n - 1].clone();
+    last_only["home"] = serde_json::json!([last]);
+    cases.push(("only the last home entry".to_owned(), last_only));
+    for (what, d) in cases {
+        let core = jayt_core::import(&d, jayt_core::ImportOptions::default());
+        let pack = import(&d);
+        assert_eq!(pack.is_ok(), core.is_ok(), "{what}");
+        if let (Ok(p), Ok(c)) = (pack, core) {
+            assert!(p == c, "{what}: other bytes");
+        }
+    }
+}
+
 #[test]
 fn an_incomplete_document_is_refused_not_filled() {
     let b = used("old");
@@ -677,9 +713,6 @@ fn an_incomplete_document_is_refused_not_filled() {
         .remove("settings_raw");
     assert!(refused(&d), "no settings");
     for key in ["home", "pmg", "qmb", "vfo"] {
-        let mut d = base.clone();
-        d.as_object_mut().unwrap().remove(key);
-        assert!(refused(&d), "no {key}");
         let mut d = base.clone();
         d[key] = serde_json::json!(5);
         assert!(refused(&d), "{key} not a list");
@@ -1076,14 +1109,24 @@ fn refused(doc: &Value, what: &str) -> String {
 }
 
 #[test]
-fn a_template_is_refused_with_an_error_that_says_so() {
+fn a_template_of_another_format_is_refused_and_an_rt_template_is_merged() {
     let doc = lossless(&blank("new"));
     let options = ImportOptions {
         template: Some(blank("new")),
         ..ImportOptions::default()
     };
-    match KIT.import(&doc, &options) {
-        Err(Error::Document(m)) => assert!(m.contains("template") && m.contains("ftx1_rt"), "{m}"),
+    // an RT file as the template: the document builds the file again
+    let got = KIT.import(&doc, &options).unwrap();
+    assert_eq!(got, blank("new"));
+    // a file of another format is no template of an RT import
+    let other = ImportOptions {
+        template: Some(vec![0u8; 129_011]),
+        ..ImportOptions::default()
+    };
+    match KIT.import(&doc, &other) {
+        Err(Error::Document(m)) => {
+            assert!(m.contains("template") && m.contains("RT Systems"), "{m}")
+        }
         other => panic!("{:?}", other.map(|b| b.len())),
     }
 }
@@ -1181,16 +1224,6 @@ fn an_incomplete_or_invalid_document_is_refused_and_says_what_is_wrong() {
             "home entry",
         ),
         (
-            "home without its entries",
-            edit(&|d| d["home"] = json!([])),
-            "home has no entry",
-        ),
-        (
-            "pmg without its entries",
-            edit(&|d| d["pmg"] = json!([])),
-            "no entry",
-        ),
-        (
             "entry that is not an object",
             edit(&|d| d["channels"] = json!([5])),
             "object",
@@ -1281,11 +1314,24 @@ fn a_document_without_the_vendor_section_is_clamped_and_then_refused() {
     let mut doc = lossless(&blank("new"));
     doc.as_object_mut().unwrap().remove("vendor");
     doc["channels"] = json!([{"slot": 0, "modes": {"ssb": {"cont_hz": cmin - 1}}}]);
-    let m = refused(&doc, "no vendor section");
-    assert!(
-        m.contains("vendor.rtsystems") && m.contains("template"),
-        "{m}"
-    );
+    // without a country the usage error comes first; with one, the rule says why an RT file cannot be built from defaults
+    let m = refused(&doc, "no vendor section and no country");
+    assert!(m.contains("missing-country"), "{m}");
+    let e = KIT
+        .import(
+            &doc,
+            &ImportOptions {
+                to: Some("ftx1_rt".into()),
+                options: PackOptions::from([("country".to_owned(), "c1".to_owned())]),
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap_err();
+    let want = crate::normalise::params("template_free").unwrap()["formats"]["ftx1_rt"]["refusal"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(matches!(&e, Error::Document(m) if *m == want), "{e}");
 }
 
 /// A radio entry whose `record_hex` is longer than a radio record is refused, also when its first bytes decode to the

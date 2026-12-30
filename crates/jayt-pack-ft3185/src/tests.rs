@@ -1,6 +1,6 @@
 //! Unit tests: data-free. Every file here is synthetic and built in the test from the spec of the pack.
 
-use rigpack_codec::{ExportMode, ExportOptions, ImportOptions, Kit, Pack};
+use rigpack_codec::{ExportMode, ExportOptions, ImportOptions, Kit, Pack, PackOptions};
 use serde_json::{json, Value};
 
 use crate::{ft3185_spec, FT3185, PACK_ID};
@@ -231,8 +231,20 @@ fn the_selection_holds_only_the_formats_and_what_they_reach() {
     let n = s.normalisation["rules"].as_array().unwrap();
     assert!(n.iter().all(|r| {
         let k = r["key"].as_str().unwrap();
-        k.starts_with("ft3185_") || ["import_merge", "tx_derivation", "template_free"].contains(&k)
+        k.starts_with("ft3185_")
+            || [
+                "import_merge",
+                "tx_derivation",
+                "template_free",
+                "cross_ftx1_to_ft3185",
+            ]
+            .contains(&k)
     }));
+    // the rules the code of the pack reads are all there
+    let keys: Vec<&str> = n.iter().map(|r| r["key"].as_str().unwrap()).collect();
+    assert!(["import_merge", "template_free", "cross_ftx1_to_ft3185"]
+        .iter()
+        .all(|k| keys.contains(k)));
     assert!(s.normalisation.get("countries").is_none());
     assert_eq!(s.info.radios, ["FT-3185"]);
 }
@@ -294,15 +306,30 @@ fn an_image_import_refuses_what_it_cannot_build() {
     bad = doc.clone();
     bad["unknown_hex"] = json!([{"name": "x", "offset": 999999, "length": 1, "unknown_hex": "00"}]);
     assert!(KIT.import(&bad, &ImportOptions::default()).is_err());
-    assert!(KIT
+    // a build without a template needs a region: a default is never chosen silently
+    let no_region = json!({"radio": "FT-3185"});
+    let e = KIT
         .import(
-            &json!({"radio": "FT-3185"}),
+            &no_region,
             &ImportOptions {
                 to: Some("ft3185_image".into()),
                 ..ImportOptions::default()
-            }
+            },
         )
-        .is_ok());
+        .unwrap_err();
+    assert!(matches!(e, rigpack_codec::Error::Document(_)), "{e}");
+    assert!(e.to_string().contains("region"), "{e}");
+    let (bytes, notes) = KIT
+        .import_with_notes(
+            &no_region,
+            &ImportOptions {
+                to: Some("ft3185_image".into()),
+                options: PackOptions::from([("region".to_owned(), "europe".to_owned())]),
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+    assert!(!bytes.is_empty() && !notes.is_empty());
     // a format of the radio that the pack does not have is refused, and not identified loosely
     assert!(KIT
         .import(

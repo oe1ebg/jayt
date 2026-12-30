@@ -174,7 +174,7 @@ pub(crate) fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
 fn need<'a>(doc: &'a Value, path: &str) -> Result<&'a Value> {
     get_path(doc, path).ok_or_else(|| {
         Error::Document(format!(
-            "the document has no {path} and this pack supports no template that supplies the container"
+            "the document has no {path} and no template supplies the container"
         ))
     })
 }
@@ -307,11 +307,102 @@ fn describes(doc: &Value, prefix: &[u8], trailer: &[u8], image_len: usize) -> bo
         && doc.get("model_code").and_then(Value::as_str) == Some(st.model_code.as_str())
 }
 
-/// Build an ADMS-19 file from a radio document: the image from the image code, the container around it.
-pub(crate) fn encode(doc: &Value) -> Result<Vec<u8>> {
-    let image = image::encode(doc)?;
+/// What a template file supplies to an import: its lossless document (the vendor-only parts) and its radio image (the
+/// bytes the document does not list).
+pub(crate) struct Template {
+    pub doc: Option<Value>,
+    pub image: Option<Vec<u8>>,
+}
+
+/// A refusal of the template: not a file of the FTX-1 pack, or not a kind the import accepts.
+pub(crate) fn template_error(e: impl std::fmt::Display) -> Error {
+    Error::Document(format!("the template: {e}"))
+}
+
+/// Read a template: a lossless radio document, an ADMS-19 file, or a bare FTX-1 image (rule `import_merge`,
+/// `template_kinds`). A file of another radio, another format or another size is a document error.
+pub(crate) fn template_of(bytes: &[u8]) -> Result<Template> {
+    if let Some(doc) = rigpack_codec::yaml::sniff_document(bytes) {
+        return Ok(Template {
+            doc: Some(doc.map_err(template_error)?),
+            image: None,
+        });
+    }
+    let detected = crate::detect(bytes).map_err(template_error)?;
+    match detected.format.as_str() {
+        FORMAT => {
+            let doc = crate::parse(bytes).map_err(template_error)?.export(
+                rigpack_codec::ExportOptions {
+                    mode: rigpack_codec::ExportMode::Lossless,
+                },
+            )?;
+            let (off, len) = read_stream(bytes)?
+                .image
+                .ok_or_else(|| Error::parse(bytes.len(), IMAGE, "the stream holds no image"))?;
+            Ok(Template {
+                doc: Some(doc),
+                image: Some(bytes[off..off + len].to_vec()),
+            })
+        }
+        image::FORMAT => Ok(Template {
+            doc: None,
+            image: Some(bytes.to_vec()),
+        }),
+        other => Err(Error::Document(format!(
+            "a {other} file cannot be the template of an FTX-1 import"
+        ))),
+    }
+}
+
+/// The keys that rule `import_merge` lists for `format` (`template_keys`).
+pub(crate) fn rule_keys(format: &str) -> Result<Vec<String>> {
+    let keys = &crate::normalise::params("import_merge")?["template_keys"];
+    // the image import shares the merge of the ADMS-19 import
+    let entry = match keys.get(format) {
+        Some(Value::Array(_)) => &keys[format],
+        _ => &keys[FORMAT],
+    };
+    entry
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .ok_or_else(|| Error::Spec(format!("import_merge has no template_keys for {format}")))
+}
+
+/// The document with the keys of rule `import_merge` it lacks filled in from the template document: a key the document
+/// has is never replaced.
+pub(crate) fn merge_template(doc: &Value, tpl: Option<&Template>) -> Result<Value> {
+    let mut merged = doc.clone();
+    if let (Some(t), Some(m)) = (tpl.and_then(|t| t.doc.as_ref()), merged.as_object_mut()) {
+        for key in rule_keys(FORMAT)? {
+            if get_path(doc, &key).is_none() {
+                if let Some(v) = get_path(t, &key) {
+                    set_path(m, &key, v.clone());
+                }
+            }
+        }
+    }
+    Ok(merged)
+}
+
+/// Build an ADMS-19 file from a radio document (R9 import): the image from the image code, the container from
+/// [`container_bytes`]. `template` is the bytes of a template file or document (keys the document lacks and image
+/// bytes it does not list come from it).
+pub(crate) fn encode(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    let tpl = template.map(template_of).transpose()?;
+    let merged = merge_template(doc, tpl.as_ref())?;
+    let image = image::encode(&merged, tpl.as_ref().and_then(|t| t.image.as_deref()))?;
+    build_file(&merged, &image)
+}
+
+/// The file bytes of a complete document and its image.
+pub(crate) fn build_file(doc: &Value, image: &[u8]) -> Result<Vec<u8>> {
     let (mut out, trailer) = container_bytes(doc, image.len())?;
-    out.extend_from_slice(&image);
+    out.extend_from_slice(image);
     out.extend(trailer);
     Ok(out)
 }

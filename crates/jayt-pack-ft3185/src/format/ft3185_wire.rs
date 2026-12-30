@@ -495,17 +495,23 @@ fn stream(f: &Facts, doc: &Value, image: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Import to a clone stream: the image of the document in the frames of its plan. The stream takes no template.
+/// Merge rule of the import: the frame plan and the unused-slot runs come from the template when the document lacks
+/// them.
+const MERGED_FROM_TEMPLATE: [&str; 2] = ["vendor.wire", "vendor.image.unused_slot_records"];
+
+/// Import to a clone stream: the image of the document in the frames of its plan, merged with the template (a stream or
+/// an image file) for what the document lacks.
 pub(crate) fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
     img::refuse_old_byte59_keys(doc)?;
-    if template.is_some() {
-        return Err(Error::Document(format!(
-            "the {FORMAT} format takes no template in the pack; import without one"
-        )));
-    }
+    let tpl = template.map(img::template_of).transpose()?;
+    let merged = img::merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
     let f = Facts::load(pack_spec())?;
-    let image = img::encode(doc, None, false)?;
-    stream(&f, doc, &image)
+    let image = img::encode(
+        &merged,
+        tpl.as_ref().and_then(|t| t.image.as_deref()),
+        false,
+    )?;
+    stream(&f, &merged, &image)
 }
 
 /// Build the file back from a parse: the lossless document goes through the encoder of an import.

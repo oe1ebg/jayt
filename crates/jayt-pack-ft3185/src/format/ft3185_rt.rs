@@ -73,7 +73,7 @@ fn rule(key: &str) -> Result<&'static Value> {
 
 /// `(offset, size)` of the set-mode block: the pack's spec splits it into adjacent regions from `rs_set_mode` up to
 /// the PMG image copy.
-fn set_mode_block() -> Result<(usize, usize)> {
+pub(crate) fn set_mode_block() -> Result<(usize, usize)> {
     let from = region("rs_set_mode")?.offset;
     let to = region("rs_pmg_image")?.offset;
     Ok((from, to.saturating_sub(from)))
@@ -1811,6 +1811,34 @@ fn header_bytes(doc: &Value, size: usize) -> Result<Vec<u8>> {
 /// Build the RT file from a complete document (and the template file, if any, for the bytes the document does not
 /// describe). The inverse of [`parse`]: see [`Conv::build_record`] for the document records.
 fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
+    build_file_noted(doc, base).map(|(bytes, _)| bytes)
+}
+
+/// What an RT record stores of `auto_step` and `bell` (rule `ft3185_rt_channel_fields`, rows `auto_step` and `bell`:
+/// always set, cleared on HOME; `bell` zero).
+fn stored_value(key: &str, home: bool) -> Option<Value> {
+    match key {
+        "auto_step" => Some(Value::Bool(!home)),
+        "bell" => Some(Value::from(0)),
+        _ => None,
+    }
+}
+
+/// One note per `auto_step` or `bell` value of the entry `e` (`name`: its label, for example `pmg.channels[0]`; `home`:
+/// the HOME record) that differs from what the RT record stores; an absent key gives none.
+fn dropped_value_notes(e: &Value, name: &str, home: bool, notes: &mut Vec<String>) {
+    for key in ["auto_step", "bell"] {
+        if let (Some(v), Some(stored)) = (e.get(key), stored_value(key, home)) {
+            if *v != stored {
+                notes.push(format!("{name}: {key}={v} not stored by the RT file"));
+            }
+        }
+    }
+}
+
+/// [`build_file`] with the notes of the values the RT records cannot store (see [`dropped_value_notes`]).
+fn build_file_noted(doc: &Value, base: Option<&[u8]>) -> Result<(Vec<u8>, Vec<String>)> {
+    let mut notes: Vec<String> = Vec::new();
     img::check_radio(doc)?;
     let conv = Conv::load()?;
     let g = Geo::load()?;
@@ -1932,6 +1960,8 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                 &format!("slot {slot}"),
             )?;
             put_at(&mut out, o, &rec)?;
+            let list = if slot < n_mem { "channels" } else { "pms" };
+            dropped_value_notes(e, &format!("{list}[{slot}]"), false, &mut notes);
         } else if let Some(rec) = unused.get(&slot) {
             put_at(&mut out, o, rec)?;
         } else if base.is_some() {
@@ -1951,11 +1981,13 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
         let v = vendor_by(doc, "vfo", "index")?;
         let rec = conv.build_record(e, v.get(&0).copied(), Kind::Other, &known, "vfo")?;
         put_at(&mut out, o_vfo, &rec)?;
+        dropped_value_notes(e, "vfo[0]", false, &mut notes);
     }
     if let Some(e) = one("home")? {
         let v = vendor_by(doc, "home", "index")?;
         let rec = conv.build_record(e, v.get(&0).copied(), Kind::Home, &known, "home")?;
         put_at(&mut out, o_home, &rec)?;
+        dropped_value_notes(e, "home[0]", true, &mut notes);
     }
     let pmg = doc.get("pmg");
     if let Some(Value::Array(list)) = pmg.and_then(|p| p.get("channels")) {
@@ -1974,6 +2006,7 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
                 &format!("pmg.channels[{i}]"),
             )?;
             put_at(&mut out, o_pmg + i * drs, &rec)?;
+            dropped_value_notes(e, &format!("pmg.channels[{i}]"), false, &mut notes);
         }
     }
 
@@ -2108,14 +2141,121 @@ fn build_file(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
         walker::get_path(doc, "vendor.rtsystems.unknown_hex"),
         0,
     )?;
+    Ok((out, notes))
+}
+
+/// A file that holds nothing but the constants of the format around `image` (rule `template_free`, format
+/// `ft3185_rt`): the header of rule `ft3185_rt_header`, the common data with every date and program version zero and the
+/// overrides of `f["common_overrides"]`, the image-state marker `f["image_state"]`, the image, and zero document records
+/// (not used). It is the base the default template of an RT import is made from.
+pub(crate) fn blank_file(image: &[u8], f: &Value) -> Result<Vec<u8>> {
+    let total = spec()?
+        .format(FORMAT)
+        .and_then(|l| l.layouts.first())
+        .map_or(0, |l| l.size);
+    let mut out = vec![0u8; total];
+    let reg = |k: &str| region(k).map(|r| (r.offset, r.size));
+    let (o_header, header_size) = reg("header")?;
+    let (o_common, s_common) = reg("common")?;
+    let (o_state, s_state) = reg("image_state")?;
+    let (o_img, s_img) = reg("image")?;
+    if image.len() != s_img {
+        return Err(Error::Document(format!(
+            "the default image has {} bytes, the file holds {s_img}",
+            image.len()
+        )));
+    }
+
+    // header: the zero header with the constants of rule ft3185_rt_header
+    let h = spec()?
+        .normalisation_rule("ft3185_rt_header")
+        .map(|r| &r["params"])
+        .ok_or_else(|| spec_err("rule ft3185_rt_header missing"))?;
+    let mut header = structure(
+        "ft3185_rt.header",
+        &vec![0u8; header_size],
+        At::new(0, "ft3185_rt.header"),
+        "vendor.rtsystems.header",
+    )?;
+    let set = |v: &mut Value, path: &str, x: &Value| {
+        if let Value::Object(m) = v {
+            walker::set_path(m, path, x.clone());
+        }
+    };
+    set(&mut header, "header_size", &Value::from(header_size));
+    set(&mut header, "radio_name", &h["radio_name"]);
+    set(&mut header, "radio_number", &h["radio_number"]);
+    set(&mut header, "file_version", &h["file_version"]);
+    for part in ["memory", "limit", "home", "vfo"] {
+        set(&mut header, &format!("{part}.offset"), &h["offsets"][part]);
+        set(&mut header, &format!("{part}.count"), &h["counts"][part]);
+    }
+    for part in ["memory", "limit", "home", "vfo", "dtmf"] {
+        set(&mut header, &format!("{part}.groups"), &h["groups"][part]);
+    }
+    set(&mut header, "dtmf.offset", &h["offsets"]["dtmf"]);
+    set(
+        &mut header,
+        "radio_specific_offset",
+        &h["offsets"]["radio_specific"],
+    );
+    let doc = json!({"vendor": {"rtsystems": {"header": header}}});
+    let hb = header_bytes(&doc, header_size)?;
+    put_at(&mut out, o_header, &hb)?;
+
+    // common data: zero (every date and version), then the overrides
+    let mut common = structure(
+        "ft3185_rt.common",
+        &vec![0u8; s_common],
+        At::new(0, "ft3185_rt.common"),
+        "vendor.rtsystems.common",
+    )?;
+    for (k, v) in f["common_overrides"].as_object().into_iter().flatten() {
+        set(&mut common, k, v);
+    }
+    // the program versions the file names must be ones the check knows (rule ft3185_rt_program_versions): the oldest
+    let known = spec()?
+        .check_rule(f["program_version_from"].as_str().unwrap_or_default())
+        .and_then(|r| r.params["known"][0].as_str().map(str::to_owned))
+        .ok_or_else(|| spec_err("template_free: program_version_from names no check rule"))?;
+    for part in ["new", "read_from", "save"] {
+        set(
+            &mut common,
+            &format!("{part}.version"),
+            &Value::from(known.clone()),
+        );
+    }
+    let doc = json!({"vendor": {"rtsystems": {"common": common}}});
+    walker::encode_record(
+        "ft3185_rt.common",
+        &doc,
+        &mut out[o_common..o_common + s_common],
+        0,
+        walker::EncodeOptions::STRICT,
+    )?;
+
+    let doc = json!({"source": {"image_state": f["image_state"]}});
+    walker::encode_record(
+        "ft3185_rt.image_state",
+        &doc,
+        &mut out[o_state..o_state + s_state],
+        0,
+        walker::EncodeOptions::STRICT,
+    )?;
+    put_at(&mut out, o_img, image)?;
     Ok(out)
 }
 
 /// Import to an RT document (R9): the document merged with the template, built by [`build_file`].
 pub fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    import_noted(doc, template).map(|(bytes, _)| bytes)
+}
+
+/// [`import`] with the notes of the `auto_step` and `bell` values the RT records cannot store (one per value).
+pub fn import_noted(doc: &Value, template: Option<&[u8]>) -> Result<(Vec<u8>, Vec<String>)> {
     let tpl = template.map(img::template_of).transpose()?;
     let merged = img::merge_template(doc, tpl.as_ref(), &MERGED_FROM_TEMPLATE);
-    build_file(&merged, tpl.as_ref().and_then(|t| t.rt_file.as_deref()))
+    build_file_noted(&merged, tpl.as_ref().and_then(|t| t.rt_file.as_deref()))
 }
 
 /// Build the file back from a parse (R8): the lossless document goes through the encoder of an import, with no template.

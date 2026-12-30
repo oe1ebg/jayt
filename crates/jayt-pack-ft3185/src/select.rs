@@ -44,7 +44,12 @@ pub const SOURCES: [&str; 6] = [
 /// The key prefix of the normalisation rules of the radio.
 const RULE_PREFIX: &str = "ft3185_";
 /// The normalisation rules the formats of the pack read besides those with the key prefix of the radio.
-const SHARED_RULES: [&str; 3] = ["import_merge", "tx_derivation", "template_free"];
+const SHARED_RULES: [&str; 4] = [
+    "import_merge",
+    "tx_derivation",
+    "template_free",
+    "cross_ftx1_to_ft3185",
+];
 
 fn s<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or_default()

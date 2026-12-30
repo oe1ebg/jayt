@@ -234,23 +234,23 @@ fn a_plan_that_does_not_fit_is_a_document_error() {
 }
 
 #[test]
-fn a_template_is_refused_and_a_stream_is_no_template() {
+fn a_stream_an_image_and_a_document_are_templates_of_the_stream_import() {
     let bytes = join(&frames(&image(), &[32]));
     let doc = document(&bytes, ExportMode::Lossless);
     let img = import_of(&doc, None, "ft3185_image").unwrap();
+    // the image of the template gives the bytes the document does not list; the plan comes from the stream
     for template in [&bytes, &img, &serde_json::to_vec(&doc).unwrap()] {
-        match import_of(&doc, Some(template), FORMAT).unwrap_err() {
-            Error::Document(m) => assert!(m.contains("takes no template"), "{m}"),
-            e => panic!("{e}"),
-        }
+        let out = import_of(&doc, Some(template), FORMAT).unwrap();
+        assert_eq!(out, bytes);
     }
-    for to in ["ft3185_image", "ft3185_rt"] {
-        match import_of(&doc, Some(&bytes), to).unwrap_err() {
-            Error::Document(m) => assert!(m.contains(FORMAT), "{m}"),
-            e => panic!("{e}"),
-        }
-    }
+    // a stream is a template of an image import, too: it gives the image it carries
+    assert_eq!(import_of(&doc, Some(&bytes), "ft3185_image").unwrap(), img);
     assert_eq!(import_of(&doc, Some(&img), "ft3185_image").unwrap(), img);
+    // a file of no format of the pack is refused
+    let e = import_of(&doc, Some(&[0u8; 7]), FORMAT)
+        .unwrap_err()
+        .to_string();
+    assert!(!e.is_empty());
 }
 
 #[test]

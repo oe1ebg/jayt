@@ -33,7 +33,7 @@ use crate::spec::{pack_spec, Field, Region, Spec};
 
 #[path = "rt_build.rs"]
 mod build;
-pub(crate) use build::{build, import};
+pub(crate) use build::{build, import_noted};
 #[cfg(test)]
 pub(crate) use build::{clamp_limits, filter_limit_notes};
 

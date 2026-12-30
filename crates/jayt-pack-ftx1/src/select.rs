@@ -58,7 +58,11 @@ pub const SOURCES: [&str; 6] = [
 /// The key prefix of the normalisation rules of the radio.
 const RULE_PREFIX: &str = "ftx1_";
 /// The normalisation rules that the code of the pack reads by name; each must be in the source.
-const NAMED_RULES: [&str; 18] = [
+const NAMED_RULES: [&str; 22] = [
+    "import_merge",
+    "template_free",
+    "cross_home",
+    "cross_ft3185_to_ftx1",
     "tx_derivation",
     "rt_country",
     "rt_band_shifts",

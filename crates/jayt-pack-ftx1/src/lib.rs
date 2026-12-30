@@ -10,10 +10,13 @@
 
 mod adms;
 mod check;
+mod defaults;
+mod dump_codec;
 mod image;
 mod menu;
 mod normalise;
 mod nrbf;
+mod options;
 mod rt;
 mod rt_check;
 mod rt_conv;
@@ -30,10 +33,13 @@ mod spec;
 mod tally;
 #[cfg(test)]
 mod tests;
+mod views;
 
+use rigpack_codec::check::CanonicalRange;
+use rigpack_codec::dump::View;
 use rigpack_codec::{
-    CheckRule, Detected, Document, Error, FieldType, Format, ImportOptions, Pack, Parsed, Result,
-    Spec,
+    CheckRule, Codec, Detected, Document, Error, ExportOptions, FieldType, Format, ImportOptions,
+    Note, Pack, PackOption, PackOptions, Parsed, Result, SeedSource, Spec,
 };
 
 pub use crate::spec::pack_spec as ftx1_spec;
@@ -69,9 +75,55 @@ impl Pack for Ftx1Pack {
         &[]
     }
 
+    /// The codec of the readers of the kit: text decoded as the earlier core library did (see `dump_codec`).
+    fn codec(&self) -> Codec<'static> {
+        dump_codec::codec()
+    }
+
     fn check_rules(&self) -> &'static [&'static dyn CheckRule] {
         check::rules()
     }
+
+    /// The pack option `country` (see `options.rs`).
+    fn options(&self) -> &'static [PackOption] {
+        options::declared()
+    }
+}
+
+/// The document of a parsed file under the option `country`: the derivation of `tx_hz` runs again with the ARS tables
+/// of that country. Without a country the document is the one of the parse.
+fn export_in_country(
+    format: &dyn Format,
+    parsed: &Parsed,
+    export: ExportOptions,
+    given: &PackOptions,
+) -> Result<Document> {
+    match options::country(given)? {
+        None => parsed.export(export),
+        Some(c) => {
+            let again = options::in_country(Some(c), || {
+                format.parse(parsed.detected().clone(), parsed.bytes())
+            })?;
+            again.export(export)
+        }
+    }
+}
+
+/// The notes of a builder as notes of the kit: a `rewritten` note names what the builder wrote in another form than
+/// the document holds, with the text of the builder.
+fn notes_of(texts: Vec<String>) -> Vec<Note> {
+    texts
+        .into_iter()
+        .map(|t| {
+            Note::new(
+                rigpack_codec::notes::code::REWRITTEN,
+                "",
+                serde_json::Value::Null,
+                serde_json::Value::Null,
+                t,
+            )
+        })
+        .collect()
 }
 
 /// Detect a file of the pack by content.
@@ -121,23 +173,66 @@ impl Format for ImageFormat {
         let d = parsed
             .decoded()
             .ok_or(Error::Unsupported("build of this format"))?;
-        image::encode(&d.plain)
+        image::encode(&d.plain, None)
+    }
+
+    fn export_with_options(
+        &self,
+        parsed: &Parsed,
+        export: ExportOptions,
+        options: &PackOptions,
+    ) -> Result<Document> {
+        export_in_country(self, parsed, export, options)
     }
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        refuse_template(options, image::FORMAT)?;
-        image::encode(doc)
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    /// Import merges the document with the template as rule `import_merge` says; without a template the default
+    /// template of rule `template_free` is used and the notes say what it defaulted.
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        let p = prepare(image::FORMAT, doc, options, false)?;
+        let bytes = image::import(&p.doc, p.template.as_deref())?;
+        Ok((bytes, notes_of(p.notes)))
     }
 }
 
-/// The pack reads no template and has no built-in defaults (rule `template_free`).
-fn refuse_template(options: &ImportOptions, format: &str) -> Result<()> {
-    if options.template.is_some() {
-        return Err(Error::Document(format!(
-            "this pack does not support a template for the format {format}"
-        )));
+/// The document, the template and the notes of an import: the template of the options, else the default template of
+/// rule `template_free` (with the document completed as the rule says).
+struct Prepared {
+    doc: Document,
+    template: Option<Vec<u8>>,
+    notes: Vec<String>,
+}
+
+fn prepare(
+    format: &str,
+    doc: &Document,
+    options: &ImportOptions,
+    skip_defaults: bool,
+) -> Result<Prepared> {
+    let given = Prepared {
+        doc: doc.clone(),
+        template: options.template.clone(),
+        notes: Vec::new(),
+    };
+    if options.template.is_some() || skip_defaults {
+        return Ok(given);
     }
-    Ok(())
+    Ok(match defaults::template_free(format, doc)? {
+        Some(d) => Prepared {
+            doc: d.document.unwrap_or_else(|| doc.clone()),
+            template: Some(d.template),
+            notes: d.notes,
+        },
+        None => given,
+    })
 }
 
 /// The format `ftx1_adms`.
@@ -146,6 +241,10 @@ struct AdmsFormat;
 impl Format for AdmsFormat {
     fn key(&self) -> &'static str {
         adms::FORMAT
+    }
+
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
     }
 
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {
@@ -162,9 +261,28 @@ impl Format for AdmsFormat {
         adms::parse(&detected, bytes)
     }
 
+    fn export_with_options(
+        &self,
+        parsed: &Parsed,
+        export: ExportOptions,
+        options: &PackOptions,
+    ) -> Result<Document> {
+        export_in_country(self, parsed, export, options)
+    }
+
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        refuse_template(options, adms::FORMAT)?;
-        adms::encode(doc)
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        let p = prepare(adms::FORMAT, doc, options, false)?;
+        let bytes = adms::encode(&p.doc, p.template.as_deref())?;
+        Ok((bytes, notes_of(p.notes)))
     }
 }
 
@@ -174,6 +292,10 @@ struct SdFormat;
 impl Format for SdFormat {
     fn key(&self) -> &'static str {
         sd::FORMAT
+    }
+
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
     }
 
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {
@@ -194,11 +316,37 @@ impl Format for SdFormat {
         sd::build(parsed)
     }
 
-    /// Import always writes the length field `00 00 10 63` of a MENU file. The builder's note that the stored value was
-    /// another has no channel: the kit's import returns bytes only (finding K7 of `SPEC.notes.md`).
+    fn export_with_options(
+        &self,
+        parsed: &Parsed,
+        export: ExportOptions,
+        options: &PackOptions,
+    ) -> Result<Document> {
+        export_in_country(self, parsed, export, options)
+    }
+
+    /// The banner is written in canonical form: two spellings of it parse as equal (kit finding K8, closed).
+    fn canonical_ranges(&self, parsed: &Parsed) -> Vec<CanonicalRange> {
+        sd::canonical_ranges(parsed)
+    }
+
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        refuse_template(options, sd::FORMAT)?;
-        sd::compose(doc, sd::Mode::Import).map(|b| b.bytes)
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    /// Import always writes the length field `00 00 10 63` of a MENU file; the note says when the document held another
+    /// (kit finding K7, closed).
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        let p = prepare(sd::FORMAT, doc, options, false)?;
+        let b = sd::compose(&p.doc, p.template.as_deref(), sd::Mode::Import)?;
+        let mut notes = p.notes;
+        notes.extend(b.notes);
+        Ok((b.bytes, notes_of(notes)))
     }
 }
 
@@ -208,6 +356,10 @@ struct RtFormat;
 impl Format for RtFormat {
     fn key(&self) -> &'static str {
         rt::FORMAT
+    }
+
+    fn views<'a>(&self, parsed: &'a Parsed) -> Result<Vec<View<'a>>> {
+        views::views(parsed)
     }
 
     fn detect(&self, bytes: &[u8]) -> Option<Detected> {
@@ -228,10 +380,34 @@ impl Format for RtFormat {
         rt::build(parsed)
     }
 
-    /// Import needs the whole `vendor.rtsystems` section and refuses a template. The notes of the builder (rule
-    /// `rt_filter_limits`) have no channel: the kit's import returns bytes only (finding K7 of `SPEC.notes.md`).
+    fn export_with_options(
+        &self,
+        parsed: &Parsed,
+        export: ExportOptions,
+        options: &PackOptions,
+    ) -> Result<Document> {
+        export_in_country(self, parsed, export, options)
+    }
+
+    /// A template (an RT file or a lossless RT document) supplies what the document lacks, as rule `import_merge` says.
+    /// The country is the one named by the option `country`, else the one the document records.
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        refuse_template(options, rt::FORMAT)?;
-        rt::import(doc)
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    /// The notes are those of rule `rt_filter_limits` (kit finding K7, closed).
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        // an RT file without a country option is a usage error that the builder names first
+        let country = options::country(&options.options)?;
+        let p = prepare(rt::FORMAT, doc, options, country.is_none())?;
+        let (bytes, built) = rt::import_noted(&p.doc, p.template.as_deref(), country)?;
+        let mut notes = p.notes;
+        notes.extend(built);
+        Ok((bytes, notes_of(notes)))
     }
 }

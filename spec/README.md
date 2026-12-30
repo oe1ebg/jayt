@@ -35,6 +35,8 @@ schema/     radio.schema.json  fields.schema.json  enums.schema.json  menu.schem
             normalisation_case.schema.json
 ```
 
+`tables` of `fields.json` (schema `fields.schema.json`) names the lists of the radio document whose entries the kit's edits add, delete and change. A table has a `key` (the radio's prefix and the path, `ftx1.home`), the document `path` (`*` stands for any element), the `record` of its entries, the `identity` (`position`, `slot` or `id`), optional `id_field`, `live`, `sort`, `min_live`, `capacity` and `name`, and an evidence mark with a generic source. `min_live` of a fixed-size list is its size, so a delete from it is refused. `tools/spec_check.py` refuses a table whose record does not exist, whose path is no list with an entry address in `radio.schema.json`, two tables for one list, a key used twice, and `id_field` or `live` on a position table. The packs' selections keep the tables of their radio.
+
 `spec_version` (in `dictionary/version.json`) is bumped on every change that alters a parse result; the libraries report it.
 
 ## The RT Systems document (`ftx1_rt`)

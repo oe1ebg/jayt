@@ -31094,5 +31094,215 @@
       ],
       "doc": "The body bytes of a frame with an unknown command digit, kept as they are."
     }
+  ],
+  "tables": [
+    {
+      "key": "ftx1.channels",
+      "path": "channels",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "doc": "The memory channels 1-999, one entry per used slot.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.pms",
+      "path": "pms",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "doc": "The programmable memory scan pairs, one entry per used slot.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.special.five_mhz",
+      "path": "special.five_mhz",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "doc": "The 5 MHz channels, one entry per used slot.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.special.emg",
+      "path": "special.emg",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "doc": "The emergency channel, one entry per used slot.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.special.wx",
+      "path": "special.wx",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "doc": "The weather channels, one entry per used slot.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.home",
+      "path": "home",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "min_live": 5,
+      "doc": "The HOME channels, one per band group; a fixed list of 5.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.band_stack.vfo_a",
+      "path": "band_stack.vfo_a",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "min_live": 45,
+      "doc": "The band stack of VFO A: 3 levels of 15 bands; a fixed list of 45.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.band_stack.vfo_b",
+      "path": "band_stack.vfo_b",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "min_live": 45,
+      "doc": "The band stack of VFO B: 3 levels of 15 bands; a fixed list of 45.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.vfo",
+      "path": "vfo",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "min_live": 2,
+      "doc": "The VFO work channel records; a fixed list of 2.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.qmb",
+      "path": "qmb",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "min_live": 10,
+      "doc": "The quick memory bank records; a fixed list of 10.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ftx1.pmg",
+      "path": "pmg",
+      "record": "ftx1.channel_record",
+      "identity": "position",
+      "min_live": 5,
+      "doc": "The programmable memory group records; a fixed list of 5.",
+      "evidence": "E",
+      "source": [
+        "vendor-program",
+        "vendor-file"
+      ]
+    },
+    {
+      "key": "ft3185.channels",
+      "path": "channels",
+      "record": "ft3185.channel_record",
+      "identity": "position",
+      "doc": "The memory channels, one entry per used slot.",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "ft3185.pms",
+      "path": "pms",
+      "record": "ft3185.channel_record",
+      "identity": "position",
+      "doc": "The PMS slots, one entry per used slot.",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "ft3185.special.wx",
+      "path": "special.wx",
+      "record": "ft3185.name",
+      "identity": "position",
+      "min_live": 10,
+      "doc": "The ten weather channel names; a fixed list of 10.",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "ft3185.home",
+      "path": "home",
+      "record": "ft3185.channel_record",
+      "identity": "position",
+      "min_live": 1,
+      "doc": "The HOME channel; a fixed list of 1.",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "ft3185.vfo",
+      "path": "vfo",
+      "record": "ft3185.channel_record",
+      "identity": "position",
+      "min_live": 1,
+      "doc": "The VFO channel; a fixed list of 1.",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ]
+    },
+    {
+      "key": "ft3185.pmg.channels",
+      "path": "pmg.channels",
+      "record": "ft3185.channel_record",
+      "identity": "position",
+      "min_live": 5,
+      "doc": "The five special memories of the programmable memory group; a fixed list of 5.",
+      "evidence": "E",
+      "source": [
+        "vendor-program"
+      ]
+    }
   ]
 }

@@ -1175,12 +1175,33 @@ class Site:
             lines.append('  doc_%s <-->|"cross rules (conversion)"| doc_%s' % (slugs[0], slugs[1]))
         return '\n'.join(lines)
 
+    def tables_section(self, page):
+        """The lists of each radio document that an edit can add to, delete from or change: the tables of fields.json."""
+        m = self.m
+        radios = {radio_slug(f['radio']): f['radio'] for f in m.formats}
+        by_radio = {}
+        for t in m.fields_doc.get('tables', []):
+            by_radio.setdefault(t['key'].split('.')[0], []).append(t)
+        out = ['<h2 id="tables">Edit tables</h2><p class="muted">The lists of the radio document whose entries an edit can add, delete or change '
+               '(<code>tables</code> of <code>fields.json</code>). <code>min_live</code> is the size of a fixed-size list: a delete is refused.</p>']
+        for slug in sorted(by_radio):
+            rows = []
+            for t in by_radio[slug]:
+                rec = t['record']
+                link = ('<a href="%s">%s</a>' % (esc(link_to(page, m.page_of('record', rec), 'record-' + rec)), esc(rec))) if rec in m.record_format else esc(rec)
+                rows.append('<tr id="%s"><td><code>%s</code></td><td><code>%s</code></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>'
+                            % (esc(anchor_id('table-', t['key'])), esc(t['key']), esc(t['path']), link, esc(t['identity']),
+                               esc(str(t['min_live'])) if 'min_live' in t else '&ndash;', evidence_badge(t)))
+            out.append('<h3>%s</h3><div class="tw"><table><thead><tr><th>Key</th><th>Path</th><th>Record</th><th>Identity</th><th>min_live</th><th>Evidence</th></tr></thead>'
+                       '<tbody>%s</tbody></table></div>' % (esc(radios.get(slug, slug)), ''.join(rows)))
+        return ''.join(out)
+
     def relationships_page(self):
         m = self.m
         page = 'relationships.html'
         idx = self.doc_key_index()
         nav = ['<nav class="nav"><h4>This page</h4><a href="#map">File, image, document, radio</a><a href="#formats">Formats</a>'
-               '<a href="#cross">Cross-radio rules</a><a href="#shared">Shared fields</a><a href="#doc-keys">Document keys</a></nav>']
+               '<a href="#tables">Edit tables</a><a href="#cross">Cross-radio rules</a><a href="#shared">Shared fields</a><a href="#doc-keys">Document keys</a></nav>']
         body = ['<h1>Relationships</h1><p class="lead">How a file, a radio image, the radio document and the radio relate, and which fields the two radios share. '
                 'Generated from <code>fields.json</code> (<code>embeds</code>, <code>doc_key</code>), the protocol files and the cross rules of '
                 '<code>normalisation.json</code>.</p>',
@@ -1196,6 +1217,7 @@ class Site:
                            ('<a href="protocol/%s.html">%s protocol</a>' % (esc(slug), esc(f['radio']))) if slug in m.protocols else ''))
         body.append('<h2 id="formats">Formats</h2><div class="tw"><table><thead><tr><th>Format</th><th>Radio</th><th>Contains or is built from</th><th>Protocol</th></tr></thead>'
                     '<tbody>%s</tbody></table></div>' % ''.join(rows))
+        body.append(self.tables_section(page))
         crow = []
         for r in (m.norm or {}).get('rules', []):
             if r['key'].startswith('cross_'):

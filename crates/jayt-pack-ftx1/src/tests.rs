@@ -949,3 +949,35 @@ fn a_container_template_is_merged_and_an_incomplete_document_builds_from_default
     let e = KIT.import(&doc, &ImportOptions::default()).unwrap_err();
     assert!(matches!(e, Error::Document(_)), "{e}");
 }
+
+/// The selection keeps the tables of its radio, value for value, and none of the other radio's; the files still have
+/// the spec version of the shared dictionaries.
+#[test]
+fn the_selection_keeps_the_tables_of_the_radio_unchanged() {
+    let src = source("fields.json");
+    let want: Vec<&Value> = src["tables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["key"].as_str().unwrap().starts_with("ftx1."))
+        .collect();
+    assert_eq!(want.len(), 11);
+    let sel = ftx1_spec().dictionary("fields.json").unwrap();
+    let got: Vec<&Value> = sel["tables"].as_array().unwrap().iter().collect();
+    assert_eq!(got, want);
+    assert!(got
+        .iter()
+        .all(|t| !t["key"].as_str().unwrap().starts_with("ft3185.")));
+    // every table is a position table of a record the pack has, and a fixed-size list has its size as `min_live`
+    for t in &got {
+        assert_eq!(t["identity"], "position");
+        assert!(
+            ftx1_spec().record(t["record"].as_str().unwrap()).is_some(),
+            "{t}"
+        );
+    }
+    assert_eq!(src["spec_version"], "0.11.0");
+    for file in ["enums.json", "check.json", "version.json"] {
+        assert_eq!(source(file)["spec_version"], "0.11.0", "{file}");
+    }
+}

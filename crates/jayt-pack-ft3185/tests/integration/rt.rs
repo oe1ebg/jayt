@@ -388,3 +388,64 @@ fn home_flag_high_bits_and_dtmf_bytes_are_the_same_in_both_codecs() {
     bad["settings"]["dt_mem"][1] = json!({"hex": "3132"});
     assert!(import_both(&bad, None, "short hex").is_none());
 }
+
+/// REQ-11 (owner decision of 2026-12-30), over every image and RT file of the conformance set: the plain document of a
+/// file without its HOME entry is refused without a template and without a region, and the message names the HOME frequency;
+/// with a region it builds a file whose HOME entry is the default of the region, with a note, as jayt builds it.
+#[test]
+fn a_document_without_home_needs_a_region_and_takes_its_home_default() {
+    let mut covered = 0;
+    for (name, bytes) in byte_files("files") {
+        let Some(format) = format_of(&bytes).filter(|f| f == "ft3185_image" || f == "ft3185_rt")
+        else {
+            continue;
+        };
+        let mut doc = KIT
+            .parse(&bytes)
+            .unwrap()
+            .export(ExportOptions {
+                mode: ExportMode::Plain,
+            })
+            .unwrap();
+        // a document from elsewhere: no HOME and none of the container parts that make a document complete
+        for key in ["home", "unknown_hex", "vendor"] {
+            doc.as_object_mut().unwrap().remove(key);
+        }
+        let options = |region: Option<&str>| ImportOptions {
+            to: Some(format.clone()),
+            options: region
+                .map(|r| rigpack_codec::PackOptions::from([("region".to_owned(), r.to_owned())]))
+                .unwrap_or_default(),
+            ..ImportOptions::default()
+        };
+        let e = KIT.import(&doc, &options(None)).unwrap_err().to_string();
+        assert!(e.contains("the HOME frequency"), "{name}: {e}");
+        let (built, notes) = KIT
+            .import_with_notes(&doc, &options(Some("europe")))
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let home = lossless(&built)["home"].clone();
+        assert_eq!(home.as_array().map(Vec::len), Some(1), "{name}");
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.text.to_lowercase().contains("europe")),
+            "{name}: {notes:?}"
+        );
+        // jayt gives the same file and the same notes
+        let core = jayt_core::import_with_notes(
+            &doc,
+            jayt_core::ImportOptions {
+                to: Some(format.clone()),
+                template: None,
+                country: None,
+                region: Some("europe".to_owned()),
+            },
+        );
+        if let Ok((b, n)) = core {
+            assert_eq!(b, built, "{name}");
+            assert_eq!(n, notes.iter().map(|x| x.text.clone()).collect::<Vec<_>>());
+        }
+        covered += 1;
+    }
+    assert!(covered > 0);
+}

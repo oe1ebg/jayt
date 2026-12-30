@@ -27,6 +27,11 @@
 //! channel; unused image slots are 0xFF), and the RT-only values of `vendor.rtsystems.channels[]` / `home[]` are left
 //! out.
 //!
+//! Without a template the fixed-size lists have no source: a document with no HOME, an empty or short HOME, or without
+//! a whole PMG, QMB, VFO or band stack section is refused with a message that names it, and a document that has such a
+//! section in part is built with one note for the section that names the missing entries (owner decisions of
+//! 2026-12-30; see [`missing_entries`]).
+//!
 //! Rule `rt_filter_limits` clamps the contour and notch positions of the entries of a document; the import returns
 //! its notes through `Format::import_with_notes` (kit finding K7, closed).
 
@@ -372,11 +377,15 @@ pub(crate) fn import_noted(
         })?;
     let tpl = Template::read(template, country)?;
     let has_vendor = get_path(&doc, RT).is_some();
-    let notes = if has_vendor {
+    let mut notes = if has_vendor {
         Vec::new()
     } else {
         clamp_limits(&mut doc)?
     };
+    // without a template nothing supplies the fixed-size lists: see `missing_entries`
+    if template.is_none() {
+        notes.extend(missing_entries(&doc)?);
+    }
     merge(&mut doc, &tpl, country, has_vendor)?;
     let layout = doc
         .get("layout")
@@ -388,6 +397,84 @@ pub(crate) fn import_noted(
         .file
         .filter(|f| crate::detect(f).is_ok_and(|d| d.format == FORMAT && d.layout == layout));
     build_doc(&doc, &layout, base, country).map(|bytes| (bytes, notes))
+}
+
+/// The fixed-size lists of an RT document that an import without a template must find in the document, in sections:
+/// the name of the section in a message, and its lists (table key of the spec, path in the document).
+const FIXED_SECTIONS: [(&str, &[(&str, &str)]); 5] = [
+    ("HOME", &[("ftx1.home", "home")]),
+    ("PMG", &[("ftx1.pmg", "pmg")]),
+    ("QMB", &[("ftx1.qmb", "qmb")]),
+    ("VFO", &[("ftx1.vfo", "vfo")]),
+    (
+        "band stack",
+        &[
+            ("ftx1.band_stack.vfo_a", "band_stack.vfo_a"),
+            ("ftx1.band_stack.vfo_b", "band_stack.vfo_b"),
+        ],
+    ),
+];
+
+/// The indexes `0..size` that no entry of the list at `path` of `doc` has (an entry without `index` has its position).
+fn missing_indexes(doc: &Value, path: &str, size: usize) -> Result<Vec<usize>> {
+    let mut present = BTreeSet::new();
+    for (pos, e) in list(doc, path)?.iter().enumerate() {
+        present.insert(
+            e.get("index")
+                .and_then(Value::as_u64)
+                .map_or(pos, |n| n as usize),
+        );
+    }
+    Ok((0..size).filter(|i| !present.contains(i)).collect())
+}
+
+/// An import without a template has nothing that supplies the fixed-size lists the document lacks. Whole HOME missing
+/// or short, or a whole PMG, QMB, VFO or band stack section missing, is refused with a message that names it. When only
+/// some entries of one of the other sections are missing the import goes on, and one note per section names them (the
+/// builder writes zero bytes for them). The sizes are the `min_live` of the tables of the spec.
+fn missing_entries(doc: &Value) -> Result<Vec<String>> {
+    let mut notes = Vec::new();
+    for (section, lists) in FIXED_SECTIONS {
+        let mut parts = Vec::new();
+        let mut whole = false;
+        for (key, path) in lists {
+            let size = pack_spec()
+                .table(key)
+                .and_then(|t| t.min_live)
+                .ok_or_else(|| bad(format!("the spec has no fixed size for the table {key}")))?;
+            let missing = missing_indexes(doc, path, size)?;
+            if missing.len() == size {
+                whole = true;
+            } else if !missing.is_empty() {
+                let names: Vec<String> = missing.iter().map(ToString::to_string).collect();
+                parts.push(format!("{path}: {}", names.join(", ")));
+            }
+            if section == "HOME" && !missing.is_empty() {
+                return Err(bad(format!(
+                    "HOME: the document lacks {} of the {size} HOME entries (index {}); an import without a template has no default for them: name an RT file or a lossless RT document as the template",
+                    missing.len(),
+                    missing
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
+        }
+        if whole {
+            return Err(bad(format!(
+                "{section}: the document has no {section} section (list {}); an import without a template has no default for it: name an RT file or a lossless RT document as the template",
+                lists.iter().map(|(_, p)| *p).collect::<Vec<_>>().join(", ")
+            )));
+        }
+        if !parts.is_empty() {
+            notes.push(format!(
+                "{section}: the document lacks entries ({}); the builder writes zero bytes for them",
+                parts.join("; ")
+            ));
+        }
+    }
+    Ok(notes)
 }
 
 /// Build the file back from a parse: the lossless document of the parse goes through the builder, with the values of

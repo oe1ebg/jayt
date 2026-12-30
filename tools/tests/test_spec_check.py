@@ -867,3 +867,66 @@ def test_volatile_needs_evidence_and_source(tmp_path):
     f = copy.deepcopy(FIELDS)
     f['regions'][0]['volatile'] = {'ranges': [{'offset': 0, 'size': 1, 'name': 'a'}], 'doc': 'x'}
     assert run(tmp_path, fields=f).errors
+
+
+# ---------------------------------------------------------------- tables
+
+def table(**kw):
+    t = dict(key='ftx1.channels', path='channels', record='rec', identity='position', **MARK)
+    t.update(kw)
+    return t
+
+
+def with_tables(*tables):
+    f = copy.deepcopy(FIELDS)
+    f['tables'] = list(tables)
+    return f
+
+
+def test_tables_pass(tmp_path):
+    rep = run(tmp_path, fields=with_tables(
+        table(), table(key='ftx1.home', path='home', min_live=5, name={'field': 'rec.freq'}),
+        table(key='ft3185.channels', capacity=[{'models': ['A'], 'capacity': 3}])))
+    assert rep.errors == [], rep.errors
+
+
+@pytest.mark.parametrize('drop', ['key', 'path', 'record', 'identity', 'evidence', 'source'])
+def test_table_needs_its_members(tmp_path, drop):
+    t = table()
+    del t[drop]
+    assert run(tmp_path, fields=with_tables(t)).errors
+
+
+@pytest.mark.parametrize('bad', [
+    {'identity': 'order'}, {'sort': {'key': 'a', 'direction': 'up'}}, {'min_live': 0}, {'capacity': 0},
+    {'capacity': []}, {'capacity': [{'models': [], 'capacity': 1}]}, {'capacity': [{'models': ['A', 'A'], 'capacity': 1}]},
+    {'name': {}}, {'name': {'field': 'a', 'other': 'b'}}, {'extra': 1}, {'key': 'Bad Key'}, {'path': ''},
+])
+def test_table_refuses_bad_values(tmp_path, bad):
+    assert run(tmp_path, fields=with_tables(table(**bad))).errors
+
+
+def test_table_unknown_record(tmp_path):
+    assert has(run(tmp_path, fields=with_tables(table(record='nope'))), 'unknown record')
+
+
+def test_table_path_is_no_list_with_an_entry_address(tmp_path):
+    assert has(run(tmp_path, fields=with_tables(table(path='settings'))), 'not a list with an entry address')
+
+
+def test_two_tables_for_one_list(tmp_path):
+    rep = run(tmp_path, fields=with_tables(table(), table(key='ftx1.channels2')))
+    assert has(rep, 'has a table already')
+
+
+def test_table_key_used_twice(tmp_path):
+    assert has(run(tmp_path, fields=with_tables(table(), table())), 'duplicate key')
+
+
+def test_position_table_takes_no_id_field_or_live(tmp_path):
+    assert has(run(tmp_path, fields=with_tables(table(id_field='rec.freq'))), 'id_field is not for a position table')
+    assert has(run(tmp_path, fields=with_tables(table(live='x'))), 'live is not for a position table')
+
+
+def test_table_key_names_a_document(tmp_path):
+    assert has(run(tmp_path, fields=with_tables(table(key='zz.channels'))), 'names no document')

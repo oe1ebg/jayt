@@ -561,8 +561,9 @@ fn bit_list(v: Option<&Value>) -> BTreeSet<usize> {
     bits_of(v.cloned())
 }
 
-/// The layout a document is for: `layout` by name, else the image length of the container facts.
-fn layout_for(doc: &Value) -> Result<(String, usize)> {
+/// The layout a document is for: `layout` by name, else the size of the template image, else the image length of the
+/// container facts.
+fn layout_for(doc: &Value, base: Option<&[u8]>) -> Result<(String, usize)> {
     if let Some(name) = doc.get("layout").and_then(Value::as_str) {
         return pack_spec()
             .format(FORMAT)
@@ -572,23 +573,36 @@ fn layout_for(doc: &Value) -> Result<(String, usize)> {
                 Error::Document(format!("layout {name:?} is not a layout of {FORMAT}"))
             });
     }
+    if let Some(b) = base {
+        return layout_of_len(b.len());
+    }
     if let Some(n) = get_path(doc, "vendor.adms19.container.image_length").and_then(Value::as_u64) {
         return layout_of_len(n as usize);
     }
-    Err(Error::Document("the document names no layout".into()))
+    Err(Error::Document(
+        "the document names no layout and no template image gives one".into(),
+    ))
 }
 
-/// Build the radio image of a document (R9 import without a template): the inverse of the decoding for the memory
-/// channels, HOME, the MEM-CH INFO block and the `unknown_hex` ranges.
+/// Build the radio image of a document (R9 import): the inverse of the decoding for the memory channels, HOME, the
+/// MEM-CH INFO block and the `unknown_hex` ranges. `base` is the image of the template, if one was given.
 ///
-/// * the image starts as zeros; the `unknown_hex` entries are written at their `offset`;
-/// * a listed channel is encoded into its slot; a missing or an unknown key is a document error; `unknown_hex` of the
+/// * the image starts as the template image, else as zeros; the `unknown_hex` entries are written at their `offset`;
+///   ranges the document does not list keep the template's bytes;
+/// * a listed channel is encoded into its slot; keys the entry lacks keep the template's record of the slot, and
+///   without a template a missing key is a document error; an unknown key is a document error; `unknown_hex` of the
 ///   entry restores the bits no field names; `tx_hz` and `tx_derived_by` are ignored;
 /// * a slot with no entry takes its record from `vendor.adms19.unused_slot_records`, else the blank record (0xFF);
 /// * the MEM-CH INFO bitmaps `used`, `scan_skip`, `mgrp` are rebuilt from the entries (`used` unless the entry says
 ///   `used: false`) plus `vendor.adms19.mem_ch_info.extra_bits`;
-/// * HOME entries are matched by `index` (else by position); all of them must be there.
-pub(crate) fn encode(doc: &Value) -> Result<Vec<u8>> {
+/// * HOME entries are matched by `index` (else by position); without a template all of them must be there.
+pub(crate) fn import(doc: &Value, template: Option<&[u8]>) -> Result<Vec<u8>> {
+    let tpl = template.map(crate::adms::template_of).transpose()?;
+    let merged = crate::adms::merge_template(doc, tpl.as_ref())?;
+    encode(&merged, tpl.as_ref().and_then(|t| t.image.as_deref()))
+}
+
+pub(crate) fn encode(doc: &Value, base: Option<&[u8]>) -> Result<Vec<u8>> {
     let s = pack_spec();
     if let Some(r) = doc.get("radio").and_then(Value::as_str) {
         if r != "FTX-1" {
@@ -597,10 +611,20 @@ pub(crate) fn encode(doc: &Value) -> Result<Vec<u8>> {
             )));
         }
     }
-    let (lname, size) = layout_for(doc)?;
+    let (lname, size) = layout_for(doc, base)?;
     let lname = lname.as_str();
     let rec_size = record_size()?;
-    let mut image = vec![0u8; size];
+    let mut image = match base {
+        Some(b) if b.len() == size => b.to_vec(),
+        Some(b) => {
+            return Err(Error::Document(format!(
+                "the template image has {} bytes, layout {lname} needs {size}",
+                b.len()
+            )))
+        }
+        None => vec![0u8; size],
+    };
+    let strict = base.is_none();
     // the undecoded listing
     apply_unknown_hex(&mut image, doc.get("unknown_hex"), 0)?;
 
@@ -701,8 +725,16 @@ pub(crate) fn encode(doc: &Value) -> Result<Vec<u8>> {
         .get_mut(mi.offset..mi.offset + mi.size)
         .ok_or_else(|| Error::parse(mi.offset, &mi.key, "image ends before the region"))?;
     // rule derived_bitmaps_follow_slots: a slot without a channel has no bit in a derived bitmap
+    let from_base = match get_path(doc, DERIVED_PATH) {
+        Some(_) => None,
+        None => {
+            let mut m = Map::new();
+            codec().decode_record(MEM_CH_INFO, mi_buf, At::new(mi.offset, &mi.key), &mut m)?;
+            get_path(&Value::Object(m), DERIVED_PATH).cloned()
+        }
+    };
     let derived = derived_for_slots(
-        get_path(doc, DERIVED_PATH),
+        get_path(doc, DERIVED_PATH).or(from_base.as_ref()),
         get_path(doc, "vendor.adms19.mem_ch_info.extra_bits"),
         |s| s < total && used.contains(&s),
     )?;
@@ -729,7 +761,7 @@ pub(crate) fn encode(doc: &Value) -> Result<Vec<u8>> {
             })?;
             if let Some(e) = entries.get(&slot) {
                 check_entry_keys(e, &known, "")?;
-                encode_entry(e, dst)?;
+                encode_entry(e, dst, strict)?;
             } else if let Some(rec) = unused.get(&slot) {
                 dst.copy_from_slice(rec);
             } else {
@@ -762,17 +794,30 @@ pub(crate) fn encode(doc: &Value) -> Result<Vec<u8>> {
         match by_index.get(&i) {
             Some(e) => {
                 check_entry_keys(e, &known, "")?;
-                encode_entry(e, dst)?;
+                encode_entry(e, dst, strict)?;
             }
-            None => return Err(Error::Document(format!("home has no entry {i}"))),
+            None if strict => {
+                return Err(Error::Document(format!(
+                    "home has no entry {i} and no template supplies one"
+                )))
+            }
+            None => {}
         }
     }
     Ok(image)
 }
 
-/// Encode one channel entry into the record bytes `rec`: every key is required.
-pub(crate) fn encode_entry(e: &Value, rec: &mut [u8]) -> Result<()> {
-    rec.fill(0);
-    codec().encode_record(CHANNEL, e, rec, 0, EncodeOptions::STRICT)?;
+/// Encode one channel entry into the record bytes `rec` (the template's record, or zeros without a template, where
+/// every key is required).
+pub(crate) fn encode_entry(e: &Value, rec: &mut [u8], strict: bool) -> Result<()> {
+    if strict {
+        rec.fill(0);
+    }
+    let opts = if strict {
+        EncodeOptions::STRICT
+    } else {
+        EncodeOptions::KEEP
+    };
+    codec().encode_record(CHANNEL, e, rec, 0, opts)?;
     codec().apply_residual(CHANNEL, rec, e.get("unknown_hex").and_then(Value::as_str))
 }

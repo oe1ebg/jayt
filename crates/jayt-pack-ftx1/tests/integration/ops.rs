@@ -3,18 +3,20 @@
 //! over `conformance/files`, `conformance/check` and `conformance/normalisation`, in a kit that holds both packs.
 //!
 //! The test lists, for each conformance directory, the operations it runs and the cases each one covers. It fails on
-//! any case of a directory that it neither covers nor names as a set-aside, and on a set-aside that holds a different
 //! number of cases than expected. The only set-asides are the kit findings of `SPEC.notes.md`: K1 (in `main.rs`, for
-//! the findings of the check), and K9 and K10 (here).
+//! the findings of the check), K9 and the settings-set finding K13 (here), and the tags of the edit kinds and the dump
+//! (`EDIT-*`, `DUMP-*`).
 //!
 //! K9: the kit's conversion rules map fields one to one (enum map, factor, filter, refusal); they cannot express the
 //! slot map, the HOME defaults, the acceptance filter, the transmit derivation or the counted notes of the rules
 //! `cross_*`. The 26 `cross_*` cases are set aside.
 //!
-//! K10: the kit builds from defaults per field, not per record instance, a default cannot depend on a pack option, and
-//! the template of a container format is not a file that its detection accepts. The jayt rule `template_free` needs all
-//! three (the five HOME bands, the factory defaults by region, the ADMS-19 container). The build without a template of
-//! each file's document is set aside.
+//! K13: the kit's `settings_set` looks up the bare setting name, while the dictionary keys are `settings.<name>`, so it
+//! answers "unknown setting" for every pack setting. The cases that set a setting are set aside under
+//! `EDIT-settings-set-K13`.
+//!
+//! The import, the template merge and the build from defaults run in the packs and are compared with jayt, bytes and
+//! notes, without a set-aside.
 
 use std::collections::BTreeMap;
 
@@ -109,25 +111,6 @@ fn pending_count(tag: &str, folder: &str) -> usize {
         .count()
 }
 
-/// K11: the kit's template merge refuses a document whose `layout` names the layout of the radio image, when the
-/// template is a container or a microSD file, whose detected layout is another one. The error starts with this text.
-const K11: &str = "K11:";
-
-/// K12: the format sees only the document after the merge with the template, so a template that records what the caller's
-/// document lacks (the RadioCountry of an RT file) fills it in: the kit builds where jayt refuses.
-const K12: &str = "K12:";
-
-/// `Err` of the kit path that K11 names: the merge compared the layout of the document with the layout of the file.
-fn is_k11(
-    kit: &Result<(Vec<u8>, Vec<String>), String>,
-    core: &Result<(Vec<u8>, Vec<String>), String>,
-) -> bool {
-    core.is_ok()
-        && kit
-            .as_ref()
-            .is_err_and(|e| e.contains("differ in layout variant"))
-}
-
 /// Run `op` over every byte file of `folder`. A difference fails the test. `Ok(true)` covers the case, `Ok(false)`
 /// means both paths refuse the input.
 fn run(folder: &str, label: &str, op: Op) -> Tally {
@@ -140,8 +123,6 @@ fn run(folder: &str, label: &str, op: Op) -> Tally {
                 t.names.push(name);
             }
             Ok(false) => t.refused += 1,
-            Err(d) if d.starts_with(K11) => t.aside.entry(K11).or_default().push(name),
-            Err(d) if d.starts_with(K12) => t.aside.entry(K12).or_default().push(name),
             Err(d) => failures.push(format!("{name}: {d}")),
         }
     }
@@ -216,20 +197,17 @@ fn kit_import(
     if let (Some(c), "ftx1") = (country, parsed.detected().pack.as_str()) {
         given.insert("country".into(), format!("c{c}"));
     }
-    let r = if parsed.detected().pack == "ftx1" {
-        KIT.merge_into_template_with(parsed, doc, &given)
-    } else {
-        KIT.import_with_notes(
-            doc,
-            &ImportOptions {
-                to: Some(parsed.detected().format.clone()),
-                template: Some(bytes.to_vec()),
-                options: given,
-                ..ImportOptions::default()
-            },
-        )
-    };
-    r.map(|(b, n)| (b, texts(&n))).map_err(|e| e.to_string())
+    KIT.import_with_notes(
+        doc,
+        &ImportOptions {
+            to: Some(parsed.detected().format.clone()),
+            template: Some(bytes.to_vec()),
+            options: given,
+            ..ImportOptions::default()
+        },
+    )
+    .map(|(b, n)| (b, texts(&n)))
+    .map_err(|e| e.to_string())
 }
 
 fn core_import(
@@ -259,8 +237,18 @@ fn same_result(
         (Ok(k), Ok(c)) => {
             if k.0 != c.0 {
                 let at = k.0.iter().zip(&c.0).position(|(a, b)| a != b);
+                let values = at.map(|i| (k.0[i], c.0[i]));
+                let many: Vec<usize> =
+                    k.0.iter()
+                        .zip(&c.0)
+                        .enumerate()
+                        .filter(|(_, (a, b))| a != b)
+                        .map(|(i, _)| i)
+                        .take(12)
+                        .collect();
+                eprintln!("{what}: differing offsets (first 12): {many:?}");
                 return Err(format!(
-                    "{what}: bytes differ (first difference {at:?}, lengths {} and {})",
+                    "{what}: bytes differ (first difference {at:?}, kit and jayt {values:?}, lengths {} and {})",
                     k.0.len(),
                     c.0.len()
                 ));
@@ -303,11 +291,6 @@ fn import_template_op(_: &str, bytes: &[u8]) -> Result<bool, String> {
             kit_import(&kit, bytes, &doc, country),
             core_import(&format, bytes, &doc, country),
         );
-        if is_k11(&k, &c) {
-            return Err(format!(
-                "{K11} the merge refuses the layout of the document"
-            ));
-        }
         same_result(
             &format!("import of the {mode:?} document with the file as template"),
             k,
@@ -341,24 +324,13 @@ fn import_country_op(_: &str, bytes: &[u8]) -> Result<bool, String> {
             core_import("ftx1_rt", bytes, &doc, Some(c)),
         )?;
     }
-    // without a country: with the template jayt refuses and the kit builds from the country the template records (K12);
-    // without a template both refuse
+    // without a country both refuse: the country of the template does not count
     let (k, c) = (
         kit_import(&kit, bytes, &doc, None),
         core_import("ftx1_rt", bytes, &doc, None),
     );
-    if k.is_ok() && c.is_err() {
-        let direct = KIT.import(
-            &doc,
-            &ImportOptions {
-                to: Some("ftx1_rt".into()),
-                ..ImportOptions::default()
-            },
-        );
-        if direct.is_ok() {
-            return Err("an RT import without a country and without a template is accepted".into());
-        }
-        return Err(format!("{K12} the template supplies the country"));
+    if k.is_ok() != c.is_ok() {
+        return Err("an RT import without a country is not refused by both paths".into());
     }
     same_result("RT import without a country", k, c)?;
     Ok(true)
@@ -571,6 +543,165 @@ fn edit_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     Ok(any)
 }
 
+/// The document of a file as both paths edit it: the lossless export of jayt.
+fn edit_base(bytes: &[u8]) -> Option<(Parsed, Value, String, Option<i64>)> {
+    let (kit, core) = both(bytes)?;
+    let doc = core
+        .export(jayt_core::ExportOptions {
+            mode: jayt_core::ExportMode::Lossless,
+            country: None,
+        })
+        .ok()?;
+    let format = kit.detected().format.clone();
+    let country = (format == "ftx1_rt").then_some(RT_COUNTRY);
+    Some((kit, doc, format, country))
+}
+
+/// What the kit's edit and the build of jayt gave for one edit: the kit applied (`Ok(Some(bytes))`), refused it
+/// (`Ok(None)`), or failed with `Err`; jayt's bytes where it built.
+fn compare_edit(
+    what: &str,
+    kit: Result<Option<Vec<u8>>, String>,
+    want: Result<(Vec<u8>, Vec<String>), String>,
+    tag: &'static str,
+    name: &str,
+) -> Result<(), String> {
+    match (kit, want) {
+        (Ok(Some(got)), Ok((b, _))) => {
+            if got == b {
+                Ok(())
+            } else {
+                Err(format!("{what} gives other bytes"))
+            }
+        }
+        (Ok(None) | Err(_), Err(_)) => Ok(()),
+        // the kit refuses an edit that jayt builds: the case is set aside under the tag of the kind
+        (Ok(None) | Err(_), Ok(_)) => {
+            pending(tag, name);
+            Ok(())
+        }
+        (Ok(Some(_)), Err(_)) => Err(format!("{what}: the kit applies an edit that jayt refuses")),
+    }
+}
+
+/// Change one entry: the frequency of the first entry of the first slot list that has one.
+fn edit_change_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
+    let Some((kit, doc, format, country)) = edit_base(bytes) else {
+        return Ok(false);
+    };
+    let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
+    for list in jayt_core::edit::lists(&radio).map_err(|e| e.to_string())? {
+        let Some(first) = doc
+            .pointer(&format!("/{}", list.name.replace('.', "/")))
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+        else {
+            continue;
+        };
+        let (Some(slot), Some(freq)) = (first["slot"].as_i64(), first["freq_hz"].as_i64()) else {
+            continue;
+        };
+        let fields = json!({"freq_hz": freq + 5_000});
+        let mut changed = doc.clone();
+        let want = jayt_core::edit::channels_set(
+            &mut changed,
+            &list.name,
+            slot,
+            fields.as_object().unwrap(),
+        )
+        .map_err(|e| e.to_string())
+        .and_then(|_| core_import(&format, bytes, &changed, country));
+        let got = rigpack_codec::edit_api::channels_set(&KIT, &kit, &list.name, slot, &fields)
+            .map(|r| r.outcome.bytes)
+            .map_err(|e| e.to_string());
+        compare_edit(
+            "the change of an entry",
+            got,
+            want,
+            "EDIT-change-no-tables",
+            name,
+        )?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// Add one entry: the frequency names it, every other value is the default of the dictionary, in the first free slot of
+/// the list `channels`.
+fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
+    let Some((kit, doc, format, country)) = edit_base(bytes) else {
+        return Ok(false);
+    };
+    let Some(entries) = doc.get("channels").and_then(Value::as_array) else {
+        return Ok(false);
+    };
+    let used: Vec<i64> = entries.iter().filter_map(|e| e["slot"].as_i64()).collect();
+    let Some(first) = used.iter().min().copied() else {
+        return Ok(false);
+    };
+    let Some(slot) = (first..first + 2000).find(|s| !used.contains(s)) else {
+        return Ok(false);
+    };
+    let fields = json!({"freq_hz": 146_520_000});
+    let mut changed = doc.clone();
+    let want =
+        jayt_core::edit::channels_set(&mut changed, "channels", slot, fields.as_object().unwrap())
+            .map_err(|e| e.to_string())
+            .and_then(|_| core_import(&format, bytes, &changed, country));
+    let got = rigpack_codec::edit_api::channels_add(&KIT, &kit, "channels", &fields, Some(slot))
+        .map(|r| r.outcome.bytes)
+        .map_err(|e| e.to_string());
+    compare_edit("the added entry", got, want, "EDIT-add-no-tables", name)?;
+    Ok(true)
+}
+
+/// Set one setting: the first setting of the document that holds a text, a number or a flag, to the value it has (a
+/// change that both paths must build as the file itself).
+fn edit_setting_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
+    let Some((kit, doc, format, country)) = edit_base(bytes) else {
+        return Ok(false);
+    };
+    let Some((key, value)) = doc
+        .get("settings")
+        .and_then(Value::as_object)
+        .and_then(|m| {
+            m.iter()
+                .find(|(_, v)| v.is_string() || v.is_number() || v.is_boolean())
+        })
+        .map(|(k, v)| (k.clone(), v.clone()))
+    else {
+        return Ok(false);
+    };
+    let mut changed = doc.clone();
+    let want = jayt_core::edit::settings_set(&mut changed, &key, &value)
+        .map_err(|e| e.to_string())
+        .and_then(|_| core_import(&format, bytes, &changed, country));
+    let got = rigpack_codec::edit_api::settings_set(&KIT, &kit, &key, &value)
+        .map(|r| r.outcome.bytes)
+        .map_err(|e| e.to_string());
+    compare_edit("the set setting", got, want, "EDIT-settings-set-K13", name)?;
+    Ok(true)
+}
+
+#[test]
+fn the_other_edit_kinds_equal_those_of_jayt() {
+    op_test(
+        "edit: change",
+        edit_change_op,
+        &[("EDIT-change-no-tables", [37, 62])],
+    );
+    op_test(
+        "edit: add",
+        edit_add_op,
+        &[("EDIT-add-no-tables", [38, 63])],
+    );
+    op_test(
+        "edit: set a setting",
+        edit_setting_op,
+        &[("EDIT-settings-set-K13", [12, 32])],
+    );
+}
+
 // ---------------------------------------------------------------------------------------------------- the directories
 
 fn case_names(folder: &str) -> Vec<String> {
@@ -603,16 +734,73 @@ fn fragment(doc: &Value) -> Value {
     Value::Object(f)
 }
 
-/// The build without a template (rule `template_free`) of the fragment of each file's document, for the format of the
-/// file: `(refused by both, builds on both and equal, set aside by K10)` by name. jayt builds from the defaults of the
-/// spec (the region USA for the FT-3185, the country 1 for the FTX-1 RT file) or refuses; the pack has no defaults.
-fn defaults_cases(folder: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
-    let (mut refused, mut equal, mut aside) = (Vec::new(), Vec::new(), Vec::new());
+/// The build without a template (rule `template_free`): bytes and notes of the kit path and of the jayt path. `Ok(None)`:
+/// both refuse; `Ok(Some(()))`: both build, with equal bytes and notes; a difference is an error.
+fn defaults_compare(
+    name: &str,
+    doc: &Value,
+    format: &str,
+    pack: &str,
+    region: Option<&str>,
+) -> Result<Option<()>, String> {
+    let jayt = jayt_core::import_with_notes(
+        doc,
+        jayt_core::ImportOptions {
+            to: Some(format.to_owned()),
+            template: None,
+            country: Some(1),
+            region: region.map(str::to_owned),
+        },
+    );
+    let mut given = PackOptions::new();
+    if pack == "ftx1" {
+        given.insert("country".into(), "c1".into());
+    } else if let Some(r) = region {
+        given.insert("region".into(), r.to_ascii_lowercase());
+    }
+    let kit = KIT.import_with_notes(
+        doc,
+        &ImportOptions {
+            to: Some(format.to_owned()),
+            options: given,
+            ..ImportOptions::default()
+        },
+    );
+    match (kit, jayt) {
+        (Err(_), Err(_)) => Ok(None),
+        (Ok((kb, kn)), Ok((jb, jn))) => {
+            if kb != jb {
+                let at = kb.iter().zip(&jb).position(|(a, b)| a != b);
+                return Err(format!(
+                    "{name}: bytes differ (first difference {at:?}, lengths {} and {})",
+                    kb.len(),
+                    jb.len()
+                ));
+            }
+            if texts(&kn) != jn {
+                return Err(format!(
+                    "{name}: notes differ: kit {:?}, jayt {jn:?}",
+                    texts(&kn)
+                ));
+            }
+            Ok(Some(()))
+        }
+        (Ok(k), Err(e)) => Err(format!(
+            "{name}: the kit builds ({} bytes) where jayt refuses: {e}",
+            k.0.len()
+        )),
+        (Err(e), Ok(_)) => Err(format!("{name}: the kit refuses where jayt builds: {e}")),
+    }
+}
+
+/// The build without a template of the fragment of each file's document, for the format of the file, with the region
+/// USA and the country 1: `(refused by both, builds on both and equal)` by name.
+fn defaults_cases(folder: &str) -> (Vec<String>, Vec<String>) {
+    let (mut refused, mut equal) = (Vec::new(), Vec::new());
     for (name, bytes) in byte_files(folder) {
         let Some((kit, core)) = both(&bytes) else {
             continue;
         };
-        let format = kit.detected().format.clone();
         let doc = core
             .export(jayt_core::ExportOptions {
                 mode: jayt_core::ExportMode::Plain,
@@ -620,69 +808,83 @@ fn defaults_cases(folder: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
             })
             .unwrap();
         let frag = fragment(&doc);
-        let jayt = jayt_core::import(
-            &frag,
-            jayt_core::ImportOptions {
-                to: Some(format.clone()),
-                template: None,
-                country: Some(1),
-                region: Some("USA".into()),
-            },
-        );
-        let (key, value) = if kit.detected().pack == "ftx1" {
-            ("country", "c1")
-        } else {
-            ("region", "usa")
-        };
-        let kit_built = KIT.import(
-            &frag,
-            &ImportOptions {
-                to: Some(format),
-                options: opts(&[(key, value)]),
-                ..ImportOptions::default()
-            },
-        );
-        match (kit_built, jayt) {
-            (Err(_), Err(_)) => refused.push(name),
-            (Ok(k), Ok(j)) if k == j => equal.push(name),
-            // the pack builds the fragment without the defaults of the spec, or refuses it
-            (_, Ok(_)) => aside.push(name),
-            (Ok(_), Err(e)) => {
-                panic!("{name}: the kit builds from a fragment where jayt refuses: {e}")
+        let (format, pack) = (kit.detected().format.clone(), kit.detected().pack.clone());
+        match defaults_compare(&name, &frag, &format, &pack, Some("USA"))
+            .unwrap_or_else(|e| panic!("{e}"))
+        {
+            None => refused.push(name),
+            Some(()) => equal.push(name),
+        }
+    }
+    (refused, equal)
+}
+
+/// The documents that the build without a template adds to the corpus: the fragment without HOME (the five defaults of
+/// the FTX-1, the region default of the FT-3185), the region Europe, and the FT-3185 fragment without a region. Returns
+/// `(refused by both, equal)` over both directories.
+fn extra_defaults_cases() -> (usize, usize) {
+    let (mut refused, mut equal) = (0, 0);
+    let mut count = |r: Result<Option<()>, String>| match r.unwrap_or_else(|e| panic!("{e}")) {
+        None => refused += 1,
+        Some(()) => equal += 1,
+    };
+    for folder in ["files", "check"] {
+        for (name, bytes) in byte_files(folder) {
+            let Some((kit, core)) = both(&bytes) else {
+                continue;
+            };
+            let doc = core
+                .export(jayt_core::ExportOptions {
+                    mode: jayt_core::ExportMode::Plain,
+                    country: None,
+                })
+                .unwrap();
+            let (format, pack) = (kit.detected().format.clone(), kit.detected().pack.clone());
+            let mut no_home = fragment(&doc);
+            no_home.as_object_mut().unwrap().remove("home");
+            count(defaults_compare(
+                &format!("{name} without home"),
+                &no_home,
+                &format,
+                &pack,
+                Some("USA"),
+            ));
+            if pack == "ft3185" {
+                let frag = fragment(&doc);
+                count(defaults_compare(
+                    &format!("{name} Europe"),
+                    &frag,
+                    &format,
+                    &pack,
+                    Some("Europe"),
+                ));
+                count(defaults_compare(
+                    &format!("{name} no region"),
+                    &frag,
+                    &format,
+                    &pack,
+                    None,
+                ));
             }
         }
     }
-    (refused, equal, aside)
+    (refused, equal)
 }
 
 /// Run one operation over both directories. Returns the covered names, per directory.
-fn op_test(
-    label: &str,
-    op: Op,
-    aside11: [usize; 2],
-    aside12: [usize; 2],
-    waiting: &[(&'static str, [usize; 2])],
-) -> [Vec<String>; 2] {
+fn op_test(label: &str, op: Op, waiting: &[(&'static str, [usize; 2])]) -> [Vec<String>; 2] {
     let mut out = [Vec::new(), Vec::new()];
     let mut mismatches = Vec::new();
     for (i, folder) in ["files", "check"].into_iter().enumerate() {
         let t = run(folder, label, op);
-        let n = |k: &str| t.aside.get(k).map_or(0, Vec::len);
-        let mut check = |what: &str, got: usize, want: usize| {
-            if got != want {
+        for (tag, expected) in waiting {
+            let got = pending_count(tag, folder);
+            if got != expected[i] {
                 mismatches.push(format!(
-                    "{folder}/{label}: {what}: {got} cases, expected {want}"
+                    "{folder}/{label}: {tag}: {got} cases, expected {}",
+                    expected[i]
                 ));
             }
-        };
-        check("K11 set-aside", n(K11), aside11[i]);
-        check("K12 set-aside", n(K12), aside12[i]);
-        for (tag, expected) in waiting {
-            check(
-                &format!("waiting for a decision ({tag})"),
-                pending_count(tag, folder),
-                expected[i],
-            );
         }
         out[i] = t.names;
     }
@@ -692,34 +894,22 @@ fn op_test(
 
 #[test]
 fn export_and_yaml_equal_those_of_jayt() {
-    op_test("export, YAML", export_op, [0, 0], [0, 0], &[]);
+    op_test("export, YAML", export_op, &[]);
 }
 
 #[test]
 fn import_with_a_template_equals_that_of_jayt() {
-    op_test(
-        "import with template",
-        import_template_op,
-        [20, 22],
-        [0, 0],
-        &[],
-    );
+    op_test("import with template", import_template_op, &[]);
 }
 
 #[test]
 fn import_with_a_country_equals_that_of_jayt() {
-    op_test(
-        "import with country",
-        import_country_op,
-        [0, 0],
-        [10, 14],
-        &[],
-    );
+    op_test("import with country", import_country_op, &[]);
 }
 
 #[test]
 fn diff_equals_that_of_jayt() {
-    op_test("diff", diff_op, [0, 0], [0, 0], &[]);
+    op_test("diff", diff_op, &[]);
 }
 
 #[test]
@@ -727,8 +917,6 @@ fn dump_equals_that_of_jayt() {
     op_test(
         "dump",
         dump_op,
-        [0, 0],
-        [0, 0],
         &[
             ("DUMP-region-kind", [14, 27]),
             ("DUMP-decoded-trailer", [9, 10]),
@@ -742,34 +930,18 @@ fn dump_equals_that_of_jayt() {
 
 #[test]
 fn edits_equal_those_of_jayt() {
-    op_test(
-        "edits",
-        edit_op,
-        [0, 0],
-        [0, 0],
-        &[("EDIT-no-tables", [36, 63])],
-    );
+    op_test("edits", edit_op, &[("EDIT-no-tables", [36, 63])]);
 }
 
-/// Every case of `files` and `check` is covered by an operation or refused by both paths; K10 sets the build without a
-/// template aside, with the expected number of cases.
+/// Every case of `files` and `check` is covered by an operation or refused by both paths. The build without a template
+/// is compared for every case: refused by both, or equal in bytes and notes, with no case set aside.
 #[test]
 fn every_case_of_files_and_check_is_listed() {
-    let ops: [(&str, Op); 6] = [
-        ("export, YAML", export_op),
-        ("import with template", import_template_op),
-        ("import with country", import_country_op),
-        ("diff", diff_op),
-        ("dump", dump_op),
-        ("edits", edit_op),
-    ];
     let mut mismatch: Vec<String> = Vec::new();
-    for (folder, expected_aside) in [("files", K10_FILES), ("check", K10_CHECK)] {
+    for (folder, expected) in [("files", DEFAULTS_FILES), ("check", DEFAULTS_CHECK)] {
         let all = case_names(folder);
         let mut covered: Vec<String> = Vec::new();
-        for (label, op) in ops.iter().take(1) {
-            covered.extend(run(folder, label, *op).names);
-        }
+        covered.extend(run(folder, "export, YAML", export_op).names);
         // a file that neither path parses is refused by both (the comparison of `main.rs` explains it)
         covered.extend(
             byte_files(folder)
@@ -779,19 +951,18 @@ fn every_case_of_files_and_check_is_listed() {
         );
         // the radio document of a check case is covered by `the_document_check_reports_a_missing_country`
         covered.extend(all.iter().filter(|n| n.ends_with(".json")).cloned());
-        let (refused, equal, aside) = defaults_cases(folder);
+        let (refused, equal) = defaults_cases(folder);
         println!(
-            "{folder}: {} cases; defaults: {} refused by both, {} equal, {} set aside by K10",
+            "{folder}: {} cases; defaults: {} refused by both, {} equal",
             all.len(),
             refused.len(),
-            equal.len(),
-            aside.len()
+            equal.len()
         );
         covered.extend(refused.iter().chain(&equal).cloned());
-        if (refused.len() + equal.len(), aside.len()) != expected_aside {
+        if (refused.len(), equal.len()) != expected {
             mismatch.push(format!(
-                "{folder}: defaults: covered and K10 set-aside {:?}, expected {expected_aside:?}",
-                (refused.len() + equal.len(), aside.len())
+                "{folder}: defaults: (refused by both, equal) {:?}, expected {expected:?}",
+                (refused.len(), equal.len())
             ));
         }
         let missed = unlisted(&all, &covered, &[]);
@@ -804,9 +975,18 @@ fn every_case_of_files_and_check_is_listed() {
     assert!(mismatch.is_empty(), "{}", mismatch.join("\n"));
 }
 
-/// Expected per directory: `(covered by the build without a template, set aside by K10)`.
-const K10_FILES: (usize, usize) = (22, 27);
-const K10_CHECK: (usize, usize) = (19, 49);
+/// Expected per directory: `(refused by both, builds on both and equal)`; no case is set aside.
+const DEFAULTS_FILES: (usize, usize) = (15, 34);
+const DEFAULTS_CHECK: (usize, usize) = (19, 49);
+
+/// The documents without HOME, the region Europe and the FT-3185 document without a region: `(refused by both, equal)`.
+#[test]
+fn the_added_defaults_documents_are_listed_with_exact_counts() {
+    assert_eq!(extra_defaults_cases(), (EXTRA_REFUSED, EXTRA_EQUAL));
+}
+
+const EXTRA_REFUSED: usize = 78;
+const EXTRA_EQUAL: usize = 127;
 
 /// The coverage step names a case that nothing covers.
 #[test]
@@ -928,13 +1108,35 @@ fn contains(got: &Value, want: &Value) -> bool {
     }
 }
 
-/// The `rt_*` cases: the notes and the fragment on both paths. The RT file of the corpus is the template.
-///
-/// K12: the kit hands the format the document after the merge with the template, which always has the vendor section,
-/// so rule `rt_filter_limits` (it applies to a document without the section) has no effect on a merged document. The
-/// four cases that have notes are set aside: the kit path gives none. The cases without notes are compared.
+/// Lay `over` on `base`: objects key by key, lists entry by entry (by position), anything else replaced.
+fn overlay(base: &mut Value, over: &Value) {
+    match (base, over) {
+        (Value::Object(b), Value::Object(o)) => {
+            for (k, v) in o {
+                match b.get_mut(k) {
+                    Some(slot) => overlay(slot, v),
+                    None => {
+                        b.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+        }
+        (Value::Array(b), Value::Array(o)) => {
+            for (i, v) in o.iter().enumerate() {
+                match b.get_mut(i) {
+                    Some(slot) => overlay(slot, v),
+                    None => b.push(v.clone()),
+                }
+            }
+        }
+        (slot, v) => *slot = v.clone(),
+    }
+}
+
+/// The `rt_*` cases: the bytes, the notes and the fragment on both paths. The RT file of the corpus is the template and
+/// the RadioCountry is named by the option, as the document has no `vendor.rtsystems` section.
 #[test]
-fn the_rt_normalisation_cases_give_the_fragment_and_the_notes_of_jayt() {
+fn the_rt_normalisation_cases_give_the_bytes_and_the_notes_of_jayt() {
     let cases = normalisation_cases();
     let (_, template) = byte_files("files")
         .into_iter()
@@ -948,67 +1150,107 @@ fn the_rt_normalisation_cases_give_the_fragment_and_the_notes_of_jayt() {
         })
         .unwrap();
     let parsed = KIT.parse(&template).unwrap();
-    let (mut compared, mut aside) = (0, Vec::new());
+    // the plain document of the template file without its `vendor` section; the fragment of the case goes over it
+    let mut plain = jayt_core::parse(&template)
+        .unwrap()
+        .export(jayt_core::ExportOptions {
+            mode: jayt_core::ExportMode::Plain,
+            country: None,
+        })
+        .unwrap();
+    plain.as_object_mut().unwrap().remove("vendor");
+    let (mut compared, mut with_notes) = (0, 0);
     for (name, case) in cases.iter().filter(|(n, _)| n.starts_with("rt_")) {
-        let (bytes, notes) = KIT
-            .merge_into_template_with(&parsed, &case["document"], &opts(&[("country", "c1")]))
-            .unwrap_or_else(|e| panic!("{name}: {e}"));
-        let jnotes = jayt_core::format::ftx1_rt::filter_limit_notes(&case["document"]).unwrap();
+        // the entries of a case name slot 0; they go over the first entries of the file, which keep their own slots
+        let mut fragment = case["document"].clone();
+        for list in ["channels", "home"] {
+            for e in fragment
+                .get_mut(list)
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                e.as_object_mut().map(|m| m.remove("slot"));
+            }
+        }
+        let mut document = plain.clone();
+        overlay(&mut document, &fragment);
+        let kit = kit_import(&parsed, &template, &document, Some(1));
+        let core = core_import("ftx1_rt", &template, &document, Some(1));
+        same_result(name, kit.clone(), core.clone()).unwrap_or_else(|e| panic!("{e}"));
+        let (bytes, notes) = kit.unwrap_or_else(|e| panic!("{name}: {e}"));
         let expected: Vec<String> = case["notes"]
             .as_array()
             .unwrap()
             .iter()
             .map(|v| v.as_str().unwrap().to_owned())
             .collect();
-        assert_eq!(jnotes, expected, "{name}: notes of jayt");
-        if expected.is_empty() {
-            assert!(notes.is_empty(), "{name}");
-            let built = KIT
-                .parse(&bytes)
-                .unwrap()
-                .export(ExportOptions::default())
-                .unwrap();
-            assert!(
-                contains(&built, &case["expected"]),
+        assert_eq!(notes, expected, "{name}: notes");
+        assert_eq!(core.unwrap().1, expected, "{name}: notes of jayt");
+        // the fragment of the built file, where its document can be read at all (on both paths)
+        let built = KIT
+            .parse(&bytes)
+            .and_then(|p| p.export(ExportOptions::default()));
+        let jayt_built = jayt_core::parse(&bytes)
+            .and_then(|p| {
+                p.export(jayt_core::ExportOptions {
+                    mode: jayt_core::ExportMode::Plain,
+                    country: None,
+                })
+            })
+            .is_ok();
+        match built {
+            Ok(b) => assert!(
+                contains(&b, &case["expected"]),
                 "{name}: the built file lacks the expected fragment"
-            );
-            compared += 1;
-        } else {
-            assert!(
-                notes.is_empty(),
-                "{name}: K12 no longer applies, compare the notes"
-            );
-            aside.push(name.clone());
+            ),
+            Err(e) => assert!(
+                !jayt_built,
+                "{name}: the kit cannot read what jayt reads: {e}"
+            ),
         }
+        compared += 1;
+        with_notes += usize::from(!expected.is_empty());
     }
-    assert_eq!(compared, 2);
-    assert_eq!(aside.len(), 4, "K12 set-aside: {aside:?}");
+    assert_eq!((compared, with_notes), (6, 4));
 }
 
-/// The same four cases through the kit's import of the document without a template: the pack clamps, returns the notes
-/// of jayt and refuses the document (it has no vendor section and the pack has no built-in defaults).
+/// The same cases without a template: the rule says why an RT file cannot be built from defaults, with the option
+/// `country` or without it (then the country is the first thing the import asks for).
 #[test]
-fn the_rt_cases_without_a_section_clamp_and_refuse() {
+fn the_rt_cases_without_a_template_are_refused_with_the_text_of_the_rule() {
     let cases = normalisation_cases();
-    let mut with_notes = 0;
+    let want = ftx1_spec().normalisation_rule("template_free").unwrap()["params"]["formats"]
+        ["ftx1_rt"]["refusal"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut n = 0;
     for (name, case) in cases.iter().filter(|(n, _)| n.starts_with("rt_")) {
         let mut doc = case["document"].clone();
         doc["radio"] = json!("FTX-1");
         doc["layout"] = json!("new");
-        let e = KIT
-            .import_with_notes(
+        let go = |options: PackOptions| {
+            KIT.import_with_notes(
                 &doc,
                 &ImportOptions {
                     to: Some("ftx1_rt".into()),
+                    options,
                     ..ImportOptions::default()
                 },
             )
             .unwrap_err()
-            .to_string();
-        assert!(e.contains("no vendor.rtsystems section"), "{name}: {e}");
-        with_notes += usize::from(!case["notes"].as_array().unwrap().is_empty());
+        };
+        let e = go(opts(&[("country", "c1")]));
+        assert!(
+            matches!(&e, rigpack_codec::Error::Document(m) if *m == want),
+            "{name}: {e}"
+        );
+        let e = go(PackOptions::new()).to_string();
+        assert!(e.contains("missing-country"), "{name}: {e}");
+        n += 1;
     }
-    assert_eq!(with_notes, 4);
+    assert_eq!(n, 6);
 }
 
 /// K9: the 26 `cross_*` cases are set aside; every case of the directory is either an `rt_*` case or one of them.

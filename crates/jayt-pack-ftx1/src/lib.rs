@@ -10,6 +10,7 @@
 
 mod adms;
 mod check;
+mod defaults;
 mod image;
 mod menu;
 mod normalise;
@@ -166,7 +167,7 @@ impl Format for ImageFormat {
         let d = parsed
             .decoded()
             .ok_or(Error::Unsupported("build of this format"))?;
-        image::encode(&d.plain)
+        image::encode(&d.plain, None)
     }
 
     fn export_with_options(
@@ -179,19 +180,53 @@ impl Format for ImageFormat {
     }
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        refuse_template(options, image::FORMAT)?;
-        image::encode(doc)
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    /// Import merges the document with the template as rule `import_merge` says; without a template the default
+    /// template of rule `template_free` is used and the notes say what it defaulted.
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        let p = prepare(image::FORMAT, doc, options, false)?;
+        let bytes = image::import(&p.doc, p.template.as_deref())?;
+        Ok((bytes, notes_of(p.notes)))
     }
 }
 
-/// The pack reads no template and has no built-in defaults (rule `template_free`).
-fn refuse_template(options: &ImportOptions, format: &str) -> Result<()> {
-    if options.template.is_some() {
-        return Err(Error::Document(format!(
-            "this pack does not support a template for the format {format}"
-        )));
+/// The document, the template and the notes of an import: the template of the options, else the default template of
+/// rule `template_free` (with the document completed as the rule says).
+struct Prepared {
+    doc: Document,
+    template: Option<Vec<u8>>,
+    notes: Vec<String>,
+}
+
+fn prepare(
+    format: &str,
+    doc: &Document,
+    options: &ImportOptions,
+    skip_defaults: bool,
+) -> Result<Prepared> {
+    let given = Prepared {
+        doc: doc.clone(),
+        template: options.template.clone(),
+        notes: Vec::new(),
+    };
+    if options.template.is_some() || skip_defaults {
+        return Ok(given);
     }
-    Ok(())
+    Ok(match defaults::template_free(format, doc)? {
+        Some(d) => Prepared {
+            doc: d.document.unwrap_or_else(|| doc.clone()),
+            template: Some(d.template),
+            notes: d.notes,
+        },
+        None => given,
+    })
 }
 
 /// The format `ftx1_adms`.
@@ -230,8 +265,18 @@ impl Format for AdmsFormat {
     }
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        refuse_template(options, adms::FORMAT)?;
-        adms::encode(doc)
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        let p = prepare(adms::FORMAT, doc, options, false)?;
+        let bytes = adms::encode(&p.doc, p.template.as_deref())?;
+        Ok((bytes, notes_of(p.notes)))
     }
 }
 
@@ -280,8 +325,7 @@ impl Format for SdFormat {
     }
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        refuse_template(options, sd::FORMAT)?;
-        sd::compose(doc, sd::Mode::Import).map(|b| b.bytes)
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
     }
 
     /// Import always writes the length field `00 00 10 63` of a MENU file; the note says when the document held another
@@ -292,9 +336,11 @@ impl Format for SdFormat {
         options: &ImportOptions,
         _seeds: Option<&dyn SeedSource>,
     ) -> Result<(Vec<u8>, Vec<Note>)> {
-        refuse_template(options, sd::FORMAT)?;
-        let b = sd::compose(doc, sd::Mode::Import)?;
-        Ok((b.bytes, notes_of(b.notes)))
+        let p = prepare(sd::FORMAT, doc, options, false)?;
+        let b = sd::compose(&p.doc, p.template.as_deref(), sd::Mode::Import)?;
+        let mut notes = p.notes;
+        notes.extend(b.notes);
+        Ok((b.bytes, notes_of(notes)))
     }
 }
 
@@ -337,8 +383,8 @@ impl Format for RtFormat {
         export_in_country(self, parsed, export, options)
     }
 
-    /// Import needs the whole `vendor.rtsystems` section (the kit's template merge supplies it) and refuses a template
-    /// of its own. The country is the one named by the option `country`, else the recorded one.
+    /// A template (an RT file or a lossless RT document) supplies what the document lacks, as rule `import_merge` says.
+    /// The country is the one named by the option `country`, else the one the document records.
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
         self.import_with_notes(doc, options, None).map(|(b, _)| b)
     }
@@ -350,8 +396,12 @@ impl Format for RtFormat {
         options: &ImportOptions,
         _seeds: Option<&dyn SeedSource>,
     ) -> Result<(Vec<u8>, Vec<Note>)> {
-        refuse_template(options, rt::FORMAT)?;
-        let (bytes, notes) = rt::import_noted(doc, options::country(&options.options)?)?;
+        // an RT file without a country option is a usage error that the builder names first
+        let country = options::country(&options.options)?;
+        let p = prepare(rt::FORMAT, doc, options, country.is_none())?;
+        let (bytes, built) = rt::import_noted(&p.doc, p.template.as_deref(), country)?;
+        let mut notes = p.notes;
+        notes.extend(built);
         Ok((bytes, notes_of(notes)))
     }
 }

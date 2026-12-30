@@ -7,6 +7,7 @@
 //! bytes of every file are the same as before, which the integration tier proves over `conformance/`.
 
 mod check;
+mod defaults;
 mod detect;
 mod error;
 mod format;
@@ -69,6 +70,55 @@ impl Pack for Ft3185Pack {
     }
 }
 
+/// The document, the template and the notes of an import: the template of the options, else the default template of
+/// rule `template_free` (with the document completed as the rule says; the option `region` decides the defaults that
+/// depend on it).
+struct Prepared {
+    doc: Document,
+    template: Option<Vec<u8>>,
+    notes: Vec<String>,
+}
+
+fn prepare(format: &str, doc: &Document, options: &ImportOptions) -> Result<Prepared> {
+    if options.template.is_some() {
+        return Ok(Prepared {
+            doc: doc.clone(),
+            template: options.template.clone(),
+            notes: Vec::new(),
+        });
+    }
+    let region = options.options.get(options::REGION).map(String::as_str);
+    Ok(match defaults::template_free(format, doc, region)? {
+        Some(d) => Prepared {
+            doc: d.document.unwrap_or_else(|| doc.clone()),
+            template: Some(d.template),
+            notes: d.notes,
+        },
+        None => Prepared {
+            doc: doc.clone(),
+            template: None,
+            notes: Vec::new(),
+        },
+    })
+}
+
+/// The notes of a builder as notes of the kit: a `rewritten` note names what the builder wrote in another form than the
+/// document holds, with the text of the builder.
+fn notes_of(texts: Vec<String>) -> Vec<Note> {
+    texts
+        .into_iter()
+        .map(|t| {
+            Note::new(
+                rigpack_codec::notes::code::REWRITTEN,
+                "",
+                serde_json::Value::Null,
+                serde_json::Value::Null,
+                t,
+            )
+        })
+        .collect()
+}
+
 /// Detect a file of the pack by content.
 pub fn detect(bytes: &[u8]) -> Result<Detected> {
     let hits: Vec<Detected> = FT3185
@@ -124,7 +174,18 @@ impl Format for ImageFormat {
     }
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        format::ft3185_image::import(doc, options.template.as_deref())
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        let p = prepare(detect::IMAGE, doc, options)?;
+        let bytes = format::ft3185_image::import(&p.doc, p.template.as_deref())?;
+        Ok((bytes, notes_of(p.notes)))
     }
 }
 
@@ -158,30 +219,22 @@ impl Format for RtFormat {
     }
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        format::ft3185_rt::import(doc, options.template.as_deref())
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
     }
 
-    /// The notes name the `auto_step` and `bell` values the RT records cannot store (one note per value).
+    /// The notes are those of the default template, then those that name the `auto_step` and `bell` values the RT
+    /// records cannot store (one note per value).
     fn import_with_notes(
         &self,
         doc: &Document,
         options: &ImportOptions,
         _seeds: Option<&dyn SeedSource>,
     ) -> Result<(Vec<u8>, Vec<Note>)> {
-        let (bytes, notes) = format::ft3185_rt::import_noted(doc, options.template.as_deref())?;
-        let notes = notes
-            .into_iter()
-            .map(|t| {
-                Note::new(
-                    rigpack_codec::notes::code::REWRITTEN,
-                    "",
-                    serde_json::Value::Null,
-                    serde_json::Value::Null,
-                    t,
-                )
-            })
-            .collect();
-        Ok((bytes, notes))
+        let p = prepare(detect::RT, doc, options)?;
+        let (bytes, built) = format::ft3185_rt::import_noted(&p.doc, p.template.as_deref())?;
+        let mut notes = p.notes;
+        notes.extend(built);
+        Ok((bytes, notes_of(notes)))
     }
 }
 
@@ -215,6 +268,17 @@ impl Format for WireFormat {
     }
 
     fn import(&self, doc: &Document, options: &ImportOptions) -> Result<Vec<u8>> {
-        format::ft3185_wire::import(doc, options.template.as_deref())
+        self.import_with_notes(doc, options, None).map(|(b, _)| b)
+    }
+
+    fn import_with_notes(
+        &self,
+        doc: &Document,
+        options: &ImportOptions,
+        _seeds: Option<&dyn SeedSource>,
+    ) -> Result<(Vec<u8>, Vec<Note>)> {
+        let p = prepare(detect::WIRE, doc, options)?;
+        let bytes = format::ft3185_wire::import(&p.doc, p.template.as_deref())?;
+        Ok((bytes, notes_of(p.notes)))
     }
 }

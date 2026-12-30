@@ -283,7 +283,7 @@ fn import_always_writes_the_required_length_field_and_parse_then_build_keeps_the
     let plain = core_codec().decrypt(&got[BANNER..]);
     assert_eq!(&plain[at..at + 4], &[0, 0, 0x10, 0x63]);
     // the note of the builder says that the stored value was another; the kit's import has no channel for it (K7)
-    let built = sd::compose(&doc, sd::Mode::Import).unwrap();
+    let built = sd::compose(&doc, None, sd::Mode::Import).unwrap();
     assert_eq!(built.bytes, got);
     assert_eq!(built.notes, core.notes);
     assert!(built.notes.iter().any(|n| n.contains("length field")));
@@ -321,7 +321,7 @@ fn import_refuses_a_template_and_an_incomplete_document() {
         .is_err());
     let mut other = doc;
     other["radio"] = "FT-3185".into();
-    assert!(sd::compose(&other, sd::Mode::Import).is_err());
+    assert!(sd::compose(&other, None, sd::Mode::Import).is_err());
 }
 
 // ------------------------------------------------------------------------------------------------- the check

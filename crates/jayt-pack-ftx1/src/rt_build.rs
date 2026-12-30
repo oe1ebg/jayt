@@ -260,41 +260,143 @@ pub(crate) fn filter_limit_notes(doc: &Value) -> Result<Vec<String>> {
 
 // ---------------------------------------------------------------------------------------------------- entry points
 
+// ---------------------------------------------------------------------------------------------------- template
+
+struct Template {
+    doc: Option<Value>,
+    file: Option<Vec<u8>>,
+}
+
+impl Template {
+    /// A lossless RT document or an RT file (rule `import_merge`, `template_kinds`); a file of another radio, another
+    /// format or another size is a document error.
+    fn read(bytes: Option<&[u8]>, country: i64) -> Result<Template> {
+        let Some(bytes) = bytes else {
+            return Ok(Template {
+                doc: None,
+                file: None,
+            });
+        };
+        if let Some(doc) = rigpack_codec::yaml::sniff_document(bytes) {
+            return Ok(Template {
+                doc: Some(doc.map_err(crate::adms::template_error)?),
+                file: None,
+            });
+        }
+        let detected = crate::detect(bytes).map_err(crate::adms::template_error)?;
+        if detected.format != FORMAT {
+            return Err(bad(format!(
+                "a {} file cannot be the template of an RT Systems FTX-1 import",
+                detected.format
+            )));
+        }
+        // the document of the template is made under the country of the import: the derived values of its entries (and
+        // so the digests of the RT-only values) are those of that country
+        let doc = crate::options::in_country(Some(country), || crate::parse(bytes))
+            .map_err(crate::adms::template_error)?
+            .export(rigpack_codec::ExportOptions {
+                mode: rigpack_codec::ExportMode::Lossless,
+            })?;
+        Ok(Template {
+            doc: Some(doc),
+            file: Some(bytes.to_vec()),
+        })
+    }
+}
+
+fn ensure_object<'a>(m: &'a mut Map<String, Value>, key: &str) -> &'a mut Map<String, Value> {
+    let v = m
+        .entry(key.to_owned())
+        .or_insert_with(|| Value::Object(Map::new()));
+    if !v.is_object() {
+        *v = Value::Object(Map::new());
+    }
+    match v {
+        Value::Object(o) => o,
+        _ => unreachable!("just made an object"),
+    }
+}
+
+/// Fill what the document lacks from the template document (the keys of rule `import_merge` for `ftx1_rt`, `source.
+/// image_state`, and the keys of `vendor.rtsystems` as the rule says), and record the country.
+fn merge(doc: &mut Value, tpl: &Template, country: i64, has_vendor: bool) -> Result<()> {
+    let tdoc = tpl.doc.as_ref();
+    if tdoc.is_none() && !has_vendor {
+        return Err(bad(
+            "the document has no vendor.rtsystems section: name an RT file or a lossless RT document as the template that supplies the container",
+        ));
+    }
+    let m = doc
+        .as_object_mut()
+        .ok_or_else(|| bad("the document must be a JSON object"))?;
+    if let Some(t) = tdoc {
+        for key in crate::adms::rule_keys(FORMAT)? {
+            if !m.contains_key(&key) {
+                if let Some(v) = t.get(&key) {
+                    m.insert(key.clone(), v.clone());
+                }
+            }
+        }
+        if get_path(&Value::Object(m.clone()), "source.image_state").is_none() {
+            if let Some(v) = get_path(t, "source.image_state") {
+                set_path(m, "source.image_state", v.clone());
+            }
+        }
+        let vs = ensure_object(ensure_object(m, "vendor"), "rtsystems");
+        if let Some(tv) = get_path(t, RT).and_then(Value::as_object) {
+            for (k, v) in tv {
+                let wanted = if has_vendor {
+                    k == "rebuild"
+                } else {
+                    k != "conversion"
+                };
+                if wanted && !vs.contains_key(k) {
+                    vs.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
+    let vs = ensure_object(ensure_object(m, "vendor"), "rtsystems");
+    ensure_object(vs, "conversion").insert("radio_country".into(), country.into());
+    Ok(())
+}
+
 /// Build an RT Systems FTX-1 file from a radio document (the import of the format) with the notes of the builder.
 ///
-/// The pack takes no template and has no built-in defaults, so the document must hold its whole `vendor.rtsystems`
-/// section and the country of its conversion; what is missing is a document error. Rule `rt_filter_limits` clamps the
-/// contour and notch positions of the entries of a document without the section (the notes say what changed) and then
-/// refuses it. The kit puts a template under a document before this runs, so the section is always there then, and
-/// the rule has no effect on a merged document (kit finding K12 of `SPEC.notes.md`).
-///
-/// `country` is the RadioCountry the user names; it wins over the recorded one (rule `rt_country`).
+/// `template` is the bytes of an RT file or of a lossless RT document: it supplies what the document lacks (rule
+/// `import_merge`) and the bytes the document does not describe. A document without a `vendor.rtsystems` section is
+/// clamped by rule `rt_filter_limits` first (the notes say what changed). `country` is the RadioCountry the user
+/// names; it wins over the one the caller's document records (rule `rt_country`); the country of the template does not
+/// count, and without any the import is refused.
 pub(crate) fn import_noted(
     document: &Document,
+    template: Option<&[u8]>,
     country: Option<i64>,
 ) -> Result<(Vec<u8>, Vec<String>)> {
     let mut doc = document.clone();
-    let notes = if get_path(&doc, RT).is_none() {
-        clamp_limits(&mut doc)?
-    } else {
-        Vec::new()
-    };
-    if get_path(&doc, RT).is_none() {
-        return Err(bad(format!(
-            "the document has no {RT} section: the pack takes no template and has no built-in defaults for ftx1_rt"
-        )));
-    }
     let country = country
         .or_else(|| get_path(&doc, "vendor.rtsystems.conversion.radio_country").and_then(Value::as_i64))
         .ok_or_else(|| {
             bad("missing-country: the document does not record the RadioCountry of its conversion (vendor.rtsystems.conversion.radio_country); name it with the option country")
         })?;
+    let tpl = Template::read(template, country)?;
+    let has_vendor = get_path(&doc, RT).is_some();
+    let notes = if has_vendor {
+        Vec::new()
+    } else {
+        clamp_limits(&mut doc)?
+    };
+    merge(&mut doc, &tpl, country, has_vendor)?;
     let layout = doc
         .get("layout")
         .and_then(Value::as_str)
         .ok_or_else(|| bad("the document names no layout"))?
         .to_owned();
-    build_doc(&doc, &layout, country).map(|bytes| (bytes, notes))
+    // the template file is the byte base only when its layout equals the document's
+    let base = tpl
+        .file
+        .filter(|f| crate::detect(f).is_ok_and(|d| d.format == FORMAT && d.layout == layout));
+    build_doc(&doc, &layout, base, country).map(|bytes| (bytes, notes))
 }
 
 /// Build the file back from a parse: the lossless document of the parse goes through the builder, with the values of
@@ -317,12 +419,12 @@ pub(crate) fn build(parsed: &Parsed) -> Result<Vec<u8>> {
         .and_then(Value::as_str)
         .ok_or_else(|| bad("the document names no layout"))?
         .to_owned();
-    build_doc(&doc, &layout, country)
+    build_doc(&doc, &layout, None, country)
 }
 
 // ---------------------------------------------------------------------------------------------------- the builder
 
-fn build_doc(doc: &Value, layout: &str, country: i64) -> Result<Vec<u8>> {
+fn build_doc(doc: &Value, layout: &str, base: Option<Vec<u8>>, country: i64) -> Result<Vec<u8>> {
     let s = pack_spec();
     let vs =
         get_path(doc, RT).ok_or_else(|| bad("the document has no vendor.rtsystems section"))?;
@@ -349,7 +451,13 @@ fn build_doc(doc: &Value, layout: &str, country: i64) -> Result<Vec<u8>> {
             g0.total
         )));
     }
-    let mut buf = vec![0u8; total];
+    let mut buf = match base {
+        Some(mut b) => {
+            b.resize(total, 0);
+            b
+        }
+        None => vec![0u8; total],
+    };
 
     // pass 1: no conversion
     if let Some(f) = vs

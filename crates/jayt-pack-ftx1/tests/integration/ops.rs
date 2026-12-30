@@ -4,8 +4,10 @@
 //!
 //! The test lists, for each conformance directory, the operations it runs and the cases each one covers. It fails on
 //! number of cases than expected. The only set-asides are the kit findings of `SPEC.notes.md`: K1 (in `main.rs`, for
-//! the findings of the check), K9 and the settings-set finding K13 (here), and the tags of the edit kinds and the dump
-//! (`EDIT-*`, `DUMP-*`).
+//! the findings of the check), K9 and the settings-set finding K13 (here), `DUMP-decoded-trailer` (the kit decodes the
+//! trailer of an ADMS-19 file, jayt refuses) and the tags of the edit kinds (`EDIT-no-tables`, `EDIT-change-no-tables`,
+//! `EDIT-add-no-tables`, `EDIT-settings-set-K13`). The dump of the regions, the region keys and the decoded text equals
+//! jayt's, with no set-aside.
 //!
 //! K9: the kit's conversion rules map fields one to one (enum map, factor, filter, refusal); they cannot express the
 //! slot map, the HOME defaults, the acceptance filter, the transmit derivation or the counted notes of the rules
@@ -296,6 +298,33 @@ fn import_template_op(_: &str, bytes: &[u8]) -> Result<bool, String> {
             k,
             c,
         )?;
+        // a document that lacks the first entry, the last entry or all but one of a list: the entries it lacks keep
+        // the bytes of the template, never a "listed twice" or "has no entry" refusal that jayt does not give
+        for list in ["channels", "home"] {
+            let Some(n) = doc.get(list).and_then(Value::as_array).map(Vec::len) else {
+                continue;
+            };
+            if n < 2 {
+                continue;
+            }
+            for (what, which) in [("first removed", 0), ("last removed", 1), ("only one", 2)] {
+                let mut changed = doc.clone();
+                if let Some(entries) = changed.get_mut(list).and_then(Value::as_array_mut) {
+                    match which {
+                        0 => drop(entries.remove(0)),
+                        1 => drop(entries.pop()),
+                        _ => entries.truncate(1),
+                    }
+                }
+                same_result(
+                    &format!(
+                        "import of the {mode:?} document, {list} {what}, with the file as template"
+                    ),
+                    kit_import(&kit, bytes, &changed, country),
+                    core_import(&format, bytes, &changed, country),
+                )?;
+            }
+        }
     }
     Ok(true)
 }
@@ -393,20 +422,10 @@ fn diff_op(_: &str, bytes: &[u8]) -> Result<bool, String> {
 
 /// The tag of a difference of the dump that waits for a decision, or `None` for a difference that fails the test.
 fn dump_tag(d: &str) -> Option<&'static str> {
-    [
-        (
-            "DUMP-region-kind",
-            "$.kind: kit \"structure\", jayt \"decoded\"",
-        ),
-        ("DUMP-decoded-trailer", "decoded dump of ftx1_adms.trailer"),
-        ("DUMP-decoded-dtmf", "decoded dump of ft3185_image.dtmf"),
-        ("DUMP-decoded-memory", "decoded dump of ftx1_rt.memory"),
-        ("DUMP-region-keys", "the region keys differ"),
-        ("DUMP-ft3185-rt-regions", "ft3185_rt."),
-    ]
-    .into_iter()
-    .find(|(_, p)| d.contains(p))
-    .map(|(t, _)| t)
+    [("DUMP-decoded-trailer", "decoded dump of ftx1_adms.trailer")]
+        .into_iter()
+        .find(|(_, p)| d.contains(p))
+        .map(|(t, _)| t)
 }
 
 fn dump_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
@@ -914,18 +933,7 @@ fn diff_equals_that_of_jayt() {
 
 #[test]
 fn dump_equals_that_of_jayt() {
-    op_test(
-        "dump",
-        dump_op,
-        &[
-            ("DUMP-region-kind", [14, 27]),
-            ("DUMP-decoded-trailer", [9, 10]),
-            ("DUMP-decoded-dtmf", [11, 24]),
-            ("DUMP-decoded-memory", [1, 0]),
-            ("DUMP-region-keys", [4, 13]),
-            ("DUMP-ft3185-rt-regions", [4, 13]),
-        ],
-    );
+    op_test("dump", dump_op, &[("DUMP-decoded-trailer", [9, 10])]);
 }
 
 #[test]

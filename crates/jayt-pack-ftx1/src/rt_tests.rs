@@ -666,6 +666,40 @@ fn blank_and_used_documents_of_both_layouts_round_trip() {
     }
 }
 
+/// A list of a section with a fixed count that the document lacks, or holds only in part, is not refused: the
+/// entries it lacks keep the bytes of the base (zero without a template), as the core builds it.
+#[test]
+fn a_document_without_all_entries_of_a_section_builds_as_the_core_does() {
+    let b = used("old");
+    let base = lossless(&b);
+    let mut cases = Vec::new();
+    for key in ["home", "pmg", "qmb", "vfo"] {
+        let mut gone = base.clone();
+        gone.as_object_mut().unwrap().remove(key);
+        cases.push((format!("no {key}"), gone));
+        let mut empty = base.clone();
+        empty[key] = serde_json::json!([]);
+        cases.push((format!("empty {key}"), empty));
+    }
+    let mut one = base.clone();
+    let first = one["home"][0].clone();
+    one["home"] = serde_json::json!([first]);
+    cases.push(("one home entry".to_owned(), one));
+    let mut last_only = base.clone();
+    let n = last_only["home"].as_array().unwrap().len();
+    let last = last_only["home"][n - 1].clone();
+    last_only["home"] = serde_json::json!([last]);
+    cases.push(("only the last home entry".to_owned(), last_only));
+    for (what, d) in cases {
+        let core = jayt_core::import(&d, jayt_core::ImportOptions::default());
+        let pack = import(&d);
+        assert_eq!(pack.is_ok(), core.is_ok(), "{what}");
+        if let (Ok(p), Ok(c)) = (pack, core) {
+            assert!(p == c, "{what}: other bytes");
+        }
+    }
+}
+
 #[test]
 fn an_incomplete_document_is_refused_not_filled() {
     let b = used("old");
@@ -679,9 +713,6 @@ fn an_incomplete_document_is_refused_not_filled() {
         .remove("settings_raw");
     assert!(refused(&d), "no settings");
     for key in ["home", "pmg", "qmb", "vfo"] {
-        let mut d = base.clone();
-        d.as_object_mut().unwrap().remove(key);
-        assert!(refused(&d), "no {key}");
         let mut d = base.clone();
         d[key] = serde_json::json!(5);
         assert!(refused(&d), "{key} not a list");
@@ -1191,16 +1222,6 @@ fn an_incomplete_or_invalid_document_is_refused_and_says_what_is_wrong() {
             "index out of range",
             edit(&|d| d["home"] = json!([{"index": 99, "band": "x"}])),
             "home entry",
-        ),
-        (
-            "home without its entries",
-            edit(&|d| d["home"] = json!([])),
-            "home has no entry",
-        ),
-        (
-            "pmg without its entries",
-            edit(&|d| d["pmg"] = json!([])),
-            "no entry",
         ),
         (
             "entry that is not an object",

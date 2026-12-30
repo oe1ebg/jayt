@@ -73,7 +73,7 @@ fn rule(key: &str) -> Result<&'static Value> {
 
 /// `(offset, size)` of the set-mode block: the pack's spec splits it into adjacent regions from `rs_set_mode` up to
 /// the PMG image copy.
-fn set_mode_block() -> Result<(usize, usize)> {
+pub(crate) fn set_mode_block() -> Result<(usize, usize)> {
     let from = region("rs_set_mode")?.offset;
     let to = region("rs_pmg_image")?.offset;
     Ok((from, to.saturating_sub(from)))

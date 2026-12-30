@@ -92,3 +92,8 @@ The FTX-1 and FT-3185 packs implement `Format::import_with_notes` themselves, as
 - **RT.** The country comes from the option, else from `vendor.rtsystems.conversion.radio_country` of the caller's document, else the import is refused. A document without `vendor.rtsystems` is first clamped by rule `rt_filter_limits`.
 - **Defaults.** Without a template, the pack applies rule `template_free`: it builds a default template as bytes (FTX-1: HOME bands, factory defaults; FT-3185: menu defaults by region, a blank RT file) and merges the document into it as into a real template. The kit's build from defaults is not used, because the defaults depend on the record instance and on a pack option. FT-3185 needs the `region` option where the rule says so.
 - **Notes.** The notes of the defaults come first, then the notes of the build.
+- **Partial documents.** The FTX-1 RT builder takes a document that lacks entries of a list with a fixed count (HOME, PMG, QMB, VFO). The entries it lacks keep the bytes of the base, which is the template file or zero bytes, as in `jayt-core`.
+
+### Dump in the packs
+
+`dump` and `diff` read the pack through `Format::views` and `Pack::codec`. Both are made to print what `jayt-core` prints. The file view of an RT file carries its own region list (`View::regions`): the FTX-1 pack shows the embedded image as `decoded`, the FT-3185 pack shows the set-mode copy as one region of 112 bytes and the image as `decoded`. `Pack::codec` is overridden: it works on a second copy of the pack's spec (`spec::dump_spec`) in which an `ascii` field has no padding and a UTF-16 field has a lossy type of the pack (`dump_codec.rs`). The formats of the pack never read this copy.

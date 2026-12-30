@@ -9,6 +9,7 @@
 mod check;
 mod defaults;
 mod detect;
+mod dump_codec;
 mod error;
 mod format;
 mod menu;
@@ -23,7 +24,7 @@ mod views;
 use crate::error::Error;
 use rigpack_codec::dump::View;
 use rigpack_codec::{
-    CheckRule, Detected, Document, FieldType, Format, ImportOptions, Note, Pack, PackOption,
+    CheckRule, Codec, Detected, Document, FieldType, Format, ImportOptions, Note, Pack, PackOption,
     Parsed, Result, SeedSource, Spec,
 };
 
@@ -58,6 +59,11 @@ impl Pack for Ft3185Pack {
 
     fn field_types(&self) -> &'static [&'static dyn FieldType] {
         &[]
+    }
+
+    /// The codec of the readers of the kit: text decoded as the earlier core library did (see `dump_codec`).
+    fn codec(&self) -> Codec<'static> {
+        dump_codec::codec()
     }
 
     fn check_rules(&self) -> &'static [&'static dyn CheckRule] {

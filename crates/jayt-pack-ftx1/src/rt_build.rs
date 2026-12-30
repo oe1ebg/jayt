@@ -71,15 +71,6 @@ fn list<'a>(doc: &'a Value, path: &str) -> Result<&'a [Value]> {
     }
 }
 
-/// A list the document must hold (a section with a fixed count in the file).
-fn need_list<'a>(doc: &'a Value, path: &str) -> Result<&'a [Value]> {
-    match get_path(doc, path) {
-        Some(Value::Array(a)) => Ok(a.as_slice()),
-        Some(_) => Err(bad(format!("{path} must be a list"))),
-        None => Err(bad(format!("the document has no {path}"))),
-    }
-}
-
 fn entry<'a>(v: &'a Value, what: &str) -> Result<&'a Map<String, Value>> {
     v.as_object()
         .ok_or_else(|| bad(format!("{what}: an entry must be an object")))
@@ -908,9 +899,7 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         .iter()
         .filter_map(|e| Some((e.get("band")?.as_str()?, e)))
         .collect();
-    let home = need_list(doc, "home")?;
-    let mut home_seen = vec![false; k.home_count];
-    for (pos, e) in home.iter().enumerate() {
+    for (pos, e) in list(doc, "home")?.iter().enumerate() {
         let r = entry(e, "home")?;
         let idx = r
             .get("index")
@@ -922,7 +911,6 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
                 k.home_count
             )));
         }
-        home_seen[idx] = true;
         let band = r.get("band").and_then(Value::as_str).unwrap_or_default();
         let inv = rd.to_rt(r, None, true)?;
         let y = apply_vendor(inv, by_band.get(band).copied(), r);
@@ -931,9 +919,6 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         if let Some(df) = df {
             put(buf, g.rs("df")? + (k.df_home + idx) * k.fr, &df)?;
         }
-    }
-    if let Some(i) = home_seen.iter().position(|s| !s) {
-        return Err(bad(format!("home has no entry {i} of {}", k.home_count)));
     }
     // the VFO records
     for e in list(vs, "vfo")? {
@@ -948,23 +933,7 @@ fn write_documents(doc: &Value, vs: &Value, rd: &Reader, buf: &mut [u8]) -> Resu
         put(buf, g.off("vfo")? + i * k.dr, &record_from(rd, y, false)?.0)?;
     }
     // the programmer's own PMG records
-    let pmg = need_list(vs, "blocks_rs.pmg")?;
-    let mut pmg_seen = vec![false; k.pmg_count];
-    for e in pmg {
-        if let Some(s) = e
-            .get("index")
-            .and_then(Value::as_u64)
-            .and_then(|i| pmg_seen.get_mut(i as usize))
-        {
-            *s = true;
-        }
-    }
-    if let Some(i) = pmg_seen.iter().position(|s| !s) {
-        return Err(bad(format!(
-            "blocks_rs.pmg has no entry {i} of {}",
-            k.pmg_count
-        )));
-    }
+    let pmg = list(vs, "blocks_rs.pmg")?;
     for e in pmg {
         let y = entry(e, "blocks_rs.pmg")?;
         let i = uint(e, "index", "blocks_rs.pmg")?;
@@ -1008,7 +977,8 @@ fn put_entries(
     Ok(())
 }
 
-/// Like [`put_entries`] for a section with a fixed count: the list must hold an entry for every index.
+/// Like [`put_entries`] for the list at `path` of `doc`. An entry the list lacks keeps the bytes the buffer has (the
+/// template's, or zero).
 fn put_all(
     rd: &Reader,
     buf: &mut [u8],
@@ -1018,21 +988,7 @@ fn put_all(
     n: usize,
     what: &str,
 ) -> Result<()> {
-    let entries = need_list(doc, path)?;
-    let mut seen = vec![false; n];
-    for (pos, e) in entries.iter().enumerate() {
-        let i = e
-            .get("index")
-            .and_then(Value::as_u64)
-            .map_or(pos, |n| n as usize);
-        if let Some(s) = seen.get_mut(i) {
-            *s = true;
-        }
-    }
-    if let Some(i) = seen.iter().position(|s| !s) {
-        return Err(bad(format!("{path} has no entry {i} of {n}")));
-    }
-    put_entries(rd, buf, entries, off, n, what)
+    put_entries(rd, buf, list(doc, path)?, off, n, what)
 }
 
 fn bits(v: Option<&Value>) -> BTreeSet<usize> {

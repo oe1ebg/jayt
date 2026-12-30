@@ -11,6 +11,7 @@
 mod adms;
 mod check;
 mod defaults;
+mod dump_codec;
 mod image;
 mod menu;
 mod normalise;
@@ -37,8 +38,8 @@ mod views;
 use rigpack_codec::check::CanonicalRange;
 use rigpack_codec::dump::View;
 use rigpack_codec::{
-    CheckRule, Detected, Document, Error, ExportOptions, FieldType, Format, ImportOptions, Note,
-    Pack, PackOption, PackOptions, Parsed, Result, SeedSource, Spec,
+    CheckRule, Codec, Detected, Document, Error, ExportOptions, FieldType, Format, ImportOptions,
+    Note, Pack, PackOption, PackOptions, Parsed, Result, SeedSource, Spec,
 };
 
 pub use crate::spec::pack_spec as ftx1_spec;
@@ -72,6 +73,11 @@ impl Pack for Ftx1Pack {
 
     fn field_types(&self) -> &'static [&'static dyn FieldType] {
         &[]
+    }
+
+    /// The codec of the readers of the kit: text decoded as the earlier core library did (see `dump_codec`).
+    fn codec(&self) -> Codec<'static> {
+        dump_codec::codec()
     }
 
     fn check_rules(&self) -> &'static [&'static dyn CheckRule] {

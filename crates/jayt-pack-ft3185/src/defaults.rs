@@ -306,7 +306,10 @@ fn ft3185(to: &str, f: &Value, doc: &Value, region: Option<&str>) -> Result<Defa
     }
     let mut d = Map::new();
     d.insert("radio".into(), "FT-3185".into());
-    d.insert("model_code".into(), "AH087N".into());
+    d.insert(
+        "model_code".into(),
+        crate::detect::model_code(spec()?)?.into(),
+    );
     d.insert("settings".into(), Value::Object(settings_map));
     if let Some(r) = region {
         d.insert("home".into(), Value::Array(vec![home(fi, r)?]));

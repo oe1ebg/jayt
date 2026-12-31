@@ -5,17 +5,21 @@
 //! The test lists, for each conformance directory, the operations it runs and the cases each one covers. It fails on
 //! number of cases than expected. The only set-asides are: the kit finding K1 (in `main.rs`, for the findings of the
 //! check); the kit findings that the owner accepted (K9 and K16, here); the kit findings that are open and not accepted
-//! by the owner (K17, K18 and K19, here); the differences that wait for the owner (`EDIT-*-import-normalises` and the
-//! dump difference `DUMP-decoded-trailer`, where the kit decodes the trailer of an ADMS-19 file and jayt refuses); and
+//! by the owner (K17, K18 and K19, here); the difference that waits for the owner (the dump difference
+//! `DUMP-decoded-trailer`, where the kit decodes the trailer of an ADMS-19 file and jayt refuses); and
 //! the counted differences of the RT import without a template (below). Each has a tag, exact counts and an entry in
 //! `SPEC.notes.md`. The dump of the regions, the region keys and the decoded text equals jayt's, with no set-aside.
 //!
 //! Edits (the tables of the spec name the lists): delete of the first and the last entry of every list, change of an
 //! entry, add of an entry, set of a setting. The fixed-size lists refuse a delete (`EDIT-delete-refused`, counted per
-//! list and file). The kit's file equals jayt's except where it is counted: `EDIT-*-import-normalises` (jayt's import
-//! writes the records of an RT file in their canonical form, the kit's edit keeps the stored bytes, a difference that
-//! waits for the owner) and `EDIT-*-no-template-accepted-2026-12-31` (the kit builds without the file as template, so an
-//! emptied slot is blank: kit finding K16, accepted by the owner on 2026-12-31).
+//! list and file). The kit's file equals jayt's except where it is counted:
+//! `EDIT-*-no-template-accepted-2026-12-31` (the kit builds without the file as template, so an emptied slot is blank:
+//! kit finding K16, accepted by the owner on 2026-12-31). The edit tests name no country on jayt's path, as jayt's edit
+//! tool does: an RT import takes the country that the document records, and the tags `EDIT-*-import-normalises` are
+//! gone (their counts were 0 and 0 for every kind of edit). A test asserts that the delete, change and setting tests
+//! compared equal bytes for RT files whose recorded country is not 1. A change that both paths refuse is set aside only
+//! when both exact texts are the ones stated for its tag (`EDIT-change-refused-by-both-bcd`,
+//! `EDIT-change-refused-by-both-u32`); any other pair fails.
 //!
 //! The add sends valid values: the frequency alone, then the frequency with one more field of the right type. Both
 //! packs give each field of the channel record a default (the entry defaults of the conversion rule), so the kit asks
@@ -29,15 +33,25 @@
 //! The settings test sets, in every file that has settings, the first accepted leaf of each pair of top-level group and
 //! value kind (boolean, number, text) through jayt and through the kit under the same dotted name, and compares the
 //! bytes. The compared counts per kind and directory are pinned. A refusal by the kit for a setting that jayt sets is
-//! set aside only under a tag with the exact text (`EDIT-settings-set-K18`).
+//! set aside only under a tag with the exact text (`EDIT-settings-set-K18`, or `EDIT-settings-set-gap-undeclared` for a
+//! setting that no field declares). A setting counts as compared only when both paths built bytes and the bytes were
+//! compared: the compared counts plus the settings that the kit refused are the cases of the test.
 //!
 //! RT import without a template: `IMPORT-rt-refused-OD-2026-12-30` and `IMPORT-rt-note-OD-2026-12-30` count the
 //! differences from jayt that the owner decided on 2026-12-30.
 //!
-//! K9: the kit's conversion rules map fields one to one (enum map, factor, filter, refusal); they cannot express the
-//! slot map, the HOME defaults, the acceptance filter, the transmit derivation or the counted notes of the rules
-//! `cross_*`. The owner decided on 2026-12-31 that jayt keeps its own conversion code for rigpack 1.0 and that richer kit
-//! rules are decided after 1.0. The 26 `cross_*` cases are set aside under `NORMALISATION-cross-K9-accepted-2026-12-31`.
+//! K9: conversion schema 1.1.0 declares number maps, acceptance ranges, constants, fixed entries, an enum fallback, text
+//! rules and calculated integers. The kit at the pin does not refuse the schema version; it refuses a rule that uses one
+//! of these new parts. Even if it ran them, jayt's conversion cannot be expressed with these rules in seven groups: a
+//! number map to a key that no field declares (the slot); values and notes that depend on a condition or on the
+//! comparison of two fields (decode tone, DCS invert, power, split, an offset other than 600 kHz); an absolute
+//! difference, and a direction from the comparison of two frequencies; one note for a name that is changed and cut, and
+//! a flag from a non-empty name; a note per section, a note that always comes, a note for a missing HOME, and a drop
+//! without a note; a conversion from document to document, and the pack's own import without a template as the base;
+//! and, as behaviour of the kit's conversion, a mapped list without padding and an empty source list that replaces the
+//! template's list. The owner decided on 2026-12-31 that jayt keeps its own conversion code for rigpack 1.0, that the
+//! exception is recorded in jayt and in rigpack, and that richer kit rules are decided after 1.0. The 26 `cross_*` cases
+//! are set aside under `NORMALISATION-cross-K9-accepted-2026-12-31`.
 //!
 //! The import, the template merge and the build from defaults run in the packs and are compared with jayt, bytes and
 //! notes, without a set-aside.
@@ -118,9 +132,13 @@ type Op = fn(&str, &[u8]) -> Result<bool, String>;
 
 /// Counted differences from jayt, each named by a tag and counted per case; a test asserts the exact numbers, so a
 /// difference that goes away or a new one fails. They are of four sorts, all in `SPEC.notes.md`: the kit findings that
-/// the owner accepted (`*-accepted-2026-12-31`: K16); the kit findings that are open and that the owner has not accepted
-/// (`EDIT-add-needs-address-K17`, `EDIT-add-capacity-K19`, `EDIT-settings-set-K18`); the differences that wait for the
-/// owner (`EDIT-*-import-normalises`, `DUMP-decoded-trailer`); and the cases of the owner decision of 2026-12-30.
+/// the owner accepted (`*-accepted-2026-12-31`: K16, and `NORMALISATION-cross-K9-accepted-2026-12-31`); the kit findings
+/// that are open and that the owner has not accepted (`EDIT-add-needs-address-K17`, `EDIT-add-capacity-K19`,
+/// `EDIT-settings-set-K18`); the gap of jayt's dictionary (`EDIT-settings-set-gap-undeclared`); the cases that both paths
+/// refuse with the stated texts (`EDIT-change-refused-by-both-bcd`, `EDIT-change-refused-by-both-u32`,
+/// `EDIT-add-jayt-refuses`, `EDIT-delete-refused`); the difference that waits for the owner (`DUMP-decoded-trailer`);
+/// and the cases of the owner decision of 2026-12-30 (`IMPORT-rt-refused-OD-2026-12-30`,
+/// `IMPORT-rt-note-OD-2026-12-30`). The comment names every tag that a test of this module records.
 static PENDING: std::sync::Mutex<Vec<(&'static str, String)>> = std::sync::Mutex::new(Vec::new());
 
 fn pending(tag: &'static str, case: &str) {
@@ -560,8 +578,8 @@ fn edit_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         })
         .map_err(|e| e.to_string())?;
     let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
-    let country = (format == "ftx1_rt").then_some(RT_COUNTRY);
-    let base = Base::new(&format, bytes, &doc, country);
+    // jayt's edit tool names no country: an RT import takes the one that the document records
+    let country = None;
     let mut any = false;
     let mut failures = Vec::new();
     for list in jayt_core::edit::lists(&radio).map_err(|e| e.to_string())? {
@@ -595,8 +613,11 @@ fn edit_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
             any = true;
             match (got, want) {
                 (Ok(EditOutcome::Applied(a)), Ok((b, _))) => {
-                    if let Err(e) = bytes_or_tag(&a.bytes, &b, name, &base, "delete") {
-                        failures.push(format!("the delete of entry {index} of {}: {e}", list.name));
+                    match bytes_or_tag(&a.bytes, &b, name, "delete") {
+                        Ok(true) => note_recorded_country("delete", &doc, name),
+                        Ok(false) => {}
+                        Err(e) => failures
+                            .push(format!("the delete of entry {index} of {}: {e}", list.name)),
                     }
                 }
                 (Ok(EditOutcome::Refused(f)), Err(_)) if !list.delete => {
@@ -634,8 +655,8 @@ fn edit_base(bytes: &[u8]) -> Option<(Parsed, Value, String, Option<i64>)> {
         })
         .ok()?;
     let format = kit.detected().format.clone();
-    let country = (format == "ftx1_rt").then_some(RT_COUNTRY);
-    Some((kit, doc, format, country))
+    // jayt's edit tool names no country: an RT import takes the one that the document records
+    Some((kit, doc, format, None))
 }
 
 /// The bytes of an edit that the kit applied, or the text of its refusal or error.
@@ -666,17 +687,20 @@ fn lossless(bytes: &[u8]) -> Option<Value> {
         .ok()
 }
 
-/// What the comparison of an edit needs to know of the file.
-struct Base {
-    /// See [`canon_offsets`].
-    canon: Vec<usize>,
-}
+/// The RT files whose recorded country is not 1 and whose edit bytes of the kit and of jayt were compared and equal,
+/// per kind of edit and case. The edit tests name no country for jayt, so these files prove that the country of the
+/// document is the one that the import takes.
+static RECORDED_COUNTRY: std::sync::Mutex<Vec<(&'static str, String)>> =
+    std::sync::Mutex::new(Vec::new());
 
-impl Base {
-    fn new(format: &str, bytes: &[u8], doc: &Value, country: Option<i64>) -> Base {
-        Base {
-            canon: canon_offsets(format, bytes, doc, country),
-        }
+/// Note a case of an edit whose bytes were compared and equal, when the file is an RT file with a recorded country
+/// other than 1.
+fn note_recorded_country(op: &'static str, doc: &Value, name: &str) {
+    let recorded = doc
+        .pointer("/vendor/rtsystems/conversion/radio_country")
+        .and_then(Value::as_i64);
+    if recorded.is_some_and(|c| c != RT_COUNTRY) {
+        RECORDED_COUNTRY.lock().unwrap().push((op, name.to_owned()));
     }
 }
 
@@ -702,61 +726,32 @@ fn without_source(mut doc: Value) -> Value {
     doc
 }
 
-/// The offsets at which jayt's own import of the unchanged document differs from the file: jayt's import writes the
-/// records of an RT file in their canonical form (the transmit frequency and the offset follow the rules of the
-/// import), while the kit's edit keeps the stored record bytes.
-fn canon_offsets(format: &str, bytes: &[u8], doc: &Value, country: Option<i64>) -> Vec<usize> {
-    match core_import(format, bytes, doc, country) {
-        Ok((same, _)) if same.len() == bytes.len() => same
-            .iter()
-            .zip(bytes)
-            .enumerate()
-            .filter(|(_, (a, b))| a != b)
-            .map(|(i, _)| i)
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// The tag of a known difference, per kind of edit (the tests of the kinds run side by side and count apart).
-fn tag_of(op: &str, normalises: bool) -> &'static str {
-    match (op, normalises) {
-        ("delete", true) => "EDIT-delete-import-normalises",
-        ("delete", false) => "EDIT-delete-no-template-accepted-2026-12-31",
-        ("change", true) => "EDIT-change-import-normalises",
-        ("change", false) => "EDIT-change-no-template-accepted-2026-12-31",
-        ("add", true) => "EDIT-add-import-normalises",
-        ("add", false) => "EDIT-add-no-template-accepted-2026-12-31",
-        ("setting", true) => "EDIT-setting-import-normalises",
+/// The tag of the known difference of the kit's build without a template, per kind of edit (the tests of the kinds run
+/// side by side and count apart).
+fn tag_of(op: &str) -> &'static str {
+    match op {
+        "delete" => "EDIT-delete-no-template-accepted-2026-12-31",
+        "change" => "EDIT-change-no-template-accepted-2026-12-31",
+        "add" => "EDIT-add-no-template-accepted-2026-12-31",
         _ => "EDIT-setting-no-template-accepted-2026-12-31",
     }
 }
 
-/// Compare the bytes of the kit's edit with those of jayt's build. Two differences are known and counted:
-///
-/// - `EDIT-import-normalises`: the two differ only at the offsets of `canon` (see [`canon_offsets`]);
-/// - `EDIT-no-template`: the kit builds an edited file without the file as template, so a slot that an edit empties
-///   is blank in the kit's file and keeps its record bytes in jayt's (the template); the documents of the two files are
-///   equal apart from their `source` and the records of unused slots.
-///
-/// Any other difference is an error.
-fn bytes_or_tag(kit: &[u8], core: &[u8], name: &str, base: &Base, op: &str) -> Result<(), String> {
+/// Compare the bytes of the kit's edit with those of jayt's build: `Ok(true)` when they are equal. One difference is
+/// known and counted, `EDIT-no-template` (`Ok(false)`): the kit builds an edited file without the file as template, so
+/// a slot that an edit empties is blank in the kit's file and keeps its record bytes in jayt's (the template); the
+/// documents of the two files are equal apart from their `source` and the records of unused slots. Any other
+/// difference is an error. With no country named on the jayt path, no difference of the canonical form of an RT record
+/// is accepted: the import of an RT document takes the country that the document records.
+fn bytes_or_tag(kit: &[u8], core: &[u8], name: &str, op: &str) -> Result<bool, String> {
     if kit == core {
-        return Ok(());
+        return Ok(true);
     }
     if kit.len() == core.len() {
-        let mut patched = kit.to_vec();
-        for &o in &base.canon {
-            patched[o] = core[o];
-        }
-        if patched == core {
-            pending(tag_of(op, true), name);
-            return Ok(());
-        }
-        if let (Some(a), Some(b)) = (lossless(&patched), lossless(core)) {
+        if let (Some(a), Some(b)) = (lossless(kit), lossless(core)) {
             if without_source(a) == without_source(b) {
-                pending(tag_of(op, false), name);
-                return Ok(());
+                pending(tag_of(op), name);
+                return Ok(false);
             }
         }
     }
@@ -772,18 +767,20 @@ fn compare_edit(
     want: Result<(Vec<u8>, Vec<String>), String>,
     known: &[(&'static str, String)],
     name: &str,
-    base: &Base,
     op: &str,
-) -> Result<(), String> {
+) -> Result<Option<bool>, String> {
     match (kit, want) {
-        (Ok(got), Ok((b, _))) => {
-            bytes_or_tag(&got, &b, name, base, op).map_err(|e| format!("{what}: {e}"))
-        }
-        (Err(_), Err(_)) => Ok(()),
+        (Ok(got), Ok((b, _))) => bytes_or_tag(&got, &b, name, op)
+            .map(Some)
+            .map_err(|e| format!("{what}: {e}")),
+        // a pair where both paths refuse is never passed silently
+        (Err(k), Err(j)) => Err(format!(
+            "{what}: both paths refuse (the kit gave `{k}`, jayt gave `{j}`)"
+        )),
         (Err(text), Ok(_)) => match known.iter().find(|(_, t)| *t == text) {
             Some((tag, _)) => {
                 pending(tag, name);
-                Ok(())
+                Ok(None)
             }
             None => Err(format!("{what}: the kit gave `{text}`, jayt built")),
         },
@@ -797,7 +794,6 @@ fn edit_change_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         return Ok(false);
     };
     let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
-    let base = Base::new(&format, bytes, &doc, country);
     let mut any = false;
     let mut failures = Vec::new();
     for list in jayt_core::edit::lists(&radio).map_err(|e| e.to_string())? {
@@ -829,16 +825,45 @@ fn edit_change_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
             .map(|r| r.outcome)
             .pipe_kit();
         any = true;
-        if let Err(e) = compare_edit(
+        // a change that both paths refuse is set aside only when both texts are the ones stated for a tag: the new
+        // frequency does not fit the field (the 4 bytes of BCD, in units of 10 Hz, of the FT-3185 record; the u32 of
+        // the FTX-1 record). Any other pair fails.
+        if let (Err(k), Err(j)) = (&got, &want) {
+            let kit_text = format!("list {key}: the edited document does not build");
+            let new = freq + 5_000;
+            let stated = [
+                (
+                    "EDIT-change-refused-by-both-bcd",
+                    format!(
+                        "document: ft3185.channel_record.rx_freq: {} has more digits than 4 bytes of BCD hold",
+                        new / 10
+                    ),
+                ),
+                (
+                    "EDIT-change-refused-by-both-u32",
+                    format!(
+                        "document: ftx1.channel_record.freq: value {new} is out of range for u32be"
+                    ),
+                ),
+            ];
+            if *k == kit_text {
+                if let Some((tag, _)) = stated.iter().find(|(_, t)| t == j) {
+                    pending(tag, name);
+                    continue;
+                }
+            }
+        }
+        match compare_edit(
             &format!("the change of an entry of {}", list.name),
             got,
             want,
             &[],
             name,
-            &base,
             "change",
         ) {
-            failures.push(e);
+            Ok(Some(true)) => note_recorded_country("change", &doc, name),
+            Ok(_) => {}
+            Err(e) => failures.push(e),
         }
     }
     if failures.is_empty() {
@@ -868,7 +893,6 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         return Ok(false);
     };
     let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
-    let base = Base::new(&format, bytes, &doc, country);
     let Some(entries) = doc.get("channels").and_then(Value::as_array) else {
         return Ok(false);
     };
@@ -933,7 +957,7 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
                 entries.len()
             ));
         }
-        compare_edit("the added entry", got, want, &known, name, &base, "add")?;
+        compare_edit("the added entry", got, want, &known, name, "add")?;
     }
     Ok(true)
 }
@@ -1025,7 +1049,6 @@ fn edit_setting_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     let Some((kit, doc, format, country)) = edit_base(bytes) else {
         return Ok(false);
     };
-    let base = Base::new(&format, bytes, &doc, country);
     let Some(settings) = doc.get("settings").filter(|s| s.is_object()) else {
         return Ok(false);
     };
@@ -1080,19 +1103,25 @@ fn edit_setting_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
             } else {
                 "EDIT-settings-set-gap-undeclared"
             };
-            compare_edit(
+            // a setting counts as compared only when both paths built bytes and the bytes were compared; one that the
+            // kit refused is counted under its own tag only
+            let compared = compare_edit(
                 &format!("the set setting {path}"),
                 got,
                 want,
                 &[(tag, unknown)],
                 name,
-                &base,
                 "setting",
             )?;
-            SETTINGS_COMPARED
-                .lock()
-                .unwrap()
-                .push((kind, name.to_owned(), path.clone()));
+            if compared == Some(true) {
+                note_recorded_country("setting", &doc, name);
+            }
+            if compared.is_some() {
+                SETTINGS_COMPARED
+                    .lock()
+                    .unwrap()
+                    .push((kind, name.to_owned(), path.clone()));
+            }
             done.push((group.clone(), kind));
             break;
         }
@@ -1117,8 +1146,9 @@ fn the_other_edit_kinds_equal_those_of_jayt() {
         "edit: change",
         edit_change_op,
         &[
-            ("EDIT-change-import-normalises", [71, 153]),
             ("EDIT-change-no-template-accepted-2026-12-31", [0, 0]),
+            ("EDIT-change-refused-by-both-bcd", [1, 0]),
+            ("EDIT-change-refused-by-both-u32", [0, 2]),
         ],
     );
     op_test(
@@ -1128,7 +1158,6 @@ fn the_other_edit_kinds_equal_those_of_jayt() {
             ("EDIT-add-needs-address-K17", [72, 126]),
             ("EDIT-add-capacity-K19", [4, 0]),
             ("EDIT-add-jayt-refuses", [0, 0]),
-            ("EDIT-add-import-normalises", [0, 0]),
             ("EDIT-add-no-template-accepted-2026-12-31", [0, 0]),
         ],
     );
@@ -1138,9 +1167,14 @@ fn the_other_edit_kinds_equal_those_of_jayt() {
         &[
             ("EDIT-settings-set-K18", [0, 0]),
             ("EDIT-settings-set-gap-undeclared", [11, 32]),
-            ("EDIT-setting-import-normalises", [119, 238]),
             ("EDIT-setting-no-template-accepted-2026-12-31", [0, 0]),
         ],
+    );
+    // the delete, change and setting tests compared the bytes of RT files whose recorded country is not 1, with no
+    // country named on jayt's path and with no difference accepted
+    assert_eq!(
+        recorded_country_counts(&["change", "setting"]),
+        [("change", 248), ("setting", 408)]
     );
     // the compared settings per kind and directory are pinned; a change of the corpus or of a path fails here
     let mut counts = Vec::new();
@@ -1160,11 +1194,20 @@ fn the_other_edit_kinds_equal_those_of_jayt() {
         .any(|(_, _, path)| path.contains('.')));
 }
 
+/// The number of cases per kind of edit of RT files with a recorded country other than 1 whose edit bytes were
+/// compared and equal.
+fn recorded_country_counts<'a>(ops: &[&'a str]) -> Vec<(&'a str, usize)> {
+    let recorded = RECORDED_COUNTRY.lock().unwrap();
+    ops.iter()
+        .map(|op| (*op, recorded.iter().filter(|(o, _)| o == op).count()))
+        .collect()
+}
+
 /// The compared settings per kind: `[files, check]`.
 const SETTINGS_COMPARED_COUNTS: [(&str, [usize; 2]); 3] = [
     ("boolean", [0, 0]),
     ("number", [122, 165]),
-    ("text", [445, 1003]),
+    ("text", [434, 971]),
 ];
 
 /// The fixed-size lists and their sizes (HOME of the FTX-1 has five entries, which its schema does not state).
@@ -1584,10 +1627,11 @@ fn edits_equal_those_of_jayt() {
         edit_op,
         &[
             ("EDIT-delete-refused", [141, 241]),
-            ("EDIT-delete-import-normalises", [48, 112]),
             ("EDIT-delete-no-template-accepted-2026-12-31", [26, 115]),
         ],
     );
+    // RT files with a recorded country other than 1, with no country named on jayt's path and no difference accepted
+    assert_eq!(recorded_country_counts(&["delete"]), [("delete", 171)]);
 }
 
 /// Every case of `files` and `check` is covered by an operation or refused by both paths. The build without a template

@@ -56,7 +56,7 @@ None.
 - No program changes its behaviour. No file under `spec/`, `conformance/`, `.archon/` or `.github/` changes.
 - The old requirements file is gone. The verdict, the goals, the plan and the build handoff are in `openspec/project.md`. The decision log is `openspec/notes.md`.
 - Accepted ADRs and the archived change still name the old files. They are not edited (never edit an accepted ADR).
-- The links from `.claude/skills` to the skills in `.agents/skills` are not part of this commit if the sandbox of the run cannot create them. The owner's session adds them (see "Owner steps").
+- The skills in `.agents/skills` are linked from `.claude/skills`.
 
 ## Mapping of the old requirements
 
@@ -213,16 +213,22 @@ Where the old text and the code differ, the rule keeps the old wording and the c
 | R22 | Floors of 90 % line coverage for `format::*`, `protocol::*` and gate modules of `jayt-core` and 100 % of the gate branches | The floors are in `tools/coverage_floors.json`. The Rust floors measure lines, 90 % for each group (the gate group included), not 100 % of the gate branches; only `tools/protocol_gate.py` has a 100 % branch floor. The rule keeps the old wording; no test measures the 5-minute limit (R22.5, "no test"). |
 | R3, R8 | Row count equals the CAT manual's menu chart and the operating manual's set-mode list; the oracle agrees with every expected JSON | The manuals and the oracle are outside the repository. The tests check schema, well-formed value specs and unique keys; the comparison with the manuals and the oracle is a check by the owner or the coordinator. The rules name only the repository tests. |
 | R19 | Workflows `ci.yml`, `integration.yml`, `docs.yml`, `release.yml` | The workflows exist, but GitHub Actions is off since 2026-11-29 for billing reasons (local CI only, see the notes). Only the SHA pinning, the action lock and the CI plan have tests; the workflow contents (R19.1, R19.3) are manual checks. |
+| R12 | Every write tool is refused without a plan token and with a model mismatch, before any frame reaches the transport | `radio_write_plan` and `radio_set_setting` need no token: they send nothing and issue one. Only `radio_write` sends, and it needs the token. An image with a wrong model code is refused before any frame. When the connected FTX-1 is another model than the image, the machine refuses after the identity frames, before the backup and before any write frame (`ftx1_write_refused_model` in `crates/jayt-cli/tests/mcp.rs`). R12.4 keeps the old wording. |
+| R5 | The allowlists are the only place the code reads them from (grep test: no literal command strings in protocol code outside the fixtures) | There is no such grep test. `crates/jayt-core/src/protocol/frames.rs` builds the `ID` and `VE` frames from literal format strings; every frame still passes the gate before it is sent. R5.3 has no test. |
+| R10 | The code `value` covers band, character set, and document and image consistency | These value rules and the menu value ranges are not in `spec/dictionary/check.json` or the check code (`openspec/notes.md`, "Open points"). The tests of R10.2 prove the rules that exist. |
+| R18 | The web tool writes behind the same gates as R11 and R17 | The production web tool has no write flow and refuses every write (ADR 0017). The plan, confirmation, backup and read-back tests of R18.1 run a write host that exists only in test code. |
+| R21 | No accepted ADR is modified after acceptance (CI compares against the accepted hash); every milestone's gate lists the ADRs it rests on | `tools/check_adr_index.py` checks the index, the status, the date and the superseding links. Nothing compares accepted hashes or checks the milestone gates; these parts of R21.3 are manual checks. |
+| R24 | `tools/spec_check.py` validates every dictionary against the kit schema at the pinned commit; `spec/schema/` holds no schema that the kit also ships | `tools/spec_check.py` validates against the schemas in `spec/schema/`, and most of these files have a kit schema of the same name. The unit tests of the two packs validate the dictionaries of the packs against the kit's schemas. R24.3 has no test. |
+| R17 | A Tauri driver test runs the R15 flow | The driver test opens one fixture, edits one channel and exports; it edits no setting and does not run every fixture. |
 | R20 | The deny-list grep of `AGENTS.md` runs in CI with the list as a CI secret | The deny-list check reads the list from the environment variable `JAYT_DENY_LIST` (a local brief or a CI secret). R20 gets one added rule, R20.5, for the move to OpenSpec (ADR 0023). |
 
 ## Manual checks
 
-These rules have no automated test (`Tests: no test`). Each is a manual check by the owner, the coordinator or a reviewer: R4.4, R5.3, R7.5, R12.6, R18.2, R19.1, R20.3, R21.1, R21.2, R22.2, R22.5, R24.3, R24.4, R25.2, R25.3, R25.4, R26.1, R26.2, R26.3, R26.4, R27.1, R27.2.
+These rules have no automated test (`Tests: no test`). Each is a manual check by the owner, the coordinator or a reviewer: R4.4, R5.3, R7.5, R11.4, R12.6, R14.4, R17.3, R18.2, R19.1, R19.6, R20.1, R20.3, R21.1, R21.2, R22.1, R22.2, R22.5, R24.3, R24.4, R25.2, R25.3, R25.4, R26.1, R26.2, R26.3, R26.4, R27.1, R27.2.
 
 ## Owner steps
 
 1. Accept ADR 0023 "The requirements live in OpenSpec" (status proposed).
 2. Review the rules of R9 and R12 word by word. They are the gate and tier rules and they are safety rules.
 3. In a separate pull request, change `.archon/factory.json` (a protected path): set `spec_files` to `openspec/project.md` and `openspec/specs/*/spec.md`, and `requirement_pattern` to one that admits an ID such as `R9.2`. Do this before the next factory run in this repository, because the descriptor still names the old requirements file. The comment in `.github/dependabot.yml` also names the old log file.
-4. Add the links `.claude/skills/<name>` to `../../.agents/skills/<name>` for each OpenSpec skill, if the commit lacks them.
-5. Check that the base holds the final notes entry of issue 100, which the notes still describe as open for owner differences.
+4. Check that the base holds the final notes entry of issue 100, which the notes still describe as open for owner differences.

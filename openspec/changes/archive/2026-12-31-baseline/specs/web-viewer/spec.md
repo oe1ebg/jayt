@@ -16,7 +16,7 @@ Tests: apps/web/tests/integration/site.test.ts, apps/web/tests/unit/inline.test.
 ### Requirement: R16.2 Reproducible build and end-to-end test
 The build SHALL be reproducible, and the end-to-end test of R15 SHALL run against the built site.
 
-Tests: tools/tests/test_check_web_bundle.py, packages/ui/tests/e2e/flow.spec.ts
+Tests: apps/web/tests/integration/site.test.ts, packages/ui/tests/e2e/flow.spec.ts
 
 #### Scenario: The e2e test uses the built site
 - **WHEN** the end-to-end test of R15 is run

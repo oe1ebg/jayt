@@ -14,9 +14,13 @@ Tests: crates/jayt-core/tests/check.rs, crates/jayt-pack-ftx1/tests/integration/
 - **THEN** the finding names the offset
 
 ### Requirement: R10.2 Finding codes
-The check mode SHALL use the codes `unknown-version` (container facts, version strings, ids, sizes not equal to known values), `structure` (tiling gaps, trailing or missing bytes, unparsable structure), `unknown-bytes` (non-zero bytes in a `zero` region or outside the known-undecoded ranges), the warning `known-undecoded` for listed ranges, `value` (enum, range, band, character set, padding, bitmap consistency, document and image consistency), and `round-trip` (rebuild differs; the message says this points at a spec gap).
+The check mode SHALL report each finding with one of the codes `unknown-version`, `structure`, `unknown-bytes`, `known-undecoded` (a warning), `value` and `round-trip`.
 
 Tests: crates/jayt-core/tests/check.rs, crates/jayt-core/src/check/rt_tests.rs, crates/jayt-pack-ftx1/tests/integration/main.rs
+
+#### Scenario: Each code has its meaning
+- **WHEN** a finding is reported
+- **THEN** `unknown-version` covers container facts, version strings, ids and sizes not equal to known values; `structure` covers tiling gaps, trailing or missing bytes and unparsable structure; `unknown-bytes` covers non-zero bytes in a `zero` region or outside the known-undecoded ranges; `known-undecoded` covers listed ranges; `value` covers enum, range, band, character set, padding, bitmap, document and image consistency; `round-trip` means the rebuild differs, and its message says this points at a spec gap
 
 #### Scenario: A mutant gives its code
 - **WHEN** a check fixture with a non-zero byte in a zero region is checked
@@ -25,7 +29,7 @@ Tests: crates/jayt-core/tests/check.rs, crates/jayt-core/src/check/rt_tests.rs, 
 ### Requirement: R10.3 Missing country
 A radio document (not a file) with a `vendor.rtsystems` section and no recorded RadioCountry SHALL get the warning `missing-country`.
 
-Tests: crates/jayt-core/tests/rt_notes.rs, crates/jayt-cli/tests/rt_notes_surfaces.rs
+Tests: crates/jayt-core/tests/check.rs, tools/tests/test_check_fixtures.py
 
 #### Scenario: The warning appears
 - **WHEN** a document has a `vendor.rtsystems` section and no RadioCountry
@@ -43,7 +47,7 @@ Tests: crates/jayt-cli/tests/cli.rs, crates/jayt-cli/tests/file_commands.rs
 ### Requirement: R10.5 Check before export, import and write
 `export`, `import` and `write` SHALL run the check first and refuse on error (`--force` for export and import only, never for write).
 
-Tests: crates/jayt-cli/tests/file_commands.rs, crates/jayt-cli/tests/write.rs
+Tests: crates/jayt-cli/tests/cli.rs, crates/jayt-cli/tests/write.rs, crates/jayt-cli/src/write_tests.rs, crates/jayt-core/src/api/tests.rs
 
 #### Scenario: Write has no force
 - **WHEN** `write` is run on a file that the check refuses and `--force` is given

@@ -34,7 +34,7 @@ Tests: crates/jayt-cli/tests/cli.rs, crates/jayt-cli/tests/write.rs
 ### Requirement: R11.4 Serial I/O
 Serial I/O SHALL go through `crates/jayt-serial` (the `serialport` crate).
 
-Tests: crates/jayt-serial/tests/transcripts.rs
+Tests: no test
 
 #### Scenario: Serial code is in one crate
 - **WHEN** the CLI opens a port

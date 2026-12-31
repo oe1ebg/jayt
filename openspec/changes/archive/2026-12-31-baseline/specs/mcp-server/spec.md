@@ -32,13 +32,25 @@ Tests: crates/jayt-cli/src/mcp_tests.rs, crates/jayt-cli/tests/mcp.rs
 - **THEN** only allowlisted frames reach the transport
 
 ### Requirement: R12.4 Radio write tools and tokens
-The server SHALL provide the radio write tools `radio_write_plan` (returns a token), `radio_write` (needs the token), `radio_set_setting` and `radio_set_channels`.
+The server SHALL provide the radio write tools `radio_write_plan` (returns a token), `radio_write` (needs the token), `radio_set_setting` and `radio_set_channels`. Every write tool SHALL be refused without a plan token, without `--backup-dir`, with a model mismatch, or outside `write_set`, before any frame reaches the transport.
 
 Tests: crates/jayt-cli/src/mcp_write_tests.rs, crates/jayt-cli/tests/mcp.rs
 
 #### Scenario: A write without a token
 - **WHEN** `radio_write` is called without a plan token
 - **THEN** the tool refuses before any frame reaches the transport
+
+#### Scenario: A write tier without a backup directory
+- **WHEN** `jayt mcp --allow-write` is started without `--backup-dir`
+- **THEN** the server refuses to start, so no write tool can be called and no frame reaches the transport
+
+#### Scenario: A model mismatch
+- **WHEN** `radio_write_plan` is called with an image that carries the model code of another radio
+- **THEN** the tool refuses, issues no plan token, and no frame reaches the transport
+
+#### Scenario: A frame outside the write set
+- **WHEN** `radio_write_plan` or `radio_set_setting` is called with an item or a frame that `write_set` does not admit
+- **THEN** the tool refuses, issues no plan token, and no frame reaches the transport
 
 ### Requirement: R12.5 Tiers by flag
 The default `--read-only` SHALL register no write tool; `--allow-write --backup-dir DIR` SHALL be the only way to get the write tools, and tool descriptions SHALL state their tier.
@@ -61,7 +73,7 @@ Tests: no test
 ### Requirement: R12.7 Operate tier and deny list
 An `--allow-operate` tier for live CAT set commands (frequency, mode, and others) SHALL stay reserved and off, with no allowlist until the owner defines one; the deny list (`TX`, power-off, reset, firmware, VOX on) SHALL be fixed in the spec.
 
-Tests: crates/jayt-cli/src/mcp_write_tests.rs, crates/jayt-core/src/protocol/gate/tests.rs
+Tests: crates/jayt-cli/tests/mcp.rs, crates/jayt-core/src/protocol/gate/tests.rs
 
 #### Scenario: The operate tier is off
 - **WHEN** the server is started with `--allow-operate`

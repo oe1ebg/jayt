@@ -7,7 +7,7 @@ The Kaitai Struct byte layouts in spec/ksy (SPEC R1): one file per container, im
 ## Requirements
 
 ### Requirement: R1.1 Kaitai files for every format
-The byte-layout spec SHALL consist of one Kaitai Struct file in `spec/ksy` for each container, image, document and wire format.
+The byte-layout spec SHALL consist of the Kaitai Struct files in `spec/ksy` that the scenario names.
 
 Tests: tools/tests/test_spec_check.py
 

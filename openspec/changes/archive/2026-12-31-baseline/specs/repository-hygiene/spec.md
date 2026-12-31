@@ -7,7 +7,7 @@ Repository hygiene (SPEC R20): the files every checkout holds, the data policy a
 ### Requirement: R20.1 Standard files
 The repository SHALL hold `AGENTS.md`, `README.md`, `.gitignore` (real-data extensions, vendor material, `.local/`), `docs/ARCHITECTURE.md`, `docs/SAFETY.md`, `conformance/README.md` and `spec/README.md`.
 
-Tests: tools/tests/test_check_no_radio_data.py
+Tests: no test
 
 #### Scenario: The files exist
 - **WHEN** a fresh checkout is listed
@@ -41,7 +41,7 @@ Tests: tools/tests/test_check_no_radio_data.py
 - **THEN** the content check blocks it
 
 ### Requirement: R20.5 The requirements live in OpenSpec
-The requirements SHALL live in `openspec/specs` as one capability per requirement R1 to R27 with rule IDs `R<n>.<m>`, the charter in `openspec/project.md` and the decision log in `openspec/notes.md`; `SPEC.md` and `SPEC.notes.md` SHALL NOT exist (ADR 0023).
+The requirements SHALL live in `openspec/specs` as one capability per requirement R1 to R27 with rule IDs `R<n>.<m>`, the charter in `openspec/project.md` and the decision log in `openspec/notes.md`; the old single-file requirements document and its notes file SHALL NOT exist (ADR 0023).
 
 Tests: tools/tests/test_requirements.py
 

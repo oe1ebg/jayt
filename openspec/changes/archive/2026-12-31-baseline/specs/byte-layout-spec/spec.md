@@ -5,13 +5,13 @@ The Kaitai Struct byte layouts in spec/ksy (SPEC R1): one file per container, im
 ## ADDED Requirements
 
 ### Requirement: R1.1 Kaitai files for every format
-The byte-layout spec SHALL consist of the Kaitai Struct files `spec/ksy/ftx1_adms.ksy` (ADMS-19 `.FTX-1` container), `ftx1_image.ksy` (FTX-1 image, both layouts, every block, the 89-byte record, the info bitmaps), `ftx1_rt.ksy` (RT document), `ftx1_sd.ksy` (FTX-1 microSD MEM LIST and MENU files: banner and obfuscated body) with `ftx1_sd_body.ksy` (their decoded body; the key, checksum and banner template are data in `fields.json`, `codec`), `ft3185_image.ksy`, `ft3185_rt.ksy`, `ft3185_wire.ksy` and `cat_block_frame.ksy`.
+The byte-layout spec SHALL consist of the Kaitai Struct files in `spec/ksy` that the scenario names.
 
 Tests: tools/tests/test_spec_check.py
 
 #### Scenario: Every named layout exists
 - **WHEN** the spec directory `spec/ksy` is listed
-- **THEN** it holds each of the nine layout files named by the requirement
+- **THEN** it holds `ftx1_adms.ksy` (ADMS-19 `.FTX-1` container), `ftx1_image.ksy` (FTX-1 image, both layouts, every block, the 89-byte record, the info bitmaps), `ftx1_rt.ksy` (RT document), `ftx1_sd.ksy` (FTX-1 microSD MEM LIST and MENU files: banner and obfuscated body), `ftx1_sd_body.ksy` (their decoded body; the key, checksum and banner template are data in `fields.json`, `codec`), `ft3185_image.ksy`, `ft3185_rt.ksy`, `ft3185_wire.ksy` and `cat_block_frame.ksy`
 
 ### Requirement: R1.2 Every entry has an evidence mark and a source
 Every `seq` and `instances` entry of every layout file SHALL have `doc` with an evidence mark and a generic source.

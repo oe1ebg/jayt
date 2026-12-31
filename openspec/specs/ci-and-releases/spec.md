@@ -54,7 +54,7 @@ Tests: tools/tests/test_release.py
 ### Requirement: R19.6 Release flow
 A tagged build SHALL produce every artefact, `docs/RELEASING.md` SHALL describe the flow, and switching a registry SHALL be a one-line config change documented there.
 
-Tests: tools/tests/test_release.py
+Tests: no test
 
 #### Scenario: The flow is documented
 - **WHEN** `docs/RELEASING.md` is read

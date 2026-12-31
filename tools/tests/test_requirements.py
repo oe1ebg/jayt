@@ -2,7 +2,7 @@
 
 `check_requirements` reads `openspec/specs/*/spec.md` and returns the problems as text. The first tests feed it small damaged
 samples and assert that each rule bites. The last tests check the tooling around it: the pinned CLI, the recipes, the skills
-and `openspec/config.yaml`. The real folder passes while it holds no capability.
+and `openspec/config.yaml`. The real folder has to pass.
 """
 import json
 import pathlib

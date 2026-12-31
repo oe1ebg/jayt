@@ -41,9 +41,9 @@ Tests: crates/jayt-core/src/protocol/session/tests.rs, crates/jayt-core/tests/se
 - **THEN** it yields exactly the recorded request frames
 
 ### Requirement: R9.5 Safety gates
-The core SHALL provide the safety gates.
+The core SHALL provide the safety gates, and the gate tests of G7 SHALL pass.
 
-Tests: crates/jayt-core/src/protocol/gate/tests.rs, crates/jayt-core/tests/protocol.rs
+Tests: crates/jayt-core/src/protocol/gate/tests.rs, crates/jayt-core/src/protocol/session/tests.rs, crates/jayt-core/tests/protocol.rs
 
 #### Scenario: A frame outside the allowlists
 - **WHEN** the gate checks a frame outside `read_allowlist` and `write_set`
@@ -52,7 +52,7 @@ Tests: crates/jayt-core/src/protocol/gate/tests.rs, crates/jayt-core/tests/proto
 ### Requirement: R9.6 Capture decoding
 The core SHALL decode captures (jayt's own captures and transcripts, into frames with gate verdicts); pcap and pcapng of foreign USB traffic are deferred (owner decision 2026-11-08).
 
-Tests: crates/jayt-serial/tests/transcripts.rs, packages/jayt-js/tests/unit/capture.test.ts
+Tests: crates/jayt-serial/tests/transcripts.rs, crates/jayt-cli/tests/radio.rs
 
 #### Scenario: A transcript decodes
 - **WHEN** a jayt transcript is decoded
@@ -70,7 +70,7 @@ Tests: crates/jayt-core/src/api/tests.rs
 ### Requirement: R9.8 Conformance and round trips
 `cargo test --workspace` SHALL be green including `tests/conformance.rs` over all of R8, and `parse` then `build` and `export` then `import` then `build` SHALL be byte-identical on all fixtures.
 
-Tests: crates/jayt-core/tests/conformance.rs, crates/jayt-pack-ftx1/tests/integration/ops.rs
+Tests: crates/jayt-core/tests/conformance.rs, crates/jayt-core/tests/image_ftx1.rs, crates/jayt-core/tests/import.rs, crates/jayt-core/tests/import_rt.rs, crates/jayt-core/tests/import_sd.rs, crates/jayt-core/tests/import_ft3185.rs
 
 #### Scenario: Round trip
 - **WHEN** a fixture is parsed and built again

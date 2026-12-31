@@ -43,9 +43,9 @@ Tests: no test
 - **THEN** both tiers pass, the oracle check passes and the frozen paths are gone
 
 ### Requirement: R25.5 Comms layer and writes
-For S2, in addition, every protocol fixture SHALL replay frame-identical, the gate differential corpus SHALL pass, and a live read of each radio with the owner present SHALL equal a read with the release before the switchover; no live write SHALL be enabled by a switchover: `LIVE_WRITE_RADIOS` keeps its value, and the two write conditions of `AGENTS.md` are shown again on the kit's write path before the first live write.
+For S2 also, every protocol fixture SHALL replay frame-identical, the gate differential corpus SHALL pass, and a live read of each radio with the owner present SHALL equal a read with the release before the switchover; no live write SHALL be enabled by a switchover: `LIVE_WRITE_RADIOS` keeps its value, and the two write conditions of `AGENTS.md` are shown again on the kit's write path before the first live write.
 
-Tests: tools/tests/test_protocol_gate_corpus.py
+Tests: crates/jayt-core/tests/protocol.rs, crates/jayt-core/tests/session.rs
 
 #### Scenario: A fixture replays frame-identical
 - **WHEN** a protocol fixture is replayed after S2

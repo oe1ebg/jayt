@@ -27,7 +27,7 @@ Tests: apps/desktop/src-tauri/src/commands/write_tests.rs, apps/desktop/src-taur
 ### Requirement: R17.3 Bundles
 The app SHALL build on Linux (AppImage, deb), macOS (dmg) and Windows (msi, nsis) in CI.
 
-Tests: apps/desktop/src-tauri/tests/config.rs, tools/tests/test_app_build_scripts.py
+Tests: no test
 
 #### Scenario: Bundle targets are configured
 - **WHEN** the Tauri configuration is read
@@ -36,7 +36,7 @@ Tests: apps/desktop/src-tauri/tests/config.rs, tools/tests/test_app_build_script
 ### Requirement: R17.4 Driver test and live read
 A Tauri driver test SHALL run the R15 flow, and a live read with the owner SHALL equal a `jayt read` of the same state.
 
-Tests: apps/desktop/tests/e2e/flow.test.ts, apps/desktop/src-tauri/tests/e2e_hook.rs
+Tests: apps/desktop/tests/e2e/flow.test.ts
 
 #### Scenario: The driver runs the flow
 - **WHEN** the desktop e2e tier is run

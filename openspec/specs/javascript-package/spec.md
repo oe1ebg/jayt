@@ -36,7 +36,7 @@ Tests: packages/jayt-js/tests/integration/files.test.ts, packages/jayt-js/tests/
 ### Requirement: R14.4 No runtime dependency
 The package SHALL have no runtime dependency beyond the wasm.
 
-Tests: packages/jayt-js/tests/unit/wasmPackages.test.ts
+Tests: no test
 
 #### Scenario: Dependencies are empty
 - **WHEN** the package manifest is read

@@ -9,7 +9,7 @@ Repository hygiene (SPEC R20): the files every checkout holds, the data policy a
 ### Requirement: R20.1 Standard files
 The repository SHALL hold `AGENTS.md`, `README.md`, `.gitignore` (real-data extensions, vendor material, `.local/`), `docs/ARCHITECTURE.md`, `docs/SAFETY.md`, `conformance/README.md` and `spec/README.md`.
 
-Tests: tools/tests/test_check_no_radio_data.py
+Tests: no test
 
 #### Scenario: The files exist
 - **WHEN** a fresh checkout is listed

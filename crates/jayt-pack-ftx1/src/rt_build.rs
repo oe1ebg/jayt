@@ -436,7 +436,7 @@ fn missing_entries(doc: &Value) -> Result<Vec<String>> {
     let mut notes = Vec::new();
     for (section, lists) in FIXED_SECTIONS {
         let mut parts = Vec::new();
-        let mut whole = false;
+        let mut whole: Vec<&str> = Vec::new();
         for (key, path) in lists {
             let size = pack_spec()
                 .table(key)
@@ -444,10 +444,10 @@ fn missing_entries(doc: &Value) -> Result<Vec<String>> {
                 .ok_or_else(|| bad(format!("the spec has no fixed size for the table {key}")))?;
             let missing = missing_indexes(doc, path, size)?;
             if missing.len() == size {
-                whole = true;
+                whole.push(path);
             } else if !missing.is_empty() {
                 let names: Vec<String> = missing.iter().map(ToString::to_string).collect();
-                parts.push(format!("{path}: {}", names.join(", ")));
+                parts.push(format!("{path}: index {}", names.join(", ")));
             }
             if section == "HOME" && !missing.is_empty() {
                 return Err(bad(format!(
@@ -461,10 +461,10 @@ fn missing_entries(doc: &Value) -> Result<Vec<String>> {
                 )));
             }
         }
-        if whole {
+        if !whole.is_empty() {
             return Err(bad(format!(
                 "{section}: the document has no {section} section (list {}); an import without a template has no default for it: name an RT file or a lossless RT document as the template",
-                lists.iter().map(|(_, p)| *p).collect::<Vec<_>>().join(", ")
+                whole.join(", ")
             )));
         }
         if !parts.is_empty() {

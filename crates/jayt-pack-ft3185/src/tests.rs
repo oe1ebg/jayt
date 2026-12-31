@@ -838,7 +838,7 @@ fn the_selection_keeps_the_tables_of_the_radio_unchanged() {
     assert!(got
         .iter()
         .all(|t| !t["key"].as_str().unwrap().starts_with("ftx1.")));
-    // every table is a position table of a record the pack has, and a fixed-size list has its size as `min_live`
+    // every table is a position table of a record the pack has
     for t in &got {
         assert_eq!(t["identity"], "position");
         assert!(
@@ -847,6 +847,19 @@ fn the_selection_keeps_the_tables_of_the_radio_unchanged() {
                 .is_some(),
             "{t}"
         );
+    }
+    // each fixed-size list has its table, with its size as `min_live`
+    for (key, size) in [
+        ("ft3185.special.wx", 10),
+        ("ft3185.home", 1),
+        ("ft3185.vfo", 1),
+        ("ft3185.pmg.channels", 5),
+    ] {
+        let t = got
+            .iter()
+            .find(|t| t["key"] == key)
+            .unwrap_or_else(|| panic!("no table {key}"));
+        assert_eq!(t["min_live"], size, "{key}");
     }
     assert_eq!(src["spec_version"], "0.11.0");
     for file in ["enums.json", "check.json", "version.json"] {

@@ -856,7 +856,11 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     // (jayt's import fills the defaults of the conversion rules), so the case is set aside under its tag; then with a
     // tag, which both paths must build alike
     let missing = if radio == "FTX-1" { "tag" } else { "reference" };
-    let given = json!({"freq_hz": 146_520_000, "tag": "NEW"});
+    let given = if radio == "FTX-1" {
+        json!({"freq_hz": 146_520_000, "tag": "NEW"})
+    } else {
+        json!({"freq_hz": 146_520_000, "reference": 0})
+    };
     // a list of position identity names the place of an entry by its position, not by its slot
     let place = used.iter().filter(|s| **s < slot).count() as i64;
     for (fields, known) in [
@@ -867,7 +871,14 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
                 format!("{missing}: the entry needs a value"),
             )],
         ),
-        (given, Vec::new()),
+        // the kit names one missing field at a time (K15): the FT-3185 then wants `auto_step`
+        (
+            given,
+            vec![(
+                "EDIT-add-needs-second-value",
+                "auto_step: the entry needs a value".to_owned(),
+            )],
+        ),
     ] {
         let mut changed = doc.clone();
         let want = jayt_core::edit::channels_set(
@@ -881,6 +892,11 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         let got = rigpack_codec::edit_api::channels_add(&KIT, &kit, &key, &fields, Some(place))
             .map(|r| r.outcome)
             .pipe_kit();
+        // a pair where both paths refuse the add is counted, never passed silently
+        if got.is_err() && want.is_err() {
+            pending("EDIT-add-both-refuse", name);
+            continue;
+        }
         compare_edit("the added entry", got, want, &known, name, &base, "add")?;
     }
     Ok(true)
@@ -958,6 +974,8 @@ fn the_other_edit_kinds_equal_those_of_jayt() {
         edit_add_op,
         &[
             ("EDIT-add-needs-value", [38, 63]),
+            ("EDIT-add-both-refuse", [28, 31]),
+            ("EDIT-add-needs-second-value", [10, 32]),
             ("EDIT-add-import-normalises", [0, 0]),
             ("EDIT-add-no-template", [0, 0]),
         ],

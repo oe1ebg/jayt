@@ -766,6 +766,25 @@ fn an_import_without_a_template_refuses_a_missing_or_short_home() {
     }
 }
 
+/// Without a template a whole PMG, QMB, VFO or band stack section that is missing or empty is refused and named. When
+/// both band stack lists are missing the message names both.
+#[test]
+fn an_import_without_a_template_names_both_band_stack_lists_when_both_are_missing() {
+    let b = used("old");
+    let base = lossless(&b);
+    let both = without_list(&without_list(&base, "band_stack.vfo_a"), "band_stack.vfo_b");
+    match import_with(&both, None) {
+        Err(Error::Document(m)) => {
+            assert!(
+                m.contains("band_stack.vfo_a") && m.contains("band_stack.vfo_b"),
+                "{m}"
+            )
+        }
+        other => panic!("{:?}", other.map(|b| b.0.len())),
+    }
+    assert!(import_with(&both, Some(b)).is_ok());
+}
+
 /// Without a template a whole PMG, QMB, VFO or band stack section that is missing or empty is refused and named.
 #[test]
 fn an_import_without_a_template_refuses_a_missing_section_and_names_it() {
@@ -778,7 +797,11 @@ fn an_import_without_a_template_refuses_a_missing_section_and_names_it() {
             for (what, d) in [("missing", without_list(&base, path)), ("empty", empty)] {
                 match import_with(&d, None) {
                     Err(Error::Document(m)) => {
-                        assert!(m.contains(section), "{what} {path}: {m}")
+                        assert!(m.contains(section), "{what} {path}: {m}");
+                        // only the lists that are missing are named
+                        for other in paths {
+                            assert_eq!(m.contains(other), other == path, "{what} {path}: {m}");
+                        }
                     }
                     other => panic!("{what} {path}: {:?}", other.map(|b| b.0.len())),
                 }
@@ -811,7 +834,9 @@ fn an_import_without_a_template_notes_the_missing_entries_of_a_section() {
             .collect();
         assert_eq!(of_section.len(), 1, "{section}: {notes:?}");
         assert!(
-            of_section[0].contains(paths[0]) && of_section[0].contains(": 1"),
+            paths
+                .iter()
+                .all(|p| of_section[0].contains(&format!("{p}: index 1"))),
             "{}",
             of_section[0]
         );

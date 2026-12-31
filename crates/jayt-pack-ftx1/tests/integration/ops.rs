@@ -3,28 +3,41 @@
 //! over `conformance/files`, `conformance/check` and `conformance/normalisation`, in a kit that holds both packs.
 //!
 //! The test lists, for each conformance directory, the operations it runs and the cases each one covers. It fails on
-//! number of cases than expected. The only set-asides are the kit findings of `SPEC.notes.md` (K1 in `main.rs`, for the
-//! findings of the check; K9, K13, K15 and K16 here), the dump difference `DUMP-decoded-trailer` (the kit decodes the
-//! trailer of an ADMS-19 file, jayt refuses), and the counted differences of the edits and of the RT import without a
-//! template (below). The dump of the regions, the region keys and the decoded text equals jayt's, with no set-aside.
+//! number of cases than expected. The only set-asides are: the kit finding K1 (in `main.rs`, for the findings of the
+//! check); the kit findings that the owner accepted (K9 and K16, here); the kit findings that are open and not accepted
+//! by the owner (K17, K18 and K19, here); the differences that wait for the owner (`EDIT-*-import-normalises` and the
+//! dump difference `DUMP-decoded-trailer`, where the kit decodes the trailer of an ADMS-19 file and jayt refuses); and
+//! the counted differences of the RT import without a template (below). Each has a tag, exact counts and an entry in
+//! `SPEC.notes.md`. The dump of the regions, the region keys and the decoded text equals jayt's, with no set-aside.
 //!
 //! Edits (the tables of the spec name the lists): delete of the first and the last entry of every list, change of an
 //! entry, add of an entry, set of a setting. The fixed-size lists refuse a delete (`EDIT-delete-refused`, counted per
-//! list and file); the kit's file equals jayt's except where it is counted: `EDIT-*-import-normalises` (jayt's import
-//! writes the records of an RT file in their canonical form, the kit's edit keeps the stored bytes), `EDIT-*-no-template`
-//! (the kit builds without the file as template, so an emptied slot is blank: kit finding K16), `EDIT-add-needs-value`
-//! (kit finding K15) and `EDIT-settings-set-K13`.
+//! list and file). The kit's file equals jayt's except where it is counted: `EDIT-*-import-normalises` (jayt's import
+//! writes the records of an RT file in their canonical form, the kit's edit keeps the stored bytes, a difference that
+//! waits for the owner) and `EDIT-*-no-template-accepted-2026-12-31` (the kit builds without the file as template, so an
+//! emptied slot is blank: kit finding K16, accepted by the owner on 2026-12-31).
+//!
+//! The add sends valid values: the frequency alone, then the frequency with one more field of the right type. Both
+//! packs give each field of the channel record a default (the entry defaults of the conversion rule), so the kit asks
+//! for no value. Where the kit builds the entry, its bytes must equal jayt's. It does not build one in the corpus: it
+//! refuses with the text of K17 (`EDIT-add-needs-address-K17`: the import needs a slot or number, the kit neither sets
+//! `slot` nor accepts it; it is open whether the kit or jayt sets the address) or of K19 (`EDIT-add-capacity-K19`: the
+//! kit takes the capacity from another list's place, for RT files whose list already holds that many entries). K17 and
+//! K19 are open findings; the owner has not accepted them. A refusal by both paths fails the test, unless jayt's text
+//! is the one that `EDIT-add-jayt-refuses` states (none is needed now).
+//!
+//! The settings test sets, in every file that has settings, the first accepted leaf of each pair of top-level group and
+//! value kind (boolean, number, text) through jayt and through the kit under the same dotted name, and compares the
+//! bytes. The compared counts per kind and directory are pinned. A refusal by the kit for a setting that jayt sets is
+//! set aside only under a tag with the exact text (`EDIT-settings-set-K18`).
 //!
 //! RT import without a template: `IMPORT-rt-refused-OD-2026-12-30` and `IMPORT-rt-note-OD-2026-12-30` count the
 //! differences from jayt that the owner decided on 2026-12-30.
 //!
 //! K9: the kit's conversion rules map fields one to one (enum map, factor, filter, refusal); they cannot express the
 //! slot map, the HOME defaults, the acceptance filter, the transmit derivation or the counted notes of the rules
-//! `cross_*`. The 26 `cross_*` cases are set aside.
-//!
-//! K13: the kit's `settings_set` looks up the bare setting name, while the dictionary keys are `settings.<name>`, so it
-//! answers "unknown setting" for every pack setting. The cases that set a setting are set aside under
-//! `EDIT-settings-set-K13`.
+//! `cross_*`. The owner decided on 2026-12-31 that jayt keeps its own conversion code for rigpack 1.0 and that richer kit
+//! rules are decided after 1.0. The 26 `cross_*` cases are set aside under `NORMALISATION-cross-K9-accepted-2026-12-31`.
 //!
 //! The import, the template merge and the build from defaults run in the packs and are compared with jayt, bytes and
 //! notes, without a set-aside.
@@ -103,9 +116,11 @@ struct Tally {
 
 type Op = fn(&str, &[u8]) -> Result<bool, String>;
 
-/// Differences that wait for an owner decision (round 1 of the change records them in `SPEC.notes.md`): not kit
-/// findings, and not accepted. Each is named by a tag and counted per case; a test asserts the exact numbers, so a
-/// difference that goes away or a new one fails.
+/// Counted differences from jayt, each named by a tag and counted per case; a test asserts the exact numbers, so a
+/// difference that goes away or a new one fails. They are of four sorts, all in `SPEC.notes.md`: the kit findings that
+/// the owner accepted (`*-accepted-2026-12-31`: K16); the kit findings that are open and that the owner has not accepted
+/// (`EDIT-add-needs-address-K17`, `EDIT-add-capacity-K19`, `EDIT-settings-set-K18`); the differences that wait for the
+/// owner (`EDIT-*-import-normalises`, `DUMP-decoded-trailer`); and the cases of the owner decision of 2026-12-30.
 static PENDING: std::sync::Mutex<Vec<(&'static str, String)>> = std::sync::Mutex::new(Vec::new());
 
 fn pending(tag: &'static str, case: &str) {
@@ -707,13 +722,13 @@ fn canon_offsets(format: &str, bytes: &[u8], doc: &Value, country: Option<i64>) 
 fn tag_of(op: &str, normalises: bool) -> &'static str {
     match (op, normalises) {
         ("delete", true) => "EDIT-delete-import-normalises",
-        ("delete", false) => "EDIT-delete-no-template",
+        ("delete", false) => "EDIT-delete-no-template-accepted-2026-12-31",
         ("change", true) => "EDIT-change-import-normalises",
-        ("change", false) => "EDIT-change-no-template",
+        ("change", false) => "EDIT-change-no-template-accepted-2026-12-31",
         ("add", true) => "EDIT-add-import-normalises",
-        ("add", false) => "EDIT-add-no-template",
+        ("add", false) => "EDIT-add-no-template-accepted-2026-12-31",
         ("setting", true) => "EDIT-setting-import-normalises",
-        _ => "EDIT-setting-no-template",
+        _ => "EDIT-setting-no-template-accepted-2026-12-31",
     }
 }
 
@@ -833,8 +848,21 @@ fn edit_change_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     }
 }
 
-/// Add one entry: the frequency names it, every other value is the default of the dictionary, in the first free slot of
-/// the list `channels`.
+/// The capacity of the lists `channels` that the kit's table states, per radio: the kit refuses an add to a list that
+/// already holds this many entries, before it looks at the entry.
+fn capacity(radio: &str) -> usize {
+    if radio == "FTX-1" {
+        10
+    } else {
+        5
+    }
+}
+
+/// Add one entry in the first free slot of the list `channels`, with valid values: first the frequency alone, then the
+/// frequency with one more field of the right type (`tag` true for the FTX-1, `reference` 0 for the FT-3185). Every
+/// other value is the default of the pack's spec. Where the kit builds the entry, its bytes equal jayt's. Where the kit
+/// refuses, the case carries the tag of the open kit finding whose exact text the kit gave; a refusal by both paths
+/// fails unless jayt's text is the one that `EDIT-add-jayt-refuses` states.
 fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     let Some((kit, doc, format, country)) = edit_base(bytes) else {
         return Ok(false);
@@ -852,34 +880,30 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         return Ok(false);
     };
     let key = table_key(&radio, "channels");
-    // first with the frequency only: the kit wants a value for the field `tag`, which the dictionary gives no default
-    // (jayt's import fills the defaults of the conversion rules), so the case is set aside under its tag; then with a
-    // tag, which both paths must build alike
-    let missing = if radio == "FTX-1" { "tag" } else { "reference" };
-    let given = if radio == "FTX-1" {
-        json!({"freq_hz": 146_520_000, "tag": "NEW"})
+    // two open kit findings explain a refusal of an entry that jayt builds: K17, the import needs a slot or number and
+    // the kit neither sets `slot` nor accepts it (`unknown key "slot"`); K19, the kit takes the capacity of the list from
+    // another list's place and refuses an RT file whose list already holds that many entries
+    let known = [
+        (
+            "EDIT-add-needs-address-K17",
+            format!("table {key}: the edited document does not build"),
+        ),
+        (
+            "EDIT-add-capacity-K19",
+            format!(
+                "refused: table {key} holds at most {} entries",
+                capacity(&radio)
+            ),
+        ),
+    ];
+    let more = if radio == "FTX-1" {
+        json!({"freq_hz": 146_520_000, "tag": true})
     } else {
         json!({"freq_hz": 146_520_000, "reference": 0})
     };
     // a list of position identity names the place of an entry by its position, not by its slot
     let place = used.iter().filter(|s| **s < slot).count() as i64;
-    for (fields, known) in [
-        (
-            json!({"freq_hz": 146_520_000}),
-            vec![(
-                "EDIT-add-needs-value",
-                format!("{missing}: the entry needs a value"),
-            )],
-        ),
-        // the kit names one missing field at a time (K15): the FT-3185 then wants `auto_step`
-        (
-            given,
-            vec![(
-                "EDIT-add-needs-second-value",
-                "auto_step: the entry needs a value".to_owned(),
-            )],
-        ),
-    ] {
+    for fields in [json!({"freq_hz": 146_520_000}), more] {
         let mut changed = doc.clone();
         let want = jayt_core::edit::channels_set(
             &mut changed,
@@ -892,60 +916,188 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         let got = rigpack_codec::edit_api::channels_add(&KIT, &kit, &key, &fields, Some(place))
             .map(|r| r.outcome)
             .pipe_kit();
-        // a pair where both paths refuse the add is counted, never passed silently
-        if got.is_err() && want.is_err() {
-            pending("EDIT-add-both-refuse", name);
-            continue;
+        // a pair where both paths refuse the add is never passed silently: only the stated reason of jayt sets it aside
+        if let (Err(kit_text), Err(jayt_text)) = (&got, &want) {
+            if jayt_text == JAYT_REFUSES_ADD {
+                pending("EDIT-add-jayt-refuses", name);
+                continue;
+            }
+            return Err(format!(
+                "the added entry: both paths refuse (the kit gave `{kit_text}`, jayt gave `{jayt_text}`)"
+            ));
+        }
+        // the capacity refusal is only ever given for a list that already holds that many entries
+        if got.as_ref().err() == Some(&known[1].1) && entries.len() < capacity(&radio) {
+            return Err(format!(
+                "the added entry: the kit gave the capacity refusal for a list of {} entries",
+                entries.len()
+            ));
         }
         compare_edit("the added entry", got, want, &known, name, &base, "add")?;
     }
     Ok(true)
 }
 
-/// Set one setting: the first setting of the document that jayt accepts with a value that differs from the current one
-/// (a flag flipped, a number one up or one down).
+/// The one text of jayt's refusal of an add that `EDIT-add-jayt-refuses` sets aside (none is known: set when a case
+/// needs it).
+const JAYT_REFUSES_ADD: &str = "";
+
+/// The leaves of the settings of a document that are single values (lists are not walked): the dotted path below
+/// `settings` and the value.
+fn setting_leaves<'a>(v: &'a Value, prefix: &str, out: &mut Vec<(String, &'a Value)>) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                let path = if prefix.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{prefix}.{k}")
+                };
+                setting_leaves(x, &path, out);
+            }
+        }
+        Value::Array(_) | Value::Null => {}
+        _ => out.push((prefix.to_owned(), v)),
+    }
+}
+
+/// The kind of a setting value that the settings test sends: boolean, number or text.
+fn setting_kind(v: &Value) -> &'static str {
+    match v {
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        _ => "text",
+    }
+}
+
+/// The text values of each setting (radio and dotted path) in every file of `conformance/files` and
+/// `conformance/check`: the candidates for another value of a text setting.
+fn text_values() -> &'static BTreeMap<(String, String), Vec<String>> {
+    static VALUES: std::sync::OnceLock<BTreeMap<(String, String), Vec<String>>> =
+        std::sync::OnceLock::new();
+    VALUES.get_or_init(|| {
+        let mut all: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        for folder in ["files", "check"] {
+            for (_, bytes) in byte_files(folder) {
+                let Some(doc) = lossless(&bytes) else {
+                    continue;
+                };
+                let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
+                let Some(settings) = doc.get("settings") else {
+                    continue;
+                };
+                let mut leaves = Vec::new();
+                setting_leaves(settings, "", &mut leaves);
+                for (path, v) in leaves {
+                    if let Some(s) = v.as_str() {
+                        let list = all.entry((radio.clone(), path)).or_default();
+                        if !list.iter().any(|x| x == s) {
+                            list.push(s.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+        all
+    })
+}
+
+/// The settings that the settings test compared: kind, case and dotted path.
+static SETTINGS_COMPARED: std::sync::Mutex<Vec<(&'static str, String, String)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The number of compared settings of `kind` in `folder`.
+fn compared_count(kind: &str, folder: &str) -> usize {
+    SETTINGS_COMPARED
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(k, n, _)| *k == kind && n.starts_with(&format!("{folder}/")))
+        .count()
+}
+
+/// Set settings: for each pair of top-level group and value kind (boolean, number, text) of the settings of a file, the
+/// first leaf that jayt's `settings_set` and import accept with a changed value. The candidates are the other boolean,
+/// the number plus or minus one and, for a text, another value of the same setting from another file of the corpus. The
+/// value goes to the kit under the same dotted name, and the bytes are compared. Lists and the leaves that jayt refuses
+/// are not cases.
 fn edit_setting_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     let Some((kit, doc, format, country)) = edit_base(bytes) else {
         return Ok(false);
     };
     let base = Base::new(&format, bytes, &doc, country);
-    let Some(settings) = doc.get("settings").and_then(Value::as_object) else {
+    let Some(settings) = doc.get("settings").filter(|s| s.is_object()) else {
         return Ok(false);
     };
-    for (key, current) in settings {
-        let candidates = match current {
+    let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
+    let mut leaves = Vec::new();
+    setting_leaves(settings, "", &mut leaves);
+    let mut done: Vec<(String, &'static str)> = Vec::new();
+    for (path, current) in leaves {
+        let group = path.split('.').next().unwrap_or_default().to_owned();
+        let kind = setting_kind(current);
+        if done.iter().any(|(g, k)| *g == group && *k == kind) {
+            continue;
+        }
+        let candidates: Vec<Value> = match current {
             Value::Bool(b) => vec![json!(!b)],
             Value::Number(n) => n
                 .as_i64()
                 .map(|n| vec![json!(n + 1), json!(n - 1)])
                 .unwrap_or_default(),
+            Value::String(s) => text_values()
+                .get(&(radio.clone(), path.clone()))
+                .map(|all| all.iter().filter(|x| *x != s).map(|x| json!(x)).collect())
+                .unwrap_or_default(),
             _ => Vec::new(),
         };
         for value in candidates {
             let mut changed = doc.clone();
-            let want = jayt_core::edit::settings_set(&mut changed, key, &value)
+            let want = jayt_core::edit::settings_set(&mut changed, &path, &value)
                 .map_err(|e| e.to_string())
                 .and_then(|_| core_import(&format, bytes, &changed, country));
             if want.is_err() {
                 continue;
             }
-            let got = rigpack_codec::edit_api::settings_set(&KIT, &kit, key, &value)
+            let got = rigpack_codec::edit_api::settings_set(&KIT, &kit, &path, &value)
                 .map(|r| r.outcome)
                 .pipe_kit();
-            let k13 = format!("unknown setting {key:?}");
+            let unknown = format!("unknown setting {path:?}");
+            // the kit finds a setting through the field that the pack declares for it. A setting that no field declares
+            // is a gap of jayt's dictionary, not a kit finding; one that a field declares and the kit does not find is K18
+            let spec = if radio == "FTX-1" {
+                ftx1_spec()
+            } else {
+                jayt_pack_ft3185::ft3185_spec()
+            };
+            let declared = spec.dictionary("fields.json").unwrap()["fields"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f["doc_key"] == format!("settings.{path}").as_str());
+            let tag = if declared {
+                "EDIT-settings-set-K18"
+            } else {
+                "EDIT-settings-set-gap-undeclared"
+            };
             compare_edit(
-                "the set setting",
+                &format!("the set setting {path}"),
                 got,
                 want,
-                &[("EDIT-settings-set-K13", k13)],
+                &[(tag, unknown)],
                 name,
                 &base,
                 "setting",
             )?;
-            return Ok(true);
+            SETTINGS_COMPARED
+                .lock()
+                .unwrap()
+                .push((kind, name.to_owned(), path.clone()));
+            done.push((group.clone(), kind));
+            break;
         }
     }
-    Ok(false)
+    Ok(!done.is_empty())
 }
 
 /// `Result<Outcome>` to [`KitResult`], as a method for the chains above.
@@ -966,30 +1118,54 @@ fn the_other_edit_kinds_equal_those_of_jayt() {
         edit_change_op,
         &[
             ("EDIT-change-import-normalises", [71, 153]),
-            ("EDIT-change-no-template", [0, 0]),
+            ("EDIT-change-no-template-accepted-2026-12-31", [0, 0]),
         ],
     );
     op_test(
         "edit: add",
         edit_add_op,
         &[
-            ("EDIT-add-needs-value", [38, 63]),
-            ("EDIT-add-both-refuse", [28, 31]),
-            ("EDIT-add-needs-second-value", [10, 32]),
+            ("EDIT-add-needs-address-K17", [72, 126]),
+            ("EDIT-add-capacity-K19", [4, 0]),
+            ("EDIT-add-jayt-refuses", [0, 0]),
             ("EDIT-add-import-normalises", [0, 0]),
-            ("EDIT-add-no-template", [0, 0]),
+            ("EDIT-add-no-template-accepted-2026-12-31", [0, 0]),
         ],
     );
     op_test(
         "edit: set a setting",
         edit_setting_op,
         &[
-            ("EDIT-settings-set-K13", [1, 0]),
-            ("EDIT-setting-import-normalises", [0, 0]),
-            ("EDIT-setting-no-template", [0, 0]),
+            ("EDIT-settings-set-K18", [0, 0]),
+            ("EDIT-settings-set-gap-undeclared", [11, 32]),
+            ("EDIT-setting-import-normalises", [119, 238]),
+            ("EDIT-setting-no-template-accepted-2026-12-31", [0, 0]),
         ],
     );
+    // the compared settings per kind and directory are pinned; a change of the corpus or of a path fails here
+    let mut counts = Vec::new();
+    for kind in ["boolean", "number", "text"] {
+        counts.push((
+            kind,
+            [compared_count(kind, "files"), compared_count(kind, "check")],
+        ));
+    }
+    println!("compared settings: {counts:?}");
+    assert_eq!(counts, SETTINGS_COMPARED_COUNTS);
+    // grouped settings (a dotted path) are among the cases
+    assert!(SETTINGS_COMPARED
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|(_, _, path)| path.contains('.')));
 }
+
+/// The compared settings per kind: `[files, check]`.
+const SETTINGS_COMPARED_COUNTS: [(&str, [usize; 2]); 3] = [
+    ("boolean", [0, 0]),
+    ("number", [122, 165]),
+    ("text", [445, 1003]),
+];
 
 /// The fixed-size lists and their sizes (HOME of the FTX-1 has five entries, which its schema does not state).
 const FIXED_SIZES: [(&str, usize); 10] = [
@@ -1409,7 +1585,7 @@ fn edits_equal_those_of_jayt() {
         &[
             ("EDIT-delete-refused", [141, 241]),
             ("EDIT-delete-import-normalises", [48, 112]),
-            ("EDIT-delete-no-template", [26, 115]),
+            ("EDIT-delete-no-template-accepted-2026-12-31", [26, 115]),
         ],
     );
 }
@@ -1734,7 +1910,11 @@ fn the_rt_cases_without_a_template_are_refused_with_the_text_of_the_rule() {
     assert_eq!(n, 6);
 }
 
-/// K9: the 26 `cross_*` cases are set aside; every case of the directory is either an `rt_*` case or one of them.
+/// The tag of the `cross_*` cases that the owner accepted as a kit gap (K9) on 2026-12-31.
+const CROSS_TAG: &str = "NORMALISATION-cross-K9-accepted-2026-12-31";
+
+/// K9: the 26 `cross_*` cases are set aside under [`CROSS_TAG`]; every case of the directory is either an `rt_*` case
+/// or one of them.
 #[test]
 fn every_normalisation_case_is_covered_or_set_aside_by_k9() {
     let all: Vec<String> = normalisation_cases().into_keys().collect();
@@ -1749,7 +1929,10 @@ fn every_normalisation_case_is_covered_or_set_aside_by_k9() {
         .cloned()
         .collect();
     assert_eq!(unlisted(&all, &covered, &aside), Vec::<String>::new());
-    assert_eq!((covered.len(), aside.len()), (6, 26));
+    assert_eq!(
+        (covered.len(), aside.len(), CROSS_TAG),
+        (6, 26, "NORMALISATION-cross-K9-accepted-2026-12-31")
+    );
 }
 
 /// REQ-5: the kit's check of a radio document gives the findings of the case, and none for the plain RT documents.

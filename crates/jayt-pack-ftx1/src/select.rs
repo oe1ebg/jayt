@@ -13,6 +13,9 @@
 //! - `tables` keeps the tables whose record the selection holds, unchanged (the tables of the other radio name a record
 //!   of that radio);
 //! - `radios` is left out of fields and enums;
+//! - each field of the channel record that has a `doc_key` and is not derived gets a `default`: the value at the
+//!   `doc_key` in the entry defaults of the cross rule for the radio (a field of kind `zero` or `unknown` that the table
+//!   lacks gets the zero of its type); fields of other records get none;
 //! - `menu` is left out of fields (the link also stands in the image cells of `menu_ftx1.json`);
 //! - `countries` of the normalisation file goes unchanged to its own file `countries.json`;
 //! - each `formats` list keeps only the formats of [`FORMATS`];
@@ -159,7 +162,7 @@ pub fn select(sources: &[Value]) -> Result<Selection, String> {
             return Err(format!("fields.json: format {f} is not defined"));
         }
     }
-    let (fields_out, used_enums) = select_fields(fields)?;
+    let (fields_out, used_enums) = select_fields(fields, norm)?;
     let countries = norm
         .get("countries")
         .filter(|c| c.is_array())
@@ -180,7 +183,7 @@ pub fn select(sources: &[Value]) -> Result<Selection, String> {
 }
 
 /// `fields.json`: the formats, regions, records and fields of the pack; with the enums its fields name.
-fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
+fn select_fields(src: &Value, norm: &Value) -> Result<(Value, BTreeSet<String>), String> {
     let pick = |table: &str, keep: &dyn Fn(&Value) -> bool| -> Vec<Value> {
         list(src, table)
             .iter()
@@ -240,6 +243,7 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
         "tables": list(src, "tables").iter()
             .filter(|t| records.contains(s(t, "record"))).cloned().collect::<Vec<_>>(),
     });
+    add_defaults(&mut out, norm)?;
     for table in ["formats", "regions", "records", "fields"] {
         for item in out[table].as_array_mut().into_iter().flatten() {
             if let Some(m) = item.as_object_mut() {
@@ -252,6 +256,63 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
         }
     }
     Ok((out, enums))
+}
+
+/// The record whose fields get a `default`.
+pub const CHANNEL_RECORD: &str = "ftx1.channel_record";
+/// The normalisation rule whose entry defaults give the values, and the member of its `params` that holds them.
+const DEFAULTS_RULE: &str = "cross_ft3185_to_ftx1";
+const DEFAULTS_MEMBER: &str = "ftx1_defaults";
+
+/// The value at a dotted path in an object of entry defaults.
+fn at_path<'a>(table: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').try_fold(table, |v, k| v.get(k))
+}
+
+/// Give each field of the channel record that has a `doc_key` and is not derived a `default`: the value at the
+/// `doc_key` (a dotted key is a path) in the entry defaults of the cross rule, so that no table value is written in
+/// code. A field of kind `zero` or `unknown` that the table does not name gets the zero of its type (false for a
+/// flag, 0 for bits): the radio stores no value there and a built entry needs the zero bits. A decoded field that the
+/// table lacks is an error that names it. Fields of other records get no default.
+fn add_defaults(out: &mut Value, norm: &Value) -> Result<(), String> {
+    let table = list(norm, "rules")
+        .iter()
+        .find(|r| s(r, "key") == DEFAULTS_RULE)
+        .ok_or_else(|| format!("normalisation.json: the rule {DEFAULTS_RULE} is missing"))?
+        .pointer(&format!("/params/{DEFAULTS_MEMBER}"))
+        .filter(|t| t.is_object())
+        .ok_or_else(|| {
+            format!("normalisation.json: the rule {DEFAULTS_RULE} has no {DEFAULTS_MEMBER}")
+        })?;
+    for f in out["fields"].as_array_mut().into_iter().flatten() {
+        if s(f, "record") != CHANNEL_RECORD
+            || f.get("derived") == Some(&Value::Bool(true))
+            || f.get("doc_key").and_then(Value::as_str).is_none()
+        {
+            continue;
+        }
+        let doc_key = s(f, "doc_key").to_owned();
+        let value = match at_path(table, &doc_key) {
+            Some(v) => v.clone(),
+            None if matches!(s(f, "kind"), "zero" | "unknown") => {
+                if s(f, "type") == "flag" {
+                    json!(false)
+                } else {
+                    json!(0)
+                }
+            }
+            None => {
+                return Err(format!(
+                    "normalisation.json: {DEFAULTS_RULE} has no {DEFAULTS_MEMBER} value for the field {}",
+                    s(f, "key")
+                ))
+            }
+        };
+        if let Some(m) = f.as_object_mut() {
+            m.insert("default".into(), value);
+        }
+    }
+    Ok(())
 }
 
 /// Move the members of the microSD formats and of `ftx1_rt` that the kit schema has no place for (see the module docs).
@@ -414,7 +475,7 @@ mod tests {
         let named: Vec<Value> = NAMED_RULES
             .iter()
             .chain(&["ftx1_rt_demo", "ftx1_image_x", "other"])
-            .map(|k| json!({"key": k}))
+            .map(|k| json!({"key": k, "params": {"ftx1_defaults": {}}}))
             .collect();
         vec![
             json!({"spec_version": "1", "formats": [{"key": "ftx1_image", "ksy": "k"}, {"key": "ftx1_adms"}, {"key": "ftx1_rt"},
@@ -528,6 +589,103 @@ mod tests {
         assert!(n.get("countries").is_none());
         assert_eq!(out.countries, json!([1]));
         assert_eq!(by("version.json")["radios"], json!(["FTX-1"]));
+    }
+
+    /// Made-up sources with a channel record: a decoded field, a dotted one, a `zero` flag, an `unknown` field of bits
+    /// (named by the table or not), a derived field, a field without `doc_key` and a field of another record.
+    fn with_channel() -> Vec<Value> {
+        let mut src = sources();
+        src[0]["regions"].as_array_mut().unwrap().push(json!(
+            {"key": "ch", "format": "ftx1_image", "record": CHANNEL_RECORD}));
+        src[0]["records"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"key": CHANNEL_RECORD}));
+        let field = |key: &str, kind: &str, doc_key: Option<&str>, ty: &str| {
+            let mut f = json!({"record": CHANNEL_RECORD, "key": key, "kind": kind, "type": ty});
+            if let Some(d) = doc_key {
+                f["doc_key"] = d.into();
+            }
+            f
+        };
+        let mut derived = field("d", "decoded", Some("split"), "flag");
+        derived["derived"] = true.into();
+        let mut group = field("group", "structure", None, "record");
+        group["record_ref"] = "other".into();
+        src[0]["fields"].as_array_mut().unwrap().extend([
+            field("freq", "decoded", Some("freq_hz"), "u32be"),
+            field("digi", "decoded", Some("narrow.digi"), "flag"),
+            field("pad", "zero", Some("unknown_4"), "flag"),
+            field("bits", "unknown", Some("unknown_b"), "bits"),
+            field("named", "unknown", Some("named_bits"), "bits"),
+            field("none", "unknown", None, "bits"),
+            group,
+            derived,
+        ]);
+        let rule = src[4]["rules"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["key"] == "cross_ft3185_to_ftx1")
+            .unwrap();
+        rule["params"]["ftx1_defaults"] = json!({"freq_hz": 7, "narrow": {"digi": true}, "named_bits": 3, "split": false, "extra": 1});
+        src
+    }
+
+    #[test]
+    fn the_channel_record_fields_get_the_defaults_of_the_cross_rule() {
+        let out = select(&with_channel()).unwrap();
+        let fields = list(&out.files[0].1, "fields");
+        let default = |key: &str| {
+            fields
+                .iter()
+                .find(|f| s(f, "key") == key)
+                .unwrap()
+                .get("default")
+                .cloned()
+        };
+        assert_eq!(default("freq"), Some(json!(7)));
+        assert_eq!(default("digi"), Some(json!(true)));
+        assert_eq!(default("named"), Some(json!(3)));
+        // the zero of the type, for a field that the table does not name
+        assert_eq!(default("pad"), Some(json!(false)));
+        assert_eq!(default("bits"), Some(json!(0)));
+        // no doc_key, derived, nested record, another record: no default
+        for key in ["none", "d", "group", "x", "y", "u", "w"] {
+            assert_eq!(default(key), None, "{key}");
+        }
+        let with: Vec<&str> = fields
+            .iter()
+            .filter(|f| f.get("default").is_some())
+            .map(|f| s(f, "record"))
+            .collect();
+        assert!(with.iter().all(|r| *r == CHANNEL_RECORD));
+        assert_eq!(with.len(), 5);
+    }
+
+    #[test]
+    fn a_decoded_field_without_a_default_value_is_named() {
+        let mut src = with_channel();
+        let rule = src[4]["rules"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["key"] == "cross_ft3185_to_ftx1")
+            .unwrap();
+        rule["params"]["ftx1_defaults"]
+            .as_object_mut()
+            .unwrap()
+            .remove("freq_hz");
+        let e = select(&src).map(|_| ()).unwrap_err();
+        assert!(e.contains("freq") && e.contains("ftx1_defaults"), "{e}");
+        let mut no_table = with_channel();
+        for r in no_table[4]["rules"].as_array_mut().unwrap() {
+            r["params"] = json!({});
+        }
+        assert!(select(&no_table)
+            .map(|_| ())
+            .unwrap_err()
+            .contains("ftx1_defaults"));
     }
 
     #[test]

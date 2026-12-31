@@ -129,6 +129,10 @@ fn same_as_source(file: &str, table: &str, id: &str) {
             }
         }
         let mut got = o.clone();
+        // the one addition of the selection to a field: `default`, on the channel record only
+        if table == "fields" && got["record"] == crate::select::CHANNEL_RECORD {
+            got.as_object_mut().unwrap().remove("default");
+        }
         if table == "regions" {
             if let Some((_, keys)) = RESHAPED.iter().find(|(k, _)| *k == key) {
                 for k in *keys {
@@ -865,4 +869,63 @@ fn the_selection_keeps_the_tables_of_the_radio_unchanged() {
     for file in ["enums.json", "check.json", "version.json"] {
         assert_eq!(source(file)["spec_version"], "0.11.0", "{file}");
     }
+}
+
+/// The entry defaults the selection reads: the table of the cross rule, found by the keys the selection names.
+fn entry_defaults() -> Value {
+    let norm = source("normalisation.json");
+    let rule = norm["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["key"] == "cross_ftx1_to_ft3185")
+        .unwrap();
+    rule["params"]["ft3185_defaults"].clone()
+}
+
+#[test]
+fn each_channel_field_has_the_default_of_the_entry_table_and_no_other_field_has_one() {
+    let table = entry_defaults();
+    assert!(table.is_object());
+    let selected = ft3185_spec().dictionary("fields.json").unwrap()["fields"].clone();
+    let source_fields = source("fields.json")["fields"].clone();
+    assert!(source_fields
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|f| f.get("default").is_none()));
+    let mut with_default = 0;
+    for f in selected.as_array().unwrap() {
+        let key = f["key"].as_str().unwrap();
+        let wants = f["record"] == crate::select::CHANNEL_RECORD
+            && f["doc_key"].is_string()
+            && f.get("derived") != Some(&json!(true));
+        assert_eq!(f.get("default").is_some(), wants, "{key}");
+        if !wants {
+            continue;
+        }
+        with_default += 1;
+        let at = f["doc_key"]
+            .as_str()
+            .unwrap()
+            .split('.')
+            .try_fold(&table, |v, k| v.get(k));
+        let want = match at {
+            Some(v) => v.clone(),
+            None => {
+                // only a field that the radio stores no value in may lack a table value: it gets the zero of its type
+                assert!(
+                    matches!(f["kind"].as_str(), Some("zero" | "unknown")),
+                    "{key}"
+                );
+                if f["type"] == "flag" {
+                    json!(false)
+                } else {
+                    json!(0)
+                }
+            }
+        };
+        assert_eq!(f["default"], want, "{key}");
+    }
+    assert_eq!(with_default, 21);
 }

@@ -1,4 +1,4 @@
-# Tag-driven release (SPEC R19, ADR 0008, docs/RELEASING.md). Private targets only: the result is a DRAFT GitHub Release
+# Tag-driven release (SPEC R19, ADR 0022, docs/RELEASING.md). The result is a DRAFT GitHub Release
 # that the owner reviews and publishes by hand; nothing goes to crates.io, PyPI or npmjs. GitHub Packages (npm) is
 # published only by a manual `workflow_dispatch` run with `publish_npm` ticked (default off).
 # Every action is SHA-pinned (tools/check_action_pins.py) and on the owner's allowlist (actions/*, astral-sh/setup-uv).
@@ -108,6 +108,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           pnpm install --frozen-lockfile
+          uv run -q tools/fetch_build_deps.py  # the pinned wasm-opt, which the WebAssembly build only looks up
           pnpm -r build
           cp notices/THIRD-PARTY-NOTICES.txt packages/jayt-js/
           pnpm -F jayt pack --pack-destination "${GITHUB_WORKSPACE}/release"
@@ -163,6 +164,7 @@ jobs:
         shell: bash
         run: |
           pnpm install --frozen-lockfile
+          uv run -q tools/fetch_build_deps.py  # the pinned wasm-opt, which the WebAssembly build only looks up
           pnpm --filter "desktop..." build
       - name: bundles (unsigned), with the third-party notices as a resource of the app
         shell: bash

@@ -1,10 +1,9 @@
 # Integration tier and the full OS matrix (SPEC R19, R22): scheduled, on demand, and on PRs labelled `full-ci`.
-# Lean while the repository is private (macOS bills 10x, Windows 2x):
+# Lean by default:
 # - schedule: Ubuntu and Windows nightly (Mon-Sat), all three OSes weekly (Sunday); the `plan` job
 #   (tools/ci_plan.py) skips every OS that already ran on the same commit, so an unchanged `main` costs one
 #   short Ubuntu job a night;
 # - workflow_dispatch and PRs labelled `full-ci`: all three OSes, always.
-# When the repository goes public: nightly on all OSes again, and PRs to main get the Ubuntu leg.
 name: integration
 on:
   schedule:
@@ -53,7 +52,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.plan.outputs.os) }}
     runs-on: ${{ matrix.os }}
-    # a hung test must not run to GitHub's 360-minute default (3600 billed minutes on macOS)
+    # a hung test must not run to GitHub's 360-minute default and hold a runner
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 50 || 35 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -149,6 +148,7 @@ jobs:
         shell: bash
         run: |
           pnpm install --frozen-lockfile
+          uv run -q tools/fetch_build_deps.py  # the pinned wasm-opt, which the WebAssembly build only looks up
           pnpm --filter "desktop..." build
       - name: bundle
         shell: bash

@@ -60,13 +60,15 @@ def fake_root(tmp_path, monkeypatch, built):
     return root
 
 
-def test_the_build_is_run_from_the_repository_root_unless_told_not_to(tmp_path, monkeypatch):
+@pytest.mark.parametrize('found, program', [(None, 'pnpm'), (r'C:\x\pnpm.cmd', r'C:\x\pnpm.cmd')])
+def test_the_build_is_run_from_the_repository_root_unless_told_not_to(tmp_path, monkeypatch, found, program):
+    monkeypatch.setattr(cwb.shutil, 'which', lambda name: found)
     root = fake_root(tmp_path, monkeypatch, built=True)
     (tmp_path / 'dist').mkdir()
     out = page(tmp_path / 'dist', '<p>ok</p>')
     calls = []
     assert cwb.main(['--dist', str(out)], run=lambda cmd, **kw: calls.append((cmd, kw))) == 0
-    assert calls == [(['pnpm', '-F', 'web', 'build'], {'cwd': root, 'check': True})]
+    assert calls == [([program, '-F', 'web', 'build'], {'cwd': root, 'check': True})]
 
 
 def test_an_unbuilt_jayt_package_fails_before_any_command(tmp_path, monkeypatch, capsys):

@@ -1,6 +1,5 @@
-# Lean while the repository is private (CI minutes): one grouped PR per ecosystem a month, each running the
+# Lean by default: one grouped PR per ecosystem a month, each running the
 # ci.yml unit tier once. Security updates are not affected (they open as soon as an advisory appears).
-# When the repository goes public: back to weekly.
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -11,6 +11,7 @@ show up there. Prints the raw and gzip size of the output. Exit code 1 when a ma
 """
 import argparse
 import gzip
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -62,7 +63,8 @@ def main(argv=None, run=subprocess.run) -> int:
             print(f"FAIL: the jayt package is not built (missing {', '.join(missing)}); "
                   "run `pnpm -F jayt build` first", file=sys.stderr)
             return 1
-        run(["pnpm", "-F", "web", "build"], cwd=ROOT, check=True)
+        # on Windows pnpm is a `.cmd` file, which subprocess finds only by its full path
+        run([shutil.which("pnpm") or "pnpm", "-F", "web", "build"], cwd=ROOT, check=True)
     if not dist.is_dir() or not any(dist.iterdir()):
         print(f"FAIL: no build output in {dist}", file=sys.stderr)
         return 1

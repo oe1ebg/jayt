@@ -624,7 +624,7 @@ fn offsets_of(bytes: &[u8], code: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Kit finding K1 (SPEC.notes.md): the kit reports a stored 0 below a range, and the pack does not filter it.
+/// Kit finding K1 (openspec/notes.md): the kit reports a stored 0 below a range, and the pack does not filter it.
 #[test]
 fn the_check_reports_a_stored_zero_below_a_range() {
     let spec = ft3185_spec();
@@ -643,7 +643,7 @@ fn the_check_reports_a_stored_zero_below_a_range() {
     );
 }
 
-/// Kit finding K2 (SPEC.notes.md): rigpack #414 fixed it at the pin, so the bits that a derived field covers give no
+/// Kit finding K2 (openspec/notes.md): rigpack #414 fixed it at the pin, so the bits that a derived field covers give no
 /// `known-undecoded` finding.
 #[test]
 fn the_check_does_not_report_the_bits_of_a_derived_field_as_undecoded() {

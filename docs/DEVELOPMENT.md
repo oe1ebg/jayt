@@ -71,6 +71,10 @@ just zizmor --offline                      # the workflow lint
 The tool must not rewrite our `owner/repo@<sha> # vX.Y.Z` pins; the wrapper restores the workflow files and fails if it does.
 Two PRs that change `uses:` conflict in the lock: regenerate it, never merge it by hand.
 
+## Requirements (OpenSpec)
+
+The requirements R1 to R27 are OpenSpec capabilities in `openspec/specs/` (ADR 0023); the charter is `openspec/project.md` and the decision log `openspec/notes.md`. The CLI `@fission-ai/openspec` is pinned to an exact version in the private workspace package `tools/reqs` and runs only through `just reqs <args>` (telemetry off: `OPENSPEC_TELEMETRY=0`, `DO_NOT_TRACK=1`). `just reqs-validate` validates every capability (strict) and the archived changes; it needs `pnpm install`. `tools/ci.sh` runs the same two commands in its javascript step. The house rules (SHALL, scenario with WHEN and THEN, one `Tests:` line with existing paths) are also checked without Node by `tools/tests/test_requirements.py`. A change of behaviour is a change under `openspec/changes/`, archived in the same pull request (see `AGENTS.md`).
+
 ## The rigpack kit
 
 Cargo fetches the kit (`rigpack-spec`, `rigpack-codec`) from its public repository, `https://github.com/oe1ebg/rigpack`, at the commit pinned in `tools/kit_pin.json`; the first build needs network access to GitHub. `uv run tools/check_kit_pin.py` checks that every kit reference names the pinned commit (it runs in `tools/ci.sh`; no network). To change the pin, edit the pin file, the references in `Cargo.toml` and run `cargo update -p rigpack-spec -p rigpack-codec` so that `Cargo.lock` follows, then run the check.

@@ -1159,7 +1159,7 @@ pub(crate) fn parse(detected: &Detected, bytes: &[u8]) -> Result<Parsed> {
 // ------------------------------------------------------------------------------------------------- build
 
 /// A built file and the notes of the builder (things it changed or defaulted that the caller should know). The format
-/// returns them through `Format::import_with_notes` (finding K7 of `SPEC.notes.md`, closed).
+/// returns them through `Format::import_with_notes` (finding K7 of `openspec/notes.md`, closed).
 #[derive(Debug, Clone)]
 pub(crate) struct Built {
     pub bytes: Vec<u8>,

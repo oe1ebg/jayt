@@ -13,7 +13,7 @@
 //! canonical banner and the canonical length field; and a refusal by both paths is explained by an error finding of
 //! jayt, not only by a fatal one (a wrong checksum and a wrong kind are errors that do not end the check).
 //!
-//! The findings are compared strictly, with one exception, the kit finding K1 of `SPEC.notes.md` (R26). Only this test
+//! The findings are compared strictly, with one exception, the kit finding K1 of `openspec/notes.md` (R26). Only this test
 //! sets it aside, only where jayt lacks it: a `value` finding of the kit for a stored 0 in a field whose range starts
 //! above 0, at an offset inside the image (inside the plain body of a microSD file, where the stored bytes are read after
 //! removing the key). K8 is closed: the pack names the canonical banner bytes (`Format::canonical_ranges`), so the
@@ -649,7 +649,7 @@ fn both_paths_detect_the_same_containers() {
     assert!(containers >= 20, "{containers} containers");
 }
 
-/// Without the set-aside, each container has the documented number of K1 findings (`SPEC.notes.md`).
+/// Without the set-aside, each container has the documented number of K1 findings (`openspec/notes.md`).
 #[test]
 fn the_number_of_k1_findings_per_container_is_the_documented_one() {
     let mut containers = 0;

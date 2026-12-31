@@ -210,7 +210,7 @@ fn entry_at<'a>(doc: &'a Value, l: &edit::ListInfo, a: i64) -> &'a Value {
 
 /// Every entry of every list with a frequency: edit `freq_hz`, build with the original as template, read back. The
 /// edited entry (derived `tx_hz`/`tx_derived_by` included) is what the file gives back, with these documented
-/// exceptions (SPEC.notes.md, 2026-11-09, fix-RT):
+/// exceptions (openspec/notes.md, 2026-11-09, fix-RT):
 /// - an RT Systems FT-3185 file stores no offset of 0: rule `ft3185_rt_direction_offset` substitutes the standard offset
 ///   of the band (600 kHz on 2 m) for a record with a receive frequency, so a document offset of 0 reads back as 600000;
 /// - an FTX-1 document that does not record its shifts and country has no `tx_hz` after an edit (rule `tx_derivation`,

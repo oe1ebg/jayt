@@ -8,7 +8,7 @@ the `jayt` CLI (also a local MCP server), a desktop application and a web viewer
 > repository. Use it with radios you own, at your own risk. jayt is not affiliated with Yaesu.
 > Licence: MIT, see [`LICENSE`](LICENSE).
 
-- Scope, requirements and plan: [`SPEC.md`](SPEC.md) (decision log: [`SPEC.notes.md`](SPEC.notes.md))
+- Scope, requirements and plan: [`openspec/project.md`](openspec/project.md) (requirements: [`openspec/specs/`](openspec/specs); decision log: [`openspec/notes.md`](openspec/notes.md))
 - Working rules for agents and people: [`AGENTS.md`](AGENTS.md)
 - Architecture decisions: [`docs/adr/`](docs/adr/README.md)
 - Safety rules for anything that talks to a radio: [`docs/SAFETY.md`](docs/SAFETY.md)

@@ -34,7 +34,6 @@ One line per point: what is open, the entry it comes from, and the requirement o
 - An Environment with required reviewers for the npm job. From: 2026-11-09 "M6: release automation (R19), private targets only". Belongs to: R19.
 - Two limits of the notices tool: optional npm packages that are not installed are not listed, and licence texts in a subdirectory are not found. From: 2026-11-10 "Third-party licence notices in every release artifact". Belongs to: R19.
 - The step that installs the Playwright browsers in CI is owner work. From: 2026-11-17 "Playwright browser end-to-end tests". Belongs to: R19.
-- The release workflow does not fetch the pinned build dependencies (`tools/fetch_build_deps.py`) before the JavaScript build, so the wasm-opt step would stop. From: 2026-11-18 "wasm-opt on the jayt wasm module, binaryen pinned". Belongs to: R19.
 - A Dependabot `cooldown` and the repository policy "Require lockfile" are not decided. From: 2026-11-12 "Workflow lockfile and zizmor". Belongs to: R19.
 - The kit finding about terminal probes under the MCP server has no rigpack issue number yet. From: 2026-12-05 "Kit findings: terminal probes under the MCP server hang tool calls on Windows". Belongs to: R26.
 
@@ -713,6 +712,7 @@ Addendum (2026-11-17, appended; the text above is unchanged):
 - **Fetch:** `tools/fetch_build_deps.py` downloads the archive, verifies the sha256 before reading any member, vets every tar member (no path outside the target directory, no links or special files) and unpacks into `.cache/build-deps/binaryen-version_133/` through a temporary sibling directory. `--path binaryen` prints the executable.
 - **Build:** `packages/jayt-js/scripts/build-wasm.mjs` runs `wasm-opt -Oz` in place on `wasm-pkg` and `wasm-pkg-web`. The feature flags come from the produced module's target features; a fixed set is used when the section is absent. `wasm-opt = false` stays in `crates/jayt-wasm/Cargo.toml`, so wasm-pack never downloads an unpinned binaryen. The build fails with a message naming `uv run tools/fetch_build_deps.py` when wasm-opt is missing.
 - **CI:** `tools/ci.sh` fetches the build dependencies before `pnpm -r build`. The Factory QA setup runs the same fetch (owner decision 2026-11-18). The `.github` CI step that fetches build dependencies is owner work and is not done here.
+  - Closed by the entry of 2026-12-31 "CI repairs after the repository became public (R19)".
 - **Sizes** (measured by the operator; main fa5a7ed before, this PR's head after, the project build `pnpm -r build`): `wasm-pkg-web/jayt_wasm_bg.wasm` 10,926,126 B -> 9,928,457 B (-9.1 %), gzipped 1,819,021 B -> 1,751,960 B (-3.7 %); `wasm-pkg/jayt_wasm_bg.wasm` 11,073,710 B -> 10,022,108 B (-9.5 %); the web page `apps/web/dist/index.html` 14,835,588 B -> 13,505,364 B (-9.0 %). No check prints sizes.
 
 ## 2026-11-18 — Output schemas for the MCP tools and the protocol machines (R8, R12, R13, R22)
@@ -1042,3 +1042,12 @@ Same kit pin (`a6e2fe96`). Counts are `files` and `check`. `Refs #100`. Changes 
 - Where the old row text and the code differ, the rule keeps the old wording and the archived baseline change `openspec/changes/archive/2026-12-31-baseline/proposal.md` lists the difference. Rules without an automated test say `Tests: no test` and the proposal lists them as manual checks. No program changes its behaviour.
 - Owner step, outside this change: the factory descriptor `.archon/factory.json` (a protected path) still names the old file. In a separate pull request the owner sets `spec_files` to `openspec/project.md` and `openspec/specs/*/spec.md`, and `requirement_pattern` to one that admits an ID such as `R9.2`, before the next factory run in this repository. The comment in `.github/dependabot.yml` also names the old log.
 - The skill links in `.claude/skills` for the OpenSpec skills in `.agents/skills` are added by the owner's session when the sandbox of a run cannot create them.
+
+## 2026-12-31 — CI repairs after the repository became public (R19)
+
+- The desktop jobs of `integration.yml` and the jobs `build` and `desktop` of `release.yml` now run `tools/fetch_build_deps.py` before the JavaScript build. Without it the build stopped at the missing wasm-opt. This closes the open point of 2026-11-18 "wasm-opt on the jayt wasm module, binaryen pinned".
+- `tools/check_web_bundle.py` starts pnpm by its full path. On Windows pnpm is a `.cmd` file, and the bare name failed with `FileNotFoundError`.
+- `ci.yml` also runs on `merge_group`, so that `checks` and `windows` can be required checks of a merge queue. The deny-list step gives a warning when it did not run because the secret is missing.
+- The schedules and the OS matrix do not change. The workflow comments no longer promise more runs for a public repository; whether to add them is open for the owner.
+- Additions of the same change: the Tauri npm packages go back to 2.12, because `tauri build` refuses a crate and an npm package of different minor versions; the crate cannot go to 2.13 while `tauri-plugin-wdio-webdriver` 1.5.1 needs gtk 0.18. `tools/tests/test_tauri_versions.py` compares the lock files. The macOS integration job has 50 minutes.
+- `.archon/factory.json` names the requirement files in `openspec/` (`spec_files`) and accepts rule IDs such as R9.2.

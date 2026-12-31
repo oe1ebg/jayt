@@ -48,7 +48,7 @@ updates:
         versions: ["1.65.x"]
       - dependency-name: "@playwright/test"
         versions: ["1.65.x"]
-      # @wdio/tauri-service 1.5.1 and @wdio/globals 9 take webdriverio ^9 only (owner decision of 9.33.1, SPEC.notes.md).
+      # @wdio/tauri-service 1.5.1 and @wdio/globals 9 take webdriverio ^9 only (owner decision of 9.33.1, openspec/notes.md).
       # Move to webdriverio 10 by hand when the Tauri service supports it.
       - dependency-name: "webdriverio"
         update-types: ["version-update:semver-major"]

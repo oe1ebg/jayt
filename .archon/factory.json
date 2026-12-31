@@ -2,7 +2,11 @@
   "schema_version": 1,
   "profile": "product",
   "ci_checks": false,
-  "requirement_pattern": "[RG][0-9]+[a-z]?",
+  "spec_files": [
+    "openspec/project.md",
+    "openspec/specs/*/spec.md"
+  ],
+  "requirement_pattern": "[RG][0-9]+(?:\\.[0-9]+)?[a-z]?",
   "required_tools": [
     "just",
     "uv",

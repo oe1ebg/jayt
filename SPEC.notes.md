@@ -1024,3 +1024,9 @@ Same kit pin (`a6e2fe96`). Counts are `files` and `check`. `Refs #100`. Changes 
 - **Change that both paths refuse.** It is set aside only when both exact texts are the stated ones. New tags: `EDIT-change-refused-by-both-bcd` 1 and 0 (the FT-3185 record: the new frequency, in units of 10 Hz, has more digits than the 4 bytes of BCD hold; the kit gave `list <key>: the edited document does not build`) and `EDIT-change-refused-by-both-u32` 0 and 2 (the FTX-1 record: the new frequency is out of range for u32be, same kit text). They are limits of the record at an edge value of the corpus, not kit findings. Any other pair fails; before, every such pair passed.
 - **K17, K18 and K19 stay open and not accepted by the owner.** `EDIT-add-needs-address-K17` 72 and 126; `EDIT-settings-set-K18` 0 and 0; `EDIT-add-capacity-K19` 4 and 0. Unchanged by this change.
 - **K9, corrected.** The two corrections of the base entry: the K9 facts (seven groups, schema 1.1.0 accepted by the kit at load, new parts refused) and the reference to the work order's list instead of the owner's list. The owner did not call K9 the only exception to R26.
+
+## 2026-12-31 — Spec 0.12.0 (owner decision)
+
+- `spec_version` 0.12.0 in every dictionary file, `version.json` dated 2026-12-31. A minor bump: #159 (PR #166) added the 17 edit tables to `fields.json` and the `tables` member to `fields.schema.json`. This is the follow-up named in the entry of 2026-12-30. No fact changed in this step.
+- The unit tests of both packs pin the version of the embedded files; they now expect 0.12.0.
+- Kit-Port: `not-needed`. `spec/dictionary/binding_api.json` is a frozen path; only its `spec_version` changes, which is jayt's own spec version.

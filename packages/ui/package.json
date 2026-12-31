@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "The shared front end of jayt (web viewer and desktop app): Svelte components over plain TypeScript logic modules; the host provides a Platform",
   "type": "module",
-  "license": "MIT OR Apache-2.0",
+  "license": "MIT",
   "private": true,
   "sideEffects": [
     "*.svelte",

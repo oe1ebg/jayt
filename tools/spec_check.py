@@ -244,6 +244,57 @@ def check_xrefs(docs, rep):
                 need('fields.json $.%s[%d].%s' % (arr, i, prop), kind, o.get(prop), pool, skip=(prop == 'enum' and 'enums.json' not in docs))
 
 
+def entry_address_lists(radio_schema, doc_def):
+    """The dotted paths of the lists with an `x-entry-address` in the document definition `doc_def` of the radio
+    schema (at the top of the document or one object below it): the lists an edit can address."""
+    props = ((radio_schema or {}).get('$defs', {}).get(doc_def) or {}).get('properties')
+    if not isinstance(props, dict):
+        return None
+    out = set()
+    for key, prop in props.items():
+        if not isinstance(prop, dict):
+            continue
+        if 'x-entry-address' in prop:
+            out.add(key)
+        for k, p in (prop.get('properties') or {}).items():
+            if isinstance(p, dict) and 'x-entry-address' in p:
+                out.add('%s.%s' % (key, k))
+    return out
+
+
+def check_tables(docs, schemas, rep):
+    """Tables of fields.json: the record exists, the path is a list with an entry address in the document of the radio
+    the key names (its first segment), one table per list, and id_field / live only where the identity needs them."""
+    fl = docs.get('fields.json')
+    if not isinstance(fl, dict):
+        return
+    records = keyset(docs, 'fields.json', 'records')
+    radio = schemas.get('radio.schema.json')
+    seen = {}
+    for i, t in enumerate(fl.get('tables') or []):
+        where = 'fields.json $.tables[%d]' % i
+        if not isinstance(t, dict):
+            continue
+        if t.get('record') not in records:
+            rep.error(where + '.record', 'table %r: unknown record %r' % (t.get('key'), t.get('record')))
+        if t.get('identity') == 'position':
+            for prop in ('id_field', 'live'):
+                if prop in t:
+                    rep.error(where + '.' + prop, 'table %r: %s is not for a position table' % (t.get('key'), prop))
+        doc_def = '%s_document' % str(t.get('key', '')).split('.')[0]
+        lists = entry_address_lists(radio, doc_def) if radio else None
+        if lists is None:
+            if radio:
+                rep.error(where + '.key', 'table %r: the first segment of the key names no document of radio.schema.json (%s)' % (t.get('key'), doc_def))
+            continue
+        if t.get('path') not in lists:
+            rep.error(where + '.path', 'table %r: %r is not a list with an entry address in %s' % (t.get('key'), t.get('path'), doc_def))
+        elif (doc_def, t['path']) in seen:
+            rep.error(where, 'table %r: the list %r has a table already (%s)' % (t.get('key'), t['path'], seen[(doc_def, t['path'])]))
+        else:
+            seen[(doc_def, t['path'])] = t.get('key')
+
+
 def check_doc_parts(docs, rep):
     """Fields that form one document value (doc_part) list the parts 0..n-1 once each, with one doc_join."""
     fl = docs.get('fields.json')
@@ -2298,6 +2349,7 @@ def check(root, kaitai=False, quiet=False, compile=True):
     check_keys(docs, rep)
     check_xrefs(docs, rep)
     check_doc_parts(docs, rep)
+    check_tables(docs, schemas, rep)
     check_tiling(docs, rep)
     check_doc_keys(docs, schemas, rep)
     check_undecoded(docs, rep)

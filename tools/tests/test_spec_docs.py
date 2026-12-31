@@ -351,3 +351,18 @@ def test_search_index_resolves_and_loads_without_a_server(site):
     assert 'id="q"' in page and 'id="res"' in page and 'assets/site.js' in page
     js = (out / 'assets/site.js').read_text(encoding='utf-8')
     assert 'search-index.js' in js and 'fetch(' not in js  # a script tag works from file://
+
+
+def test_relationship_page_lists_the_tables_of_each_radio(site):
+    out, model = site
+    text = (out / 'relationships.html').read_text(encoding='utf-8')
+    tables = model.fields_doc['tables']
+    assert tables and 'id="tables"' in text
+    ids = _ids(out)
+    for t in tables:
+        assert spec_docs.anchor_id('table-', t['key']) in ids
+        assert '<code>%s</code>' % t['key'] in text and '<code>%s</code>' % t['path'] in text
+    # a fixed-size list shows its min_live
+    row = re.search(r'id="%s">(.*?)</tr>' % spec_docs.anchor_id('table-', 'ftx1.qmb'), text, re.S)
+    assert row and '<td>10</td>' in row.group(1) and '<td>position</td>' in row.group(1)
+    assert 'FTX-1' in text and 'FT-3185' in text

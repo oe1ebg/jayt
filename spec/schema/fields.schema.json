@@ -42,6 +42,13 @@
       "items": {
         "$ref": "#/$defs/field"
       }
+    },
+    "tables": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/table"
+      },
+      "description": "Lists whose entries an edit may add, delete or move: the document path, the record of the entries and how a reference names an entry."
     }
   },
   "$defs": {
@@ -901,6 +908,151 @@
         "source": true,
         "doc": true
       }
+    },
+    "model_capacity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "models",
+        "capacity"
+      ],
+      "description": "Schema 1.2.0 (ADR 0046). The capacity of a list in the files of some models.",
+      "properties": {
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Model codes of version.json. A model is in one entry of the list only."
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most entries the list can hold in a file of these models."
+        }
+      }
+    },
+    "table": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/marked"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "key",
+        "path",
+        "record",
+        "identity"
+      ],
+      "properties": {
+        "evidence": true,
+        "source": true,
+        "doc": true,
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dotted path in the radio document; `*` stands for any element of a list."
+        },
+        "record": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "identity": {
+          "enum": [
+            "position",
+            "slot",
+            "id"
+          ],
+          "description": "How a reference names an entry: its position in the list, its slot or a stable id."
+        },
+        "id_field": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/key"
+            }
+          ],
+          "description": "Field key of the integer id (identity id)."
+        },
+        "live": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path of the liveness bitmap (slot identity)."
+        },
+        "sort": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "direction"
+          ],
+          "properties": {
+            "key": {
+              "type": "string",
+              "description": "doc_key of a field of the record."
+            },
+            "direction": {
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        },
+        "min_live": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The fewest live entries; a delete below it is refused. Equal to the size of a fixed-size list."
+        },
+        "capacity": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/model_capacity"
+              }
+            }
+          ]
+        },
+        "name": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "field"
+          ],
+          "properties": {
+            "field": {
+              "allOf": [
+                {
+                  "$ref": "common.schema.json#/$defs/key"
+                }
+              ],
+              "description": "Field key of a text field of the table's record."
+            },
+            "substitute": {
+              "allOf": [
+                {
+                  "$ref": "common.schema.json#/$defs/key"
+                }
+              ],
+              "description": "Field key of a text or number field of the same record, other than `field`."
+            }
+          },
+          "description": "How a person names an entry: the field that names it and, optionally, the field shown when the name is empty."
+        }
+      },
+      "description": "A list of the radio document with an entry address, as the kit's edits name it."
     }
   }
 }

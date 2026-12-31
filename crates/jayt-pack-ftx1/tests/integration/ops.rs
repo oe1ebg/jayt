@@ -3,11 +3,20 @@
 //! over `conformance/files`, `conformance/check` and `conformance/normalisation`, in a kit that holds both packs.
 //!
 //! The test lists, for each conformance directory, the operations it runs and the cases each one covers. It fails on
-//! number of cases than expected. The only set-asides are the kit findings of `SPEC.notes.md`: K1 (in `main.rs`, for
-//! the findings of the check), K9 and the settings-set finding K13 (here), `DUMP-decoded-trailer` (the kit decodes the
-//! trailer of an ADMS-19 file, jayt refuses) and the tags of the edit kinds (`EDIT-no-tables`, `EDIT-change-no-tables`,
-//! `EDIT-add-no-tables`, `EDIT-settings-set-K13`). The dump of the regions, the region keys and the decoded text equals
-//! jayt's, with no set-aside.
+//! number of cases than expected. The only set-asides are the kit findings of `SPEC.notes.md` (K1 in `main.rs`, for the
+//! findings of the check; K9, K13, K15 and K16 here), the dump difference `DUMP-decoded-trailer` (the kit decodes the
+//! trailer of an ADMS-19 file, jayt refuses), and the counted differences of the edits and of the RT import without a
+//! template (below). The dump of the regions, the region keys and the decoded text equals jayt's, with no set-aside.
+//!
+//! Edits (the tables of the spec name the lists): delete of the first and the last entry of every list, change of an
+//! entry, add of an entry, set of a setting. The fixed-size lists refuse a delete (`EDIT-delete-refused`, counted per
+//! list and file); the kit's file equals jayt's except where it is counted: `EDIT-*-import-normalises` (jayt's import
+//! writes the records of an RT file in their canonical form, the kit's edit keeps the stored bytes), `EDIT-*-no-template`
+//! (the kit builds without the file as template, so an emptied slot is blank: kit finding K16), `EDIT-add-needs-value`
+//! (kit finding K15) and `EDIT-settings-set-K13`.
+//!
+//! RT import without a template: `IMPORT-rt-refused-OD-2026-12-30` and `IMPORT-rt-note-OD-2026-12-30` count the
+//! differences from jayt that the owner decided on 2026-12-30.
 //!
 //! K9: the kit's conversion rules map fields one to one (enum map, factor, filter, refusal); they cannot express the
 //! slot map, the HOME defaults, the acceptance filter, the transmit derivation or the counted notes of the rules
@@ -496,7 +505,34 @@ fn dump_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
 
 // ---------------------------------------------------------------------------------------------------- edits
 
-/// Remove the last entry of each list of the document that has removable entries, on both paths.
+/// Where two byte strings differ, for a message.
+fn byte_difference(a: &[u8], b: &[u8]) -> String {
+    let n = a.iter().zip(b).filter(|(x, y)| x != y).count();
+    let first = a.iter().zip(b).position(|(x, y)| x != y);
+    let some: Vec<String> = a
+        .iter()
+        .zip(b)
+        .enumerate()
+        .filter(|(_, (x, y))| x != y)
+        .take(16)
+        .map(|(i, (x, y))| format!("{i}:{x:02x}/{y:02x}"))
+        .collect();
+    format!(
+        "{} and {} bytes, {n} differ, the first at {first:?} {some:?}",
+        a.len(),
+        b.len()
+    )
+}
+
+/// The key of the table of a list of the document in the spec of the pack of the radio.
+fn table_key(radio: &str, list: &str) -> String {
+    let pack = if radio == "FTX-1" { "ftx1" } else { "ft3185" };
+    format!("{pack}.{list}")
+}
+
+/// Delete the first and the last entry of every list that has a table, on both paths. A list that jayt does not allow
+/// to delete from (the fixed-size lists) must be refused by the kit, and no bytes are written. The test goes on after a
+/// refusal; the refused lists are counted under `EDIT-delete-refused` (one per list and file).
 fn edit_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     let Some((kit, core)) = both(bytes) else {
         return Ok(false);
@@ -510,56 +546,67 @@ fn edit_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         .map_err(|e| e.to_string())?;
     let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
     let country = (format == "ftx1_rt").then_some(RT_COUNTRY);
+    let base = Base::new(&format, bytes, &doc, country);
     let mut any = false;
-    for list in jayt_core::edit::lists(&radio)
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .filter(|l| l.delete)
-    {
+    let mut failures = Vec::new();
+    for list in jayt_core::edit::lists(&radio).map_err(|e| e.to_string())? {
         let Some(entries) = doc
             .pointer(&format!("/{}", list.name.replace('.', "/")))
             .and_then(Value::as_array)
+            .filter(|e| !e.is_empty())
         else {
             continue;
         };
-        let (Some(last), true) = (entries.last(), entries.len() > 1) else {
-            continue;
-        };
-        let slot = last["slot"].as_i64().ok_or("no slot")?;
-        let mut changed = doc.clone();
-        jayt_core::edit::channels_delete(&mut changed, &list.name, &[slot])
-            .map_err(|e| e.to_string())?;
-        let want = core_import(&format, bytes, &changed, country);
-        let got = KIT.edit(
-            &kit,
-            &[Edit::Delete {
-                table: list.name.clone(),
-                index: entries.len() - 1,
-            }],
-        );
-        any = true;
-        match (got, want) {
-            (Ok(EditOutcome::Applied(a)), Ok((b, _))) => {
-                if a.bytes != b {
-                    return Err(format!("the edit of {} gives other bytes", list.name));
+        let mut refused = false;
+        let mut indexes = vec![0, entries.len() - 1];
+        indexes.dedup();
+        for index in indexes {
+            let want = if list.delete {
+                let slot = entries[index]["slot"].as_i64().ok_or("no slot")?;
+                let mut changed = doc.clone();
+                jayt_core::edit::channels_delete(&mut changed, &list.name, &[slot])
+                    .map_err(|e| e.to_string())
+                    .and_then(|_| core_import(&format, bytes, &changed, country))
+            } else {
+                Err("fixed size".to_owned())
+            };
+            let got = KIT.edit(
+                &kit,
+                &[Edit::Delete {
+                    table: table_key(&radio, &list.name),
+                    index,
+                }],
+            );
+            any = true;
+            match (got, want) {
+                (Ok(EditOutcome::Applied(a)), Ok((b, _))) => {
+                    if let Err(e) = bytes_or_tag(&a.bytes, &b, name, &base, "delete") {
+                        failures.push(format!("the delete of entry {index} of {}: {e}", list.name));
+                    }
                 }
-            }
-            (Err(e), Ok(_)) if e.to_string().contains("the spec has no such table") => {
-                pending("EDIT-no-tables", name);
-                return Ok(true);
-            }
-            (Ok(EditOutcome::Refused(_)) | Err(_), Err(_)) => {}
-            (g, w) => {
-                return Err(format!(
-                    "the edit of {}: kit applied {}, jayt built {}",
+                (Ok(EditOutcome::Refused(f)), Err(_)) if !list.delete => {
+                    if f.is_empty() {
+                        failures.push(format!("the refusal for {} has no finding", list.name));
+                    }
+                    refused = true;
+                }
+                (g, w) => failures.push(format!(
+                    "the delete of entry {index} of {}: kit applied {}, jayt built {}",
                     list.name,
                     matches!(g, Ok(EditOutcome::Applied(_))),
                     w.is_ok()
-                ))
+                )),
             }
         }
+        if refused {
+            pending("EDIT-delete-refused", name);
+        }
     }
-    Ok(any)
+    if failures.is_empty() {
+        Ok(any)
+    } else {
+        Err(failures.join("; "))
+    }
 }
 
 /// The document of a file as both paths edit it: the lossless export of jayt.
@@ -576,39 +623,168 @@ fn edit_base(bytes: &[u8]) -> Option<(Parsed, Value, String, Option<i64>)> {
     Some((kit, doc, format, country))
 }
 
-/// What the kit's edit and the build of jayt gave for one edit: the kit applied (`Ok(Some(bytes))`), refused it
-/// (`Ok(None)`), or failed with `Err`; jayt's bytes where it built.
-fn compare_edit(
-    what: &str,
-    kit: Result<Option<Vec<u8>>, String>,
-    want: Result<(Vec<u8>, Vec<String>), String>,
-    tag: &'static str,
-    name: &str,
-) -> Result<(), String> {
-    match (kit, want) {
-        (Ok(Some(got)), Ok((b, _))) => {
-            if got == b {
-                Ok(())
-            } else {
-                Err(format!("{what} gives other bytes"))
-            }
+/// The bytes of an edit that the kit applied, or the text of its refusal or error.
+type KitResult = Result<Vec<u8>, String>;
+
+fn kit_bytes(r: rigpack_codec::Result<rigpack_codec::edit_api::Outcome>) -> KitResult {
+    let o = r.map_err(|e| e.to_string())?;
+    o.bytes.ok_or_else(|| {
+        format!(
+            "refused: {}",
+            o.findings
+                .iter()
+                .map(|f| f.message.as_str())
+                .collect::<Vec<_>>()
+                .join("; ")
+        )
+    })
+}
+
+/// The lossless document of a file, as jayt exports it.
+fn lossless(bytes: &[u8]) -> Option<Value> {
+    jayt_core::parse(bytes)
+        .ok()?
+        .export(jayt_core::ExportOptions {
+            mode: jayt_core::ExportMode::Lossless,
+            country: None,
+        })
+        .ok()
+}
+
+/// What the comparison of an edit needs to know of the file.
+struct Base {
+    /// See [`canon_offsets`].
+    canon: Vec<usize>,
+}
+
+impl Base {
+    fn new(format: &str, bytes: &[u8], doc: &Value, country: Option<i64>) -> Base {
+        Base {
+            canon: canon_offsets(format, bytes, doc, country),
         }
-        (Ok(None) | Err(_), Err(_)) => Ok(()),
-        // the kit refuses an edit that jayt builds: the case is set aside under the tag of the kind
-        (Ok(None) | Err(_), Ok(_)) => {
-            pending(tag, name);
-            Ok(())
-        }
-        (Ok(Some(_)), Err(_)) => Err(format!("{what}: the kit applies an edit that jayt refuses")),
     }
 }
 
-/// Change one entry: the frequency of the first entry of the first slot list that has one.
+/// A document without its `source` (the digest of the file it was read from) and without the records of the slots that
+/// are not in use (`unused_*` members under `vendor`): the stale bytes of an emptied slot.
+fn without_source(mut doc: Value) -> Value {
+    fn strip(v: &mut Value) {
+        match v {
+            Value::Object(m) => {
+                m.retain(|k, _| !k.starts_with("unused"));
+                m.values_mut().for_each(strip);
+            }
+            Value::Array(a) => a.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    if let Some(m) = doc.as_object_mut() {
+        m.remove("source");
+    }
+    if let Some(v) = doc.get_mut("vendor") {
+        strip(v);
+    }
+    doc
+}
+
+/// The offsets at which jayt's own import of the unchanged document differs from the file: jayt's import writes the
+/// records of an RT file in their canonical form (the transmit frequency and the offset follow the rules of the
+/// import), while the kit's edit keeps the stored record bytes.
+fn canon_offsets(format: &str, bytes: &[u8], doc: &Value, country: Option<i64>) -> Vec<usize> {
+    match core_import(format, bytes, doc, country) {
+        Ok((same, _)) if same.len() == bytes.len() => same
+            .iter()
+            .zip(bytes)
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .map(|(i, _)| i)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The tag of a known difference, per kind of edit (the tests of the kinds run side by side and count apart).
+fn tag_of(op: &str, normalises: bool) -> &'static str {
+    match (op, normalises) {
+        ("delete", true) => "EDIT-delete-import-normalises",
+        ("delete", false) => "EDIT-delete-no-template",
+        ("change", true) => "EDIT-change-import-normalises",
+        ("change", false) => "EDIT-change-no-template",
+        ("add", true) => "EDIT-add-import-normalises",
+        ("add", false) => "EDIT-add-no-template",
+        ("setting", true) => "EDIT-setting-import-normalises",
+        _ => "EDIT-setting-no-template",
+    }
+}
+
+/// Compare the bytes of the kit's edit with those of jayt's build. Two differences are known and counted:
+///
+/// - `EDIT-import-normalises`: the two differ only at the offsets of `canon` (see [`canon_offsets`]);
+/// - `EDIT-no-template`: the kit builds an edited file without the file as template, so a slot that an edit empties
+///   is blank in the kit's file and keeps its record bytes in jayt's (the template); the documents of the two files are
+///   equal apart from their `source` and the records of unused slots.
+///
+/// Any other difference is an error.
+fn bytes_or_tag(kit: &[u8], core: &[u8], name: &str, base: &Base, op: &str) -> Result<(), String> {
+    if kit == core {
+        return Ok(());
+    }
+    if kit.len() == core.len() {
+        let mut patched = kit.to_vec();
+        for &o in &base.canon {
+            patched[o] = core[o];
+        }
+        if patched == core {
+            pending(tag_of(op, true), name);
+            return Ok(());
+        }
+        if let (Some(a), Some(b)) = (lossless(&patched), lossless(core)) {
+            if without_source(a) == without_source(b) {
+                pending(tag_of(op, false), name);
+                return Ok(());
+            }
+        }
+    }
+    Err(format!("other bytes ({})", byte_difference(kit, core)))
+}
+
+/// What the kit's edit and the build of jayt gave for one edit. `known` lists the kit findings: the exact text of the
+/// kit's error for each tag. A refusal or error of the kit for an edit that jayt builds is set aside only under the tag
+/// whose text it is; any other difference fails.
+fn compare_edit(
+    what: &str,
+    kit: KitResult,
+    want: Result<(Vec<u8>, Vec<String>), String>,
+    known: &[(&'static str, String)],
+    name: &str,
+    base: &Base,
+    op: &str,
+) -> Result<(), String> {
+    match (kit, want) {
+        (Ok(got), Ok((b, _))) => {
+            bytes_or_tag(&got, &b, name, base, op).map_err(|e| format!("{what}: {e}"))
+        }
+        (Err(_), Err(_)) => Ok(()),
+        (Err(text), Ok(_)) => match known.iter().find(|(_, t)| *t == text) {
+            Some((tag, _)) => {
+                pending(tag, name);
+                Ok(())
+            }
+            None => Err(format!("{what}: the kit gave `{text}`, jayt built")),
+        },
+        (Ok(_), Err(_)) => Err(format!("{what}: the kit applies an edit that jayt refuses")),
+    }
+}
+
+/// Change one entry: the frequency of the first entry of the first list that has one.
 fn edit_change_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     let Some((kit, doc, format, country)) = edit_base(bytes) else {
         return Ok(false);
     };
     let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
+    let base = Base::new(&format, bytes, &doc, country);
+    let mut any = false;
+    let mut failures = Vec::new();
     for list in jayt_core::edit::lists(&radio).map_err(|e| e.to_string())? {
         let Some(first) = doc
             .pointer(&format!("/{}", list.name.replace('.', "/")))
@@ -617,7 +793,10 @@ fn edit_change_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         else {
             continue;
         };
-        let (Some(slot), Some(freq)) = (first["slot"].as_i64(), first["freq_hz"].as_i64()) else {
+        let (Some(slot), Some(freq)) = (
+            first["slot"].as_i64().or_else(|| first["index"].as_i64()),
+            first["freq_hz"].as_i64(),
+        ) else {
             continue;
         };
         let fields = json!({"freq_hz": freq + 5_000});
@@ -630,19 +809,28 @@ fn edit_change_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
         )
         .map_err(|e| e.to_string())
         .and_then(|_| core_import(&format, bytes, &changed, country));
-        let got = rigpack_codec::edit_api::channels_set(&KIT, &kit, &list.name, slot, &fields)
-            .map(|r| r.outcome.bytes)
-            .map_err(|e| e.to_string());
-        compare_edit(
-            "the change of an entry",
+        let key = table_key(&radio, &list.name);
+        let got = rigpack_codec::edit_api::channels_set(&KIT, &kit, &key, 0, &fields)
+            .map(|r| r.outcome)
+            .pipe_kit();
+        any = true;
+        if let Err(e) = compare_edit(
+            &format!("the change of an entry of {}", list.name),
             got,
             want,
-            "EDIT-change-no-tables",
+            &[],
             name,
-        )?;
-        return Ok(true);
+            &base,
+            "change",
+        ) {
+            failures.push(e);
+        }
     }
-    Ok(false)
+    if failures.is_empty() {
+        Ok(any)
+    } else {
+        Err(failures.join("; "))
+    }
 }
 
 /// Add one entry: the frequency names it, every other value is the default of the dictionary, in the first free slot of
@@ -651,6 +839,8 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     let Some((kit, doc, format, country)) = edit_base(bytes) else {
         return Ok(false);
     };
+    let radio = doc["radio"].as_str().unwrap_or_default().to_owned();
+    let base = Base::new(&format, bytes, &doc, country);
     let Some(entries) = doc.get("channels").and_then(Value::as_array) else {
         return Ok(false);
     };
@@ -661,45 +851,112 @@ fn edit_add_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     let Some(slot) = (first..first + 2000).find(|s| !used.contains(s)) else {
         return Ok(false);
     };
-    let fields = json!({"freq_hz": 146_520_000});
-    let mut changed = doc.clone();
-    let want =
-        jayt_core::edit::channels_set(&mut changed, "channels", slot, fields.as_object().unwrap())
-            .map_err(|e| e.to_string())
-            .and_then(|_| core_import(&format, bytes, &changed, country));
-    let got = rigpack_codec::edit_api::channels_add(&KIT, &kit, "channels", &fields, Some(slot))
-        .map(|r| r.outcome.bytes)
-        .map_err(|e| e.to_string());
-    compare_edit("the added entry", got, want, "EDIT-add-no-tables", name)?;
+    let key = table_key(&radio, "channels");
+    // first with the frequency only: the kit wants a value for the field `tag`, which the dictionary gives no default
+    // (jayt's import fills the defaults of the conversion rules), so the case is set aside under its tag; then with a
+    // tag, which both paths must build alike
+    let missing = if radio == "FTX-1" { "tag" } else { "reference" };
+    let given = if radio == "FTX-1" {
+        json!({"freq_hz": 146_520_000, "tag": "NEW"})
+    } else {
+        json!({"freq_hz": 146_520_000, "reference": 0})
+    };
+    // a list of position identity names the place of an entry by its position, not by its slot
+    let place = used.iter().filter(|s| **s < slot).count() as i64;
+    for (fields, known) in [
+        (
+            json!({"freq_hz": 146_520_000}),
+            vec![(
+                "EDIT-add-needs-value",
+                format!("{missing}: the entry needs a value"),
+            )],
+        ),
+        // the kit names one missing field at a time (K15): the FT-3185 then wants `auto_step`
+        (
+            given,
+            vec![(
+                "EDIT-add-needs-second-value",
+                "auto_step: the entry needs a value".to_owned(),
+            )],
+        ),
+    ] {
+        let mut changed = doc.clone();
+        let want = jayt_core::edit::channels_set(
+            &mut changed,
+            "channels",
+            slot,
+            fields.as_object().unwrap(),
+        )
+        .map_err(|e| e.to_string())
+        .and_then(|_| core_import(&format, bytes, &changed, country));
+        let got = rigpack_codec::edit_api::channels_add(&KIT, &kit, &key, &fields, Some(place))
+            .map(|r| r.outcome)
+            .pipe_kit();
+        // a pair where both paths refuse the add is counted, never passed silently
+        if got.is_err() && want.is_err() {
+            pending("EDIT-add-both-refuse", name);
+            continue;
+        }
+        compare_edit("the added entry", got, want, &known, name, &base, "add")?;
+    }
     Ok(true)
 }
 
-/// Set one setting: the first setting of the document that holds a text, a number or a flag, to the value it has (a
-/// change that both paths must build as the file itself).
+/// Set one setting: the first setting of the document that jayt accepts with a value that differs from the current one
+/// (a flag flipped, a number one up or one down).
 fn edit_setting_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
     let Some((kit, doc, format, country)) = edit_base(bytes) else {
         return Ok(false);
     };
-    let Some((key, value)) = doc
-        .get("settings")
-        .and_then(Value::as_object)
-        .and_then(|m| {
-            m.iter()
-                .find(|(_, v)| v.is_string() || v.is_number() || v.is_boolean())
-        })
-        .map(|(k, v)| (k.clone(), v.clone()))
-    else {
+    let base = Base::new(&format, bytes, &doc, country);
+    let Some(settings) = doc.get("settings").and_then(Value::as_object) else {
         return Ok(false);
     };
-    let mut changed = doc.clone();
-    let want = jayt_core::edit::settings_set(&mut changed, &key, &value)
-        .map_err(|e| e.to_string())
-        .and_then(|_| core_import(&format, bytes, &changed, country));
-    let got = rigpack_codec::edit_api::settings_set(&KIT, &kit, &key, &value)
-        .map(|r| r.outcome.bytes)
-        .map_err(|e| e.to_string());
-    compare_edit("the set setting", got, want, "EDIT-settings-set-K13", name)?;
-    Ok(true)
+    for (key, current) in settings {
+        let candidates = match current {
+            Value::Bool(b) => vec![json!(!b)],
+            Value::Number(n) => n
+                .as_i64()
+                .map(|n| vec![json!(n + 1), json!(n - 1)])
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        for value in candidates {
+            let mut changed = doc.clone();
+            let want = jayt_core::edit::settings_set(&mut changed, key, &value)
+                .map_err(|e| e.to_string())
+                .and_then(|_| core_import(&format, bytes, &changed, country));
+            if want.is_err() {
+                continue;
+            }
+            let got = rigpack_codec::edit_api::settings_set(&KIT, &kit, key, &value)
+                .map(|r| r.outcome)
+                .pipe_kit();
+            let k13 = format!("unknown setting {key:?}");
+            compare_edit(
+                "the set setting",
+                got,
+                want,
+                &[("EDIT-settings-set-K13", k13)],
+                name,
+                &base,
+                "setting",
+            )?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `Result<Outcome>` to [`KitResult`], as a method for the chains above.
+trait PipeKit {
+    fn pipe_kit(self) -> KitResult;
+}
+
+impl PipeKit for rigpack_codec::Result<rigpack_codec::edit_api::Outcome> {
+    fn pipe_kit(self) -> KitResult {
+        kit_bytes(self)
+    }
 }
 
 #[test]
@@ -707,17 +964,225 @@ fn the_other_edit_kinds_equal_those_of_jayt() {
     op_test(
         "edit: change",
         edit_change_op,
-        &[("EDIT-change-no-tables", [37, 62])],
+        &[
+            ("EDIT-change-import-normalises", [71, 153]),
+            ("EDIT-change-no-template", [0, 0]),
+        ],
     );
     op_test(
         "edit: add",
         edit_add_op,
-        &[("EDIT-add-no-tables", [38, 63])],
+        &[
+            ("EDIT-add-needs-value", [38, 63]),
+            ("EDIT-add-both-refuse", [28, 31]),
+            ("EDIT-add-needs-second-value", [10, 32]),
+            ("EDIT-add-import-normalises", [0, 0]),
+            ("EDIT-add-no-template", [0, 0]),
+        ],
     );
     op_test(
         "edit: set a setting",
         edit_setting_op,
-        &[("EDIT-settings-set-K13", [12, 32])],
+        &[
+            ("EDIT-settings-set-K13", [1, 0]),
+            ("EDIT-setting-import-normalises", [0, 0]),
+            ("EDIT-setting-no-template", [0, 0]),
+        ],
+    );
+}
+
+/// The fixed-size lists and their sizes (HOME of the FTX-1 has five entries, which its schema does not state).
+const FIXED_SIZES: [(&str, usize); 10] = [
+    ("ftx1.home", 5),
+    ("ftx1.band_stack.vfo_a", 45),
+    ("ftx1.band_stack.vfo_b", 45),
+    ("ftx1.vfo", 2),
+    ("ftx1.qmb", 10),
+    ("ftx1.pmg", 5),
+    ("ft3185.special.wx", 10),
+    ("ft3185.home", 1),
+    ("ft3185.vfo", 1),
+    ("ft3185.pmg.channels", 5),
+];
+
+/// Every list with an entry address has a table in the spec of its pack, and a fixed-size list has `min_live` equal to
+/// its size (so the kit refuses a delete from it: `edits_equal_those_of_jayt` deletes from every list).
+#[test]
+fn every_list_has_a_table_and_a_fixed_size_list_has_its_size_as_min_live() {
+    for (radio, spec) in [
+        ("FTX-1", ftx1_spec()),
+        ("FT-3185", jayt_pack_ft3185::ft3185_spec()),
+    ] {
+        let lists = jayt_core::edit::lists(radio).unwrap();
+        assert!(!lists.is_empty(), "{radio}");
+        for list in lists {
+            let key = table_key(radio, &list.name);
+            let table = spec
+                .table(&key)
+                .unwrap_or_else(|| panic!("{radio}: no table {key}"));
+            assert_eq!(table.path, list.name, "{key}");
+            // the size that the document schema states, where it states one
+            if let Some(n) = list.fixed_size {
+                assert_eq!(table.min_live, Some(n), "{key}");
+            }
+            let size = FIXED_SIZES.iter().find(|(k, _)| *k == key).map(|(_, n)| *n);
+            assert_eq!(table.min_live, size, "{key}");
+        }
+        let tables = spec.tables.len();
+        assert_eq!(
+            tables,
+            jayt_core::edit::lists(radio).unwrap().len(),
+            "{radio}: a table for no list"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------- RT without a template
+
+/// The fixed-size sections of an RT document: the name the pack's message uses and the lists.
+const SECTIONS: [(&str, &[&str]); 5] = [
+    ("HOME", &["home"]),
+    ("PMG", &["pmg"]),
+    ("QMB", &["qmb"]),
+    ("VFO", &["vfo"]),
+    ("band stack", &["band_stack.vfo_a", "band_stack.vfo_b"]),
+];
+
+fn list_at<'a>(doc: &'a mut Value, path: &str) -> &'a mut Value {
+    path.split('.').fold(doc, |v, k| &mut v[k])
+}
+
+/// An RT import without a template: the bytes and the note texts, or the error.
+fn import_no_template(
+    doc: &Value,
+    format: &str,
+    kit: bool,
+) -> Result<(Vec<u8>, Vec<String>), String> {
+    if kit {
+        KIT.import_with_notes(
+            doc,
+            &ImportOptions {
+                to: Some(format.to_owned()),
+                ..ImportOptions::default()
+            },
+        )
+        .map(|(b, n)| (b, texts(&n)))
+        .map_err(|e| e.to_string())
+    } else {
+        jayt_core::import_with_notes(
+            doc,
+            jayt_core::ImportOptions {
+                to: Some(format.to_owned()),
+                ..jayt_core::ImportOptions::default()
+            },
+        )
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// An RT document without a template, complete and with entries or sections left out, on both paths. A complete
+/// document builds alike. A document that lacks HOME in part or whole, or a whole section, is refused by the pack and
+/// the message names it, while jayt builds it: counted under `IMPORT-rt-refused-OD-2026-12-30`. A document that lacks
+/// some entries of a section builds alike, and the pack gives one note more, which names the section: counted under
+/// `IMPORT-rt-note-OD-2026-12-30`. Both are the owner's decision of 2026-12-30.
+fn import_sections_op(name: &str, bytes: &[u8]) -> Result<bool, String> {
+    let Some((_, doc, format, _)) = edit_base(bytes) else {
+        return Ok(false);
+    };
+    if format != "ftx1_rt" {
+        return Ok(false);
+    }
+    let same = |what: &str, d: &Value| -> Result<(), String> {
+        match (
+            import_no_template(d, &format, true),
+            import_no_template(d, &format, false),
+        ) {
+            (Ok((a, an)), Ok((b, bn))) if a == b && an == bn => Ok(()),
+            (Err(_), Err(_)) => Ok(()),
+            _ => Err(format!("{what}: the paths differ")),
+        }
+    };
+    same("the complete document", &doc)?;
+    let mut failures = Vec::new();
+    for (section, paths) in SECTIONS {
+        for path in paths {
+            // the whole list left out, emptied, and (HOME only) one entry short
+            let mut whole = Vec::new();
+            let mut gone = doc.clone();
+            let (parent, key) = path.rsplit_once('.').unwrap_or(("", path));
+            let holder = if parent.is_empty() {
+                &mut gone
+            } else {
+                list_at(&mut gone, parent)
+            };
+            holder.as_object_mut().unwrap().remove(key);
+            whole.push(("left out", gone));
+            let mut empty = doc.clone();
+            *list_at(&mut empty, path) = json!([]);
+            whole.push(("emptied", empty));
+            if section == "HOME" {
+                let mut short = doc.clone();
+                list_at(&mut short, path).as_array_mut().unwrap().pop();
+                whole.push(("one short", short));
+            }
+            for (how, d) in whole {
+                let kit = import_no_template(&d, &format, true);
+                match kit {
+                    Err(e) if e.contains(section) => {
+                        if import_no_template(&d, &format, false).is_ok() {
+                            pending("IMPORT-rt-refused-OD-2026-12-30", name);
+                        }
+                    }
+                    other => failures.push(format!(
+                        "{section} {path} {how}: the pack gave {:?}",
+                        other.map(|(b, _)| b.len())
+                    )),
+                }
+            }
+            // an entry short in a section other than HOME: the same bytes, one note more
+            if section != "HOME" {
+                let mut part = doc.clone();
+                let list = list_at(&mut part, path).as_array_mut().unwrap();
+                if list.len() > 1 {
+                    list.remove(1);
+                    match (
+                        import_no_template(&part, &format, true),
+                        import_no_template(&part, &format, false),
+                    ) {
+                        (Ok((a, an)), Ok((b, bn)))
+                            if a == b
+                                && an.len() == bn.len() + 1
+                                && an[..bn.len()] == bn[..]
+                                && an[bn.len()].starts_with(&format!("{section}: ")) =>
+                        {
+                            pending("IMPORT-rt-note-OD-2026-12-30", name);
+                        }
+                        (a, b) => failures.push(format!(
+                            "{section} {path}: a missing entry gave {:?} and {:?}",
+                            a.map(|x| x.1),
+                            b.map(|x| x.1)
+                        )),
+                    }
+                }
+            }
+        }
+    }
+    if failures.is_empty() {
+        Ok(true)
+    } else {
+        Err(failures.join("; "))
+    }
+}
+
+#[test]
+fn an_rt_import_without_a_template_follows_the_owner_decision_of_2026_12_30() {
+    op_test(
+        "import without a template",
+        import_sections_op,
+        &[
+            ("IMPORT-rt-refused-OD-2026-12-30", [130, 182]),
+            ("IMPORT-rt-note-OD-2026-12-30", [50, 70]),
+        ],
     );
 }
 
@@ -938,7 +1403,15 @@ fn dump_equals_that_of_jayt() {
 
 #[test]
 fn edits_equal_those_of_jayt() {
-    op_test("edits", edit_op, &[("EDIT-no-tables", [36, 63])]);
+    op_test(
+        "edits",
+        edit_op,
+        &[
+            ("EDIT-delete-refused", [141, 241]),
+            ("EDIT-delete-import-normalises", [48, 112]),
+            ("EDIT-delete-no-template", [26, 115]),
+        ],
+    );
 }
 
 /// Every case of `files` and `check` is covered by an operation or refused by both paths. The build without a template

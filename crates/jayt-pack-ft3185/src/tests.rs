@@ -787,3 +787,82 @@ fn the_old_byte_59_keys_are_refused_on_an_image_and_a_stream() {
 }
 
 mod rt;
+
+/// REQ-11 (owner decision of 2026-12-30): an import without a template of a document with no HOME entry is refused and
+/// names the HOME frequency when no region is given; with a region it takes the HOME default of the region and says so.
+/// The pack already behaves so, which this test pins.
+#[test]
+fn a_document_without_home_needs_a_region_and_takes_its_home_default() {
+    let no_home = json!({"radio": "FT-3185"});
+    let to = |region: Option<&str>| ImportOptions {
+        to: Some("ft3185_image".into()),
+        options: region
+            .map(|r| PackOptions::from([("region".to_owned(), r.to_owned())]))
+            .unwrap_or_default(),
+        ..ImportOptions::default()
+    };
+    let e = KIT.import(&no_home, &to(None)).unwrap_err();
+    assert!(e.to_string().contains("the HOME frequency"), "{e}");
+    let (bytes, notes) = KIT
+        .import_with_notes(&no_home, &to(Some("europe")))
+        .unwrap();
+    let doc = KIT
+        .parse(&bytes)
+        .unwrap()
+        .export(ExportOptions::default())
+        .unwrap();
+    assert_eq!(doc["home"].as_array().map(Vec::len), Some(1), "{doc}");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.text.to_lowercase().contains("europe")),
+        "{notes:?}"
+    );
+}
+
+/// The selection keeps the tables of its radio, value for value, and none of the other radio's; the files still have
+/// the spec version of the shared dictionaries.
+#[test]
+fn the_selection_keeps_the_tables_of_the_radio_unchanged() {
+    let src = source("fields.json");
+    let want: Vec<&Value> = src["tables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["key"].as_str().unwrap().starts_with("ft3185."))
+        .collect();
+    assert_eq!(want.len(), 6);
+    let sel = ft3185_spec().dictionary("fields.json").unwrap();
+    let got: Vec<&Value> = sel["tables"].as_array().unwrap().iter().collect();
+    assert_eq!(got, want);
+    assert!(got
+        .iter()
+        .all(|t| !t["key"].as_str().unwrap().starts_with("ftx1.")));
+    // every table is a position table of a record the pack has
+    for t in &got {
+        assert_eq!(t["identity"], "position");
+        assert!(
+            ft3185_spec()
+                .record(t["record"].as_str().unwrap())
+                .is_some(),
+            "{t}"
+        );
+    }
+    // each fixed-size list has its table, with its size as `min_live`
+    for (key, size) in [
+        ("ft3185.special.wx", 10),
+        ("ft3185.home", 1),
+        ("ft3185.vfo", 1),
+        ("ft3185.pmg.channels", 5),
+    ] {
+        let t = got
+            .iter()
+            .find(|t| t["key"] == key)
+            .unwrap_or_else(|| panic!("no table {key}"));
+        assert_eq!(t["min_live"], size, "{key}");
+    }
+    assert_eq!(src["spec_version"], "0.11.0");
+    for file in ["enums.json", "check.json", "version.json"] {
+        assert_eq!(source(file)["spec_version"], "0.11.0", "{file}");
+    }
+}

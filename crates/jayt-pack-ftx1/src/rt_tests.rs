@@ -666,37 +666,187 @@ fn blank_and_used_documents_of_both_layouts_round_trip() {
     }
 }
 
-/// A list of a section with a fixed count that the document lacks, or holds only in part, is not refused: the
-/// entries it lacks keep the bytes of the base (zero without a template), as the core builds it.
+/// The sections of a lossless RT document whose lists have a fixed size: the name that a message uses, the lists.
+const SECTIONS: [(&str, &[&str]); 5] = [
+    ("HOME", &["home"]),
+    ("PMG", &["pmg"]),
+    ("QMB", &["qmb"]),
+    ("VFO", &["vfo"]),
+    ("band stack", &["band_stack.vfo_a", "band_stack.vfo_b"]),
+];
+
+fn list_mut<'a>(d: &'a mut Value, path: &str) -> &'a mut Value {
+    path.split('.').fold(d, |v, k| &mut v[k])
+}
+
+fn without_list(base: &Value, path: &str) -> Value {
+    let mut d = base.clone();
+    let (parent, key) = path.rsplit_once('.').unwrap_or(("", path));
+    let holder = if parent.is_empty() {
+        &mut d
+    } else {
+        list_mut(&mut d, parent)
+    };
+    holder.as_object_mut().unwrap().remove(key);
+    d
+}
+
+fn import_with(d: &Value, template: Option<Vec<u8>>) -> Result<(Vec<u8>, Vec<String>), Error> {
+    KIT.import_with_notes(
+        d,
+        &ImportOptions {
+            template,
+            ..ImportOptions::default()
+        },
+    )
+    .map(|(b, n)| (b, n.into_iter().map(|n| n.text).collect()))
+}
+
+/// With a template file, a list of a fixed-size section that the document lacks, or holds only in part, is not refused:
+/// the entries it lacks keep the bytes of the template, as the core builds it.
 #[test]
-fn a_document_without_all_entries_of_a_section_builds_as_the_core_does() {
+fn a_document_without_all_entries_of_a_section_builds_with_a_template_as_the_core_does() {
     let b = used("old");
     let base = lossless(&b);
     let mut cases = Vec::new();
-    for key in ["home", "pmg", "qmb", "vfo"] {
-        let mut gone = base.clone();
-        gone.as_object_mut().unwrap().remove(key);
-        cases.push((format!("no {key}"), gone));
-        let mut empty = base.clone();
-        empty[key] = serde_json::json!([]);
-        cases.push((format!("empty {key}"), empty));
-    }
-    let mut one = base.clone();
-    let first = one["home"][0].clone();
-    one["home"] = serde_json::json!([first]);
-    cases.push(("one home entry".to_owned(), one));
-    let mut last_only = base.clone();
-    let n = last_only["home"].as_array().unwrap().len();
-    let last = last_only["home"][n - 1].clone();
-    last_only["home"] = serde_json::json!([last]);
-    cases.push(("only the last home entry".to_owned(), last_only));
-    for (what, d) in cases {
-        let core = jayt_core::import(&d, jayt_core::ImportOptions::default());
-        let pack = import(&d);
-        assert_eq!(pack.is_ok(), core.is_ok(), "{what}");
-        if let (Ok(p), Ok(c)) = (pack, core) {
-            assert!(p == c, "{what}: other bytes");
+    for (_, paths) in SECTIONS {
+        for path in paths {
+            cases.push((format!("no {path}"), without_list(&base, path)));
+            let mut empty = base.clone();
+            *list_mut(&mut empty, path) = json!([]);
+            cases.push((format!("empty {path}"), empty));
+            let mut one = base.clone();
+            let first = list_mut(&mut one, path)[0].clone();
+            *list_mut(&mut one, path) = json!([first]);
+            cases.push((format!("one {path} entry"), one));
         }
+    }
+    for (what, d) in cases {
+        let core = jayt_core::import(
+            &d,
+            jayt_core::ImportOptions {
+                template: Some(b.clone()),
+                ..jayt_core::ImportOptions::default()
+            },
+        );
+        let pack = import_with(&d, Some(b.clone()));
+        assert_eq!(pack.is_ok(), core.is_ok(), "{what}");
+        if let (Ok((p, notes)), Ok(c)) = (pack, core) {
+            assert!(p == c, "{what}: other bytes");
+            assert!(
+                notes.iter().all(|n| !n.contains("lacks entries")),
+                "{what}: {notes:?}"
+            );
+        }
+    }
+}
+
+/// Without a template nothing supplies HOME: a document with no HOME, an empty one or fewer than five entries is
+/// refused, and the message names HOME (owner decision of 2026-12-30).
+#[test]
+fn an_import_without_a_template_refuses_a_missing_or_short_home() {
+    let b = used("old");
+    let base = lossless(&b);
+    let n = base["home"].as_array().unwrap().len();
+    assert!(n >= 2, "the fixture has {n} HOME entries");
+    let mut cases = vec![("no home", without_list(&base, "home"))];
+    let mut empty = base.clone();
+    empty["home"] = json!([]);
+    cases.push(("empty home", empty));
+    let mut short = base.clone();
+    short["home"].as_array_mut().unwrap().pop();
+    cases.push(("four home entries", short));
+    for (what, d) in cases {
+        match import_with(&d, None) {
+            Err(Error::Document(m)) => assert!(m.contains("HOME"), "{what}: {m}"),
+            other => panic!("{what}: {:?}", other.map(|b| b.0.len())),
+        }
+        // the same document builds with a template file
+        assert!(import_with(&d, Some(b.clone())).is_ok(), "{what}");
+    }
+}
+
+/// Without a template a whole PMG, QMB, VFO or band stack section that is missing or empty is refused and named. When
+/// both band stack lists are missing the message names both.
+#[test]
+fn an_import_without_a_template_names_both_band_stack_lists_when_both_are_missing() {
+    let b = used("old");
+    let base = lossless(&b);
+    let both = without_list(&without_list(&base, "band_stack.vfo_a"), "band_stack.vfo_b");
+    match import_with(&both, None) {
+        Err(Error::Document(m)) => {
+            assert!(
+                m.contains("band_stack.vfo_a") && m.contains("band_stack.vfo_b"),
+                "{m}"
+            )
+        }
+        other => panic!("{:?}", other.map(|b| b.0.len())),
+    }
+    assert!(import_with(&both, Some(b)).is_ok());
+}
+
+/// Without a template a whole PMG, QMB, VFO or band stack section that is missing or empty is refused and named.
+#[test]
+fn an_import_without_a_template_refuses_a_missing_section_and_names_it() {
+    let b = used("old");
+    let base = lossless(&b);
+    for (section, paths) in SECTIONS.into_iter().skip(1) {
+        for path in paths {
+            let mut empty = base.clone();
+            *list_mut(&mut empty, path) = json!([]);
+            for (what, d) in [("missing", without_list(&base, path)), ("empty", empty)] {
+                match import_with(&d, None) {
+                    Err(Error::Document(m)) => {
+                        assert!(m.contains(section), "{what} {path}: {m}");
+                        // only the lists that are missing are named
+                        for other in paths {
+                            assert_eq!(m.contains(other), other == path, "{what} {path}: {m}");
+                        }
+                    }
+                    other => panic!("{what} {path}: {:?}", other.map(|b| b.0.len())),
+                }
+                assert!(import_with(&d, Some(b.clone())).is_ok(), "{what} {path}");
+            }
+        }
+    }
+}
+
+/// Without a template the missing entries of a section that is there in part do not stop the import: it gives one
+/// note per section, and the note names the missing entries. A complete document gives no such note.
+#[test]
+fn an_import_without_a_template_notes_the_missing_entries_of_a_section() {
+    let b = used("old");
+    let base = lossless(&b);
+    let (_, notes) = import_with(&base, None).unwrap();
+    assert!(
+        notes.iter().all(|n| !n.contains("lacks entries")),
+        "{notes:?}"
+    );
+    for (section, paths) in SECTIONS.into_iter().skip(1) {
+        let mut d = base.clone();
+        for path in paths {
+            list_mut(&mut d, path).as_array_mut().unwrap().remove(1);
+        }
+        let (bytes, notes) = import_with(&d, None).unwrap();
+        let of_section: Vec<_> = notes
+            .iter()
+            .filter(|n| n.starts_with(&format!("{section}: ")) && n.contains("lacks entries"))
+            .collect();
+        assert_eq!(of_section.len(), 1, "{section}: {notes:?}");
+        assert!(
+            paths
+                .iter()
+                .all(|p| of_section[0].contains(&format!("{p}: index 1"))),
+            "{}",
+            of_section[0]
+        );
+        // only this section has a note, and the file is the one of the core
+        assert_eq!(
+            notes.iter().filter(|n| n.contains("lacks entries")).count(),
+            1
+        );
+        let core = jayt_core::import(&d, jayt_core::ImportOptions::default()).unwrap();
+        assert!(bytes == core, "{section}: other bytes");
     }
 }
 
@@ -1220,7 +1370,12 @@ fn an_incomplete_or_invalid_document_is_refused_and_says_what_is_wrong() {
         ),
         (
             "index out of range",
-            edit(&|d| d["home"] = json!([{"index": 99, "band": "x"}])),
+            edit(&|d| {
+                d["home"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"index": 99, "band": "x"}));
+            }),
             "home entry",
         ),
         (

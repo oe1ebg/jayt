@@ -10,6 +10,8 @@
 //!
 //! - `schema_version` is added to each file that a kit schema validates (by the build script, which knows the schema);
 //! - `ksy` is left out of formats, regions, records and fields;
+//! - `tables` keeps the tables whose record the selection holds, unchanged (the tables of the other radio name a record
+//!   of that radio);
 //! - `radios` is left out of fields and enums;
 //! - `menu` is left out of fields (the link also stands in the image cells of `menu_ftx1.json`);
 //! - `countries` of the normalisation file goes unchanged to its own file `countries.json`;
@@ -235,6 +237,8 @@ fn select_fields(src: &Value) -> Result<(Value, BTreeSet<String>), String> {
         "regions": regions,
         "records": pick("records", &|r| records.contains(s(r, "key"))),
         "fields": fields,
+        "tables": list(src, "tables").iter()
+            .filter(|t| records.contains(s(t, "record"))).cloned().collect::<Vec<_>>(),
     });
     for table in ["formats", "regions", "records", "fields"] {
         for item in out[table].as_array_mut().into_iter().flatten() {

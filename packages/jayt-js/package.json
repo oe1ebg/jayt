@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "jayt (just a Yaesu tool) for JavaScript: Yaesu FTX-1 and FT-3185 codeplug files and radio protocols, over one Rust core compiled to WebAssembly",
   "type": "module",
-  "license": "MIT OR Apache-2.0",
+  "license": "MIT",
   "private": true,
   "sideEffects": false,
   "main": "./dist/index.js",

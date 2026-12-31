@@ -267,6 +267,7 @@ def test_render_lists_files_mpl_line_and_missing_files(tmp_path):
     out = tp.render([entry('zz', 'MIT', 'npm', d=a), entry('b', 'MIT', d=b), entry('a', 'MIT OR Apache-2.0', d=a),
                      entry('serialport', 'MPL-2.0', d=c)])
     assert out.index('cargo: a 1.0.0') < out.index('cargo: b 1.0.0') < out.index('cargo: serialport') < out.index('npm: zz')
+    assert 'distributed under the MIT licence (see LICENSE in the source)' in out and (ROOT / 'LICENSE').is_file()
     assert 'License: MIT OR Apache-2.0' in out and 'Source: u/a' in out
     assert '----- LICENSE-MIT -----\n\nMIT TEXT a\n' in out and '----- NOTICE -----' in out
     assert out.count('Source Code Form: u/serialport (used unchanged)') == 1

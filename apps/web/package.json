@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "The jayt web viewer: packages/ui and the WebAssembly core as one static page (no server; works from file:// and GitHub Pages)",
   "type": "module",
-  "license": "MIT OR Apache-2.0",
+  "license": "MIT",
   "private": true,
   "engines": {
     "node": ">=26.0.0"

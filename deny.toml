@@ -17,7 +17,7 @@ ignore = [
 [licenses]
 version = 2
 # permissive licences, plus MPL-2.0 (owner decision 2026-11-10: file-level copyleft; dependencies are used unchanged
-# and the release names their source in the third-party licence list); the workspace itself is MIT OR Apache-2.0
+# and the release names their source in the third-party licence list); the workspace itself is MIT
 allow = [
     "MIT",
     "Apache-2.0",

@@ -1,6 +1,6 @@
 {
   "$schema": "../schema/binding_api.schema.json",
-  "spec_version": "0.11.0",
+  "spec_version": "0.12.0",
   "doc": "The API contract of the language bindings (ADR 0015): the Python package `jayt` and the JavaScript package `jayt` offer the same functions, with the same arguments, results, errors and protocol machines. Names are written here in snake_case; JavaScript spells them in camelCase (`js_name` where that is not the plain conversion). A required argument is positional in both languages; an optional argument is a keyword/defaulted parameter in Python and a property of the trailing options object in JavaScript. Documents are plain data (dict/list in Python, plain objects in JavaScript), files are `bytes` / `Uint8Array`. Types: string, int, number, bool, bytes, any, object (open), document (a radio document, spec/schema/radio.schema.json), finding (spec/schema/findings.schema.json), `$Name` (a shape of `shapes`), `enum:a|b` (one of the strings), `baud` (`\"default\"`, `\"auto\"` or a rate), with the suffixes `[]` (list) and `?` (may be null). Both test suites check their binding against this file; the TypeScript types of the JavaScript package are generated from it.",
   "samples": {
     "garbage": {"op": "bytes", "value": [0, 1, 2], "doc": "Three bytes that are no file."},

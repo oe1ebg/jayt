@@ -1,6 +1,8 @@
-# Unit tier (SPEC R19, R22). Lean by default to save CI minutes (macOS bills 10x, Windows 2x on private repos):
+# Unit tier (SPEC R19, R22). Lean by default:
 # - every PR: the full unit tier on Ubuntu, and the same script on Windows in parallel (catches encoding/path bugs); the
 #   JavaScript package (wasm-pack, pnpm, vitest unit project) is part of that script, so both legs build and test it;
+# - merge queue (`merge_group`): both jobs, on the queue's combined commit. The concurrency group is the queue ref, which
+#   is unique per entry, and queue runs are never cancelled;
 # - push to main: Ubuntu only (the PR already ran on its merge ref; the nightly integration run covers all OSes);
 # - macOS and the integration tier: integration.yml (scheduled, on demand, or a PR labelled `full-ci`).
 # Rust builds are cached (actions/cache, keyed on Cargo.lock and the toolchain); every job has a timeout.
@@ -10,6 +12,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -72,7 +75,8 @@ jobs:
         env:
           JAYT_DENY_LIST: ${{ secrets.JAYT_DENY_LIST }}
         run: |
-          if [ -n "$JAYT_DENY_LIST" ]; then uv run tools/check_deny_list.py; else echo "JAYT_DENY_LIST secret not set"; fi
+          if [ -n "$JAYT_DENY_LIST" ]; then uv run tools/check_deny_list.py
+          else echo "::warning title=deny list NOT checked::JAYT_DENY_LIST is empty, so this check did not run. GitHub gives no secrets to pull requests from forks: run tools/check_deny_list.py locally before the merge."; fi
       - name: workflow lock, online (every pinned commit belongs to its repository and its recorded tag; ADR 0016)
         env:
           GH_TOKEN: ${{ github.token }}

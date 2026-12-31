@@ -1,7 +1,6 @@
 # Build the generated format documentation (SPEC R7, ADR 0012). The site is always uploaded as the workflow
-# artifact `docs-site` (download the zip, open index.html; it reads offline). Deploying to the repository's
-# private GitHub Pages runs only when the repository variable PAGES_ENABLED is 'true' (needs a plan with
-# Pages for private repositories and Settings -> Pages -> Source: GitHub Actions).
+# artifact `docs-site` (download the zip, open index.html; it reads offline). Deploying to GitHub Pages
+# runs only when the repository variable PAGES_ENABLED is 'true' (needs Settings -> Pages -> Source: GitHub Actions).
 name: docs
 on:
   push:

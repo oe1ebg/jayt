@@ -1,6 +1,5 @@
-# Lean while the repository is private (CI minutes): one grouped PR per ecosystem a month, each running the
+# Lean by default: one grouped PR per ecosystem a month, each running the
 # ci.yml unit tier once. Security updates are not affected (they open as soon as an advisory appears).
-# When the repository goes public: back to weekly.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -53,6 +52,11 @@ updates:
       # Move to webdriverio 10 by hand when the Tauri service supports it.
       - dependency-name: "webdriverio"
         update-types: ["version-update:semver-major"]
+      # The Tauri npm packages and the `tauri` crate must have the same major.minor, or `tauri build` stops. The crate
+      # stays on 2.12: 2.13 needs gtk 0.19, tauri-plugin-wdio-webdriver 1.5.1 needs gtk 0.18. Remove this entry when the
+      # plugin supports 2.13, and move both in one PR (tools/tests/test_tauri_versions.py compares them).
+      - dependency-name: "@tauri-apps/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: uv
     directory: /
     schedule:

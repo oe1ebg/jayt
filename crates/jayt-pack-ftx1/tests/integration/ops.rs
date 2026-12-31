@@ -8,7 +8,7 @@
 //! by the owner (K17, K18 and K19, here); the difference that waits for the owner (the dump difference
 //! `DUMP-decoded-trailer`, where the kit decodes the trailer of an ADMS-19 file and jayt refuses); and
 //! the counted differences of the RT import without a template (below). Each has a tag, exact counts and an entry in
-//! `SPEC.notes.md`. The dump of the regions, the region keys and the decoded text equals jayt's, with no set-aside.
+//! `openspec/notes.md`. The dump of the regions, the region keys and the decoded text equals jayt's, with no set-aside.
 //!
 //! Edits (the tables of the spec name the lists): delete of the first and the last entry of every list, change of an
 //! entry, add of an entry, set of a setting. The fixed-size lists refuse a delete (`EDIT-delete-refused`, counted per
@@ -131,7 +131,7 @@ struct Tally {
 type Op = fn(&str, &[u8]) -> Result<bool, String>;
 
 /// Counted differences from jayt, each named by a tag and counted per case; a test asserts the exact numbers, so a
-/// difference that goes away or a new one fails. They are of four sorts, all in `SPEC.notes.md`: the kit findings that
+/// difference that goes away or a new one fails. They are of four sorts, all in `openspec/notes.md`: the kit findings that
 /// the owner accepted (`*-accepted-2026-12-31`: K16, and `NORMALISATION-cross-K9-accepted-2026-12-31`); the kit findings
 /// that are open and that the owner has not accepted (`EDIT-add-needs-address-K17`, `EDIT-add-capacity-K19`,
 /// `EDIT-settings-set-K18`); the gap of jayt's dictionary (`EDIT-settings-set-gap-undeclared`); the cases that both paths

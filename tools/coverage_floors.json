@@ -1,5 +1,5 @@
 {
-  "comment": "The only source of the coverage floors (SPEC R22); floors are only ever raised, unless the owner lowers one (recorded in SPEC.notes.md). The top-level 'floors' are the Python ones, for the Python tooling and the pure-Python package of crates/jayt-py; the 'rust' and 'js' sections hold the line floors of the Rust and JavaScript code. Patterns are relative to the repository root with '/' separators. kind 'branch': percent of statements plus branches covered (100 means no missed line or branch); kind 'line': percent of statements covered.",
+  "comment": "The only source of the coverage floors (SPEC R22); floors are only ever raised, unless the owner lowers one (recorded in openspec/notes.md). The top-level 'floors' are the Python ones, for the Python tooling and the pure-Python package of crates/jayt-py; the 'rust' and 'js' sections hold the line floors of the Rust and JavaScript code. Patterns are relative to the repository root with '/' separators. kind 'branch': percent of statements plus branches covered (100 means no missed line or branch); kind 'line': percent of statements covered.",
   "floors": [
     {
       "pattern": "tools/protocol_gate.py",

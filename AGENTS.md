@@ -10,9 +10,11 @@ JavaScript libraries, the `jayt` command-line tool (which is also a local MCP se
 desktop application (Linux, macOS, Windows), and a web viewer that later grows into a web tool
 over WebSerial.
 
-`SPEC.md` is the authority for scope, requirements (R1-R22), milestones and what the builder may
-decide alone. Read it before starting work. `SPEC.notes.md` is the decision log; append to it,
-never rewrite history.
+The requirements (R1-R27) live in OpenSpec (ADR 0023): one capability per requirement in
+`openspec/specs/<capability>/spec.md`, with rules `R<n>.<m>`, each with a `Tests:` line. The charter
+(goals, non-goals, milestones and what the builder may decide alone) is `openspec/project.md`; read it
+before starting work. `openspec/notes.md` is the decision log; append to it, never rewrite history.
+In this repository "spec" means the radio spec in `spec/`; the OpenSpec files are called "the requirements".
 
 **Status:** milestones M0 to M6 are built on jayt's own code. SPEC v2 makes jayt a rigpack product (ADR 0020):
 the kit supplies the radio-neutral layers, and jayt keeps the Yaesu spec, the Yaesu packs, the product crates and the
@@ -39,8 +41,9 @@ docs/            human-written docs: ARCHITECTURE.md, SAFETY.md, RELEASING.md, a
 - wasm: `pnpm -F jayt build` (wraps `wasm-pack`).
 - Desktop: `pnpm -F desktop tauri dev` / `tauri build`.
 - Development setup: `docs/DEVELOPMENT.md` lists every system tool and every pinned dev tool (`tools/build_deps.json`: cargo-llvm-cov, cargo-deny, wasm-pack, pnpm; `just dev-tools` installs them). Build dependencies: `rustup` (toolchain from `rust-toolchain.toml`), Node.js, `uv`, `just`, `pre-commit` (via `uvx`), a Java runtime and **`kaitai-struct-compiler`** 0.11 (`brew install kaitai-struct-compiler`, the `.deb` from its GitHub release on Debian/Ubuntu; CI installs the version pinned in `tools/build_deps.json`). Download-only build dependencies (the **Mermaid** JS for the docs) are pinned by version and sha256 in `tools/build_deps.json` and fetched by `uv run tools/fetch_build_deps.py` into the git-ignored `.cache/`; never vendor third-party code into the repository (ADR 0012).
+- Requirements: `just reqs-validate` (needs `pnpm install`); see "Requirements (OpenSpec)" below.
 - Spec: `uv run --group dev tools/spec_check.py --kaitai` (`just spec`) validates every dictionary file against its schema, compiles the `.ksy` files to Python and JavaScript (skipped with a note if `kaitai-struct-compiler` is missing), decodes every conformance fixture with the generated parser and compares it with the expected document, checks that every field key is defined exactly once and that all cross-references resolve. `just docs` (or `uv run tools/spec_docs.py -o site/ --mermaid "$(uv run -q tools/fetch_build_deps.py --path mermaid)"`) builds the HTML documentation. `uv run tools/make_fixtures.py` regenerates `conformance/` deterministically (`SOURCE_DATE_EPOCH` is set by the script).
-- CLI: `jayt detect|check|info|dump|diff|export|import|read|write|capture|mcp` (see `SPEC.md` R9-R12).
+- CLI: `jayt detect|check|info|dump|diff|export|import|read|write|capture|mcp` (see the capabilities R9 to R12 in `openspec/specs`).
 - Runbook: `just` (see `Justfile`) lists the recurring tasks: `just ci`, `just spec`, `just deps`, `just fixtures`, `just fixtures-check`, `just docs`, `just test-tools`, `just deny`, `just hooks`, `just pre-commit`. Recipes are thin wrappers over `tools/`, `cargo` and `pnpm`; put logic in `tools/`, not in the `Justfile` (ADR 0011).
 - Commit hooks: `pre-commit` with local hooks only (`.pre-commit-config.yaml`): deny-list grep of the staged diff, a content check that blocks any staged radio file, image or radio document outside `conformance/` (`tools/check_no_radio_data.py`), action pins, ADR index, spec check, fixture regeneration. Install once per clone with `uvx pre-commit install` (or `just hooks`), which also installs the commit-msg hook for the `Kit-Port:` trailer; the deny-list hook fails while `JAYT_DENY_LIST` is unset. Never bypass with `--no-verify`.
 - Tests: `tools/ci.sh` runs the **unit tier** (what CI runs on every PR: Ubuntu and Windows; fast, data-free); `tools/ci.sh --integration` runs the **integration tier** on top (conformance replay, fake radios with error injection, CLI and MCP end to end, UI flows; CI runs it on Ubuntu and Windows nightly and on all three OSes weekly, skipping an OS that already ran on the same commit, on demand, and on PRs labelled `full-ci`). Coverage: `tools/ci.sh --coverage`.
@@ -90,7 +93,7 @@ Never commit:
 - GitHub Actions: every action, GitHub-owned ones (`actions/*`, `github/*`) included, is pinned to a full commit SHA (`uses: owner/repo@<sha> # vX.Y.Z`); a CI job rejects any other form, and the repository enforces SHA pinning and an allowlist of actions. A PR that adds an action names the allowlist entry the owner has to add. Dependabot updates the pins. `.github/workflows/actions.lock` (gh-actions-lock, `--no-narrow`) records every direct and transitive action: regenerate it with `just lock-actions` after any change to a `uses:`, never edit it by hand; zizmor lints `.github/` (`tools/ci.sh`, pre-commit; ADR 0016).
 - Format detection by content, never by extension.
 - Commits: Conventional Commits (`feat(core): …`, `spec(ftx1): …`, `docs: …`), one commit per logical step. Feature work goes on a branch; a PR collects several commits (a slice, not a single change). Agents commit locally **without a signature** (`git -c commit.gpgsign=false commit …`); the pre-commit hooks still run, and `tools/ci.sh` must pass before each commit. When the branch is ready, the agent tells the owner, who re-signs all of its commits at once (for example `git rebase --force-rebase --gpg-sign origin/main`). Unsigned commits are never pushed. Ask before pushing and before opening a PR; the owner merges. Exception (owner decision 2026-12-17): when the owner approves the merge of a named PR directly in the dialog of the coordinating session, that session may merge it, never with admin rights; when CI did not run, the dialog says so. A branch built on another PR is merged with a merge commit or, after a rebase-merge of its base, rebased onto `main` before signing. The licence is MIT (ADR 0022). Nothing is published to crates.io, PyPI or npmjs without the owner's explicit go — releases go to GitHub Releases and GitHub Packages (npm) only.
-- Where things go: current understanding → `spec/` (facts) and `docs/ARCHITECTURE.md` (how the code is built on it); decisions → `docs/adr/` (below) and `SPEC.notes.md` (requirement-level decisions only); safety rules → `docs/SAFETY.md` (mirrors this file and the spec; the spec data is authoritative).
+- Where things go: current understanding → `spec/` (facts) and `docs/ARCHITECTURE.md` (how the code is built on it); decisions → `docs/adr/` (below) and `openspec/notes.md` (requirement-level decisions only); safety rules → `docs/SAFETY.md` (mirrors this file and the spec; the spec data is authoritative).
 
 ### Code shared with rigpack (frozen paths)
 
@@ -98,7 +101,14 @@ Never commit:
 - A frozen path changes only for a bug fix or a radio-specific change. Every commit that touches one ends with a `Kit-Port:` trailer: `rigpack@<sha>` or `rigpack#<pr>` (the port to the kit), `pending` (the port follows; the kit ports it before the switchover), or `not-needed: <reason>` (the change is radio-specific, for example the format dispatch in `lib.rs`).
 - The `kit-port` commit-msg hook and `tools/ci.sh` (`tools/check_kit_port.py`) refuse a commit without it.
 - Kit pin (R23, ADR 0020): rigpack is consumed as git dependencies pinned to one full commit SHA, recorded in `tools/kit_pin.json`. No submodule, no sibling path dependency, no copy. A pin change is one commit that names the old and the new SHA and the kit changes it takes in.
-- Kit findings (R26, ADR 0020): a kit defect or gap is never worked around in jayt. It goes to the PR body section "Kit findings" and to `SPEC.notes.md` with the kit commit, a synthetic reproduction and the expected behaviour; the work stops there and delivers what is complete. A workaround is allowed only in a Yaesu pack and only for a Yaesu fact.
+- Kit findings (R26, ADR 0020): a kit defect or gap is never worked around in jayt. It goes to the PR body section "Kit findings" and to `openspec/notes.md` with the kit commit, a synthetic reproduction and the expected behaviour; the work stops there and delivers what is complete. A workaround is allowed only in a Yaesu pack and only for a Yaesu fact.
+
+### Requirements (OpenSpec)
+
+- Requirements are OpenSpec capabilities in `openspec/specs/`; a rule has the ID `R<n>.<m>` (`R<n>` is the number of the old requirement; IDs are never renumbered), one SHALL sentence, a scenario with WHEN and THEN, and one `Tests:` line that names existing test paths or says `no test`. `openspec/config.yaml` holds the house rules, and `tools/tests/test_requirements.py` checks them without Node.
+- Change cycle: a change of behaviour is an OpenSpec change `openspec/changes/<issue>-<slug>/` (proposal, delta specs, tasks, and a design when needed). Write it before the code, tick the tasks, and archive it in the same pull request, so that `openspec/specs/` holds the new text. A refactor, a tooling, CI or docs change needs none.
+- Commands: `just reqs <args>` runs the pinned CLI (`tools/reqs`, telemetry off), `just reqs-validate` validates every capability (strict) and the archived changes; `tools/ci.sh` runs both in its javascript step. The agent skills for the cycle are in `.agents/skills`.
+- A change of R9 or R12 (the gates, the write tiers) or of an allowlist needs the owner; the proposal says so in its first line.
 
 ### Architecture Decision Records
 

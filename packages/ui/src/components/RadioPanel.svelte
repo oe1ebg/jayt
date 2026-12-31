@@ -307,7 +307,7 @@
         {/each}
       </div>
       <p class="muted">{planInfo.label}: {planInfo.meaning}</p>
-      <!-- the fixed text stands in for the spec: protocol_ftx1.json only describes the plan; SPEC.notes.md, entry 2026-11-08, open point (2) -->
+      <!-- the fixed text stands in for the spec: protocol_ftx1.json only describes the plan; openspec/notes.md, entry 2026-11-08, open point (2) -->
       {#if readPlan === 'adms'}
         <p class="muted" role="note">No recorded transcript covers the ADMS channels plan yet.</p>
       {/if}

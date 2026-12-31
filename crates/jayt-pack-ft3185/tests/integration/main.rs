@@ -7,7 +7,7 @@
 //! format that the pack does not have fails the test; FTX-1 files are ignored. A test fails when a folder holds fewer
 //! files of a format than it did when the test was written, and when such a file is not compared.
 //!
-//! The findings are compared strictly, apart from the two kit findings of `SPEC.notes.md` (R26) that are still open. Only this test sets
+//! The findings are compared strictly, apart from the two kit findings of `openspec/notes.md` (R26) that are still open. Only this test sets
 //! them aside, and only where jayt lacks them, in a bare image, in an RT document and the image it embeds, and in the image inside a clone stream. An image
 //! byte has its place in the file from the [`ImageMap`] of the file: the same offset, a shift, or the frame that carries
 //! it.

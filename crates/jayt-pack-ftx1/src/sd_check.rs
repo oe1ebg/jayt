@@ -13,7 +13,7 @@
 //! document path of a channel field.
 //!
 //! The rule `sd_prefix_model_word` needs the caller's radio image. A kit check gets only bytes, so the rule cannot run
-//! (finding K6 of `SPEC.notes.md`); nothing here passes an image through a side channel.
+//! (finding K6 of `openspec/notes.md`); nothing here passes an image through a side channel.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;

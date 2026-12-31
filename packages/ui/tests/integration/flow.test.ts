@@ -119,7 +119,7 @@ describe('R15 flow over conformance/files', () => {
       // one entry of every other editable category the file has (PMS, special channels, HOME, VFO, PMG, QMB, band stack):
       // the address and what may be done come from channelLists, the change is a name, or a frequency where an entry has no
       // name (with the standard offset of 2 m next to it where the entry has an offset: an RT Systems FT-3185 file stores no
-      // offset of 0, see SPEC.notes.md)
+      // offset of 0, see openspec/notes.md)
       for (const cat of categories(s.state.document!, s.lists())) {
         if (cat.id === 'channels' || !cat.list || cat.entries.length === 0) continue;
         const first = cat.entries[0]!;

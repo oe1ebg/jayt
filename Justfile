@@ -91,3 +91,12 @@ hooks:
 # run every pre-commit hook on all files
 pre-commit:
     uvx pre-commit run --all-files
+
+# the requirements (OpenSpec, ADR 0023): the pinned CLI with telemetry off; `just reqs list --specs`, `just reqs new change <name>`
+reqs *args:
+    @OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 pnpm --silent --filter jayt-reqs run reqs {{args}}
+
+# validate the requirements, strict, and the archived changes (needs `pnpm install`)
+reqs-validate:
+    @just reqs validate --all --strict --no-interactive
+    @just reqs validate --archived --no-interactive

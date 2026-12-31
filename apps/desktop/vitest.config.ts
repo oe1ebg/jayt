@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 // jayt-desktop --features e2e,integration,custom-protocol`, scripted radio, embedded WebDriver server) with webdriverio; the
 // binary is built with `custom-protocol`, so it serves ../dist and needs no dev server. It runs only through
 // `pnpm -F desktop test:e2e` and `tools/ci.sh --e2e` (README.md, "End-to-end tests"). It is not in `test`, `test:integration`
-// or any coverage run. This desktop WebDriver tier closes open point (a) of the 2026-11-10 desktop entry of SPEC.notes.md.
+// or any coverage run. This desktop WebDriver tier closes open point (a) of the 2026-11-10 desktop entry of openspec/notes.md.
 export default defineConfig({
   test: {
     projects: [

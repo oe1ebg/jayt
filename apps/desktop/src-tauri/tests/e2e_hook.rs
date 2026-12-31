@@ -190,7 +190,7 @@ fn a_path_outside_conformance_is_rejected() {
     for path in [
         manifest.join("Cargo.toml"),
         manifest.join("../../../conformance/../Cargo.toml"),
-        manifest.join("../../../SPEC.md"),
+        manifest.join("../../../README.md"),
         std::env::temp_dir(),
     ] {
         let e = e2e_hook::restricted(&path);

@@ -2,12 +2,12 @@
 
 Two kinds of test sit behind this folder. Both are done.
 
-1. **Component tests** (SPEC R15 "component tests"): **done** (2026-11-17, see `SPEC.notes.md`). Each of the 11 Svelte
+1. **Component tests** (SPEC R15 "component tests"): **done** (2026-11-17, see `openspec/notes.md`). Each of the 11 Svelte
    components is rendered with jsdom and `@testing-library/svelte` and checked for DOM, events and accessible names. The files
    are named `*.component.test.ts` and sit in `tests/unit` and `tests/integration`; the existing `unit` and `integration`
    vitest projects run them in jsdom, and every other test stays on node.
 2. **Browser end-to-end** (SPEC R16 "the end-to-end test of R15 runs against the built site"): **done** (2026-11-17, see
-   `SPEC.notes.md`, open point 2). Playwright (`@playwright/test`) opens the built `apps/web/dist/index.html` from `file://`
+   `openspec/notes.md`, open point 2). Playwright (`@playwright/test`) opens the built `apps/web/dist/index.html` from `file://`
    in a real browser and drives the web tool.
 
 ## Run the browser end-to-end tests

@@ -27,3 +27,4 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0020](0020-jayt-is-a-rigpack-product.md) | jayt is a rigpack product | accepted | 2026-11-29 |
 | [0021](0021-yaesu-packs-crates-and-layout.md) | Yaesu packs: crates and layout | accepted | 2026-12-17 |
 | [0022](0022-mit-licence-and-public-repository.md) | MIT licence and public repository (supersedes 0008) | accepted | 2026-12-31 |
+| [0023](0023-requirements-in-openspec.md) | The requirements live in OpenSpec | proposed | 2026-12-31 |

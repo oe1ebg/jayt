@@ -132,6 +132,10 @@ elif ! command -v pnpm >/dev/null || ! command -v wasm-pack >/dev/null; then
   if [ "$COVERAGE" = 1 ]; then echo "   JavaScript coverage was not measured"; fi
 else
   pnpm install --frozen-lockfile
+  # the requirements (OpenSpec, ADR 0023; `just reqs-validate` runs the same two commands), telemetry off. A check that sits
+  # here, not in its own step, because only this step has node_modules
+  OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 pnpm --silent --filter jayt-reqs run reqs validate --all --strict --no-interactive
+  OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 pnpm --silent --filter jayt-reqs run reqs validate --archived --no-interactive
   # build first: the lint of packages/ui and apps/web type-checks the components against the built jayt package
   # the wasm build runs the pinned wasm-opt (binaryen) from .cache/build-deps/
   uv run -q tools/fetch_build_deps.py

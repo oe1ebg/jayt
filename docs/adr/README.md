@@ -12,7 +12,7 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0005](0005-safety-tiers-and-mcp-gating.md) | Safety tiers as spec data; MCP write tools gated | accepted | 2026-11-06 |
 | [0006](0006-channel-updates-by-partial-block-writes.md) | Channel updates on the radio by partial image block writes | proposed | 2026-11-06 |
 | [0007](0007-tauri-desktop-shared-web-frontend.md) | Tauri desktop app with a front end shared with the web viewer | accepted | 2026-11-06 |
-| [0008](0008-private-release-targets.md) | Private release targets until the owner decides otherwise | accepted | 2026-11-06 |
+| [0008](0008-private-release-targets.md) | Private release targets until the owner decides otherwise | superseded by 0022 | 2026-11-06 |
 | [0009](0009-name-jayt.md) | Name: jayt | accepted | 2026-11-06 |
 | [0010](0010-oracle-never-referenced.md) | The oracle is consulted, never referenced | accepted | 2026-11-06 |
 | [0011](0011-repo-tooling-uv-pre-commit-just.md) | Repository tooling: uv scripts, pre-commit hooks, a Justfile | accepted | 2026-11-07 |
@@ -26,3 +26,4 @@ MADR format, one file per decision, numbered, never edited after acceptance (sup
 | [0019](0019-frozen-paths-shared-with-rigpack.md) | Paths shared with rigpack are frozen per layer, with a Kit-Port trailer | accepted | 2026-11-22 |
 | [0020](0020-jayt-is-a-rigpack-product.md) | jayt is a rigpack product | accepted | 2026-11-29 |
 | [0021](0021-yaesu-packs-crates-and-layout.md) | Yaesu packs: crates and layout | accepted | 2026-12-17 |
+| [0022](0022-mit-licence-and-public-repository.md) | MIT licence and public repository (supersedes 0008) | accepted | 2026-12-31 |

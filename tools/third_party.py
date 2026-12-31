@@ -322,7 +322,7 @@ def licence_files(directory):
 
 HEADER = """THIRD-PARTY NOTICES
 
-jayt (just a Yaesu tool) is distributed under MIT OR Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE in the source).
+jayt (just a Yaesu tool) is distributed under the MIT licence (see LICENSE in the source).
 This file lists the third-party software that is part of, or built into, the release artifacts, with the licence
 and notice texts that its authors require to accompany it. Packages under MPL-2.0 are used unchanged; the line
 "Source Code Form" says where their source is.

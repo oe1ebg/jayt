@@ -1030,3 +1030,7 @@ Same kit pin (`a6e2fe96`). Counts are `files` and `check`. `Refs #100`. Changes 
 - `spec_version` 0.12.0 in every dictionary file, `version.json` dated 2026-12-31. A minor bump: #159 (PR #166) added the 17 edit tables to `fields.json` and the `tables` member to `fields.schema.json`. This is the follow-up named in the entry of 2026-12-30. No fact changed in this step.
 - The unit tests of both packs pin the version of the embedded files; they now expect 0.12.0.
 - Kit-Port: `not-needed`. `spec/dictionary/binding_api.json` is a frozen path; only its `spec_version` changes, which is jayt's own spec version.
+
+## 2026-12-31 — MIT licence and public repository (owner decision)
+
+- jayt is under the MIT licence only, and the repository is to become public; the owner changes the visibility by hand. ADR 0022 supersedes ADR 0008. SPEC.md: the non-goal and the constraint on the licence and the visibility, and the words "private" in R16, R19 and the build handoff. The release targets do not change.

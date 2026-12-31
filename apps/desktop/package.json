@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "The jayt desktop application (Tauri 2): packages/ui with a desktop Platform (native open/save, read from a radio over the Rust commands)",
   "type": "module",
-  "license": "MIT OR Apache-2.0",
+  "license": "MIT",
   "private": true,
   "engines": {
     "node": ">=26.0.0"

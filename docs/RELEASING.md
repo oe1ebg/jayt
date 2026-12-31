@@ -1,6 +1,6 @@
 # Releasing
 
-Private for now (SPEC R19, ADR 0008): a tag `vX.Y.Z` triggers `.github/workflows/release.yml`, which builds on
+A tag `vX.Y.Z` triggers `.github/workflows/release.yml` (SPEC R19, ADR 0022), which builds on
 Linux, macOS and Windows and creates a **draft** GitHub Release. Nothing goes to crates.io, PyPI or npmjs; GitHub
 Packages (npm) is published only by a manual run the owner starts. Nobody but the owner publishes anything: the
 workflow never makes a release public, and `tools/release.py` never commits, tags or pushes.

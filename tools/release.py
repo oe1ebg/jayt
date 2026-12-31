@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release helper (SPEC R19, docs/RELEASING.md). Private targets only: nothing here publishes anything.
+"""Release helper (SPEC R19, docs/RELEASING.md). Nothing here publishes anything.
 
   release.py bump X.Y.Z [--dry-run] [--date YYYY-MM-DD]   set the one workspace version everywhere it lives and
                                                           write the CHANGELOG.md section from the Conventional

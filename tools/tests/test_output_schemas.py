@@ -41,7 +41,6 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCHEMA_DIR = ROOT / "spec" / "schema"
 CONFORMANCE_FILES = ROOT / "conformance" / "files"
 SCHEMA_ID_PREFIX = "https://jayt.invalid/spec/schema/"
-STALE_LOCK_SECONDS = 3600
 OUTPUT_STEMS = ("detect", "check_report", "info", "diff", "dump", "build_result", "convert")
 
 # ---------------------------------------------------------------- the real validator over the whole schema directory
@@ -156,33 +155,154 @@ def assert_refused_with_extra_key(out):
 # ---------------------------------------------------------------- builds under a lock
 
 
+def _try_lock(fd):
+    """One non-blocking attempt at an operating-system lock on the open file; True when taken."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
 @contextlib.contextmanager
 def build_lock(name, timeout=3600.0):
-    """A cross-process lock on a file in the temporary directory (O_EXCL; a lock older than an hour is stale)."""
+    """A cross-process lock: an operating-system lock on an open file in the temporary directory.
+
+    The system drops the lock when the holding process ends, also when it is killed, so a leftover file blocks nothing.
+    The file is never deleted: deleting it while another process waits could let two processes lock two files.
+    """
     tag = hashlib.sha256(str(ROOT).encode("utf-8")).hexdigest()[:12]
     path = pathlib.Path(tempfile.gettempdir()) / ("jayt-output-schemas-%s-%s.lock" % (tag, name))
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            os.close(os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-            break
-        except FileExistsError:
-            try:
-                if time.time() - path.stat().st_mtime > STALE_LOCK_SECONDS:
-                    path.unlink()
-                    continue
-            except OSError:
-                continue  # the holder released it in the meantime
-            if time.monotonic() > deadline:
-                raise TimeoutError("waiting for the build lock %s (remove it if no test run is active)" % path)
-            time.sleep(0.5)
+    fd = os.open(str(path), os.O_CREAT | os.O_RDWR)
     try:
+        deadline = time.monotonic() + timeout
+        announced = False
+        while not _try_lock(fd):
+            if not announced:
+                print("waiting for the build lock %s" % path, file=sys.stderr, flush=True)
+                announced = True
+            if time.monotonic() > deadline:
+                raise TimeoutError("waiting for the build lock %s" % path)
+            time.sleep(0.1)
         yield
     finally:
+        os.close(fd)  # closing the descriptor releases the lock
+
+
+_LOCK_CHILD = """
+import importlib.util, pathlib, sys, time
+spec = importlib.util.spec_from_file_location("lock_under_test", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+name, mode, marker = sys.argv[2], sys.argv[3], pathlib.Path(sys.argv[4])
+with mod.build_lock(name):
+    if mode == "hold":
+        marker.write_text("held", encoding="utf-8")
+        time.sleep(120)
+    else:
+        marker.write_text("start", encoding="utf-8")
+        time.sleep(2)
+        marker.write_text("end", encoding="utf-8")
+"""
+
+
+def _lock_name(request):
+    return "unit-%s-%d" % (request.node.name.replace("_", "-")[:40], os.getpid())
+
+
+def _start_lock_child(name, mode, marker):
+    return subprocess.Popen(
+        [sys.executable, "-c", _LOCK_CHILD, str(pathlib.Path(__file__).resolve()), name, mode, str(marker)],
+        cwd=str(ROOT),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _wait_for_marker(marker, text, limit=60.0):
+    deadline = time.monotonic() + limit
+    while time.monotonic() < deadline:
         try:
-            path.unlink()
+            if marker.read_text(encoding="utf-8") == text:
+                return
         except OSError:
             pass
+        time.sleep(0.05)
+    raise AssertionError("marker %s never read %r" % (marker, text))
+
+
+def test_build_lock_is_free_after_its_holder_is_killed(request, tmp_path):
+    name = _lock_name(request)
+    marker = tmp_path / "marker"
+    child = _start_lock_child(name, "hold", marker)
+    try:
+        _wait_for_marker(marker, "held")
+        child.kill()
+        child.wait(timeout=30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=30)
+    began = time.monotonic()
+    with build_lock(name, timeout=5.0):
+        pass
+    assert time.monotonic() - began < 5.0
+
+
+def test_build_lock_ignores_a_leftover_file_without_a_holder(request, capsys):
+    name = _lock_name(request)
+    with build_lock(name, timeout=5.0):
+        pass
+    assert capsys.readouterr().err == ""
+    began = time.monotonic()
+    with build_lock(name, timeout=5.0):  # the file is still there; nobody holds it
+        pass
+    assert time.monotonic() - began < 1.0
+    assert capsys.readouterr().err == ""
+
+
+def test_build_lock_serialises_two_holders_and_prints_one_wait_line(request, tmp_path, capsys):
+    name = _lock_name(request)
+    marker = tmp_path / "marker"
+    child = _start_lock_child(name, "timed", marker)
+    try:
+        _wait_for_marker(marker, "start")
+        with build_lock(name, timeout=60.0):
+            assert marker.read_text(encoding="utf-8") == "end"
+        child.wait(timeout=30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=30)
+    lines = [line for line in capsys.readouterr().err.splitlines() if line.strip()]
+    assert len(lines) == 1 and "lock" in lines[0] and name in lines[0]
+
+
+def test_build_lock_times_out_while_another_process_holds_it(request, tmp_path):
+    name = _lock_name(request)
+    marker = tmp_path / "marker"
+    child = _start_lock_child(name, "hold", marker)
+    try:
+        _wait_for_marker(marker, "held")
+        began = time.monotonic()
+        with pytest.raises(TimeoutError) as info:
+            with build_lock(name, timeout=1.0):
+                pytest.fail("the lock was taken while another process held it")
+        assert time.monotonic() - began < 10.0
+        assert "jayt-output-schemas-" in str(info.value) and name in str(info.value)
+    finally:
+        child.kill()
+        child.wait(timeout=30)
+    with build_lock(name, timeout=5.0):
+        pass
 
 
 def need_tool(name):

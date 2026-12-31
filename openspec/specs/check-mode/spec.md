@@ -16,9 +16,13 @@ Tests: crates/jayt-core/tests/check.rs, crates/jayt-pack-ftx1/tests/integration/
 - **THEN** the finding names the offset
 
 ### Requirement: R10.2 Finding codes
-The check mode SHALL use the codes `unknown-version` (container facts, version strings, ids, sizes not equal to known values), `structure` (tiling gaps, trailing or missing bytes, unparsable structure), `unknown-bytes` (non-zero bytes in a `zero` region or outside the known-undecoded ranges), the warning `known-undecoded` for listed ranges, `value` (enum, range, band, character set, padding, bitmap consistency, document and image consistency), and `round-trip` (rebuild differs; the message says this points at a spec gap).
+The check mode SHALL report each finding with one of the codes `unknown-version`, `structure`, `unknown-bytes`, `known-undecoded` (a warning), `value` and `round-trip`.
 
 Tests: crates/jayt-core/tests/check.rs, crates/jayt-core/src/check/rt_tests.rs, crates/jayt-pack-ftx1/tests/integration/main.rs
+
+#### Scenario: Each code has its meaning
+- **WHEN** a finding is reported
+- **THEN** `unknown-version` covers container facts, version strings, ids and sizes not equal to known values; `structure` covers tiling gaps, trailing or missing bytes and unparsable structure; `unknown-bytes` covers non-zero bytes in a `zero` region or outside the known-undecoded ranges; `known-undecoded` covers listed ranges; `value` covers enum, range, band, character set, padding, bitmap, document and image consistency; `round-trip` means the rebuild differs, and its message says this points at a spec gap
 
 #### Scenario: A mutant gives its code
 - **WHEN** a check fixture with a non-zero byte in a zero region is checked

@@ -446,14 +446,13 @@ fn the_kit_findings_in_the_embedded_image_are_reported() {
     let img = offset("ft3185_rt.image");
     let pag = ft3185_spec().field("ft3185.set_mode.pag_cdr").unwrap();
     let at = img + offset("ft3185_image.set_mode") + pag.offset;
-    // a stored 0 below the range, and both elements of an array above it
+    // a stored 0 below the range is "not set" (`unset_value`); the second element is above the range
     b[at..at + 2].copy_from_slice(&[0, 0x33]);
     let spec = ft3185_spec();
     b[img + offset("ft3185_image.operating_mode")] = 0x04;
     let found = findings(&b);
-    for want in [at, at + 1] {
-        assert!(found.iter().any(|f| f.1 == want), "{want}: {found:?}");
-    }
+    assert!(found.iter().any(|f| f.1 == at + 1), "{found:?}");
+    assert!(!found.iter().any(|f| f.1 == at), "{found:?}");
     // byte 59 is one whole byte, the operating mode: no path reports a finding there
     let k2 = img + spec.region("ft3185_image.operating_mode").unwrap().offset;
     assert!(!found.iter().any(|f| f.1 == k2), "{k2}: {found:?}");

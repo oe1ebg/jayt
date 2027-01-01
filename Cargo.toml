@@ -42,8 +42,30 @@ tauri-plugin-dialog = { version = "2.8.3", default-features = false, features = 
 
 # rigpack, the radio-neutral kit (R23, ADR 0020): git dependencies pinned to one full commit; the pin record is
 # tools/kit_pin.json and tools/check_kit_pin.py keeps every reference equal to it.
-rigpack-spec = { git = "https://github.com/oe1ebg/rigpack", rev = "a6e2fe96ebb32cf03ff66347d58de4f9c64e434a" }
-rigpack-codec = { git = "https://github.com/oe1ebg/rigpack", rev = "a6e2fe96ebb32cf03ff66347d58de4f9c64e434a" }
+rigpack-spec = { git = "https://github.com/oe1ebg/rigpack", rev = "332f85b4d907b7f814861df327df81f24d9443d7" }
+rigpack-codec = { git = "https://github.com/oe1ebg/rigpack", rev = "332f85b4d907b7f814861df327df81f24d9443d7" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# The comparison tests of the packs (tests/integration/compare.rs) import and check some thousand generated documents of
+# up to half a megabyte; the codec crates and their libraries are built with optimisation so that the test runs in minutes
+# (the desktop and the command line tool are not touched).
+[profile.dev.package.jayt-core]
+opt-level = 2
+[profile.dev.package.jayt-pack-ftx1]
+opt-level = 2
+[profile.dev.package.jayt-pack-ft3185]
+opt-level = 2
+[profile.dev.package.rigpack-codec]
+opt-level = 2
+[profile.dev.package.rigpack-spec]
+opt-level = 2
+[profile.dev.package.serde_json]
+opt-level = 2
+[profile.dev.package.serde]
+opt-level = 2
+[profile.dev.package.regex-automata]
+opt-level = 2
+[profile.dev.package.sha2]
+opt-level = 2

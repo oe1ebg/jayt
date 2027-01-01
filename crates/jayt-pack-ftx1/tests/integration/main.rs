@@ -13,17 +13,14 @@
 //! canonical banner and the canonical length field; and a refusal by both paths is explained by an error finding of
 //! jayt, not only by a fatal one (a wrong checksum and a wrong kind are errors that do not end the check).
 //!
-//! The findings are compared strictly, with one exception, the kit finding K1 of `openspec/notes.md` (R26). Only this test
-//! sets it aside, only where jayt lacks it: a `value` finding of the kit for a stored 0 in a field whose range starts
-//! above 0, at an offset inside the image (inside the plain body of a microSD file, where the stored bytes are read after
-//! removing the key). K8 is closed: the pack names the canonical banner bytes (`Format::canonical_ranges`), so the
+//! The findings are compared strictly, with no set-aside. K1 of `openspec/notes.md` (R26) is closed: the 14 fields whose
+//! range starts above 0 have `unset_value` 0, so a stored 0 gives no finding. K8 is closed: the pack names the canonical banner bytes (`Format::canonical_ranges`), so the
 //! memory-list fixture with non-canonical banner spacing has no `round-trip` finding.
 //!
 //! The module `ops` runs the other operations of the kit against jayt's: export with its options, import with a
 //! template, a country and a region, the normalisation cases, diff, dump, YAML and the edits.
 
 use std::fs;
-use std::ops::Range;
 use std::path::PathBuf;
 
 use jayt_pack_ftx1::{ftx1_spec, FTX1};
@@ -34,6 +31,7 @@ use serde_json::Value;
 mod tally;
 use tally::{tally, Outcome};
 
+mod compare;
 mod ops;
 
 static KIT: Kit = Kit::new(&[&FTX1]);
@@ -42,8 +40,6 @@ const IMAGE: &str = "ftx1_image";
 const ADMS: &str = "ftx1_adms";
 const SD: &str = "ftx1_sd";
 const RT: &str = "ftx1_rt";
-/// The length of the banner of a microSD file: the body, and the stored bytes of the copies, start there.
-const SD_BANNER: usize = 576;
 
 fn conformance() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -303,86 +299,10 @@ struct KitFinding {
     message: String,
 }
 
-/// Where the radio image of a file is: in a container from the facts of jayt's document, else the whole file.
-fn image_range(bytes: &[u8]) -> Range<usize> {
-    match format_of(bytes).as_deref() {
-        Some(SD) => return SD_BANNER..bytes.len(),
-        Some(RT) => {
-            // the embedded image: its offset and length are facts of jayt's info
-            let Ok(info) = jayt_core::parse(bytes).and_then(|p| p.info()) else {
-                return 0..0;
-            };
-            let at = info["image_offset"].as_u64().unwrap_or(0) as usize;
-            return at..at + info["image_length"].as_u64().unwrap_or(0) as usize;
-        }
-        Some(ADMS) => {}
-        _ => return 0..bytes.len(),
-    }
-    let Ok(doc) = core_doc(bytes, jayt_core::ExportMode::Plain) else {
-        return 0..0;
-    };
-    let c = &doc["vendor"]["adms19"]["container"];
-    let at = c["image_offset"].as_u64().unwrap_or(0) as usize;
-    at..at + c["image_length"].as_u64().unwrap_or(0) as usize
-}
-
-/// The bytes as the spec's offsets see them: the file itself, and for a microSD file the plain body (the key removed)
-/// after the banner, so that a file offset still indexes the stored value.
-fn stored_view(bytes: &[u8]) -> Vec<u8> {
-    if format_of(bytes).as_deref() != Some(SD) {
-        return bytes.to_vec();
-    }
-    let codec = jayt_core::format::ftx1_sd::Codec::load(jayt_core::spec::spec().unwrap()).unwrap();
-    let mut out = bytes[..SD_BANNER].to_vec();
-    out.extend(codec.decrypt(&bytes[SD_BANNER..]));
-    out
-}
-
-/// K1: a `value` finding for a stored 0 in a field whose range starts above 0. The range comes from the spec and the
-/// stored bytes from the file.
-fn is_k1(plain: &[u8], image: &Range<usize>, f: &KitFinding) -> bool {
-    let (code, _, Some(offset), _) = &f.row else {
-        return false;
-    };
-    if !image.contains(offset) {
-        return false;
-    }
-    let Some(key) = f.message.strip_suffix(": 0 is outside its range") else {
-        return false;
-    };
-    let Some(field) = ftx1_spec().field(key) else {
-        return false;
-    };
-    let above_zero = field
-        .range
-        .as_ref()
-        .and_then(|r| r.get("min"))
-        .and_then(Value::as_f64)
-        .is_some_and(|min| min > 0.0);
-    let each = (field.size / field.count.unwrap_or(1).max(1)).max(1);
-    let stored_zero = plain
-        .get(*offset..*offset + each)
-        .is_some_and(|b| b.iter().all(|&x| x == 0));
-    code == "value" && above_zero && stored_zero
-}
-
-/// The difference between the findings of the two paths, `None` when they are equal in order once the K1 findings that
-/// jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
-fn difference_of(bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
-    let image = image_range(bytes);
-    let plain = stored_view(bytes);
-    let mut spare = core.to_vec();
-    let k: Vec<&Row> = kit
-        .iter()
-        .filter(|f| match spare.iter().position(|x| *x == f.row) {
-            Some(i) => {
-                spare.remove(i);
-                true
-            }
-            None => !is_k1(&plain, &image, f),
-        })
-        .map(|f| &f.row)
-        .collect();
+/// The difference between the findings of the two paths, `None` when they are equal in order. Nothing is set aside:
+/// K1 is closed by `unset_value`.
+fn difference_of(kit: &[KitFinding], core: &[Row]) -> Option<String> {
+    let k: Vec<&Row> = kit.iter().map(|f| &f.row).collect();
     if k.iter().copied().eq(core) {
         return None;
     }
@@ -447,11 +367,7 @@ fn findings_difference(bytes: &[u8]) -> Option<String> {
         (Ok(_), Err(e)) => return Some(format!("the kit checks, jayt refuses: {e}")),
         (Err(e), Ok(_)) => return Some(format!("jayt checks, the kit refuses: {e}")),
     };
-    difference_of(
-        bytes,
-        &kit_findings(&kit.findings),
-        &core_rows(&core.findings),
-    )
+    difference_of(&kit_findings(&kit.findings), &core_rows(&core.findings))
 }
 
 /// Has the jayt path a fatal finding for the file?
@@ -649,82 +565,32 @@ fn both_paths_detect_the_same_containers() {
     assert!(containers >= 20, "{containers} containers");
 }
 
-/// Without the set-aside, each container has the documented number of K1 findings (`openspec/notes.md`).
+/// K1 is closed: a stored 0 in a field whose range starts above 0 is "not set" (`unset_value`), so neither path has a
+/// `value` finding for it, in every container, and a finding of one path only is a difference.
 #[test]
-fn the_number_of_k1_findings_per_container_is_the_documented_one() {
+fn a_stored_zero_below_a_range_gives_no_finding_in_a_container() {
     let mut containers = 0;
     for (name, bytes) in pack_files("files") {
         if format_of(&bytes).as_deref() != Some(ADMS) {
             continue;
         }
-        let image = image_range(&bytes);
         let kit = KIT.check(&bytes).unwrap();
-        let k1 = kit_findings(&kit.findings)
+        let zero = kit_findings(&kit.findings)
             .iter()
-            .filter(|f| is_k1(&bytes, &image, f))
+            .filter(|f| f.message.ends_with(": 0 is outside its range"))
             .count();
-        assert_eq!(k1, 1308, "{name}");
+        assert_eq!(zero, 0, "{name}");
         containers += 1;
     }
     assert_eq!(containers, 9);
-}
-
-/// The set-aside step removes a K1 finding and keeps everything else.
-#[test]
-fn the_set_aside_step_removes_k1_only() {
-    let spec = ftx1_spec();
-    let field = spec
-        .fields
-        .iter()
-        .find(|f| {
-            f.count.is_none()
-                && f.range
-                    .as_ref()
-                    .and_then(|r| r["min"].as_f64())
-                    .is_some_and(|m| m > 0.0)
-        })
-        .expect("a field whose range starts above 0");
-    let finding = |code: &str, value: u8| KitFinding {
+    let finding = |code: &str| KitFinding {
         row: (code.into(), "error".into(), Some(0), "r".into()),
-        message: format!("{}: {value} is outside its range", field.key),
+        message: "x".into(),
     };
-    let zeros = vec![0u8; 8];
-    let ones = vec![1u8; 8];
-    assert_eq!(difference_of(&zeros, &[finding("value", 0)], &[]), None);
-    // a stored value other than 0, another code, and a finding of jayt that the kit lacks
-    assert!(difference_of(&ones, &[finding("value", 0)], &[]).is_some());
-    assert!(difference_of(&ones, &[finding("value", 1)], &[]).is_some());
-    assert!(difference_of(&zeros, &[finding("unknown-bytes", 0)], &[]).is_some());
-    assert!(difference_of(&zeros, &[], &[finding("value", 0).row]).is_some());
-}
-
-/// A K1-like finding at another offset is no set-aside: the step names only the conditions of K1 and the mapped offset.
-#[test]
-fn a_finding_at_another_offset_is_not_set_aside() {
-    let spec = ftx1_spec();
-    let field = spec
-        .fields
-        .iter()
-        .find(|f| {
-            f.count.is_none()
-                && f.range
-                    .as_ref()
-                    .and_then(|r| r["min"].as_f64())
-                    .is_some_and(|m| m > 0.0)
-        })
-        .expect("a field whose range starts above 0");
-    let at = |offset: usize| KitFinding {
-        row: ("value".into(), "error".into(), Some(offset), "r".into()),
-        message: format!("{}: 0 is outside its range", field.key),
-    };
-    let zeros = vec![0u8; 8];
-    // offset 0 is inside the whole file range of a plain image; an offset beyond the bytes is outside it
-    assert_eq!(difference_of(&zeros, &[at(0)], &[]), None);
-    assert!(difference_of(&zeros, &[at(8)], &[]).is_some());
-    // a finding without an offset is never set aside
-    let none = KitFinding {
-        row: ("value".into(), "error".into(), None, "r".into()),
-        message: at(0).message,
-    };
-    assert!(difference_of(&zeros, &[none], &[]).is_some());
+    assert_eq!(
+        difference_of(&[finding("value")], &[finding("value").row]),
+        None
+    );
+    assert!(difference_of(&[finding("value")], &[]).is_some());
+    assert!(difference_of(&[], &[finding("value").row]).is_some());
 }

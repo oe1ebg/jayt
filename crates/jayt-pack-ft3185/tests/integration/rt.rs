@@ -263,10 +263,13 @@ fn the_kit_findings_show_in_an_rt_document_and_only_they_are_set_aside() {
     let b = base();
     let image = offset("ft3185_rt.image");
     let at = image + pag_cdr_offset();
-    // K1
+    // K1 is closed: a stored 0 below the range is "not set" for both paths
     let k1 = with(b.clone(), at, &[0x00, 0x33]);
     let (kit, core) = offsets_of(&k1, "value");
-    assert!(kit.contains(&at) && !core.contains(&at), "{kit:?} {core:?}");
+    assert!(
+        !kit.contains(&at) && !core.contains(&at),
+        "{kit:?} {core:?}"
+    );
     assert_eq!(findings_difference("k1", &k1), None);
     // K2: rigpack #414 fixed it at the pin, so neither path has a finding at the byte
     let k2 = with(b.clone(), image + k2_offset(), &[0x04]);

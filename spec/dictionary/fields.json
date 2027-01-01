@@ -6370,6 +6370,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.SSB.cont_hz",
       "vendor_names": {
         "adms19": "ContFreq",
@@ -6400,6 +6401,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.SSB.notch_hz",
       "vendor_names": {
         "adms19": "NotchFreq",
@@ -6428,6 +6430,7 @@
         "min": 300,
         "max": 4000
       },
+      "unset_value": 0,
       "doc_key": "modes.SSB.width_hz",
       "vendor_names": {
         "adms19": "WidthFreq",
@@ -6632,6 +6635,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.CW.cont_hz",
       "vendor_names": {
         "adms19": "ContFreq",
@@ -6662,6 +6666,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.CW.notch_hz",
       "vendor_names": {
         "adms19": "NotchFreq",
@@ -6690,6 +6695,7 @@
         "min": 50,
         "max": 4000
       },
+      "unset_value": 0,
       "doc_key": "modes.CW.width_hz",
       "vendor_names": {
         "adms19": "WidthFreq",
@@ -6883,6 +6889,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.RTTY.cont_hz",
       "vendor_names": {
         "adms19": "ContFreq",
@@ -6913,6 +6920,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.RTTY.notch_hz",
       "vendor_names": {
         "adms19": "NotchFreq",
@@ -7130,6 +7138,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.DATA.cont_hz",
       "vendor_names": {
         "adms19": "ContFreq",
@@ -7160,6 +7169,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.DATA.notch_hz",
       "vendor_names": {
         "adms19": "NotchFreq",
@@ -7380,6 +7390,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.AM.cont_hz",
       "vendor_names": {
         "adms19": "ContFreq",
@@ -7410,6 +7421,7 @@
         "max": 3200,
         "step": 10
       },
+      "unset_value": 0,
       "doc_key": "modes.AM.notch_hz",
       "vendor_names": {
         "adms19": "NotchFreq",
@@ -26148,6 +26160,7 @@
         "min": 1,
         "max": 50
       },
+      "unset_value": 0,
       "doc_key": "settings.pag_cdr",
       "radios": [
         "FT-3185"
@@ -26172,6 +26185,7 @@
         "min": 1,
         "max": 50
       },
+      "unset_value": 0,
       "doc_key": "settings.pag_cdt",
       "radios": [
         "FT-3185"
@@ -31100,7 +31114,16 @@
       "key": "ftx1.channels",
       "path": "channels",
       "record": "ftx1.channel_record",
-      "identity": "position",
+      "identity": "id",
+      "id_key": {
+        "key": "slot",
+        "min": 0,
+        "max": 998
+      },
+      "sort": {
+        "key": "slot",
+        "direction": "asc"
+      },
       "doc": "The memory channels 1-999, one entry per used slot.",
       "evidence": "E",
       "source": [
@@ -31112,7 +31135,16 @@
       "key": "ftx1.pms",
       "path": "pms",
       "record": "ftx1.channel_record",
-      "identity": "position",
+      "identity": "id",
+      "id_key": {
+        "key": "slot",
+        "min": 999,
+        "max": 1098
+      },
+      "sort": {
+        "key": "slot",
+        "direction": "asc"
+      },
       "doc": "The programmable memory scan pairs, one entry per used slot.",
       "evidence": "E",
       "source": [
@@ -31124,7 +31156,16 @@
       "key": "ftx1.special.five_mhz",
       "path": "special.five_mhz",
       "record": "ftx1.channel_record",
-      "identity": "position",
+      "identity": "id",
+      "id_key": {
+        "key": "slot",
+        "min": 1099,
+        "max": 1113
+      },
+      "sort": {
+        "key": "slot",
+        "direction": "asc"
+      },
       "doc": "The 5 MHz channels, one entry per used slot.",
       "evidence": "E",
       "source": [
@@ -31136,7 +31177,16 @@
       "key": "ftx1.special.emg",
       "path": "special.emg",
       "record": "ftx1.channel_record",
-      "identity": "position",
+      "identity": "id",
+      "id_key": {
+        "key": "slot",
+        "min": 1114,
+        "max": 1114
+      },
+      "sort": {
+        "key": "slot",
+        "direction": "asc"
+      },
       "doc": "The emergency channel, one entry per used slot.",
       "evidence": "E",
       "source": [
@@ -31148,7 +31198,16 @@
       "key": "ftx1.special.wx",
       "path": "special.wx",
       "record": "ftx1.channel_record",
-      "identity": "position",
+      "identity": "id",
+      "id_key": {
+        "key": "slot",
+        "min": 1115,
+        "max": 1124
+      },
+      "sort": {
+        "key": "slot",
+        "direction": "asc"
+      },
       "doc": "The weather channels, one entry per used slot.",
       "evidence": "E",
       "source": [
@@ -31238,7 +31297,16 @@
       "key": "ft3185.channels",
       "path": "channels",
       "record": "ft3185.channel_record",
-      "identity": "position",
+      "identity": "id",
+      "id_key": {
+        "key": "slot",
+        "min": 0,
+        "max": 199
+      },
+      "sort": {
+        "key": "slot",
+        "direction": "asc"
+      },
       "doc": "The memory channels, one entry per used slot.",
       "evidence": "E",
       "source": [
@@ -31249,7 +31317,16 @@
       "key": "ft3185.pms",
       "path": "pms",
       "record": "ft3185.channel_record",
-      "identity": "position",
+      "identity": "id",
+      "id_key": {
+        "key": "slot",
+        "min": 200,
+        "max": 219
+      },
+      "sort": {
+        "key": "slot",
+        "direction": "asc"
+      },
       "doc": "The PMS slots, one entry per used slot.",
       "evidence": "E",
       "source": [

@@ -926,6 +926,30 @@ def test_table_key_used_twice(tmp_path):
 def test_position_table_takes_no_id_field_or_live(tmp_path):
     assert has(run(tmp_path, fields=with_tables(table(id_field='rec.freq'))), 'id_field is not for a position table')
     assert has(run(tmp_path, fields=with_tables(table(live='x'))), 'live is not for a position table')
+    assert has(run(tmp_path, fields=with_tables(table(id_key=ID_KEY))), 'id_key is not for a position table')
+
+
+ID_KEY = {'key': 'slot', 'min': 0, 'max': 9}
+
+
+def test_id_table_takes_an_id_key(tmp_path):
+    t = table(identity='id', id_key=ID_KEY, sort={'key': 'slot', 'direction': 'asc'})
+    assert run(tmp_path, fields=with_tables(t)).errors == []
+
+
+@pytest.mark.parametrize('bad', [
+    {'key': 'slot', 'min': 0, 'max': 9, 'other': 1}, {'key': 'slot', 'min': 0}, {'key': 'slot', 'min': 'a', 'max': 9},
+])
+def test_id_key_refuses_bad_values(tmp_path, bad):
+    assert run(tmp_path, fields=with_tables(table(identity='id', id_key=bad))).errors
+
+
+def test_unset_value_is_an_integer(tmp_path):
+    f = copy.deepcopy(FIELDS)
+    f['fields'][0]['unset_value'] = 0
+    assert not has(run(tmp_path, fields=f), 'unset_value')
+    f['fields'][0]['unset_value'] = 'x'
+    assert has(run(tmp_path, fields=f), 'unset_value')
 
 
 def test_table_key_names_a_document(tmp_path):

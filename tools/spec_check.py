@@ -264,7 +264,7 @@ def entry_address_lists(radio_schema, doc_def):
 
 def check_tables(docs, schemas, rep):
     """Tables of fields.json: the record exists, the path is a list with an entry address in the document of the radio
-    the key names (its first segment), one table per list, and id_field / live only where the identity needs them."""
+    the key names (its first segment), one table per list, and id_field / id_key / live only where the identity needs them."""
     fl = docs.get('fields.json')
     if not isinstance(fl, dict):
         return
@@ -278,7 +278,7 @@ def check_tables(docs, schemas, rep):
         if t.get('record') not in records:
             rep.error(where + '.record', 'table %r: unknown record %r' % (t.get('key'), t.get('record')))
         if t.get('identity') == 'position':
-            for prop in ('id_field', 'live'):
+            for prop in ('id_field', 'id_key', 'live'):
                 if prop in t:
                     rep.error(where + '.' + prop, 'table %r: %s is not for a position table' % (t.get('key'), prop))
         doc_def = '%s_document' % str(t.get('key', '')).split('.')[0]

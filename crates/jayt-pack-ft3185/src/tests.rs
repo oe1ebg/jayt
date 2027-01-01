@@ -624,9 +624,10 @@ fn offsets_of(bytes: &[u8], code: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Kit finding K1 (openspec/notes.md): the kit reports a stored 0 below a range, and the pack does not filter it.
+/// K1 (openspec/notes.md), closed by `unset_value`: a stored 0 in a field whose range starts above 0 is "not set" and
+/// gives no `value` finding; a value above the range still does.
 #[test]
-fn the_check_reports_a_stored_zero_below_a_range() {
+fn the_check_takes_a_stored_zero_below_a_range_as_not_set() {
     let spec = ft3185_spec();
     let region = spec
         .regions
@@ -638,7 +639,7 @@ fn the_check_reports_a_stored_zero_below_a_range() {
     bytes[at..at + 2].copy_from_slice(&[0x00, 0x33]);
     let found = offsets_of(&bytes, "value");
     assert!(
-        found.contains(&at) && found.contains(&(at + 1)),
+        !found.contains(&at) && found.contains(&(at + 1)),
         "{found:?}"
     );
 }
@@ -842,9 +843,26 @@ fn the_selection_keeps_the_tables_of_the_radio_unchanged() {
     assert!(got
         .iter()
         .all(|t| !t["key"].as_str().unwrap().starts_with("ftx1.")));
-    // every table is a position table of a record the pack has
+    // the channels and the scan pairs are id tables with an `id_key` and a sort by slot, the others position tables
+    let ids = [("ft3185.channels", 0, 199), ("ft3185.pms", 200, 219)];
     for t in &got {
-        assert_eq!(t["identity"], "position");
+        let key = t["key"].as_str().unwrap();
+        match ids.iter().find(|i| i.0 == key) {
+            Some((_, min, max)) => {
+                assert_eq!(t["identity"], "id", "{key}");
+                assert_eq!(
+                    t["id_key"],
+                    serde_json::json!({"key": "slot", "min": min, "max": max}),
+                    "{key}"
+                );
+                assert_eq!(
+                    t["sort"],
+                    serde_json::json!({"key": "slot", "direction": "asc"}),
+                    "{key}"
+                );
+            }
+            None => assert_eq!(t["identity"], "position", "{key}"),
+        }
         assert!(
             ft3185_spec()
                 .record(t["record"].as_str().unwrap())

@@ -151,7 +151,7 @@ fn a_finding_of_the_image_has_the_offset_inside_its_frame() {
         .unwrap()
         .offset;
     let mut img = image();
-    // K1 of the parity test: a stored 0 below a range; and a wrong model code
+    // a stored 0 below a range is "not set" (`unset_value`) and gives no finding; and a wrong model code
     img[set_mode + pag] = 0;
     img[0] = b'X';
     let list = frames(&img, &[32]);
@@ -169,15 +169,16 @@ fn a_finding_of_the_image_has_the_offset_inside_its_frame() {
         panic!("no frame carries {local}");
     };
     let got = findings(&bytes);
-    for (rule, local) in [
-        ("ft3185_image_model_code", 0),
-        ("field_range", set_mode + pag),
-    ] {
-        assert!(
-            got.iter().any(|g| g.0 == rule && g.1 == file_offset(local)),
-            "{rule}: {got:?}"
-        );
-    }
+    let rule = "ft3185_image_model_code";
+    assert!(
+        got.iter().any(|g| g.0 == rule && g.1 == file_offset(0)),
+        "{rule}: {got:?}"
+    );
+    assert!(
+        !got.iter()
+            .any(|g| g.0 == "field_range" && g.1 == file_offset(set_mode + pag)),
+        "{got:?}"
+    );
     // without the frame that carries the first bytes there is no finding at them
     assert!(!rules(&join(&list[1..])).contains(&"ft3185_image_model_code".to_owned()));
 }

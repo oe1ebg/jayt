@@ -4,7 +4,7 @@
 //!
 //! The test lists, for each conformance directory, the operations it runs and the cases each one covers. It fails on
 //! number of cases than expected. The only set-asides are: the kit findings that the owner accepted (K9 and K16, here);
-//! the kit finding K20, which is open and not accepted by the owner (here); the difference that waits for the owner (the
+//! the kit finding K20, an open gap that the owner accepted on 2027-01-01 until issue #103 (shell layer); the fix comes with a later kit change (here); the difference that waits for the owner (the
 //! dump difference `DUMP-decoded-trailer`, where the kit decodes the trailer of an ADMS-19 file and jayt refuses); and
 //! the counted differences of the RT import without a template (below). Each has a tag, exact counts and an entry in
 //! `openspec/notes.md`. The dump of the regions, the region keys and the decoded text equals jayt's, with no set-aside.
@@ -28,7 +28,9 @@
 //! pinned per pack and directory (`ADDS_COMPARED_COUNTS`). For the FTX-1 the add of the lists
 //! still gives an entry that does not build (K20: the kit defaults only the fields of the record itself, not those of its
 //! inline sub-records `modes.*`); the text is counted under `EDIT-add-inline-records-K20`, and the edit of the kit with
-//! the entry that jayt built is compared instead. A refusal by both paths fails the test, unless jayt's text is the one
+//! the entry that jayt built is compared instead (owner decision of 2027-01-01: jayt does not use the kit's `channels_add`
+//! before #103; a refusal by the kit does not fail the test for these cases only, and REQ-5 stays in force for every
+//! other add). A refusal by both paths fails the test, unless jayt's text is the one
 //! that `EDIT-add-jayt-refuses` states (none is needed now).
 //!
 //! The settings test sets, in every file that has settings, the first accepted leaf of each pair of top-level group and
@@ -133,7 +135,7 @@ type Op = fn(&str, &[u8]) -> Result<bool, String>;
 /// Counted differences from jayt, each named by a tag and counted per case; a test asserts the exact numbers, so a
 /// difference that goes away or a new one fails. They are of four sorts, all in `openspec/notes.md`: the kit findings that
 /// the owner accepted (`*-accepted-2026-12-31`: K16, and `NORMALISATION-cross-K9-accepted-2026-12-31`); the kit findings
-/// that are open and that the owner has not accepted (`EDIT-add-inline-records-K20`); the gap of jayt's dictionary (`EDIT-settings-set-gap-undeclared`); the cases that both paths
+/// that are open and that the owner accepted on 2027-01-01 until #103 (`EDIT-add-inline-records-K20`); the gap of jayt's dictionary (`EDIT-settings-set-gap-undeclared`); the cases that both paths
 /// refuse with the stated texts (`EDIT-change-refused-by-both-bcd`, `EDIT-change-refused-by-both-u32`,
 /// `EDIT-add-jayt-refuses`, `EDIT-delete-refused`); the difference that waits for the owner (`DUMP-decoded-trailer`);
 /// and the cases of the owner decision of 2026-12-30 (`IMPORT-rt-refused-OD-2026-12-30`,

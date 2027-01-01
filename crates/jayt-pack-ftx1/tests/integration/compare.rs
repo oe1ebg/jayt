@@ -10,6 +10,19 @@
 //! The cases are generated in a fixed order (files by name, lists by name, entries and keys in document order), with no
 //! random seed. The kinds of case and their counts are pinned.
 //!
+//! Two sets (owner decision of 2027-01-01, SPEC R3 and R8). The integration tier runs a **bounded set**, because every
+//! case imports and checks a whole file on both paths and the full set runs for hours. The bounds: every 16th slot for
+//! a delete (`DELETE_STEP`), at most 4 values of an enum (`ENUM_CAP`), every 3rd leaf of the settings (`SETTINGS_STEP`),
+//! and at most 160 cases per file, 40 for a file of more than 100,000 bytes, split in equal shares over the kinds of
+//! case, so that no kind is starved. All counts, also those of the cases left out, are pinned. The test asserts that
+//! each kind that applies to a file has a case for that file, and that each kind occurs for both radios.
+//!
+//! The **full set** is a separate run: `JAYT_COMPARE_FULL=1` switches off every bound (each slot, each editable key of
+//! each entry, each enum value, each settings leaf, no budget). It works through the files in parallel, prints one line
+//! per finished file, goes on after a difference and fails at the end with the total. It does not check the pinned
+//! counts; every comparison stays as strict. `JAYT_COMPARE_FILE=<part of a file name>` limits a run to the matching
+//! files (no conversions, no pinned counts). No check of `tools/ci.sh` sets these variables.
+//!
 //! * delete: every 16th slot of each list that allows a delete, and the last one.
 //! * change to min, change to max: each key of the first entry of each list that has a range in the spec, to both ends.
 //! * change to enum value: each key of the first entry of each list that has an enum in the spec, to each value of the enum
@@ -19,16 +32,17 @@
 //!   compared; it is counted under `EDIT-settings-set-gap-undeclared` (F-key settings, issue 103).
 //! * convert: each of the `cross_*` cases of `conformance/normalisation`, into the file of the other radio.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::Instant;
 
 use jayt_pack_ft3185::ft3185_spec;
 use jayt_pack_ftx1::ftx1_spec;
 use rigpack_codec::{ImportOptions, Parsed};
 use serde_json::{json, Value};
 
-use super::ops::{
-    both, normalisation_cases, setting_kind, setting_leaves, table_key, text_values, KIT,
-};
+use super::ops::{both, normalisation_cases, setting_leaves, table_key, text_values, KIT};
 use super::{byte_files, conformance};
 
 /// The kind, region and offset of a refusal, and its text.
@@ -122,8 +136,17 @@ fn kit_rows(bytes: &[u8]) -> Result<Vec<Row>, String> {
 }
 
 /// What the run counts: cases per kind, the leaves that are not compared, and the refusal texts that differ.
-#[derive(Default)]
 struct Counts {
+    /// The full set: no bound of any kind.
+    full: bool,
+    /// The radio of the current file, the cases per kind of the current file, the kinds that applied to it, and the
+    /// cases that one kind may have in it.
+    radio: String,
+    used: BTreeMap<&'static str, usize>,
+    applies: BTreeSet<&'static str>,
+    kind_limit: Option<usize>,
+    /// The kinds that were compared, per radio.
+    radio_kinds: BTreeSet<(String, &'static str)>,
     /// Cases per kind (each is compared).
     cases: BTreeMap<&'static str, usize>,
     /// Cases whose both paths built a file.
@@ -138,12 +161,75 @@ struct Counts {
     texts: BTreeMap<(String, String), usize>,
     /// The differences found, each names its case.
     failures: Vec<String>,
-    /// The cases that the current file may still have, and the cases that the budget of a file left out.
-    budget: usize,
+    /// The cases that the budget of a file left out.
     left_out: usize,
 }
 
 impl Counts {
+    fn new(full: bool) -> Self {
+        Counts {
+            full,
+            radio: String::new(),
+            used: BTreeMap::new(),
+            applies: BTreeSet::new(),
+            kind_limit: None,
+            radio_kinds: BTreeSet::new(),
+            cases: BTreeMap::new(),
+            built: 0,
+            both_refuse: 0,
+            edit_refused: 0,
+            undeclared: 0,
+            texts: BTreeMap::new(),
+            failures: Vec::new(),
+            left_out: 0,
+        }
+    }
+
+    /// Start a file: its radio and the share of each kind of case in its budget.
+    fn begin_file(&mut self, radio: &str, len: usize) {
+        self.radio = radio.to_owned();
+        self.used.clear();
+        self.applies.clear();
+        self.kind_limit = if self.full {
+            None
+        } else {
+            Some(
+                if len > LARGE_FILE {
+                    LARGE_BUDGET
+                } else {
+                    BUDGET
+                } / FILE_KINDS,
+            )
+        };
+    }
+
+    /// Add the counts of another run.
+    fn merge(&mut self, o: Counts) {
+        for (k, n) in o.cases {
+            *self.cases.entry(k).or_default() += n;
+        }
+        self.built += o.built;
+        self.both_refuse += o.both_refuse;
+        self.edit_refused += o.edit_refused;
+        self.undeclared += o.undeclared;
+        for (k, n) in o.texts {
+            *self.texts.entry(k).or_default() += n;
+        }
+        self.failures.extend(o.failures);
+        self.left_out += o.left_out;
+        self.radio_kinds.extend(o.radio_kinds);
+    }
+
+    /// After a file: each kind that applied to it has a case.
+    fn end_file(&mut self, name: &str) {
+        for kind in &self.applies {
+            if !self.used.contains_key(kind) {
+                self.failures
+                    .push(format!("{name}: the kind `{kind}` applies and has no case"));
+            }
+        }
+    }
+
     /// Compare the two imports of one case.
     #[allow(clippy::too_many_arguments)]
     fn compare(
@@ -156,11 +242,15 @@ impl Counts {
         conversion_notes: &[String],
         country: Option<i64>,
     ) {
-        if self.budget == 0 {
+        self.applies.insert(kind);
+        let used = self.used.get(kind).copied().unwrap_or(0);
+        // each kind has a share of at least one case, so a kind that applies always has a case
+        if kind != "convert" && self.kind_limit.is_some_and(|l| used >= l) {
             self.left_out += 1;
             return;
         }
-        self.budget -= 1;
+        self.used.insert(kind, used + 1);
+        self.radio_kinds.insert((self.radio.clone(), kind));
         *self.cases.entry(kind).or_default() += 1;
         let core = jayt_core::import_with_notes(
             doc,
@@ -303,11 +393,13 @@ const DELETE_STEP: usize = 16;
 /// Every `SETTINGS_STEP`-th leaf of the settings is set.
 const SETTINGS_STEP: usize = 3;
 
-/// A file of more than `LARGE_FILE` bytes gets at most `LARGE_BUDGET` cases, any other file `BUDGET`: the cost of a case is
-/// the import and the check of the whole file on both paths.
+/// A file of more than `LARGE_FILE` bytes gets at most `LARGE_BUDGET` cases, any other file `BUDGET`, in equal shares per
+/// kind of case: the cost of a case is the import and the check of the whole file on both paths.
 const LARGE_FILE: usize = 100_000;
 const LARGE_BUDGET: usize = 40;
 const BUDGET: usize = 160;
+/// The kinds of case of a file (every kind but `convert`): each has an equal share of the budget of a file.
+const FILE_KINDS: usize = 6;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -335,11 +427,12 @@ fn file_cases(counts: &mut Counts, name: &str, bytes: &[u8]) {
     let Ok(lists) = jayt_core::edit::lists(&radio) else {
         return;
     };
-    // the phases run in this order, so that a file with a small budget still has a case of every kind
-    counts.budget = if bytes.len() > LARGE_FILE {
-        LARGE_BUDGET
+    counts.begin_file(&radio, bytes.len());
+    let full = counts.full;
+    let (delete_step, settings_step) = if full {
+        (1, 1)
     } else {
-        BUDGET
+        (DELETE_STEP, SETTINGS_STEP)
     };
     for phase in [
         Phase::Delete,
@@ -362,7 +455,7 @@ fn file_cases(counts: &mut Counts, name: &str, bytes: &[u8]) {
             if list.delete && phase == Phase::Delete {
                 for (i, e) in entries.iter().enumerate() {
                     // every DELETE_STEP-th slot and the last one: the cost of a case is the import and the check of a whole file
-                    if i % DELETE_STEP != 0 && i + 1 != entries.len() {
+                    if i % delete_step != 0 && i + 1 != entries.len() {
                         continue;
                     }
                     let Some(slot) = e["slot"].as_i64() else {
@@ -392,9 +485,13 @@ fn file_cases(counts: &mut Counts, name: &str, bytes: &[u8]) {
             let Some(first) = entries.first() else {
                 continue;
             };
-            let Some(slot) = first["slot"].as_i64().or_else(|| first["index"].as_i64()) else {
+            if first["slot"]
+                .as_i64()
+                .or_else(|| first["index"].as_i64())
+                .is_none()
+            {
                 continue;
-            };
+            }
             let table = table_key(&radio, &list.name);
             let record = spec.dictionary("fields.json").ok().and_then(|d| {
                 d["tables"]
@@ -404,10 +501,25 @@ fn file_cases(counts: &mut Counts, name: &str, bytes: &[u8]) {
             let Some(record) = record.and_then(|t| t["record"].as_str().map(str::to_owned)) else {
                 continue;
             };
-            for key in editable_keys(first)
-                .into_iter()
-                .filter(|_| matches!(phase, Phase::Ends | Phase::Enums))
-            {
+            // the bounded set edits the first entry of a list, the full set each entry
+            let targets: Vec<&Value> = if full {
+                entries.iter().collect()
+            } else {
+                vec![first]
+            };
+            let keyed: Vec<(i64, String)> = if matches!(phase, Phase::Ends | Phase::Enums) {
+                targets
+                    .into_iter()
+                    .filter_map(|t| {
+                        let s = t["slot"].as_i64().or_else(|| t["index"].as_i64())?;
+                        Some(editable_keys(t).into_iter().map(move |k| (s, k)))
+                    })
+                    .flatten()
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            for (slot, key) in keyed {
                 let Some(field) = spec
                     .fields
                     .iter()
@@ -423,7 +535,7 @@ fn file_cases(counts: &mut Counts, name: &str, bytes: &[u8]) {
                 if let (Some(e), Phase::Enums) = (&field.enum_key, phase) {
                     let names = enum_names(spec, e);
                     // an enum of more than ENUM_CAP values (the tone and the code lists) gives its first and its last values
-                    let picked: Vec<&String> = if names.len() <= ENUM_CAP {
+                    let picked: Vec<&String> = if full || names.len() <= ENUM_CAP {
                         names.iter().collect()
                     } else {
                         let half = ENUM_CAP / 2;
@@ -492,12 +604,23 @@ fn file_cases(counts: &mut Counts, name: &str, bytes: &[u8]) {
             }
         }
         if phase == Phase::Settings {
-            settings_cases(counts, name, bytes, &doc, &format, &radio, spec);
+            settings_cases(
+                counts,
+                name,
+                bytes,
+                &doc,
+                &format,
+                &radio,
+                spec,
+                settings_step,
+            );
         }
     }
+    counts.end_file(name);
 }
 
-/// The cases that set each leaf of the settings to another value (every `SETTINGS_STEP`-th leaf).
+/// The cases that set each leaf of the settings to another value (every `step`-th leaf).
+#[allow(clippy::too_many_arguments)]
 fn settings_cases(
     counts: &mut Counts,
     name: &str,
@@ -506,6 +629,7 @@ fn settings_cases(
     format: &str,
     radio: &str,
     spec: &rigpack_spec::Spec,
+    step: usize,
 ) {
     let Some(settings) = doc.get("settings").filter(|s| s.is_object()) else {
         return;
@@ -518,7 +642,7 @@ fn settings_cases(
         .filter_map(|f| f.doc_key.clone())
         .collect();
     for (n, (path, current)) in leaves.into_iter().enumerate() {
-        if n % SETTINGS_STEP != 0 {
+        if n % step != 0 {
             continue;
         }
         let candidates: Vec<Value> = match current {
@@ -533,7 +657,6 @@ fn settings_cases(
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        let _ = setting_kind(current);
         let mut applied = None;
         for value in candidates {
             let mut changed = doc.clone();
@@ -588,7 +711,7 @@ fn conversion_cases(counts: &mut Counts) -> usize {
         } else {
             ("FTX-1", "FT-3185")
         };
-        counts.budget = 1;
+        counts.radio = to.to_owned();
         let (file, bytes) = template_for(to);
         let Some((kit, core)) = both(&bytes) else {
             panic!("{file}: a path does not parse the template");
@@ -634,33 +757,87 @@ fn print_counts(counts: &Counts, conversions: usize) {
 
 /// Pinned: the cases per kind over the corpus of `files` and `check`.
 const CASES: [(&str, usize); 7] = [
-    ("change to enum value", 5838),
-    ("change to max", 1360),
-    ("change to min", 1376),
+    ("change to enum value", 1582),
+    ("change to max", 838),
+    ("change to min", 838),
     ("convert", 26),
-    ("create", 64),
-    ("delete", 497),
-    ("settings set", 733),
+    ("create", 101),
+    ("delete", 431),
+    ("settings set", 617),
 ];
 /// Pinned: the cases that both paths built, that both refused, the edits that jayt's edit refused, the leaves that no
 /// field declares, and the cases that the budget of a file left out.
-const OUTCOMES: [usize; 5] = [9854, 40, 144, 43, 16016];
+const OUTCOMES: [usize; 5] = [4426, 7, 144, 43, 21477];
 /// Pinned: the refusal texts that differ, per pair of texts (kit, jayt), with their counts.
 const TEXTS: [(&str, &str, usize); 0] = [];
 
+/// Run the files in parallel on the available cores (std threads). The result does not depend on the order in which the
+/// files finish: each file has its own counts, and the counts are merged in the order of the file names. Each finished
+/// file prints one line (name, cases, seconds) and at most 20 of its differences.
+fn run_files(mut files: Vec<(String, Vec<u8>)>, full: bool) -> Counts {
+    // the largest files start first, so that the run ends with small files
+    files.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then_with(|| a.0.cmp(&b.0)));
+    let next = AtomicUsize::new(0);
+    let done: Mutex<Vec<(String, Counts)>> = Mutex::new(Vec::new());
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(files.len().max(1));
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::SeqCst);
+                let Some((name, bytes)) = files.get(i) else {
+                    break;
+                };
+                let start = Instant::now();
+                let mut c = Counts::new(full);
+                file_cases(&mut c, name, bytes);
+                let cases: usize = c.cases.values().sum();
+                println!(
+                    "compare: {name}: {cases} cases, {:.1} s",
+                    start.elapsed().as_secs_f64()
+                );
+                for f in c.failures.iter().take(20) {
+                    println!("compare: DIFFERENCE {f}");
+                }
+                done.lock().unwrap().push((name.clone(), c));
+            });
+        }
+    });
+    let mut done = done.into_inner().unwrap();
+    done.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut total = Counts::new(full);
+    for (_, c) in done {
+        total.merge(c);
+    }
+    total
+}
+
 #[test]
 fn the_kit_import_equals_the_old_import_for_generated_edits_and_conversions() {
-    let mut counts = Counts::default();
+    let full = std::env::var("JAYT_COMPARE_FULL").is_ok_and(|v| v == "1");
+    let filter = std::env::var("JAYT_COMPARE_FILE")
+        .ok()
+        .filter(|f| !f.is_empty());
+    let mut files = Vec::new();
     for folder in ["files", "check"] {
-        for (name, bytes) in byte_files(folder) {
-            file_cases(&mut counts, &name, &bytes);
-        }
+        files.extend(
+            byte_files(folder)
+                .into_iter()
+                .filter(|(n, _)| filter.as_ref().is_none_or(|f| n.contains(f.as_str()))),
+        );
     }
-    let conversions = conversion_cases(&mut counts);
+    let mut counts = run_files(files, full);
+    let conversions = if filter.is_none() {
+        conversion_cases(&mut counts)
+    } else {
+        0
+    };
     print_counts(&counts, conversions);
     assert!(
         counts.failures.is_empty(),
-        "{} differences, the first 20:\n{}",
+        "{} differences in total (each file prints its first 20 as it finishes); the first 20 in the order of the file names:\n{}",
         counts.failures.len(),
         counts
             .failures
@@ -670,8 +847,21 @@ fn the_kit_import_equals_the_old_import_for_generated_edits_and_conversions() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+    if full || filter.is_some() {
+        // the full set and a part of the files have no pinned counts
+        return;
+    }
+    // each kind occurs for both radios
+    for radio in ["FTX-1", "FT-3185"] {
+        for (kind, _) in CASES {
+            assert!(
+                counts.radio_kinds.contains(&(radio.to_owned(), kind)),
+                "no case of the kind `{kind}` for {radio}"
+            );
+        }
+    }
     let total: usize = counts.cases.values().sum();
-    assert!(total >= 5_000, "{total} cases");
+    assert!(total >= 1_000, "{total} cases");
     assert_eq!(conversions, 26);
     let got: Vec<(&str, usize)> = counts.cases.iter().map(|(k, v)| (*k, *v)).collect();
     assert_eq!(got, CASES.to_vec());
@@ -705,8 +895,8 @@ fn the_cases_are_generated_in_a_fixed_order() {
         }
         out
     };
-    let a = names(&mut Counts::default());
-    let b = names(&mut Counts::default());
+    let a = names(&mut Counts::new(false));
+    let b = names(&mut Counts::new(false));
     assert_eq!(a, b);
     assert!(conformance().join("files").is_dir());
     let _: Option<Parsed> = None;

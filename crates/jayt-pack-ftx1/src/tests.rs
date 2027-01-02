@@ -1020,9 +1020,9 @@ fn the_selection_keeps_the_tables_of_the_radio_unchanged() {
             .unwrap_or_else(|| panic!("no table {key}"));
         assert_eq!(t["min_live"], size, "{key}");
     }
-    assert_eq!(src["spec_version"], "0.12.0");
+    assert_eq!(src["spec_version"], "0.13.0");
     for file in ["enums.json", "check.json", "version.json"] {
-        assert_eq!(source(file)["spec_version"], "0.12.0", "{file}");
+        assert_eq!(source(file)["spec_version"], "0.13.0", "{file}");
     }
 }
 

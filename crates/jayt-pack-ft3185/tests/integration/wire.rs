@@ -190,7 +190,7 @@ fn damage_at_every_place_of_a_detection_rule_is_identified_alike() {
 }
 
 #[test]
-fn only_the_kit_reports_k1_in_a_stream() {
+fn a_stored_zero_below_a_range_is_not_set_in_a_stream() {
     let at = pag_cdr_offset();
     let mut image = blank_image();
     image[at..at + 2].copy_from_slice(&[0x00, 0x33]);
@@ -204,7 +204,7 @@ fn only_the_kit_reports_k1_in_a_stream() {
     assert_ne!((pag, k2), (at, k2_offset()));
     let (kit, core) = offsets_of(&bytes, "value");
     assert!(
-        kit.contains(&pag) && !core.contains(&pag),
+        !kit.contains(&pag) && !core.contains(&pag),
         "{kit:?} {core:?}"
     );
     let (kit, core) = offsets_of(&bytes, "known-undecoded");
@@ -250,7 +250,8 @@ fn a_finding_outside_the_conditions_is_a_difference_in_a_stream() {
     let zero = "ft3185.set_mode.pag_cdr: 0 is outside its range";
     let spec = ft3185_spec();
     let differs = |f: KitFinding| difference_of(spec, &bytes, &[f], &[]).is_some();
-    assert!(!differs(found("value", pag, zero)));
+    // K1 is closed: a kit finding for a stored 0 is a difference
+    assert!(differs(found("value", pag, zero)));
     // K2 is fixed by the kit (rigpack #414): a finding at its byte is a difference
     assert!(differs(found("known-undecoded", k2, "content")));
     // at the offsets that a linear mapping would give

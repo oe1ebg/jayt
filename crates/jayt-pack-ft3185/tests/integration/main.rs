@@ -7,12 +7,11 @@
 //! format that the pack does not have fails the test; FTX-1 files are ignored. A test fails when a folder holds fewer
 //! files of a format than it did when the test was written, and when such a file is not compared.
 //!
-//! The findings are compared strictly, apart from the two kit findings of `openspec/notes.md` (R26) that are still open. Only this test sets
-//! them aside, and only where jayt lacks them, in a bare image, in an RT document and the image it embeds, and in the image inside a clone stream. An image
+//! The findings are compared strictly, apart from the one kit finding of `openspec/notes.md` (R26) that is still open (K3). Only this test sets
+//! it aside, and only where jayt lacks them, in a bare image, in an RT document and the image it embeds, and in the image inside a clone stream. An image
 //! byte has its place in the file from the [`ImageMap`] of the file: the same offset, a shift, or the frame that carries
 //! it.
 //!
-//! * K1: a `value` finding for a stored 0 in a field whose range starts above 0.
 //! * K3: a `value` finding (range or enum) at element 2 or later of a field with `count` of 2 or more, when both paths
 //!   have a `value` finding at an earlier element of the same field in the same record.
 
@@ -265,18 +264,6 @@ impl ImageMap {
                 .map(|r| r.2 + local - r.0),
         }
     }
-
-    /// The image offset of the file byte at `file`, `None` when it is no image byte.
-    fn local(&self, file: usize) -> Option<usize> {
-        match self {
-            ImageMap::Bare => Some(file),
-            ImageMap::Document(base) => file.checked_sub(*base),
-            ImageMap::Stream(runs) => runs
-                .iter()
-                .find(|r| (r.2..r.2 + r.1).contains(&file))
-                .map(|r| r.0 + file - r.2),
-        }
-    }
 }
 
 /// The offset in the image of the byte that K2 once concerned: byte 59, the operating mode (one whole byte, no
@@ -286,54 +273,6 @@ fn k2_offset() -> usize {
         .region(OPERATING_MODE)
         .expect("the region of byte 59")
         .offset
-}
-
-/// K1: a `value` finding for a stored 0 in a field whose range starts above 0.
-fn is_k1(bytes: &[u8], f: &KitFinding) -> bool {
-    let (code, _, Some(offset), _) = &f.row else {
-        return false;
-    };
-    let Some(key) = f.message.strip_suffix(": 0 is outside its range") else {
-        return false;
-    };
-    let Some(field) = ft3185_spec().field(key) else {
-        return false;
-    };
-    let above_zero = field
-        .range
-        .as_ref()
-        .and_then(|r| r.get("min"))
-        .and_then(Value::as_f64)
-        .is_some_and(|min| min > 0.0);
-    let each = (field.size / field.count.unwrap_or(1).max(1)).max(1);
-    let map = ImageMap::of(bytes);
-    let zero = |at: Option<usize>| at.and_then(|at| bytes.get(at)) == Some(&0);
-    // in an RT document a record of the document itself lies outside the image
-    // in a stream the byte is an element of the named field in the image: a frame header or another byte is not
-    if matches!(map, ImageMap::Stream(_)) && !map.local(*offset).is_some_and(|l| in_field(field, l))
-    {
-        return false;
-    }
-    let stored_zero = match map.local(*offset) {
-        Some(local) => (0..each).all(|i| zero(map.file_offset(local + i))),
-        None => matches!(map, ImageMap::Document(_)) && (0..each).all(|i| zero(Some(offset + i))),
-    };
-    code == "value" && above_zero && stored_zero
-}
-
-/// Whether the image byte at `local` starts an element of `field` in a region of the image.
-fn in_field(field: &Field, local: usize) -> bool {
-    let spec = ft3185_spec();
-    let count = field.count.unwrap_or(1).max(1);
-    let each = field.size / count;
-    spec.regions
-        .iter()
-        .filter(|r| r.format == IMAGE && r.record.as_deref() == Some(field.record.as_str()))
-        .any(|r| {
-            let size = spec.record(&field.record).map_or(0, |x| x.size);
-            (0..r.count.unwrap_or(1))
-                .any(|i| (0..count).any(|k| r.offset + i * size + field.offset + k * each == local))
-        })
 }
 
 /// Whether the message of a `value` finding of the kit is about `field`. A range message names the field; an enum
@@ -387,7 +326,7 @@ fn is_k3(spec: &Spec, map: &ImageMap, f: &KitFinding, kit: &[KitFinding], core: 
     })
 }
 
-/// The difference between the findings of the two paths, `None` when they are equal in order once the K1 and K3
+/// The difference between the findings of the two paths, `None` when they are equal in order once the K3
 /// findings that jayt lacks are set aside. A finding of jayt that the kit lacks is always a difference.
 fn difference_of(spec: &Spec, bytes: &[u8], kit: &[KitFinding], core: &[Row]) -> Option<String> {
     let mut spare = core.to_vec();
@@ -399,7 +338,7 @@ fn difference_of(spec: &Spec, bytes: &[u8], kit: &[KitFinding], core: &[Row]) ->
                 spare.remove(i);
                 true
             }
-            None => !(is_k1(bytes, f) || is_k3(spec, &map, f, kit, core)),
+            None => !is_k3(spec, &map, f, kit, core),
         })
         .map(|f| &f.row)
         .collect();
@@ -542,12 +481,13 @@ fn pag_cdr_offset() -> usize {
 }
 
 #[test]
-fn only_the_kit_reports_k1() {
+fn a_stored_zero_below_a_range_is_not_set_for_both_paths() {
+    // K1 is closed by `unset_value`: neither path has a finding at the 0, both have one above the range
     let at = pag_cdr_offset();
     let mut bytes = blank_image();
     bytes[at..at + 2].copy_from_slice(&[0x00, 0x33]);
     let (kit, core) = offsets_of(&bytes, "value");
-    assert!(kit.contains(&at) && kit.contains(&(at + 1)), "{kit:?}");
+    assert!(!kit.contains(&at) && kit.contains(&(at + 1)), "{kit:?}");
     assert!(!core.contains(&at) && core.contains(&(at + 1)), "{core:?}");
     assert_eq!(findings_difference("k1", &bytes), None);
 }
@@ -566,7 +506,7 @@ fn the_kit_no_longer_reports_k2() {
 }
 
 #[test]
-fn the_set_aside_step_takes_out_k1_and_nothing_else() {
+fn the_set_aside_step_takes_out_k3_only_and_k1_is_a_difference() {
     let at = pag_cdr_offset();
     let mut bytes = blank_image();
     bytes[at + 1] = 0x33;
@@ -578,22 +518,18 @@ fn the_set_aside_step_takes_out_k1_and_nothing_else() {
         message: message.into(),
     };
     let zero = "ft3185.set_mode.pag_cdr: 0 is outside its range";
+    // K1 is closed: a kit finding for a stored 0 is a difference, whatever the message
     let k1 = || found("value", at, zero);
     let k2 = || found("known-undecoded", k2_offset(), "content");
 
     let spec = ft3185_spec();
-    assert_eq!(difference_of(spec, &bytes, &[k1()], &[]), None);
+    assert!(difference_of(spec, &bytes, &[k1()], &[]).is_some());
     // K2 is fixed by the kit (rigpack #414): a finding at its byte is a difference
     assert!(difference_of(spec, &bytes, &[k2()], &[]).is_some());
     assert!(difference_of(spec, &bytes, &[k1(), k2()], &[]).is_some());
     // a finding of both paths stays and is compared
     assert_eq!(
-        difference_of(
-            spec,
-            &bytes,
-            &[k1(), found("value", 7, "x")],
-            &[row("value", 7)]
-        ),
+        difference_of(spec, &bytes, &[found("value", 7, "x")], &[row("value", 7)]),
         None
     );
     let differs =

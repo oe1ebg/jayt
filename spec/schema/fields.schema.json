@@ -444,6 +444,10 @@
             }
           }
         },
+        "unset_value": {
+          "type": "integer",
+          "description": "Schema 1.4.0 (ADR 0052). The one document value outside `range` that means 'not set'. It needs a `range` that does not contain it, and an integer type; not together with `enum`, `zero_value` or `value_select`. The document keeps the number. For a counted field it holds for each element."
+        },
         "chars": {
           "type": "integer",
           "minimum": 1,
@@ -978,7 +982,31 @@
               "$ref": "common.schema.json#/$defs/key"
             }
           ],
-          "description": "Field key of the integer id (identity id)."
+          "description": "Field key of the integer id (identity id). A table with identity id has exactly one of `id_field` and `id_key`."
+        },
+        "id_key": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "min",
+            "max"
+          ],
+          "description": "Schema 1.5.0 (issue 526). Identity id: the format, not a field of the record, gives each entry its number. A reference to the table holds the number. A table with identity id has exactly one of `id_field` and `id_key`; `id_key` is not for another identity.",
+          "properties": {
+            "key": {
+              "type": "string",
+              "description": "Document key that holds the number in each entry, as an integer."
+            },
+            "min": {
+              "type": "integer",
+              "description": "The lowest number of the list (inclusive)."
+            },
+            "max": {
+              "type": "integer",
+              "description": "The highest number of the list (inclusive). Every number from `min` to `max` names a place."
+            }
+          }
         },
         "live": {
           "type": "string",
@@ -995,7 +1023,7 @@
           "properties": {
             "key": {
               "type": "string",
-              "description": "doc_key of a field of the record."
+              "description": "doc_key of a field of the record, or the `key` of the `id_key` (schema 1.5.0)."
             },
             "direction": {
               "enum": [

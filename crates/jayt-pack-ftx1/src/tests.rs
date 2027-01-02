@@ -974,9 +974,32 @@ fn the_selection_keeps_the_tables_of_the_radio_unchanged() {
     assert!(got
         .iter()
         .all(|t| !t["key"].as_str().unwrap().starts_with("ft3185.")));
-    // every table is a position table of a record the pack has
+    // the seven list tables are id tables with an `id_key` and a sort by slot, the others position tables
+    let ids = [
+        ("ftx1.channels", 0, 998),
+        ("ftx1.pms", 999, 1098),
+        ("ftx1.special.five_mhz", 1099, 1113),
+        ("ftx1.special.emg", 1114, 1114),
+        ("ftx1.special.wx", 1115, 1124),
+    ];
     for t in &got {
-        assert_eq!(t["identity"], "position");
+        let key = t["key"].as_str().unwrap();
+        match ids.iter().find(|i| i.0 == key) {
+            Some((_, min, max)) => {
+                assert_eq!(t["identity"], "id", "{key}");
+                assert_eq!(
+                    t["id_key"],
+                    json!({"key": "slot", "min": min, "max": max}),
+                    "{key}"
+                );
+                assert_eq!(
+                    t["sort"],
+                    json!({"key": "slot", "direction": "asc"}),
+                    "{key}"
+                );
+            }
+            None => assert_eq!(t["identity"], "position", "{key}"),
+        }
         assert!(
             ftx1_spec().record(t["record"].as_str().unwrap()).is_some(),
             "{t}"
